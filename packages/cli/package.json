@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/cli",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "The Benchdog command line: find flag keys in code, check the audit chain, and write the OTel Collector config.",
   "keywords": [
     "feature-flags",

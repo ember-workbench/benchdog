@@ -1,10 +1,11 @@
 #!/usr/bin/env node
+import { randomBytes } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 
-import { collectorYaml } from '@benchdog-ts/observe'
+import { ClickHouseClient, collectorYaml, migrate } from '@benchdog-ts/observe'
 import type { EventsFile, ObserveRules } from '@benchdog-ts/core'
 
 import {
@@ -13,6 +14,8 @@ import {
   flagKeys,
   codeTelemetry,
   parsePathMap,
+  RAILWAY_CLICKHOUSE_HOST,
+  railwaySpec,
   setReleaseCode,
   uploadSourceMaps,
 } from './index.js'
@@ -58,6 +61,27 @@ const HELP = `benchdog: the Benchdog command line
       --config is GET /benchdog/api/observe/config: the rules and the events file. The Collector
       then sends the events that fail the events file to the rejects table.
       ClickHouse user and password come from $CLICKHOUSE_USER and $CLICKHOUSE_PASSWORD.
+
+  benchdog deploy railway --project <id> --environment <id> [--domain <host>]
+      [--repo <owner/name>] [--public-clickhouse] [--config <config.json>] [--rules <rules.json>]
+      [--cors <origin>]... [--keep-percent <n>] [--slow-ms <n>]
+      Prints a Railyard spec (JSON) for ClickHouse and the Collector on Railway. Deploy it with
+      railyard deploy <spec.json>. The ClickHouse password is $CLICKHOUSE_PASSWORD, or a new
+      random one. The spec has the password: do not commit it. --domain is a custom domain for
+      the Collector. Railway builds the Collector from the default branch of --repo (default
+      joegaudet/benchdog). ClickHouse is private, on clickhouse.railway.internal; with
+      --public-clickhouse its HTTP interface also gets a public domain. The other flags are the
+      flags of collector-config.
+
+  benchdog migrate (--url <http(s)://user:password@host:8123> | --sql) [--database <name>]
+      [--traces-days <n>] [--logs-days <n>] [--events-days <n>] [--rejects-days <n>]
+      [--replays-days <n>]
+      Applies the Benchdog schema and the retention over the ClickHouse HTTP interface. Each
+      statement is idempotent. --sql prints the statements for clickhouse-client and sends
+      nothing, for a ClickHouse in a private network:
+      benchdog migrate --sql | railway ssh --service clickhouse -- sh -c 'clickhouse-client
+        --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery'
+
 `
 
 const fail = (message: string): never => {
@@ -130,19 +154,26 @@ async function auditVerify(argv: string[]) {
   }
 }
 
-function collectorConfigCommand(argv: string[]) {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      rules: { type: 'string' },
-      config: { type: 'string' },
-      clickhouse: { type: 'string', default: 'tcp://clickhouse:9000' },
-      database: { type: 'string', default: 'benchdog' },
-      'keep-percent': { type: 'string' },
-      'slow-ms': { type: 'string' },
-      cors: { type: 'string', multiple: true },
-    },
-  })
+const COLLECTOR_FLAGS = {
+  rules: { type: 'string' },
+  config: { type: 'string' },
+  database: { type: 'string', default: 'benchdog' },
+  'keep-percent': { type: 'string' },
+  'slow-ms': { type: 'string' },
+  cors: { type: 'string', multiple: true },
+} as const
+
+type CollectorFlags = {
+  rules?: string
+  config?: string
+  database?: string
+  'keep-percent'?: string
+  'slow-ms'?: string
+  cors?: string[]
+}
+
+/** The Collector config (YAML) of the flags of `collector-config`, for a ClickHouse endpoint. */
+function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
   const number = (name: string, text: string | undefined): number | undefined => {
     if (text === undefined) return undefined
     const n = Number(text)
@@ -168,23 +199,109 @@ function collectorConfigCommand(argv: string[]) {
   const keepPercent = number('keep-percent', values['keep-percent'])
   const slowMs = number('slow-ms', values['slow-ms'])
   try {
-    process.stdout.write(
-      collectorYaml({
-        clickhouse: {
-          endpoint: values.clickhouse!,
-          database: values.database!,
-          username: '${env:CLICKHOUSE_USER}',
-          password: '${env:CLICKHOUSE_PASSWORD}',
-        },
-        ...(rules ? { rules } : {}),
-        ...(events ? { events } : {}),
-        sampling: {
-          ...(keepPercent === undefined ? {} : { keepPercent }),
-          ...(slowMs === undefined ? {} : { slowMs }),
-        },
-        ...(values.cors ? { otlp: { corsOrigins: values.cors } } : {}),
+    return collectorYaml({
+      clickhouse: {
+        endpoint,
+        database: values.database!,
+        username: '${env:CLICKHOUSE_USER}',
+        password: '${env:CLICKHOUSE_PASSWORD}',
+      },
+      ...(rules ? { rules } : {}),
+      ...(events ? { events } : {}),
+      sampling: {
+        ...(keepPercent === undefined ? {} : { keepPercent }),
+        ...(slowMs === undefined ? {} : { slowMs }),
+      },
+      ...(values.cors ? { otlp: { corsOrigins: values.cors } } : {}),
+    })
+  } catch (e) {
+    return fail((e as Error).message)
+  }
+}
+
+function collectorConfigCommand(argv: string[]) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      ...COLLECTOR_FLAGS,
+      clickhouse: { type: 'string', default: 'tcp://clickhouse:9000' },
+    },
+  })
+  process.stdout.write(collectorYamlOf(values, values.clickhouse))
+}
+
+function deploy(argv: string[]) {
+  const [target, ...args] = argv
+  if (target !== 'railway') fail('deploy needs a target: railway')
+  const { values } = parseArgs({
+    args,
+    options: {
+      ...COLLECTOR_FLAGS,
+      project: { type: 'string' },
+      environment: { type: 'string' },
+      domain: { type: 'string' },
+      repo: { type: 'string', default: 'joegaudet/benchdog' },
+      'public-clickhouse': { type: 'boolean' },
+    },
+  })
+  if (!values.project || !values.environment) {
+    fail('deploy railway needs --project <id> and --environment <id>')
+  }
+  const spec = railwaySpec({
+    projectId: values.project!,
+    environmentId: values.environment!,
+    password: process.env.CLICKHOUSE_PASSWORD || randomBytes(32).toString('hex'),
+    collectorYaml: collectorYamlOf(values, `tcp://${RAILWAY_CLICKHOUSE_HOST}:9000`),
+    repo: values.repo,
+    publicClickhouse: Boolean(values['public-clickhouse']),
+    ...(values.domain ? { domain: values.domain } : {}),
+  })
+  process.stdout.write(`${JSON.stringify(spec, null, 2)}\n`)
+  process.stderr.write(
+    'The spec has the ClickHouse password. Keep it secret, and do not commit it.\n',
+  )
+}
+
+async function migrateCommand(argv: string[]) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      url: { type: 'string' },
+      sql: { type: 'boolean' },
+      database: { type: 'string', default: 'benchdog' },
+      'traces-days': { type: 'string' },
+      'logs-days': { type: 'string' },
+      'events-days': { type: 'string' },
+      'rejects-days': { type: 'string' },
+      'replays-days': { type: 'string' },
+    },
+  })
+  if (!values.url && !values.sql) fail('migrate needs --url <url> or --sql')
+  const days = (text: string | undefined) => (text === undefined ? undefined : Number(text))
+  const retention = Object.fromEntries(
+    Object.entries({
+      tracesDays: days(values['traces-days']),
+      logsDays: days(values['logs-days']),
+      eventsDays: days(values['events-days']),
+      rejectsDays: days(values['rejects-days']),
+      replaysDays: days(values['replays-days']),
+    }).filter(([, n]) => n !== undefined),
+  )
+  // --sql prints each statement, for clickhouse-client in a private network, and sends nothing.
+  const print: typeof fetch = async (_url, init) => {
+    process.stdout.write(`${String(init?.body)};\n`)
+    return new Response('')
+  }
+  try {
+    await migrate(
+      new ClickHouseClient({
+        url: values.url ?? 'http://localhost:8123',
+        database: values.database!,
+        ...(values.sql ? { fetch: print } : {}),
       }),
+      retention,
     )
+    if (!values.sql) process.stdout.write(`The ${values.database} schema is up to date.\n`)
   } catch (e) {
     fail((e as Error).message)
   }
@@ -316,6 +433,8 @@ const [command, ...rest] = process.argv.slice(2)
 if (command === 'refs') await refs(rest)
 else if (command === 'audit-verify') await auditVerify(rest)
 else if (command === 'collector-config') collectorConfigCommand(rest)
+else if (command === 'deploy') deploy(rest)
+else if (command === 'migrate') await migrateCommand(rest)
 else if (command === 'events') events(rest)
 else if (command === 'sourcemaps') await sourcemaps(rest)
 else if (command === 'releases') await releases(rest)

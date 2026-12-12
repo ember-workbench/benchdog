@@ -686,6 +686,457 @@
       "state": null,
       "team": "Benchdog",
       "title": "Flame graph"
+    },
+    "prd/2026-12-07-console-workspace#WI-1": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1",
+        "DEC-2"
+      ],
+      "depends": [],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-1",
+        "FR-2",
+        "FR-3",
+        "FR-4",
+        "NFR-1",
+        "NFR-2",
+        "NFR-3"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "ListInspector, the command menu and F6"
+    },
+    "prd/2026-12-07-console-workspace#WI-10": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-2",
+        "WI-9"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 4,
+      "min": null,
+      "reqs": [
+        "FR-5",
+        "FR-11",
+        "FR-12",
+        "NFR-4"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "RELEASE pages to their boards"
+    },
+    "prd/2026-12-07-console-workspace#WI-11": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-4",
+        "WI-9"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 4,
+      "min": null,
+      "reqs": [
+        "FR-5",
+        "FR-11",
+        "FR-12",
+        "FR-13",
+        "NFR-4"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "Issues, Releases and Replays to their boards"
+    },
+    "prd/2026-12-07-console-workspace#WI-12": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-5",
+        "WI-9"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-5",
+        "FR-11",
+        "FR-12",
+        "NFR-4"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "Traces, Code, Logs and Alerts to their boards"
+    },
+    "prd/2026-12-07-console-workspace#WI-13": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-3",
+        "WI-9"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 2,
+      "min": null,
+      "reqs": [
+        "FR-5",
+        "FR-11",
+        "FR-12",
+        "NFR-4"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "PRODUCT pages to their boards"
+    },
+    "prd/2026-12-07-console-workspace#WI-14": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-6",
+        "WI-9"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 4,
+      "min": null,
+      "reqs": [
+        "FR-5",
+        "FR-11",
+        "FR-12",
+        "NFR-4"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "TRUST pages to their boards"
+    },
+    "prd/2026-12-07-console-workspace#WI-2": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-5",
+        "FR-6"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "RELEASE pages in the inspector"
+    },
+    "prd/2026-12-07-console-workspace#WI-3": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 2,
+      "min": null,
+      "reqs": [
+        "FR-5",
+        "FR-6"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "PRODUCT pages in the inspector"
+    },
+    "prd/2026-12-07-console-workspace#WI-4": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-5"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "Issues, Releases and Replays in the inspector"
+    },
+    "prd/2026-12-07-console-workspace#WI-5": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-5",
+        "FR-6"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "Traces, Code, Logs and Alerts in the inspector"
+    },
+    "prd/2026-12-07-console-workspace#WI-6": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 2,
+      "min": null,
+      "reqs": [
+        "FR-5"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "TRUST pages in the inspector"
+    },
+    "prd/2026-12-07-console-workspace#WI-7": {
+      "adrs": [],
+      "decisions": [],
+      "depends": [
+        "WI-2",
+        "WI-4"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 2,
+      "min": null,
+      "reqs": [
+        "FR-7",
+        "FR-8"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "Suspect change and approval health"
+    },
+    "prd/2026-12-07-console-workspace#WI-8": {
+      "adrs": [],
+      "decisions": [],
+      "depends": [
+        "WI-2",
+        "WI-5",
+        "WI-6"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 2,
+      "min": null,
+      "reqs": [
+        "FR-9"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "Test, export and tail tools"
+    },
+    "prd/2026-12-07-console-workspace#WI-9": {
+      "adrs": [],
+      "decisions": [],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-10",
+        "FR-11",
+        "FR-12",
+        "FR-13",
+        "NFR-4",
+        "NFR-5"
+      ],
+      "state": null,
+      "team": "Frontend",
+      "title": "The shell and the inspector of the canvas"
+    },
+    "prd/2026-12-09-console-api-data#WI-1": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1",
+        "DEC-9",
+        "DEC-2",
+        "DEC-10"
+      ],
+      "depends": [],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-1",
+        "FR-2",
+        "NFR-1",
+        "NFR-2"
+      ],
+      "state": null,
+      "team": "Full stack",
+      "title": "Exposures 24 h on Flags, and the exposure chart"
+    },
+    "prd/2026-12-09-console-api-data#WI-2": {
+      "adrs": [],
+      "decisions": [
+        "DEC-9",
+        "DEC-3",
+        "DEC-10"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 2,
+      "min": null,
+      "reqs": [
+        "FR-3",
+        "NFR-1",
+        "NFR-2"
+      ],
+      "state": null,
+      "team": "Full stack",
+      "title": "Users on Events"
+    },
+    "prd/2026-12-09-console-api-data#WI-3": {
+      "adrs": [],
+      "decisions": [
+        "DEC-4",
+        "DEC-10"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 2,
+      "min": null,
+      "reqs": [
+        "FR-4",
+        "NFR-2"
+      ],
+      "state": null,
+      "team": "Full stack",
+      "title": "Traces per hour"
+    },
+    "prd/2026-12-09-console-api-data#WI-4": {
+      "adrs": [],
+      "decisions": [
+        "DEC-9",
+        "DEC-5",
+        "DEC-6",
+        "DEC-8",
+        "DEC-10"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-5",
+        "NFR-1",
+        "NFR-2",
+        "NFR-3"
+      ],
+      "state": null,
+      "team": "Full stack",
+      "title": "Users of an issue, the 24 h sparkline and the user of an event"
+    },
+    "prd/2026-12-09-console-api-data#WI-5": {
+      "adrs": [],
+      "decisions": [
+        "DEC-6",
+        "DEC-8"
+      ],
+      "depends": [
+        "WI-4"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-6",
+        "NFR-3"
+      ],
+      "state": null,
+      "team": "Full stack",
+      "title": "Browser of an issue event (OBSERVE.md 0.7)"
+    },
+    "prd/2026-12-09-console-api-data#WI-6": {
+      "adrs": [],
+      "decisions": [
+        "DEC-7"
+      ],
+      "depends": [],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-7",
+        "NFR-4"
+      ],
+      "state": null,
+      "team": "Full stack",
+      "title": "Approval history in TS, Ruby and Python"
+    },
+    "prd/2026-12-09-console-api-data#WI-7": {
+      "adrs": [],
+      "decisions": [
+        "DEC-6",
+        "DEC-8"
+      ],
+      "depends": [
+        "WI-6"
+      ],
+      "issue": null,
+      "max": null,
+      "median": 3,
+      "min": null,
+      "reqs": [
+        "FR-8",
+        "NFR-3"
+      ],
+      "state": null,
+      "team": "Full stack",
+      "title": "Data-request history"
     }
   },
   "pages": {
@@ -722,6 +1173,20 @@
       "onePager": null,
       "path": "docs/prd/2026-12-05-trace-code-links/index.html",
       "title": "Distributed Traces and Code Links",
+      "tracker": null
+    },
+    "prd/2026-12-07-console-workspace": {
+      "kind": "prd",
+      "onePager": null,
+      "path": "docs/prd/2026-12-07-console-workspace/index.html",
+      "title": "Console workspace",
+      "tracker": null
+    },
+    "prd/2026-12-09-console-api-data": {
+      "kind": "prd",
+      "onePager": null,
+      "path": "docs/prd/2026-12-09-console-api-data/index.html",
+      "title": "Console API data",
       "tracker": null
     }
   },

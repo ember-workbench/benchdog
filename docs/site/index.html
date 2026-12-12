@@ -43,6 +43,7 @@
     <link rel="stylesheet" href="site.css" />
     <link rel="icon" href="logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="workbench-footer.css" />
+    <link rel="stylesheet" href="workbench-works-on.css" />
   </head>
   <body>
     <nav class="site-nav" aria-label="Site">
@@ -61,6 +62,7 @@
           <li><a href="#observe-title">Observe</a></li>
           <li><a href="#authz-title">Authz</a></li>
           <li class="wide-only"><a href="#demo-title">Demo</a></li>
+          <li class="wide-only"><a href="#servers">Servers</a></li>
           <li class="wide-only"><a href="stories/">Stories</a></li>
           <li class="roomy-only"><a href="https://github.com/joegaudet/benchdog">GitHub</a></li>
         </ul>
@@ -1195,15 +1197,408 @@
         </p>
       </section>
 
-      <section class="container" aria-labelledby="stacks-title">
+      <section id="servers" class="container" aria-labelledby="stacks-title">
+        <p class="eyebrow">Works on</p>
         <h2 id="stacks-title">
-          What is released<a
+          Server packages for Rails, Django, FastAPI, Flask and Node<a
             class="section-link"
-            href="#stacks-title"
-            aria-label="Link to “What is released”"
+            href="#servers"
+            aria-label="Link to “Server packages for Rails, Django, FastAPI, Flask and Node”"
             >#</a
           >
         </h2>
+        <p>
+          Each package connects Benchdog to one host. Select a host to see its package, the install
+          command and the release.
+        </p>
+        <!-- workbench-works-on: written by scripts/workbench-works-on/works-on.mjs; do not edit -->
+        <!-- prettier-ignore -->
+        <div class="wo" data-works-on="benchdog" style="--wo-accent:light-dark(#15803d,#4ade80)">
+<nav class="wo-rack" aria-label="The hosts of Benchdog">
+<div class="wo-shelf">
+<p class="wo-shelf-label"><span>Server frameworks</span><span>10</span></p>
+<ul class="wo-gems">
+<li><a class="wo-gem" href="#servers-rails" data-host="rails" aria-current="true"><img src="https://ember-workbench.dev/images/hosts/rails.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Rails</span></a></li>
+<li><a class="wo-gem" href="#servers-django" data-host="django"><img src="https://ember-workbench.dev/images/hosts/django.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Django</span></a></li>
+<li><a class="wo-gem is-next" href="#servers-fastapi" data-host="fastapi"><img src="https://ember-workbench.dev/images/hosts/fastapi.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">FastAPI</span><span class="wo-next"><span class="wo-sr">, </span>Next<span class="wo-sr"> release</span></span></a></li>
+<li><a class="wo-gem" href="#servers-flask" data-host="flask"><img src="https://ember-workbench.dev/images/hosts/flask.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Flask</span></a></li>
+<li><a class="wo-gem" href="#servers-express" data-host="express"><img src="https://ember-workbench.dev/images/hosts/express.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Express</span></a></li>
+<li><a class="wo-gem" href="#servers-fastify" data-host="fastify"><img src="https://ember-workbench.dev/images/hosts/fastify.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Fastify</span></a></li>
+<li><a class="wo-gem" href="#servers-hono" data-host="hono"><img src="https://ember-workbench.dev/images/hosts/hono.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Hono</span></a></li>
+<li><a class="wo-gem" href="#servers-nestjs" data-host="nestjs"><img src="https://ember-workbench.dev/images/hosts/nestjs.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">NestJS</span></a></li>
+<li><a class="wo-gem" href="#servers-nextjs" data-host="nextjs"><img src="https://ember-workbench.dev/images/hosts/nextjs.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Next.js</span></a></li>
+<li><a class="wo-gem" href="#servers-remix" data-host="remix"><img src="https://ember-workbench.dev/images/hosts/remix.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Remix</span></a></li>
+</ul>
+</div>
+<div class="wo-shelf">
+<p class="wo-shelf-label"><span>Job runners</span><span>2</span></p>
+<ul class="wo-gems">
+<li><a class="wo-gem" href="#servers-sidekiq" data-host="sidekiq"><img src="https://ember-workbench.dev/images/hosts/sidekiq.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Sidekiq</span></a></li>
+<li><a class="wo-gem" href="#servers-celery" data-host="celery"><img src="https://ember-workbench.dev/images/hosts/celery.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Celery</span></a></li>
+</ul>
+</div>
+<div class="wo-shelf">
+<p class="wo-shelf-label"><span>Stores</span><span>4</span></p>
+<ul class="wo-gems">
+<li><a class="wo-gem" href="#servers-prisma" data-host="prisma"><img src="https://ember-workbench.dev/images/hosts/prisma.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Prisma</span></a></li>
+<li><a class="wo-gem" href="#servers-kysely" data-host="kysely"><img src="https://ember-workbench.dev/images/hosts/kysely.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Kysely</span></a></li>
+<li><a class="wo-gem" href="#servers-drizzle" data-host="drizzle"><img src="https://ember-workbench.dev/images/hosts/drizzle.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Drizzle</span></a></li>
+<li><a class="wo-gem" href="#servers-redis" data-host="redis"><img src="https://ember-workbench.dev/images/hosts/redis.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Redis</span></a></li>
+</ul>
+</div>
+<div class="wo-shelf">
+<p class="wo-shelf-label"><span>Identity providers</span><span>6</span></p>
+<ul class="wo-gems">
+<li><a class="wo-gem" href="#servers-oidc" data-host="oidc"><img src="https://ember-workbench.dev/images/hosts/oidc.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">OpenID Connect</span></a></li>
+<li><a class="wo-gem" href="#servers-auth0" data-host="auth0"><img src="https://ember-workbench.dev/images/hosts/auth0.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Auth0</span></a></li>
+<li><a class="wo-gem" href="#servers-clerk" data-host="clerk"><img src="https://ember-workbench.dev/images/hosts/clerk.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Clerk</span></a></li>
+<li><a class="wo-gem" href="#servers-workos" data-host="workos"><img src="https://ember-workbench.dev/images/hosts/workos.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">WorkOS</span></a></li>
+<li><a class="wo-gem" href="#servers-supabase" data-host="supabase"><img src="https://ember-workbench.dev/images/hosts/supabase.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Supabase</span></a></li>
+<li><a class="wo-gem" href="#servers-firebase" data-host="firebase"><img src="https://ember-workbench.dev/images/hosts/firebase.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Firebase</span></a></li>
+</ul>
+</div>
+<div class="wo-shelf">
+<p class="wo-shelf-label"><span>Policy engines</span><span>4</span></p>
+<ul class="wo-gems">
+<li><a class="wo-gem" href="#servers-casbin" data-host="casbin"><img src="https://ember-workbench.dev/images/hosts/casbin.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Casbin</span></a></li>
+<li><a class="wo-gem" href="#servers-opa" data-host="opa"><img src="https://ember-workbench.dev/images/hosts/opa.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Open Policy Agent</span></a></li>
+<li><a class="wo-gem" href="#servers-cerbos" data-host="cerbos"><img src="https://ember-workbench.dev/images/hosts/cerbos.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Cerbos</span></a></li>
+<li><a class="wo-gem" href="#servers-openfga" data-host="openfga"><img src="https://ember-workbench.dev/images/hosts/openfga.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">OpenFGA</span></a></li>
+</ul>
+</div>
+<div class="wo-shelf">
+<p class="wo-shelf-label"><span>Telemetry and flags</span><span>3</span></p>
+<ul class="wo-gems">
+<li><a class="wo-gem" href="#servers-otel" data-host="otel"><img src="https://ember-workbench.dev/images/hosts/otel.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">OpenTelemetry</span></a></li>
+<li><a class="wo-gem" href="#servers-openfeature" data-host="openfeature"><img src="https://ember-workbench.dev/images/hosts/openfeature.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">OpenFeature</span></a></li>
+<li><a class="wo-gem" href="#servers-flipper" data-host="flipper"><img src="https://ember-workbench.dev/images/hosts/flipper.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="wo-name">Flipper</span></a></li>
+</ul>
+</div>
+</nav>
+<div class="wo-panels">
+<section class="wo-panel" id="servers-rails" data-host="rails" data-palette-section="Works on › Rails" aria-labelledby="servers-rails-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/rails.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-rails-title">Rails <span class="wo-lang">Ruby</span></h3>
+<p>Serves the admin API and the dashboard as a Rails engine, and keeps the flags in ActiveRecord.</p></div>
+<span class="wo-status is-ok">On RubyGems · 0.1.0</span></div>
+<div class="wo-install"><code>bundle add benchdog-rails</code><button type="button" class="wo-copy" data-copy="bundle add benchdog-rails" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://rubygems.org/gems/benchdog-rails"><code>benchdog-rails</code> on RubyGems</a></li>
+<li><a href="guide/servers/rails.md">Guide: Rails</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/ruby/benchdog-rails">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-django" data-host="django" data-palette-section="Works on › Django" aria-labelledby="servers-django-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/django.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-django-title">Django <span class="wo-lang">Python</span></h3>
+<p>Keeps the flags in the Django ORM, and serves the admin API and the dashboard.</p></div>
+<span class="wo-status is-ok">On PyPI · 0.1.0</span></div>
+<div class="wo-install"><code>pip install benchdog-django</code><button type="button" class="wo-copy" data-copy="pip install benchdog-django" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://pypi.org/project/benchdog-django/"><code>benchdog-django</code> on PyPI</a></li>
+<li><a href="guide/servers/django.md">Guide: Django</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/python/benchdog-django">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-fastapi" data-host="fastapi" data-palette-section="Works on › FastAPI" aria-labelledby="servers-fastapi-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/fastapi.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-fastapi-title">FastAPI <span class="wo-lang">Python</span></h3>
+<p>Gives FastAPI dependencies for the principal of a request, for an Authz check and for scope.</p></div>
+<span class="wo-status is-next">Next release</span></div>
+<div class="wo-install"><code>pip install benchdog-fastapi</code><span class="wo-later">After the release</span></div>
+<ul class="wo-links">
+<li><a href="guide/authz/python.md">Guide: FastAPI</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/python/benchdog-fastapi">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-flask" data-host="flask" data-palette-section="Works on › Flask" aria-labelledby="servers-flask-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/flask.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-flask-title">Flask <span class="wo-lang">Python</span></h3>
+<p>Gives a Flask extension and view decorators for Authz checks.</p></div>
+<span class="wo-status is-ok">On PyPI · 0.1.0</span></div>
+<div class="wo-install"><code>pip install benchdog-flask</code><button type="button" class="wo-copy" data-copy="pip install benchdog-flask" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://pypi.org/project/benchdog-flask/"><code>benchdog-flask</code> on PyPI</a></li>
+<li><a href="guide/authz/python.md">Guide: Flask</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/python/benchdog-flask">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-express" data-host="express" data-palette-section="Works on › Express" aria-labelledby="servers-express-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/express.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-express-title">Express <span class="wo-lang">Node</span></h3>
+<p>Serves the admin API of the dashboard in an Express app, with Authz checks for your routes.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/core @benchdog-ts/express</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/core @benchdog-ts/express" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/express"><code>@benchdog-ts/express</code> on npm</a></li>
+<li><a href="guide/servers/express.md">Guide: Express</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/express">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-fastify" data-host="fastify" data-palette-section="Works on › Fastify" aria-labelledby="servers-fastify-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/fastify.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-fastify-title">Fastify <span class="wo-lang">Node</span></h3>
+<p>Registers the admin API as a Fastify plugin, with Authz checks for your routes.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/core @benchdog-ts/fastify</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/core @benchdog-ts/fastify" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/fastify"><code>@benchdog-ts/fastify</code> on npm</a></li>
+<li><a href="guide/servers/fastify.md">Guide: Fastify</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/fastify">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-hono" data-host="hono" data-palette-section="Works on › Hono" aria-labelledby="servers-hono-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/hono.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-hono-title">Hono <span class="wo-lang">Node</span></h3>
+<p>Serves the admin API from Hono on Node, Bun, Deno and edge runtimes, with Authz checks.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/core @benchdog-ts/hono</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/core @benchdog-ts/hono" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/hono"><code>@benchdog-ts/hono</code> on npm</a></li>
+<li><a href="guide/servers/hono.md">Guide: Hono</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/hono">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-nestjs" data-host="nestjs" data-palette-section="Works on › NestJS" aria-labelledby="servers-nestjs-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/nestjs.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-nestjs-title">NestJS <span class="wo-lang">Node</span></h3>
+<p>Mounts the admin API on a Nest app, and AuthzGuard checks each route.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/core @benchdog-ts/nestjs</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/core @benchdog-ts/nestjs" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/nestjs"><code>@benchdog-ts/nestjs</code> on npm</a></li>
+<li><a href="guide/servers/nestjs.md">Guide: NestJS</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/nestjs">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-nextjs" data-host="nextjs" data-palette-section="Works on › Next.js" aria-labelledby="servers-nextjs-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/nextjs.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-nextjs-title">Next.js <span class="wo-lang">Node</span></h3>
+<p>Gives the route handlers of the admin API, and Authz checks for your own route handlers.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/core @benchdog-ts/next</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/core @benchdog-ts/next" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/next"><code>@benchdog-ts/next</code> on npm</a></li>
+<li><a href="guide/servers/next.md">Guide: Next.js</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/next">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-remix" data-host="remix" data-palette-section="Works on › Remix" aria-labelledby="servers-remix-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/remix.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-remix-title">Remix <span class="wo-lang">Node</span></h3>
+<p>Gives a loader and an action for the admin API, and Authz checks for Remix and React Router.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/core @benchdog-ts/remix</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/core @benchdog-ts/remix" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/remix"><code>@benchdog-ts/remix</code> on npm</a></li>
+<li><a href="guide/servers/remix.md">Guide: Remix</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/remix">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-sidekiq" data-host="sidekiq" data-palette-section="Works on › Sidekiq" aria-labelledby="servers-sidekiq-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/sidekiq.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-sidekiq-title">Sidekiq <span class="wo-lang">Ruby</span></h3>
+<p>Sends the principal with each Sidekiq job, and checks it before the job runs.</p></div>
+<span class="wo-status is-ok">On RubyGems · 0.1.0</span></div>
+<div class="wo-install"><code>bundle add benchdog-sidekiq</code><button type="button" class="wo-copy" data-copy="bundle add benchdog-sidekiq" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://rubygems.org/gems/benchdog-sidekiq"><code>benchdog-sidekiq</code> on RubyGems</a></li>
+<li><a href="guide/authz/rails.md">Guide: Sidekiq</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/ruby/benchdog-sidekiq">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-celery" data-host="celery" data-palette-section="Works on › Celery" aria-labelledby="servers-celery-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/celery.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-celery-title">Celery <span class="wo-lang">Python</span></h3>
+<p>Sends the principal with each Celery task, and restores it in the worker before the task runs.</p></div>
+<span class="wo-status is-ok">On PyPI · 0.1.0</span></div>
+<div class="wo-install"><code>pip install benchdog-celery</code><button type="button" class="wo-copy" data-copy="pip install benchdog-celery" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://pypi.org/project/benchdog-celery/"><code>benchdog-celery</code> on PyPI</a></li>
+<li><a href="guide/authz/python.md">Guide: Celery</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/python/benchdog-celery">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-prisma" data-host="prisma" data-palette-section="Works on › Prisma" aria-labelledby="servers-prisma-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/prisma.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-prisma-title">Prisma <span class="wo-lang">Node</span></h3>
+<p>Keeps the flags, the segments and the audit log in PostgreSQL, MySQL or SQLite through Prisma.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/core @benchdog-ts/prisma</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/core @benchdog-ts/prisma" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/prisma"><code>@benchdog-ts/prisma</code> on npm</a></li>
+<li><a href="guide/servers/prisma.md">Guide: Prisma</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/prisma">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-kysely" data-host="kysely" data-palette-section="Works on › Kysely" aria-labelledby="servers-kysely-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/kysely.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-kysely-title">Kysely <span class="wo-lang">Node</span></h3>
+<p>Keeps the flags in PostgreSQL through Kysely, and runs on Neon, Supabase and other poolers.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/kysely kysely pg</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/kysely kysely pg" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/kysely"><code>@benchdog-ts/kysely</code> on npm</a></li>
+<li><a href="guide/servers/kysely.md">Guide: Kysely</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/kysely">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-drizzle" data-host="drizzle" data-palette-section="Works on › Drizzle" aria-labelledby="servers-drizzle-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/drizzle.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-drizzle-title">Drizzle <span class="wo-lang">Node</span></h3>
+<p>Keeps the Authz grants, roles and audit chain in PostgreSQL, MySQL or SQLite through Drizzle.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/authz-drizzle</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/authz-drizzle" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/authz-drizzle"><code>@benchdog-ts/authz-drizzle</code> on npm</a></li>
+<li><a href="guide/authz/stores.md">Guide: Drizzle</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/authz-drizzle">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-redis" data-host="redis" data-palette-section="Works on › Redis" aria-labelledby="servers-redis-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/redis.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-redis-title">Redis</h3>
+<p>Shares one cache of the flag set between processes, and sends each change on pub/sub.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/redis ioredis</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/redis ioredis" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/redis"><code>@benchdog-ts/redis</code> on npm</a></li>
+<li><a href="guide/servers/redis.md">Guide: Redis</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/redis">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-oidc" data-host="oidc" data-palette-section="Works on › OpenID Connect" aria-labelledby="servers-oidc-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/oidc.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-oidc-title">OpenID Connect</h3>
+<p>Makes an Authz principal from the bearer token of any OIDC issuer.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/identity-oidc</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/identity-oidc" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/identity-oidc"><code>@benchdog-ts/identity-oidc</code> on npm</a></li>
+<li><a href="guide/authz/identity.md">Guide: OpenID Connect</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/identity-oidc">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-auth0" data-host="auth0" data-palette-section="Works on › Auth0" aria-labelledby="servers-auth0-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/auth0.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-auth0-title">Auth0</h3>
+<p>Makes an Authz principal from an Auth0 token, with the organization as the tenant.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/identity-auth0</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/identity-auth0" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/identity-auth0"><code>@benchdog-ts/identity-auth0</code> on npm</a></li>
+<li><a href="guide/authz/identity.md">Guide: Auth0</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/identity-auth0">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-clerk" data-host="clerk" data-palette-section="Works on › Clerk" aria-labelledby="servers-clerk-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/clerk.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-clerk-title">Clerk</h3>
+<p>Makes an Authz principal from a Clerk session, with the organization and its role.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/identity-clerk</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/identity-clerk" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/identity-clerk"><code>@benchdog-ts/identity-clerk</code> on npm</a></li>
+<li><a href="guide/authz/identity.md">Guide: Clerk</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/identity-clerk">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-workos" data-host="workos" data-palette-section="Works on › WorkOS" aria-labelledby="servers-workos-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/workos.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-workos-title">WorkOS</h3>
+<p>Makes an Authz principal from a WorkOS AuthKit session, with the organization and its roles.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/identity-workos</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/identity-workos" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/identity-workos"><code>@benchdog-ts/identity-workos</code> on npm</a></li>
+<li><a href="guide/authz/identity.md">Guide: WorkOS</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/identity-workos">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-supabase" data-host="supabase" data-palette-section="Works on › Supabase" aria-labelledby="servers-supabase-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/supabase.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-supabase-title">Supabase</h3>
+<p>Makes an Authz principal from Supabase Auth claims, with the tenant and roles from app_metadata.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/identity-supabase</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/identity-supabase" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/identity-supabase"><code>@benchdog-ts/identity-supabase</code> on npm</a></li>
+<li><a href="guide/authz/identity.md">Guide: Supabase</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/identity-supabase">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-firebase" data-host="firebase" data-palette-section="Works on › Firebase" aria-labelledby="servers-firebase-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/firebase.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-firebase-title">Firebase</h3>
+<p>Makes an Authz principal from a Firebase ID token, with the roles from a custom claim.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/identity-firebase</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/identity-firebase" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/identity-firebase"><code>@benchdog-ts/identity-firebase</code> on npm</a></li>
+<li><a href="guide/authz/identity.md">Guide: Firebase</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/identity-firebase">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-casbin" data-host="casbin" data-palette-section="Works on › Casbin" aria-labelledby="servers-casbin-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/casbin.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-casbin-title">Casbin</h3>
+<p>Makes the Authz decisions in process with Casbin, so you need no policy server.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/authz-casbin</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/authz-casbin" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/authz-casbin"><code>@benchdog-ts/authz-casbin</code> on npm</a></li>
+<li><a href="guide/authz/engines.md">Guide: Casbin</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/authz-casbin">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-opa" data-host="opa" data-palette-section="Works on › Open Policy Agent" aria-labelledby="servers-opa-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/opa.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-opa-title">Open Policy Agent</h3>
+<p>Writes your policy as a Rego module for OPA, and makes query plans with partial evaluation.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/authz-opa</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/authz-opa" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/authz-opa"><code>@benchdog-ts/authz-opa</code> on npm</a></li>
+<li><a href="guide/authz/engines.md">Guide: Open Policy Agent</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/authz-opa">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-cerbos" data-host="cerbos" data-palette-section="Works on › Cerbos" aria-labelledby="servers-cerbos-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/cerbos.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-cerbos-title">Cerbos</h3>
+<p>Writes the Cerbos resource policies from your policy, and makes query plans with PlanResources.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/authz-cerbos</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/authz-cerbos" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/authz-cerbos"><code>@benchdog-ts/authz-cerbos</code> on npm</a></li>
+<li><a href="guide/authz/engines.md">Guide: Cerbos</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/authz-cerbos">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-openfga" data-host="openfga" data-palette-section="Works on › OpenFGA" aria-labelledby="servers-openfga-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/openfga.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-openfga-title">OpenFGA</h3>
+<p>Writes the OpenFGA model and tuples from your policy, and sends the roles as contextual tuples.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/authz @benchdog-ts/authz-openfga</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/authz @benchdog-ts/authz-openfga" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/authz-openfga"><code>@benchdog-ts/authz-openfga</code> on npm</a></li>
+<li><a href="guide/authz/engines.md">Guide: OpenFGA</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/authz-openfga">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-otel" data-host="otel" data-palette-section="Works on › OpenTelemetry" aria-labelledby="servers-otel-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/otel.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-otel-title">OpenTelemetry</h3>
+<p>Adds the Benchdog resource, redaction and flag checks to the OpenTelemetry SDK for Node.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/core @benchdog-ts/otel</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/core @benchdog-ts/otel" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/otel"><code>@benchdog-ts/otel</code> on npm</a></li>
+<li><a href="guide/observe/backends.md">Guide: OpenTelemetry</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/otel">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-openfeature" data-host="openfeature" data-palette-section="Works on › OpenFeature" aria-labelledby="servers-openfeature-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/openfeature.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-openfeature-title">OpenFeature</h3>
+<p>Gives OpenFeature providers that evaluate Benchdog flags on the server and in the browser.</p></div>
+<span class="wo-status is-ok">On npm · 0.7.0</span></div>
+<div class="wo-install"><code>pnpm add @benchdog-ts/openfeature @openfeature/server-sdk</code><button type="button" class="wo-copy" data-copy="pnpm add @benchdog-ts/openfeature @openfeature/server-sdk" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://www.npmjs.com/package/@benchdog-ts/openfeature"><code>@benchdog-ts/openfeature</code> on npm</a></li>
+<li><a href="guide/front-ends/openfeature.md">Guide: OpenFeature</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/packages/openfeature">Source</a></li>
+</ul>
+</section>
+<section class="wo-panel" id="servers-flipper" data-host="flipper" data-palette-section="Works on › Flipper" aria-labelledby="servers-flipper-title">
+<div class="wo-panel-head"><img src="https://ember-workbench.dev/images/hosts/flipper.svg" alt="" width="44" height="44" loading="lazy" decoding="async"><div><h3 id="servers-flipper-title">Flipper <span class="wo-lang">Ruby</span></h3>
+<p>Reads and writes Flipper data as a Benchdog store, and serves the Flipper HTTP API.</p></div>
+<span class="wo-status is-ok">On RubyGems · 0.1.0</span></div>
+<div class="wo-install"><code>bundle add benchdog-flipper</code><button type="button" class="wo-copy" data-copy="bundle add benchdog-flipper" hidden>Copy</button></div>
+<ul class="wo-links">
+<li><a href="https://rubygems.org/gems/benchdog-flipper"><code>benchdog-flipper</code> on RubyGems</a></li>
+<li><a href="guide/more/from-flipper.md">Guide: Flipper</a></li>
+<li><a href="https://github.com/joegaudet/benchdog/tree/main/ruby/benchdog-flipper">Source</a></li>
+</ul>
+</section>
+</div>
+</div>
+        <!-- /workbench-works-on -->
+        <h3>What is released</h3>
+        <p>The table gives the state of each part, with the spec and the front-end packages.</p>
         <div class="overflow-auto">
           <table>
             <thead>
@@ -1313,5 +1708,6 @@
 </div>
 </footer>
     <!-- /workbench-footer -->
+    <script src="workbench-works-on.js" defer></script>
   </body>
 </html>

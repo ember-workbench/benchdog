@@ -1,0 +1,2949 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Console workspace</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="prd:version" content="1">
+<!-- skillsaw:style --><link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InQiPgogIDx0aXRsZSBpZD0idCI+QmVuY2hkb2c8L3RpdGxlPgogIDxzdHlsZT4KICAgIC5hIHsgc3RvcC1jb2xvcjogIzIyYzU1ZTsgfQogICAgLmIgeyBzdG9wLWNvbG9yOiAjMTQ1MzJkOyB9CiAgICAuZCB7IGNvbG9yOiAjMDUyZTE2OyB9CiAgICBAbWVkaWEgKHByZWZlcnMtY29sb3Itc2NoZW1lOiBkYXJrKSB7CiAgICAgIC5hIHsgc3RvcC1jb2xvcjogIzRhZGU4MDsgfQogICAgICAuYiB7IHN0b3AtY29sb3I6ICMxNTgwM2Q7IH0KICAgICAgLmQgeyBjb2xvcjogIzA3MzkxYzsgfQogICAgfQogIDwvc3R5bGU+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3AgY2xhc3M9ImEiIG9mZnNldD0iMCIvPgogICAgICA8c3RvcCBjbGFzcz0iYiIgb2Zmc2V0PSIxIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPHJhZGlhbEdyYWRpZW50IGlkPSJoIiBjeD0iMTYiIGN5PSI0IiByPSI1NCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iMC4yNiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iciIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iMC42NSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjAuNCIgc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIwIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMC42IiBzdG9wLWNvbG9yPSIjMDAwIiBzdG9wLW9wYWNpdHk9IjAiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDAwIiBzdG9wLW9wYWNpdHk9IjAuMzQiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImYiIHgxPSIwIiB5MT0iMTIiIHgyPSIwIiB5Mj0iNTIiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZmIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2RjZmNlNyIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ibyIgeDE9IjAiIHkxPSIxMiIgeDI9IjAiIHkyPSI1MiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZGU2OGEiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZjU5ZTBiIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGZpbHRlciBpZD0icyIgeD0iLTIwJSIgeT0iLTIwJSIgd2lkdGg9IjE0MCUiIGhlaWdodD0iMTUwJSI+CiAgICAgIDxmZURyb3BTaGFkb3cgZHg9IjAiIGR5PSIxLjgiIHN0ZERldmlhdGlvbj0iMS41IiBmbG9vZC1jb2xvcj0iIzAwMCIgZmxvb2Qtb3BhY2l0eT0iMC4zIi8+CiAgICA8L2ZpbHRlcj4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9InVybCgjZykiLz4KICA8cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNoKSIvPgogIDxyZWN0IHg9IjAuNzUiIHk9IjAuNzUiIHdpZHRoPSI2Mi41IiBoZWlnaHQ9IjYyLjUiIHJ4PSIxMy4yNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3IpIiBzdHJva2Utd2lkdGg9IjEuNSIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xLjUgLTEuNzUpIj4KICAgIDxnIGZpbHRlcj0idXJsKCNzKSI+CiAgICAgIDxnIGNsYXNzPSJkIiBvcGFjaXR5PSIwLjg4Ij48ZyBpZD0iZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuMjEgMC4yNSkiPgogICAgICA8cmVjdCB4PSIxNiIgeT0iMjIiIHdpZHRoPSI1LjUiIGhlaWdodD0iMjMuNSIgcng9IjEuMyIgZmlsbD0iY3VycmVudENvbG9yIi8+CiAgICAgIDxyZWN0IHg9IjQyLjUiIHk9IjIyIiB3aWR0aD0iNS41IiBoZWlnaHQ9IjIzLjUiIHJ4PSIxLjMiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvZz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMC40MyAwLjUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuNjQgMC43NSkiLz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMC44NiAxKSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjA3IDEuMjUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuMjkgMS41KSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjUgMS43NSkiLz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS43MSAyKSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjkzIDIuMjUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIuMTQgMi41KSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyLjM2IDIuNzUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIuNTcgMykiLz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMi43OSAzLjI1KSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgzIDMuNSkiLz48ZyBpZD0iZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuMjEgMC4yNSkiPgogICAgICA8cGF0aCBkPSJNMTIgMzJoM3YxMy41aC0zYTIuNSAyLjUgMCAwIDEtMi41LTIuNXYtOC41YTIuNSAyLjUgMCAwIDEgMi41LTIuNVpNMjIuNSAzMmgxOXYxMy41aC0xOVpNNDkgMzJoM2EyLjUgMi41IDAgMCAxIDIuNSAyLjV2OC41YTIuNSAyLjUgMCAwIDEtMi41IDIuNWgtM1oiIGZpbGw9ImN1cnJlbnRDb2xvciIvPgogICAgICA8cmVjdCB4PSIyMi41IiB5PSIyNC41IiB3aWR0aD0iMTkiIGhlaWdodD0iNi41IiByeD0iMS41IiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L2c+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuNDMgMC41KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLjY0IDAuNzUpIi8+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuODYgMSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS4wNyAxLjI1KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjI5IDEuNSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS41IDEuNzUpIi8+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuNzEgMikiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS45MyAyLjI1KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyLjE0IDIuNSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMi4zNiAyLjc1KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyLjU3IDMpIi8+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIuNzkgMy4yNSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMyAzLjUpIi8+PC9nPgogICAgICA8cmVjdCB4PSIxNiIgeT0iMjIiIHdpZHRoPSI1LjUiIGhlaWdodD0iMjMuNSIgcng9IjEuMyIgZmlsbD0idXJsKCNvKSIvPgogICAgICA8cmVjdCB4PSI0Mi41IiB5PSIyMiIgd2lkdGg9IjUuNSIgaGVpZ2h0PSIyMy41IiByeD0iMS4zIiBmaWxsPSJ1cmwoI28pIi8+CiAgICAgIDxwYXRoIGQ9Ik0xMiAzMmgzdjEzLjVoLTNhMi41IDIuNSAwIDAgMS0yLjUtMi41di04LjVhMi41IDIuNSAwIDAgMSAyLjUtMi41Wk0yMi41IDMyaDE5djEzLjVoLTE5Wk00OSAzMmgzYTIuNSAyLjUgMCAwIDEgMi41IDIuNXY4LjVhMi41IDIuNSAwIDAgMS0yLjUgMi41aC0zWiIgZmlsbD0idXJsKCNmKSIvPgogICAgICA8cmVjdCB4PSIyMi41IiB5PSIyNC41IiB3aWR0aD0iMTkiIGhlaWdodD0iNi41IiByeD0iMS41IiBmaWxsPSJ1cmwoI2YpIi8+CiAgICA8L2c+CiAgICA8cGF0aCBjbGFzcz0iZCIgZD0iTTI1LjUgMzZoMTNNMjcgMzloMTBNMjUgNDJoMTRNMjUuNSAyNy44aDEzIiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLW9wYWNpdHk9IjAuMjYiIHN0cm9rZS13aWR0aD0iMC44IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMTcuNCAyNC4yaDIuN000My45IDI0LjJoMi43IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIwLjciIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPC9nPgo8L3N2Zz4="><script>
+// skillsaw embed mark. `skillsaw <kind> build` puts this script in the style block of each document
+// page, in the head, so it runs before the body. In a frame of the knowledge base viewer (?kb=1), it
+// marks the page as embedded and sets the theme of the viewer, so the first paint has both.
+// base.js does the rest of embed mode.
+(() => {
+  const query = new URLSearchParams(location.search);
+  if (query.get('kb') !== '1' || window.parent === window) return;
+  const root = document.documentElement;
+  root.setAttribute('data-sk-embed', '');
+  const theme = query.get('theme');
+  if (theme === 'dark' || theme === 'light') root.dataset.theme = theme;
+})();
+</script><style>
+:root{--accent:#15803d;--font-sans:-apple-system, "Segoe UI", system-ui, sans-serif;--font-serif:"Iowan Old Style", Georgia, serif;--font-mono:ui-monospace, "SF Mono", Menlo, monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--accent:#4ade80}}
+:root[data-theme="dark"]{--accent:#4ade80}
+/* skillsaw base styles. `skillsaw <kind> build` inlines this file into each artifact, after the
+   livery variables (--accent and the three font stacks). Each tint comes from --accent, so one
+   colour themes the page. Layout: a paper canvas, one document sheet, a sticky contents rail. */
+:root{
+  --paper:#f4f3f0;--surface:#ffffff;--surface-2:#faf9f7;--line:#eceae6;--line-strong:#dcdad5;
+  --muted:#5b5b5b;--text:#2e2e2e;--ink:#181818;
+  --accent-soft:color-mix(in oklab,var(--accent) 12%,var(--surface));
+  --accent-line:color-mix(in oklab,var(--accent) 38%,var(--surface));
+  --accent-strong:color-mix(in oklab,var(--accent) 86%,var(--ink));
+  --accent-ink:color-mix(in oklab,var(--accent) 62%,var(--ink));
+  --ok-bg:#e6f4ec;--ok:#157347;--warn-bg:#fbf1dd;--warn:#a05a12;--bad-bg:#fbeae8;--bad:#b42318;--info-bg:#e6eefb;--info:#1f5bb8;
+  --shadow-subtle:0 1px 0 rgba(24,24,24,.04),0 1px 2px rgba(24,24,24,.06);
+  --shadow-pop:0 1px 0 rgba(24,24,24,.06),0 12px 32px rgba(24,24,24,.12);
+  --focus-ring:0 0 0 2px var(--surface),0 0 0 4px var(--accent);
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;
+  --radius-sm:4px;--radius-md:8px;--radius-pill:9999px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#141416;--surface:#1f1f23;--surface-2:#18181b;--line:#2a2a2f;--line-strong:#3a3a42;
+  --muted:#a0a0a6;--text:#d4d4d8;--ink:#ededee;
+  --ok-bg:#16301f;--ok:#6fcf97;--warn-bg:#33240f;--warn:#e8a65e;--bad-bg:#3a1a18;--bad:#f28b82;--info-bg:#1c2a42;--info:#8db4f5;
+  --shadow-subtle:0 1px 2px rgba(0,0,0,.4);--shadow-pop:0 1px 0 rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.5);
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#141416;--surface:#1f1f23;--surface-2:#18181b;--line:#2a2a2f;--line-strong:#3a3a42;
+  --muted:#a0a0a6;--text:#d4d4d8;--ink:#ededee;
+  --ok-bg:#16301f;--ok:#6fcf97;--warn-bg:#33240f;--warn:#e8a65e;--bad-bg:#3a1a18;--bad:#f28b82;--info-bg:#1c2a42;--info:#8db4f5;
+  --shadow-subtle:0 1px 2px rgba(0,0,0,.4);--shadow-pop:0 1px 0 rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.5);
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--paper);color:var(--text);font:400 16px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
+
+.shell{max-width:1240px;margin:0 auto;padding-block:var(--space-8);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:240px minmax(0,1fr);gap:var(--space-8);align-items:start}
+.shell.single{grid-template-columns:minmax(0,1fr)}
+.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 72px);display:flex;flex-direction:column;gap:var(--space-1);max-height:calc(100vh - 96px);overflow-y:auto}
+@media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr);padding-block:var(--space-4)}.toc{display:none}}
+.toc .overline{margin-bottom:var(--space-2)}
+.toc a{font-size:14px;color:var(--text);text-decoration:none;padding:6px var(--space-3);border-radius:var(--radius-sm)}
+.toc a:hover{background:var(--accent-soft);color:var(--accent-strong)}
+.toc a.sub{padding-left:var(--space-6);font-size:13px}
+.toc a.on{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.toc a:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+
+.sheet{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-subtle);padding:var(--space-12) var(--space-12) var(--space-10);min-width:0}
+@media (max-width:640px){.sheet{padding:var(--space-6) var(--space-4)}}
+.sheet section>*{max-width:740px}
+.sheet section>.wide,.sheet section>figure,.sheet section>.table-wrap,.sheet section>.grid,.sheet section>.tabs,.sheet section>.tab-panel{max-width:none}
+
+/* top bar: the livery logo, the crumbs, the search and the light / dark toggle (base.js) */
+.sk-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:var(--space-4);padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--surface);border-bottom:1px solid var(--line)}
+.sk-tools{display:flex;align-items:center;gap:var(--space-3);margin-left:auto}
+.sk-tools input{width:min(220px,40vw);height:32px;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--paper,var(--surface));color:var(--ink);font:inherit;font-size:14px}
+/* a phone: the buttons go on a second row, so the breadcrumb keeps the width of the bar */
+@media (max-width:640px){.sk-tools input{display:none}.sk-top{flex-wrap:wrap;row-gap:var(--space-2)}.sk-id{flex:1 1 0}.sk-tools{flex:1 0 100%;justify-content:flex-end}}
+.brand-logo{display:inline-flex;align-items:center;flex:0 0 auto;text-decoration:none}
+.brand-mark{display:inline-flex}
+.brand-mark svg,.brand-mark img{height:36px;width:auto;display:block}
+.sk-id{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;min-height:36px}
+.sk-wordmark{font-weight:700;font-size:20px;line-height:1.15;letter-spacing:-.02em;color:var(--ink);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk-wordmark:hover{color:var(--accent-strong)}
+.sk-top .sk-crumbs{max-width:none;margin:0;padding:0;min-width:0;font-size:13px}
+.brand-name{font-weight:700;font-size:16px;letter-spacing:-.01em;color:var(--ink);white-space:nowrap}
+/* the tree of pages in nav.toc (base.js) */
+.sk-tree,.sk-tree ul{list-style:none;margin:0;padding:0}
+.sk-group{margin:0 0 var(--space-4)}
+.sk-group-title{font:600 12px/1.6 var(--font-mono);color:var(--muted);padding:2px var(--space-3)}
+.toc .sk-tree a{display:block;padding:4px var(--space-3);font-size:14px;overflow-wrap:anywhere}
+.toc .sk-tree a.sk-project-link{font-weight:600}
+.sk-project>ul{margin:2px 0 var(--space-2) var(--space-3);padding-left:var(--space-2);border-left:1px solid var(--line)}
+.toc .sk-doc>a{font-size:13px;color:var(--muted)}
+.sk-doc b{font:500 11px/1.4 var(--font-mono);color:var(--accent-ink);margin-right:6px}
+.toc .sk-tree a[aria-current]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.sk-sections{margin:2px 0 var(--space-2) var(--space-3);border-left:1px solid var(--line)}
+.toc .sk-sections a{font-size:13px;padding:3px var(--space-3)}
+.theme-toggle,.md-toggle,.md-actions button{font:500 13px/1 var(--font-sans);color:var(--text);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-pill);padding:7px 12px;cursor:pointer;white-space:nowrap}
+.theme-toggle:hover,.md-toggle:hover,.md-actions button:hover{border-color:var(--accent-line);color:var(--accent-strong)}
+.md-toggle[aria-expanded="true"]{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-ink)}
+
+/* Markdown of the page: closed until the reader opens it with the button in the top bar */
+.md-panel{margin:0 0 var(--space-8);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--surface-2);overflow:hidden}
+.md-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2) var(--space-4);padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}
+.md-bar p{margin:0;font-size:13px;color:var(--muted)}
+.md-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.md-said{font-size:13px;color:var(--muted)}
+.md-text{margin:0;border:0;border-radius:0;background:none;max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.overline{font:500 12px/1.5 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:32px;line-height:1.25;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin:var(--space-2) 0 var(--space-3);text-wrap:balance}
+h2{font-size:24px;line-height:1.3;font-weight:600;color:var(--ink);margin:var(--space-12) 0 var(--space-3);padding-top:var(--space-8);border-top:1px solid var(--line);text-wrap:balance;scroll-margin-top:var(--space-6)}
+h3{font-size:19px;line-height:1.4;font-weight:600;color:var(--ink);margin:var(--space-8) 0 var(--space-2);text-wrap:balance;scroll-margin-top:var(--space-6)}
+h4{font-size:15px;line-height:1.4;font-weight:600;color:var(--ink);margin:var(--space-6) 0 var(--space-2)}
+p,li{margin:0 0 var(--space-4)}
+li{margin-bottom:var(--space-2)}
+strong{color:var(--ink);font-weight:600}
+a{color:var(--accent-strong)}
+a:hover{color:var(--accent-ink)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:none;box-shadow:var(--focus-ring);border-radius:var(--radius-sm)}
+code{font:400 .86em/1.4 var(--font-mono);background:var(--line);color:var(--ink);padding:1px 5px;border-radius:var(--radius-sm);overflow-wrap:anywhere}
+pre{font:400 13px/1.5 var(--font-mono);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);overflow-x:auto}
+pre code{background:none;padding:0;overflow-wrap:normal}
+.lead{font-size:18px;color:var(--text)}
+.foot{margin-top:var(--space-12);padding-top:var(--space-4);border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+
+/* header metadata */
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--space-3) var(--space-6);margin:var(--space-6) 0 0;padding:var(--space-4) 0 0;border-top:1px solid var(--line)}
+.meta div{min-width:0}
+.meta dt{font:500 11px/1.5 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.meta dd{margin:2px 0 0;font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.meta dd a{display:inline-block;margin-right:var(--space-2)}
+
+/* status tags: put data-status on the tag's parent */
+.tag{display:inline-block;font-size:12px;line-height:1.5;padding:1px 10px;border-radius:24px;white-space:nowrap;font-weight:600;background:var(--line);color:var(--text)}
+[data-status="in-review"] .tag,[data-status="proposed"] .tag,[data-status="open"] .tag{background:var(--info-bg);color:var(--info)}
+[data-status="approved"] .tag{background:var(--accent-soft);color:var(--accent-ink)}
+[data-status="building"] .tag,[data-status="warn"] .tag,[data-status="closed"] .tag{background:var(--warn-bg);color:var(--warn)}
+[data-status="shipped"] .tag,[data-status="accepted"] .tag,[data-status="applied"] .tag,[data-status="pass"] .tag,[data-status="up"] .tag{background:var(--ok-bg);color:var(--ok)}
+[data-status="superseded"] .tag,[data-status="fail"] .tag,[data-status="down"] .tag{background:var(--bad-bg);color:var(--bad)}
+
+/* callouts and state markers */
+.state{display:inline-block;font:500 11px/1.5 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;padding:1px 8px;border-radius:var(--radius-sm);vertical-align:2px;margin-right:var(--space-2)}
+.state.current{background:var(--line);color:var(--muted)}
+.state.proposed{background:var(--accent-soft);color:var(--accent-strong)}
+.callout{border:1px solid var(--line-strong);border-left:4px solid var(--accent);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);margin:var(--space-4) 0;background:var(--surface-2)}
+.callout.warn{border-left-color:var(--warn)}
+.callout.bad{border-left-color:var(--bad)}
+.callout.ok{border-left-color:var(--ok)}
+.callout>:last-child{margin-bottom:0}
+
+/* tables */
+.table-wrap{overflow-x:auto;border:1px solid var(--line-strong);border-radius:var(--radius-md);margin:var(--space-4) 0 var(--space-6)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{background:var(--surface-2);color:var(--muted);font-weight:600;text-align:left;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line-strong);white-space:nowrap}
+td{padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line);vertical-align:top;color:var(--text)}
+tr:last-child td{border-bottom:0}
+td.num,th.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* The interview record on a phone: each row is a small card, with the question, then the answer,
+   then the source. Three columns do not fit in 390 px. */
+@media (max-width:640px){
+  table.interview,table.interview tbody,table.interview tr,table.interview td{display:block}
+  table.interview thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  table.interview tr{padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}
+  table.interview tr:last-child{border-bottom:0}
+  table.interview td{padding:0;border:0;overflow-wrap:anywhere}
+  table.interview td:first-child{font-weight:600;color:var(--ink);margin-bottom:var(--space-1)}
+  table.interview td:nth-child(3){margin-top:var(--space-2);font-size:13px;color:var(--muted)}
+  table.interview td:nth-child(3)::before{content:"Source: ";font-weight:600}
+}
+
+/* cards and grids */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--space-3);margin:var(--space-4) 0 var(--space-6)}
+.card{border:1px solid var(--line-strong);border-radius:var(--radius-md);padding:var(--space-4);background:var(--surface);min-width:0;scroll-margin-top:var(--space-6)}
+.card>:last-child{margin-bottom:0}
+.card h3,.card h4{margin-top:0}
+.card:target{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.id{font:600 12px/1.5 var(--font-mono);background:var(--accent-soft);color:var(--accent-ink);padding:2px 8px;border-radius:var(--radius-sm);margin-right:var(--space-2);vertical-align:1px;white-space:nowrap}
+
+/* tabs: .tabs > button[data-tab="x"], then .tab-panel[data-tab="x"] */
+.tabs{display:flex;flex-wrap:wrap;gap:var(--space-1);border-bottom:1px solid var(--line-strong);margin:var(--space-6) 0 var(--space-4)}
+.tabs button{font:500 14px/1 var(--font-sans);color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:10px 12px;margin-bottom:-1px;cursor:pointer}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected="true"]{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:600}
+
+/* form controls for filters */
+.filter,select.filter{font:400 14px/1.4 var(--font-sans);color:var(--ink);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-md);padding:8px 12px;max-width:100%}
+
+figure{margin:var(--space-6) 0}
+figcaption{font-size:13px;color:var(--muted);margin-top:var(--space-2)}
+img{max-width:100%;height:auto}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+/* The share control (share.js): the Share button of the header, its panel and the link buttons. */
+.sk-has-share{position:relative;padding-right:112px}
+.sk-share{position:absolute;top:0;right:0;z-index:15}
+.sk-share.in-bar{position:relative}
+.sk-share-btn{font:500 13px/1 var(--font-sans);color:#fff;background:var(--accent-strong);border:1px solid var(--accent-strong);border-radius:var(--radius-pill);padding:7px 14px;cursor:pointer;white-space:nowrap}
+.sk-share-btn::before{content:"\2197\00a0"}
+.sk-share-btn:hover{background:var(--accent-ink);border-color:var(--accent-ink)}
+.sk-share-btn:focus-visible,.sk-share-panel button:focus-visible,.sk-part-link:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.sk-share-panel{position:absolute;right:0;top:calc(100% + 8px);width:min(420px,calc(100vw - 32px));padding:var(--space-4);background:var(--surface);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--radius-md);box-shadow:var(--shadow-pop);font:400 14px/1.4 var(--font-sans);text-align:left;letter-spacing:normal;text-transform:none}
+.sk-share-title{margin:0 0 var(--space-2);font-weight:600;color:var(--ink)}
+.sk-share-label{display:block;margin-top:var(--space-3);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.sk-share-who{margin:2px 0 var(--space-1);font-size:12px;color:var(--muted)}
+.sk-share-row{display:flex;gap:var(--space-2)}
+.sk-share-panel input{flex:1;min-width:0;width:100%;font:12.5px/1.4 var(--font-mono);padding:6px 8px;color:var(--text);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:var(--radius-sm)}
+.sk-share-panel button{font:500 13px/1 var(--font-sans);color:var(--text);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:6px 10px;cursor:pointer}
+.sk-share-panel button:hover{border-color:var(--accent-line);color:var(--accent-strong)}
+.sk-share-md{display:block;width:100%;margin-top:var(--space-3)}
+.sk-share-mdtext{margin-top:var(--space-2)}
+.sk-share-none,.sk-share-claude{margin:var(--space-2) 0 0;color:var(--muted)}
+.sk-share-said{margin:var(--space-2) 0 0;min-height:1.2em;font-size:13px;color:var(--accent-ink)}
+.sk-part-link{display:inline-flex;align-items:center;justify-content:center;width:1.4em;height:1.4em;margin-left:.35em;vertical-align:middle;font:500 .7em/1 var(--font-sans);color:var(--accent-strong);text-decoration:none;border-radius:var(--radius-sm);opacity:0;transition:opacity .15s}
+.sk-part-link::before{content:"#"}
+:is(h2,h3,summary):hover>.sk-part-link,.sk-part-link:focus-visible{opacity:1}
+.sk-part-link:hover{background:var(--accent-soft)}
+@media (hover:none){.sk-part-link{opacity:.6}}
+.sk-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;max-width:min(560px,calc(100vw - 32px));padding:10px 14px;background:var(--ink);color:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-pop);font:400 14px/1.4 var(--font-sans);opacity:0;pointer-events:none;transition:opacity .15s}
+.sk-toast.on{opacity:1;pointer-events:auto}
+.sk-toast-field{display:block;width:100%;margin-top:var(--space-2);font:12.5px/1.4 var(--font-mono);padding:6px 8px;border:0;border-radius:var(--radius-sm)}
+@media (max-width:640px){.sk-has-share{padding-right:0}.sk-has-share .sk-share{position:relative;display:flex;justify-content:flex-end;margin-bottom:var(--space-2)}}
+/* embed mode: a page in a frame of the knowledge base viewer (base.js, embed-head.js) */
+[data-sk-embed] .sk-top,[data-sk-embed] nav.toc{display:none!important}
+[data-sk-embed] .shell{grid-template-columns:minmax(0,1fr);max-width:1080px}
+@media print{.toc,.sk-top,.md-panel,.tabs,.sk-share,.sk-part-link,.sk-toast{display:none}.shell{display:block;padding:0}.sheet{border:0;box-shadow:none;padding:0}body{background:#fff}}
+
+/* PRD and ADR styles. `skillsaw prd build` and `skillsaw adr build` inline this file after base.css.
+   It has only the parts that base.css does not have. Colour comes from the base variables, so the
+   livery of the host repo themes each part. */
+
+/* state marker of a section heading: <h2 data-state="current">. The text is not in the DOM, so the
+   contents rail shows the heading only. */
+h2[data-state]::before{display:inline-block;font:500 11px/1.5 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;padding:1px 8px;border-radius:var(--radius-sm);vertical-align:4px;margin-right:var(--space-2)}
+h2[data-state="current"]::before{content:"As-is";background:var(--line);color:var(--muted)}
+h2[data-state="proposed"]::before{content:"To-be";background:var(--accent-soft);color:var(--accent-strong)}
+[data-status="rejected"] .tag,[data-status="deprecated"] .tag{background:var(--line);color:var(--text)}
+
+/* cards: requirements, work items, future work, decisions */
+.req,.work,.future,.decision{border:1px solid var(--line-strong);border-radius:var(--radius-md);padding:var(--space-4);margin:0 0 var(--space-3);scroll-margin-top:var(--space-6)}
+.req h3,.work h3,.future h3,.decision h3,.prior h3{margin:0 0 var(--space-2);font-size:16px}
+.req:target,.work:target,.future:target,.decision:target{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.req-id,.future-id,.decision-id,.work-id{font:600 12px/1.5 var(--font-mono);background:var(--accent-soft);color:var(--accent-ink);padding:2px 8px;border-radius:var(--radius-sm);margin-right:var(--space-2);vertical-align:1px}
+.work-id{background:var(--line);color:var(--ink)}
+.ac{list-style:none;padding:0;margin:var(--space-2) 0 0;display:grid;gap:var(--space-2)}
+/* Gherkin: one step on each line, with the keywords in one column */
+.ac li{margin:0;padding:var(--space-2) var(--space-3);background:var(--surface-2);border-radius:var(--radius-sm);font-size:14px;line-height:1.7}
+.ac b{display:inline-block;width:4.2em;font:600 11px/1.5 var(--font-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--accent-strong)}
+.work>p,.future>p{margin-bottom:var(--space-3)}
+.work-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:var(--space-2) var(--space-4);margin:0;padding-top:var(--space-3);border-top:1px solid var(--line)}
+.work-meta div{min-width:0}
+.work-meta dt{font:500 11px/1.5 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.work-meta dd{margin:2px 0 0;font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.work-new{color:var(--muted)}
+.future .decides{padding:var(--space-2) var(--space-3);background:var(--surface-2);border-radius:var(--radius-sm)}
+
+/* diagrams */
+figure.uml{margin:var(--space-6) 0 var(--space-8);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface-2);overflow:hidden}
+figure.uml>figcaption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2) var(--space-4);margin:0;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line);background:var(--surface)}
+.uml-title{font-size:15px;font-weight:600;color:var(--ink)}
+.uml-bar{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+.uml-group{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--radius-md);overflow:hidden}
+.uml-bar button{font:500 13px/1 var(--font-sans);color:var(--text);background:var(--surface);border:0;padding:7px 10px;cursor:pointer;min-width:32px}
+.uml-group button+button{border-left:1px solid var(--line-strong)}
+.uml-bar button:hover{background:var(--accent-soft);color:var(--accent-ink)}
+.uml-bar button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
+.uml-step-label{font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uml-body{display:grid;grid-template-columns:minmax(0,1fr)}
+.uml-view{position:relative;overflow:hidden;min-height:160px;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.uml-view.dragging{cursor:grabbing}
+.uml-view svg{display:block;transform-origin:0 0;max-width:none!important}
+.uml-hint{margin-left:auto;font-style:normal;color:var(--muted)}
+.uml-error{padding:var(--space-4);color:var(--bad);background:var(--bad-bg);font:13px/1.5 var(--font-mono);white-space:pre-wrap}
+.uml-legend{display:flex;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-2) var(--space-4);border-top:1px solid var(--line);font-size:12px;color:var(--text);background:var(--surface)}
+.uml-legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:2px solid currentColor}
+.uml-legend .added{color:var(--ok)}
+.uml-legend .changed{color:var(--warn)}
+.uml-legend .removed{color:var(--bad)}
+.uml-legend .linked{color:var(--accent-strong)}
+.uml-legend .missing{color:var(--bad);font-weight:600}
+.uml-legend .linked::before,.uml-legend .missing::before{border-radius:50%}
+
+/* each element opens its explanation; an element with no explanation has a red glow, so that the author sees it */
+.uml-hit{cursor:pointer}
+.uml-hit:hover,.uml-hit.uml-hover,.uml-hit:focus,.uml-hit.uml-sel{outline:none;filter:drop-shadow(0 0 5px var(--accent))}
+.uml-hit.uml-missing{filter:drop-shadow(0 0 2px var(--bad))}
+.uml-panel.is-missing h4 span,.uml-panel.is-missing p{color:var(--bad)}
+.uml-tip{position:fixed;z-index:30;max-width:280px;pointer-events:none;background:var(--ink);color:var(--surface);font-size:12px;line-height:1.4;padding:6px 8px;border-radius:var(--radius-sm);box-shadow:var(--shadow-pop)}
+.uml-tip b{display:block;font-size:13px}
+.uml-panel{border-top:1px solid var(--line);background:var(--surface);padding:var(--space-4);font-size:14px}
+.uml-panel h4{margin:0 0 var(--space-2);font-size:15px;color:var(--ink);display:flex;justify-content:space-between;gap:var(--space-3)}
+.uml-panel h4 button{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);cursor:pointer}
+.uml-panel p{margin:0 0 var(--space-2)}
+.uml-panel .why{border-left:3px solid var(--accent);padding-left:var(--space-3)}
+.uml-panel .chips{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-2) 0 0;padding:0;list-style:none}
+.uml-panel .chips li{margin:0}
+
+/* sequence steps */
+.uml-dim{opacity:.2;transition:opacity .15s}
+.uml-dim.uml-hover{opacity:.9}
+.uml-now{stroke:var(--accent)!important;stroke-width:2.5px!important}
+text.uml-now,.uml-now text{fill:var(--accent)!important;stroke:none!important;font-weight:600}
+
+/* full screen: a class, not the Fullscreen API, so that phones and embedded viewers work the same */
+figure.uml.is-full{position:fixed;inset:0;z-index:20;margin:0;border-radius:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+figure.uml.is-full .uml-body{flex:1;min-height:0}
+figure.uml.is-full .uml-body:has(.uml-panel:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,320px)}
+figure.uml.is-full .uml-view{max-height:none;height:100%;touch-action:none}
+figure.uml.is-full .uml-panel{border-top:0;border-left:1px solid var(--line);overflow-y:auto}
+@media (max-width:640px){
+  figure.uml.is-full .uml-body:has(.uml-panel:not([hidden])){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,40%)}
+  figure.uml.is-full .uml-panel{border-left:0;border-top:1px solid var(--line)}
+}
+/* ER entities and classes that prd.js marks from the current and proposed sources */
+.uml-view g.uml-diff-added :is(rect,path,polygon){stroke:var(--ok)!important;stroke-width:2.5px!important}
+.uml-view g.uml-diff-changed :is(rect,path,polygon){stroke:var(--warn)!important;stroke-width:2.5px!important}
+.uml-view g.uml-diff-removed :is(rect,path,polygon){stroke:var(--bad)!important;stroke-width:2.5px!important;stroke-dasharray:5 4}
+/* the work items are a gantt chart with no real dates, so the axis labels are hidden */
+figure.work-graph .tick text{display:none}
+
+/* compliance regimes: the Applies tag follows data-applies of the row */
+[data-applies="yes"] .tag{background:var(--warn-bg);color:var(--warn)}
+[data-applies="no"] .tag{background:var(--line);color:var(--text)}
+[data-applies="tbd"] .tag{background:var(--bad-bg);color:var(--bad)}
+table.regimes td:first-child{font-weight:600;color:var(--ink);white-space:nowrap}
+
+/* user interface: before and after screens, each an image or a mock-up page in a frame */
+figure.screen{margin:var(--space-6) 0 var(--space-8);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface-2);overflow:hidden}
+figure.screen>.screen-title{display:block;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line);background:var(--surface);font-size:15px;font-weight:600;color:var(--ink)}
+.screen-states{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);padding:var(--space-4)}
+.screen-state{min-width:0;display:grid;gap:var(--space-2);align-content:start}
+.screen-state::before{font:500 11px/1.5 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.screen-state[data-state="current"]::before{content:"Before"}
+.screen-state[data-state="proposed"]::before{content:"After";color:var(--accent-strong)}
+.screen-state[data-state="proposed"]:only-child::before{content:"Proposed"}
+.screen-state img,.prior img{display:block;max-width:100%;height:auto;border:1px solid var(--line-strong);border-radius:var(--radius-md)}
+.screen-state iframe,.prior iframe{display:block;width:100%;aspect-ratio:16 / 10;border:1px solid var(--line-strong);border-radius:var(--radius-md);background:#fff}
+.screen-state iframe[data-shape="phone"],.prior iframe[data-shape="phone"]{width:min(100%,390px);aspect-ratio:9 / 19;justify-self:center}
+.screen ol.pins{margin:0;padding:var(--space-3) var(--space-4) var(--space-3) var(--space-10);border-top:1px solid var(--line);background:var(--surface);font-size:14px}
+.screen ol.pins li{margin:0 0 var(--space-1)}
+.screen ol.pins li::marker{font-weight:700;color:var(--accent-strong)}
+
+/* link to the walkthrough */
+a.walkthrough{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-1) var(--space-3);margin:var(--space-4) 0;padding:var(--space-3) var(--space-4);border:1px solid var(--accent-line);border-radius:var(--radius-md);background:var(--accent-soft);color:var(--accent-ink);font-weight:600;text-decoration:none}
+a.walkthrough::after{content:"Open \2197";margin-left:auto;font-size:13px;color:var(--accent-strong)}
+a.walkthrough span{font-weight:400;font-size:14px;color:var(--text)}
+a.walkthrough[href=""]{pointer-events:none;border-style:dashed;background:transparent}
+a.walkthrough[href=""]::after{content:"Not made yet";color:var(--muted)}
+
+/* prior art */
+.priors{display:grid;gap:var(--space-3);margin:var(--space-4) 0}
+.prior{border:1px solid var(--line-strong);border-radius:var(--radius-md);padding:var(--space-4);min-width:0}
+.prior p{margin:0 0 var(--space-2);font-size:14px}
+.prior p:last-child{margin-bottom:0}
+.prior-where{font-size:13px;color:var(--muted)}
+.prior-shot{margin:0 0 var(--space-3)}
+.prior .source{font-size:13px}
+.prior[data-kind]::before{display:inline-block;margin-bottom:var(--space-2);font:500 11px/1.5 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;padding:1px 8px;border-radius:var(--radius-pill);background:var(--line);color:var(--text)}
+.prior[data-kind="competitor"]::before{content:"Competitor"}
+.prior[data-kind="standard"]::before{content:"UX standard"}
+
+/* alternatives: one card for each decision, with the chosen option marked */
+.decision[data-kind]::before{content:attr(data-kind);float:right;font:500 11px/1.5 var(--font-sans);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border:1px solid var(--line-strong);border-radius:var(--radius-pill);padding:1px 8px}
+table.options td:first-child{font-weight:500}
+table.options tr.chosen td{background:var(--accent-soft);color:var(--ink)}
+table.options tr.chosen td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+table.options tr.chosen td:first-child::after{content:"Chosen";margin-left:var(--space-2);font:600 11px/1.5 var(--font-sans);background:var(--accent);color:var(--surface);padding:1px 8px;border-radius:var(--radius-pill);vertical-align:1px}
+table.options tr.do-nothing td{color:var(--muted)}
+.decision .revisit,.decision .adr,.decision .review{margin:var(--space-2) 0 0;font-size:14px;color:var(--text)}
+
+/* data model and API: an endpoint opens to its semantics and its request and response */
+.data-model,.api,.frontend{margin:var(--space-6) 0 0}
+details.endpoint{border:1px solid var(--line-strong);border-radius:var(--radius-md);margin:0 0 var(--space-2);scroll-margin-top:var(--space-6)}
+details.endpoint>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2) var(--space-3);padding:var(--space-3) var(--space-4);cursor:pointer;list-style:none}
+details.endpoint>summary::-webkit-details-marker{display:none}
+details.endpoint>summary::before{content:"▸";color:var(--muted);transition:transform .15s}
+details.endpoint[open]>summary::before{transform:rotate(90deg)}
+details.endpoint>summary:focus-visible{outline:none;box-shadow:var(--focus-ring);border-radius:var(--radius-md)}
+details.endpoint .method{font:600 12px/1.5 var(--font-mono);padding:1px 8px;border-radius:var(--radius-sm);background:var(--line);color:var(--text)}
+details.endpoint[data-change="added"] .method{background:var(--ok-bg);color:var(--ok)}
+details.endpoint[data-change="changed"] .method{background:var(--warn-bg);color:var(--warn)}
+details.endpoint[data-change="removed"] .method{background:var(--bad-bg);color:var(--bad)}
+details.endpoint[data-change="removed"] .route{text-decoration:line-through}
+details.endpoint[data-change="removed"] .signature{text-decoration:line-through}
+details.endpoint .signature,details.endpoint .route{font:500 13px/1.5 var(--font-mono);color:var(--ink);background:none;padding:0;overflow-wrap:anywhere}
+details.endpoint .purpose{color:var(--muted);font-size:14px}
+details.endpoint>summary::after{margin-left:auto;font:500 11px/1.5 var(--font-sans);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+details.endpoint[data-change="added"]>summary::after{content:"Added"}
+details.endpoint[data-change="changed"]>summary::after{content:"Changed"}
+details.endpoint[data-change="removed"]>summary::after{content:"Removed"}
+details.endpoint>:not(summary){padding:0 var(--space-4) var(--space-4)}
+details.endpoint .exchange{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--space-3)}
+details.endpoint pre{margin:var(--space-1) 0 0;padding:var(--space-3);border-radius:var(--radius-sm);font:12px/1.6 var(--font-mono);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+details.endpoint ins{text-decoration:none;background:var(--ok-bg);color:var(--ok)}
+details.endpoint del{background:var(--bad-bg);color:var(--bad)}
+
+dl.glossary{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:var(--space-2) var(--space-6);margin:0}
+dl.glossary div{display:contents}
+dl.glossary dt{font-weight:600;color:var(--ink)}
+dl.glossary dd{margin:0;color:var(--text)}
+@media (max-width:600px){dl.glossary{grid-template-columns:1fr}dl.glossary dd{margin-bottom:var(--space-2)}}
+
+/* interview record */
+table.interview td:first-child{color:var(--ink)}
+@media (min-width:641px){table.interview td:first-child{width:45%}}
+ul.assumptions li::marker{color:var(--accent-strong)}
+@media print{figure.uml .uml-bar,.uml-hint{display:none}}
+.decision .review[data-state="in-review"]::before{content:"In review";display:inline-block;font:600 11px/1.5 var(--font-sans);text-transform:uppercase;letter-spacing:.06em;background:var(--info-bg);color:var(--info);border-radius:var(--radius-pill);padding:0 8px;margin-right:var(--space-2)}
+</style><!-- /skillsaw:style --><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li><li><a href="https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#group-dashboard">Dashboard</a></li><li><span aria-current="page">Console workspace</span></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"prd/2026-12-07-console-workspace","kb":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html","status":"Building","state":"building"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html","status":"Shipped","state":"shipped"},{"key":"adr/0001-log-search-text-index","label":"ADR","title":"Log search uses a ClickHouse text index","href":"https://ember-workbench.dev/benchdog/docs/adr/0001-log-search-text-index/index.html","status":"Accepted","state":"accepted"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html","status":"Draft","state":"draft"}]},{"title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html","status":"Draft","state":"draft"}]}]},{"title":"Dashboard","projects":[{"title":"Console workspace","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-07-console-workspace","docs":[{"key":"prd/2026-12-07-console-workspace","label":"PRD","title":"Console workspace","href":"#","status":"Approved","state":"approved"},{"key":"prd/2026-12-09-console-api-data","label":"PRD","title":"Console API data","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html","status":"Draft","state":"draft"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"prd/2026-12-07-console-workspace","title":"Console workspace","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html"}]}</script><!-- /skillsaw:crumbs -->
+
+<div class="shell">
+<nav class="toc" aria-label="Contents"></nav>
+<main class="sheet">
+
+<header>
+  <div class="overline">Product requirements</div>
+  <h1>Console workspace</h1>
+  <p class="lead">Each dashboard page becomes a list in the centre and an inspector at the right. The person who triages a flag or an issue does not leave the list.</p>
+  <dl class="meta">
+    <div><dt>Status</dt><dd data-meta="status" data-status="approved"><span class="tag">Approved</span></dd></div>
+    <div><dt>Owner</dt><dd data-meta="owner">Joe Gaudet</dd></div>
+    <div><dt>Created</dt><dd data-meta="created"><time>2026-12-07</time></dd></div>
+    <div><dt>Updated</dt><dd data-meta="updated"><time>2026-12-07</time></dd></div>
+    <div><dt>One-pager</dt><dd data-meta="one-pager"><a href="https://claude.ai/artifact/HkHdQAPktfxQvc2RZea3rE">Design canvas: three options and the Option A walkthrough</a></dd></div>
+    <div><dt>Related</dt><dd data-meta="related"><a href="../2026-12-01-benchdog-plan/index.html">Benchdog plan</a> (FR-19, FR-20)</dd></div>
+  </dl>
+</header>
+
+<section id="summary">
+  <h2>Summary</h2>
+  <p>Today a list page and a detail page are two routes, so each look at a row is a page load and a step back. This PRD puts a Joinery <code>Inspector</code> beside each list. A click shows the row at the right, the URL keeps the selection, and ↵ opens the full page. It adds a ⌘K command menu, and four small features that use data the API gives today. It has 9 functional and 3 non-functional requirements. The part with the most risk is the move of 20 pages without a break in the acceptance tests.</p>
+</section>
+
+<section id="glossary">
+  <h2>Glossary</h2>
+  <dl class="glossary">
+    <div><dt>Inspector</dt><dd>The pane at the right of the centre pane: the Joinery <code>Inspector</code>, a sheet below 768 px.</dd></div>
+    <div><dt>Selection</dt><dd>The row that the inspector shows. The <code>sel</code> query parameter of the page holds its id.</dd></div>
+    <div><dt>Suspect change</dt><dd>A flag change in the audit log in the 60 minutes before an issue was first seen.</dd></div>
+  </dl>
+</section>
+
+<section id="problem">
+  <h2>Problem and context</h2>
+  <p>The dashboard has 20 pages. To compare two issues, a person opens one, goes back, and opens the other. The detail of a flag, an issue or a trace is on another route, so the list state is lost. The design review on the <a href="https://claude.ai/artifact/HkHdQAPktfxQvc2RZea3rE">design canvas</a> compared three three-pane layouts. Joe chose Option A, the console, on 2026-12-07.</p>
+</section>
+
+<section id="goals">
+  <h2>Goals and non-goals</h2>
+  <h3 id="goals-in">Goals</h3>
+  <ul>
+    <li>Each list page opens a row in an inspector with one click or ↵, and keeps the list in view.</li>
+    <li>A link copied from the address bar opens the same row in the inspector.</li>
+    <li>⌘K goes to each of the 17 pages, and to a flag or an issue by name.</li>
+    <li>Each page matches its board on the Option A canvas, in the light and the dark theme.</li>
+  </ul>
+  <h3 id="goals-out">Non-goals</h3>
+  <ul>
+    <li>No change to FR-20 (the four groups and their order). FR-19 (the live banner) changes only its look: it becomes the full-width bar of the canvas.</li>
+    <li>No new admin API endpoint or field in WI-1…WI-14. FW-3…FW-5 list the board features that need one.</li>
+    <li>No change to the guide or to the marketing site.</li>
+  </ul>
+</section>
+
+<section id="customers">
+  <h2>Customers</h2>
+  <ul class="customers" data-customers="all">
+    <li>Every team that runs the dashboard: the same pages, with the detail beside the list.</li>
+  </ul>
+</section>
+
+<section id="stakeholders">
+  <h2>Internal stakeholders</h2>
+  <p>Joe Gaudet (owner and reviewer).</p>
+</section>
+
+<section id="users">
+  <h2>Users and scenarios</h2>
+  <p>An on-call engineer goes from a new issue to the flag change before it. Then the engineer opens the replay and the trace, and rejects the next rollout step. A release manager reviews the pending approvals one after the other with J and K. A privacy admin reads the audit entry of a data request.</p>
+</section>
+
+<section id="current-state">
+  <h2 data-state="current">Current state</h2>
+  <p>The shell is a Joinery <code>AppShell</code> with the sidebar of FR-20 (<code class="path">apps/dashboard/app/components/dashboard-shell.gts:1</code>). A list page links each row to a detail route (<code class="path">apps/dashboard/app/router.ts:1</code>). The grids use <code>DataGrid</code>, which calls <code>onRowActivate</code> on a click or on Enter (<code class="path">apps/dashboard/app/components/data-grid.gts:33</code>).</p>
+  <figure class="uml" id="fig-current-flow" data-title="From a list to a detail today">
+    <script type="text/x-mermaid">
+      flowchart LR
+        L[List route] -->|row click| D[Detail route]
+        D -->|back| L
+    </script>
+    <script type="application/json" class="uml-details">
+      {"L": {"title": "List route", "summary": "Issues, Traces, Logs and others", "body": "A grid of rows. A row links to its detail route.", "paths": ["apps/dashboard/app/templates/issues.gts:1"]},
+       "D": {"title": "Detail route", "summary": "Issue, Trace, Replay, Flag", "body": "A full page. The list is gone until the person goes back.", "paths": ["apps/dashboard/app/templates/issue.gts:1"]}}
+    </script>
+  </figure>
+  <h3 id="keep">Keep: what the build has and the boards do not</h3>
+  <p>The boards leave out these features. They stay. Flag page: the kill switch, Promote to production, Check an actor, the Owner card, the percentage-of-time gate, code references with the editor picker, History. Issue page: the Code links box and “Caused by”. Replay: the Elements and Info tabs, activity search and filters, speeds, the mouse trail, Show trace and follow playback. Trace: the critical path, Related traces and the span Errors and Logs tabs. Traces: the service, status and release facets and the duration histogram. Logs: the <code>trace:</code>, <code>span:</code> and <code>code:</code> search. Segments: “In words”. Audience: actor types with lookup state. Events: rejected events and <code>/events/schema</code>. Releases: code links. Audit log: hash-chain verify. Access: the Roles, Grants and Explain routes. The form routes and the collapsible nav groups.</p>
+</section>
+
+<section id="proposed">
+  <h2 data-state="proposed">Proposed state</h2>
+  <p>A list page wraps its grid in <code>ListInspector</code>. A row click sets <code>sel</code>, and the inspector shows the row with the detail components that exist today. ↵ in the inspector opens the detail route, which stays.</p>
+  <figure class="uml" id="fig-flow" data-title="From a list to a detail" data-default="proposed">
+    <script type="text/x-mermaid" data-state="current">
+      flowchart LR
+        L[List route] -->|row click| D[Detail route]
+    </script>
+    <script type="text/x-mermaid" data-state="proposed">
+      flowchart LR
+        L[List route]:::changed -->|row click: sel| I[Inspector]:::added
+        I -->|Enter| D[Detail route]
+        K[Command menu]:::added -->|go to| L
+    </script>
+    <script type="application/json" class="uml-details">
+      {"L": {"title": "List route", "summary": "Keeps the grid in view", "body": "The grid is the same Lattice grid. A row click sets the sel query parameter.", "reqs": ["FR-1", "FR-2"]},
+       "I": {"title": "Inspector", "summary": "The selected row", "body": "The Joinery Inspector: resizable, a sheet on a phone, closed with Esc.", "reqs": ["FR-1", "FR-3"]},
+       "D": {"title": "Detail route", "summary": "No change", "body": "The full page of the row, for the work that needs the whole width."},
+       "K": {"title": "Command menu", "summary": "⌘K", "body": "The Joinery Command in a dialog: pages, flags, issues and actions.", "reqs": ["FR-4"]}}
+    </script>
+  </figure>
+</section>
+
+<section id="ui">
+  <h2>User interface and prior art</h2>
+  <p>Every page in the sidebar changes. The canvas has a mock-up of each page and a clickable walkthrough.</p>
+  <a class="walkthrough" href="https://claude.ai/artifact/HkHdQAPktfxQvc2RZea3rE#play-A-Start">Walkthrough <span>A rollout breaks checkout: from the flag to the fix.</span></a>
+  <figure class="screen" id="ui-main" data-title="Issues with the inspector" data-reqs="FR-1 FR-2 FR-5" data-where="Issues, in the OBSERVE group, for each role">
+    <span class="screen-title">Issues with the inspector</span>
+    <div class="screen-states">
+      <div class="screen-state" data-state="current"><img src="screens/issues-before.png" alt="The Issues list today: each row links to the issue page, and the state filter shows its labels run together."></div>
+      <div class="screen-state" data-state="proposed"><img src="screens/issues-inspector.png" alt="The Issues list in the centre, with the selected issue tinted, and the issue in the inspector at the right: state, events, first and last seen, releases and a link to the issue page."></div>
+    </div>
+    <ol class="pins"><li>The selected row has a green edge and a tint.</li><li>The inspector shows the state, the counts and the releases of the issue, and a link to the issue page.</li><li>J and K move the selection. Esc closes the inspector.</li></ol>
+  </figure>
+  <h3 id="ui-prior">Prior art</h3>
+  <div class="priors">
+    <article class="prior" data-kind="competitor">
+      <h3>Linear: list and issue peek</h3>
+      <p class="prior-where">The issue list, with the peek at the right</p>
+      <p>A list with keyboard focus, and a pane that shows the focused issue.</p>
+      <p><b>Take:</b> J and K, Esc, and the selection in the URL.</p>
+      <p><b>Avoid:</b> a pane that covers the list on a desktop.</p>
+      <p><a class="source" href="https://linear.app/docs">Source</a></p>
+    </article>
+  </div>
+</section>
+
+<section id="requirements">
+  <h2>Requirements</h2>
+  <p>A functional requirement is <code>FR-n</code>. A non-functional requirement is <code>NFR-n</code>. Each has Given/When/Then acceptance criteria, which become the first tests.</p>
+  <article class="req" id="FR-1">
+    <h3><span class="req-id">FR-1</span>A row opens in the inspector</h3>
+    <p>On each list page, a click on a row or Enter on it shows the row in the inspector. The list stays in view.</p>
+    <ul class="ac"><li><b>Given</b> the Issues page<br><b>When</b> I click an issue<br><b>Then</b> the inspector shows its title, and the grid is still there<br></li></ul>
+  </article>
+  <article class="req" id="FR-2">
+    <h3><span class="req-id">FR-2</span>The URL keeps the selection</h3>
+    <p>The <code>sel</code> query parameter holds the id of the selected row.</p>
+    <ul class="ac"><li><b>Given</b> the URL <code>/issues?sel=abc</code><br><b>When</b> I open it<br><b>Then</b> the inspector shows issue abc<br></li></ul>
+  </article>
+  <article class="req" id="FR-3">
+    <h3><span class="req-id">FR-3</span>Keys of the inspector</h3>
+    <p>Esc closes the inspector and clears <code>sel</code>. J and K select the next and the previous row. Enter in the inspector opens the full page.</p>
+    <ul class="ac"><li><b>Given</b> an open inspector<br><b>When</b> I press Esc<br><b>Then</b> the inspector closes and the URL has no <code>sel</code><br></li>
+    <li><b>Given</b> an open inspector on the first row<br><b>When</b> I press J<br><b>Then</b> the inspector shows the second row<br></li></ul>
+  </article>
+  <article class="req" id="FR-4">
+    <h3><span class="req-id">FR-4</span>Command menu</h3>
+    <p>⌘K (Ctrl+K) opens a command menu. It lists the 17 pages, the flags and the issues of the current environment.</p>
+    <ul class="ac"><li><b>Given</b> any page<br><b>When</b> I press ⌘K, type “trac” and press Enter<br><b>Then</b> the Traces page opens<br></li></ul>
+  </article>
+  <article class="req" id="FR-5">
+    <h3><span class="req-id">FR-5</span>Every page uses the pattern</h3>
+    <p>Each list page shows the selected row in the inspector. These are Flags, Segments, Audience, Approvals, Events, Experiments, Issues, Releases and Replays. They are also Traces, Code, Logs, Alerts, Privacy, Data requests, Audit log and Access. The issue page and the trace page show the selected event or span in the inspector.</p>
+    <ul class="ac"><li><b>Given</b> each page of the list<br><b>When</b> I select a row<br><b>Then</b> the inspector shows it with the detail of today<br></li></ul>
+  </article>
+  <article class="req" id="FR-6">
+    <h3><span class="req-id">FR-6</span>Forms open in the inspector</h3>
+    <p>New flag, New experiment, New alert rule and New alert channel show their form in the inspector beside their list. Their routes stay.</p>
+    <ul class="ac"><li><b>Given</b> the Flags page<br><b>When</b> I click New flag<br><b>Then</b> the URL is <code>/new</code>, and the form is in the inspector beside the list<br></li></ul>
+  </article>
+  <article class="req" id="FR-7">
+    <h3><span class="req-id">FR-7</span>Suspect change</h3>
+    <p>An issue shows each flag change of the audit log in the 60 minutes before its first event. The flag inspector shows the issues first seen in the 60 minutes after its last change.</p>
+    <ul class="ac"><li><b>Given</b> a flag change at 14:02 and an issue first seen at 14:14<br><b>When</b> I select the issue<br><b>Then</b> the inspector shows “Suspect change” with the flag and a link to it<br></li></ul>
+  </article>
+  <article class="req" id="FR-8">
+    <h3><span class="req-id">FR-8</span>Health on an approval</h3>
+    <p>A pending flag change shows the issues of FR-7 for its flag before the Approve button.</p>
+    <ul class="ac"><li><b>Given</b> a pending change of a flag with a suspect issue<br><b>When</b> I select the approval<br><b>Then</b> the inspector shows the issue in a warning box<br></li></ul>
+  </article>
+  <article class="req" id="FR-9">
+    <h3><span class="req-id">FR-9</span>Tools on data the API gives</h3>
+    <p>Segments test an actor against the flags that use the segment (<code>/flags/:key/check</code>). Privacy tests a redaction rule on a sample text in the browser, with the <code>redact</code> function of core. The audit log exports the rows in view as CSV. Logs have a live tail that asks again each 5 seconds. Data requests list the <code>subject.*</code> entries of the audit log; the audit log has no such entries yet (FW-5), so this part waits.</p>
+    <ul class="ac"><li><b>Given</b> the Privacy page<br><b>When</b> I type a card number in the sample of the card rule<br><b>Then</b> the preview shows <code>[REDACTED]</code>, the mask text of core<br></li>
+    <li><b>Given</b> the Logs page<br><b>When</b> I turn on Live tail<br><b>Then</b> a new log shows at the top within 5 seconds<br></li></ul>
+  </article>
+  <article class="req" id="NFR-1">
+    <h3><span class="req-id">NFR-1</span>Accessibility</h3>
+    <p>WCAG 2.2 AA. The inspector is a landmark with a name. F6 moves the focus between the nav, the centre and the inspector.</p>
+    <ul class="ac"><li><b>Given</b> each page with an open inspector<br><b>When</b> <code>auditA11y</code> runs<br><b>Then</b> it reports no violation<br></li></ul>
+  </article>
+  <article class="req" id="NFR-2">
+    <h3><span class="req-id">NFR-2</span>Phone width</h3>
+    <p>Below 768 px the inspector is a bottom sheet.</p>
+    <ul class="ac"><li><b>Given</b> a 390 px window<br><b>When</b> I select a row<br><b>Then</b> the inspector opens as a sheet<br></li></ul>
+  </article>
+  <article class="req" id="NFR-3">
+    <h3><span class="req-id">NFR-3</span>No new request on a selection</h3>
+    <p>A selection uses the data of the list. A request goes out only where the detail needs more data than the row has. Examples are an issue event, the results of an experiment, and the span name of a log.</p>
+    <ul class="ac"><li><b>Given</b> the Issues page<br><b>When</b> I select an issue<br><b>Then</b> the dashboard sends no request<br></li></ul>
+  </article>
+  <article class="req" id="FR-10">
+    <h3><span class="req-id">FR-10</span>The shell of the canvas</h3>
+    <p>The live banner is a full-width solid bar above the sidebar and the page. Its text comes from the board of the page. The environment switcher (E) and a “Go to or run… ⌘K” field are at the top of the sidebar. Saved views are under their page, with count badges. Examples are “My flags”, “Stale” and “Regressed”. Each page has a one-line toolbar header. The list fills the width between the sidebar and the inspector. A footer shows the keys of the page. At 1440 × 900 the whole nav shows without a scroll.</p>
+    <ul class="ac"><li><b>Given</b> production is selected<br><b>When</b> I open the Flags page<br><b>Then</b> the orange banner spans the window, and the footer shows “J K move”<br></li>
+    <li><b>Given</b> a 1440 px window and no selection<br><b>When</b> I open the Flags page<br><b>Then</b> the grid starts at the sidebar edge and has no side margin<br></li></ul>
+  </article>
+  <article class="req" id="FR-11">
+    <h3><span class="req-id">FR-11</span>The inspector header</h3>
+    <p>The inspector header shows a state badge, the title, an “open as a page” icon and a close icon. It also shows the actions and the tabs of the board, for example Approve and Overview.</p>
+    <ul class="ac"><li><b>Given</b> a selected flag<br><b>When</b> I click the Targeting tab<br><b>Then</b> the inspector shows the rules, and the URL keeps <code>sel</code><br></li></ul>
+  </article>
+  <article class="req" id="FR-12">
+    <h3><span class="req-id">FR-12</span>Query bar and chips</h3>
+    <p>Each list has a query bar and filter chips with counts, as on its board. A chip filters the rows in the browser.</p>
+    <ul class="ac"><li><b>Given</b> the Flags page<br><b>When</b> I click the “Stale · 3” chip<br><b>Then</b> the grid shows 3 rows<br></li></ul>
+  </article>
+  <article class="req" id="FR-13">
+    <h3><span class="req-id">FR-13</span>Times</h3>
+    <p>Lists and inspectors show relative times (“2 min”, “3 w”) or a clock time, as the board does. The title attribute holds the full time. No page shows a raw ISO string.</p>
+    <ul class="ac"><li><b>Given</b> an issue seen 2 minutes ago<br><b>When</b> I open the Issues page<br><b>Then</b> its Seen cell says “2 min”<br></li></ul>
+  </article>
+  <article class="req" id="NFR-4">
+    <h3><span class="req-id">NFR-4</span>Each page matches its board</h3>
+    <p>Each PR that changes a page attaches a screenshot pair (board, build) for each board it touches, in light and dark, at 1440 × 900. The PR lists each difference that stays and the reason. A feature that the build has and the board does not have stays (see Current state).</p>
+    <ul class="ac"><li><b>Given</b> a PR for a page group<br><b>When</b> I review it<br><b>Then</b> each board of the group has a pair, and each difference has a reason<br></li></ul>
+  </article>
+  <article class="req" id="NFR-5">
+    <h3><span class="req-id">NFR-5</span>No invented numbers</h3>
+    <p>A column, chart or card that needs data the admin API does not give is not shown. The example data of the demo does not fill it either.</p>
+    <ul class="ac"><li><b>Given</b> the Flags page before FW-3<br><b>When</b> I open it<br><b>Then</b> it has no “Evals 24 h” column<br></li></ul>
+  </article>
+</section>
+
+<section id="data-api">
+  <h2>Data model and API changes</h2>
+  <div class="data-model">
+    <h3 id="data-model">Data model</h3>
+    <p class="no-change">No change. The inspector reads the data that the pages read today.</p>
+  </div>
+  <div class="api">
+    <h3 id="api">API</h3>
+    <p class="no-change">No change. FR-7 and FR-8 read <code>/environments/:env/audit</code> and <code>/observe/issues</code>. FR-9 reads <code>/flags/:key/check</code>, <code>/observe/logs</code> and the audit log.</p>
+  </div>
+  <div class="frontend">
+    <h3 id="frontend">Frontend</h3>
+    <p>Two new components and one helper. A click on a class shows why it is there.</p>
+    <figure class="uml" id="fig-frontend" data-layer="frontend" data-title="Frontend classes" data-default="proposed">
+      <script type="text/x-mermaid" data-state="current">
+        classDiagram
+          class DashboardShell {
+            +groups
+            +live
+          }
+          class DataGrid {
+            +onRowActivate(id)
+          }
+      </script>
+      <script type="text/x-mermaid" data-state="proposed">
+        classDiagram
+          class DashboardShell {
+            +commandMenu
+          }
+          class DataGrid {
+            +onRowActivate(id)
+            +rowTone(row)
+          }
+          class ListInspector {
+            +selected
+            +onClose()
+            +onOpen()
+          }
+          class CommandMenu {
+            +pages
+            +flags
+            +issues
+          }
+          class suspectChanges {
+            +forIssue(issue, audit)
+            +forFlag(flag, audit, issues)
+          }
+          DashboardShell --> CommandMenu
+          ListInspector --> DataGrid
+      </script>
+      <script type="application/json" class="uml-details">
+        {"DashboardShell": {"title": "DashboardShell", "summary": "Gets the command menu", "body": "Keeps FR-19 and FR-20. Adds ⌘K and F6.", "why": "The menu must work on every page."},
+         "DataGrid": {"title": "DataGrid", "summary": "No new argument", "body": "rowTone selected marks the selected row; onRowActivate sets sel.", "why": "It already has both."},
+         "ListInspector": {"title": "ListInspector (new)", "summary": "Joinery Inspector with the keys of FR-3", "body": "Wraps a list and its pane: Esc, J, K, Enter, the sheet on a phone and the width cookie.", "why": "Seventeen pages need the same behaviour."},
+         "CommandMenu": {"title": "CommandMenu (new)", "summary": "Joinery Command in a dialog", "body": "Pages from navigation.ts, flags and issues of the environment.", "why": "FR-4."},
+         "suspectChanges": {"title": "suspectChanges (new)", "summary": "Pure functions", "body": "Match flag changes of the audit log to issue first-seen times.", "why": "FR-7 and FR-8, with unit tests."}}
+      </script>
+    </figure>
+  </div>
+</section>
+
+<section id="security">
+  <h2>Security and permissions</h2>
+  <p>No change. The inspector shows only data that the list already loaded for the role. The CSV export holds only the rows in view. The command menu lists only the pages that the role can open, as the sidebar does.</p>
+</section>
+
+<section id="compliance">
+  <h2>Privacy and compliance</h2>
+  <p>The change touches no new personal data. The data-request list reads audit entries that exist.</p>
+  <div class="table-wrap"><table class="regimes">
+    <thead><tr><th>Regime</th><th>Applies</th><th>Why, and what this PRD does about it</th></tr></thead>
+    <tbody>
+      <tr data-regime="gdpr" data-applies="no"><td>GDPR</td><td><span class="tag">No</span></td><td>No new processing. The Data requests page keeps its export and delete.</td></tr>
+      <tr data-regime="uk-gdpr" data-applies="no"><td>UK GDPR</td><td><span class="tag">No</span></td><td>As for GDPR.</td></tr>
+      <tr data-regime="ccpa-cpra" data-applies="no"><td>CCPA/CPRA</td><td><span class="tag">No</span></td><td>As for GDPR.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="observability">
+  <h2>Observability and success metrics</h2>
+  <p>The acceptance tests of each page prove FR-1 to FR-3. The demo on the site shows the new layout.</p>
+</section>
+
+<section id="rollout">
+  <h2>Rollout and migration</h2>
+  <p>One stacked draft PR for each work item. The detail routes stay, so old links work. Each PR is a release of the dashboard package; to go back, revert the PR.</p>
+</section>
+
+<section id="work-items">
+  <h2>Work items</h2>
+  <p>One PR for each item, stacked on the one before. Each item writes its acceptance tests first.</p>
+  <figure class="work-graph" id="fig-work-items" data-title="Work item dependencies"></figure>
+  <article class="work" id="WI-1" data-depends="" data-reqs="FR-1 FR-2 FR-3 FR-4 NFR-1 NFR-2 NFR-3" data-estimate="3" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-1</span>ListInspector, the command menu and F6</h3>
+    <p>The <code>ListInspector</code> component, its harness and a Jig story; the command menu in the shell; F6. The Issues page uses it first, as the proof.</p>
+  </article>
+  <article class="work" id="WI-2" data-depends="WI-1" data-reqs="FR-5 FR-6" data-estimate="3" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-2</span>RELEASE pages in the inspector</h3>
+    <p>Flags (with New flag), Segments, Audience and Approvals.</p>
+  </article>
+  <article class="work" id="WI-3" data-depends="WI-1" data-reqs="FR-5 FR-6" data-estimate="2" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-3</span>PRODUCT pages in the inspector</h3>
+    <p>Events (with the events file) and Experiments (with New experiment and the results).</p>
+  </article>
+  <article class="work" id="WI-4" data-depends="WI-1" data-reqs="FR-5" data-estimate="3" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-4</span>Issues, Releases and Replays in the inspector</h3>
+    <p>The issue page selects an event; the Releases page selects a release; the Replays page selects a session.</p>
+  </article>
+  <article class="work" id="WI-5" data-depends="WI-1" data-reqs="FR-5 FR-6" data-estimate="3" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-5</span>Traces, Code, Logs and Alerts in the inspector</h3>
+    <p>The trace list selects a trace; Code selects a file; Logs select a log; Alerts show New rule and New channel in the inspector.</p>
+  </article>
+  <article class="work" id="WI-6" data-depends="WI-1" data-reqs="FR-5" data-estimate="2" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-6</span>TRUST pages in the inspector</h3>
+    <p>Privacy rules, Data requests, Audit log and Access users.</p>
+  </article>
+  <article class="work" id="WI-7" data-depends="WI-2 WI-4" data-reqs="FR-7 FR-8" data-estimate="2" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-7</span>Suspect change and approval health</h3>
+    <p>The pure functions with unit tests, then the boxes on the issue, the flag and the approval.</p>
+  </article>
+  <article class="work" id="WI-8" data-depends="WI-2 WI-5 WI-6" data-reqs="FR-9" data-estimate="2" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-8</span>Test, export and tail tools</h3>
+    <p>On the integration branch (#145). Segments: “Test an actor” in the inspector checks the actor against each flag that uses the segment, with <code>/flags/:key/check</code>. Privacy: “Test on a sample” in the inspector applies the rule in the browser with the <code>redact</code> function of core, the same code as the SDKs. Logs: “Live tail” asks again each 5 seconds and puts new logs at the top. It has Pause, sends no request when the page is hidden, and stops when you leave the page. Two parts are not in WI-8. WI-14 built the CSV export of the audit log. The data-request history waits, because the audit log has no subject actions (FW-5).</p>
+  </article>
+  <article class="work" id="WI-9" data-depends="WI-1" data-reqs="FR-10 FR-11 FR-12 FR-13 NFR-4 NFR-5" data-estimate="3" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-9</span>The shell and the inspector of the canvas</h3>
+    <p>On the WI-1 branch (#137). The banner, the sidebar top, saved views with counts, the toolbar header, the full width, the key footer and a nav that fits. Shared parts for the page groups: <code>PageToolbar</code>, <code>QueryBar</code> with chips, <code>KeyHints</code>, <code>InspectorHeader</code> with tabs and actions, and one relative-time helper. Each page group then rebases on it. A script makes the board and build screenshot pairs for NFR-4.</p>
+  </article>
+  <article class="work" id="WI-10" data-depends="WI-2 WI-9" data-reqs="FR-5 FR-11 FR-12 NFR-4" data-estimate="4" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-10</span>RELEASE pages to their boards</h3>
+    <p>On the WI-2 branch (#143). Flags: the rollout bar, Changed (from the audit log) and Tags columns. The flag inspector: tabs, the pending-approval card with Approve, the serving-now bar and the short rules. The flag page: the board tabs, the rule View/Edit toggle, the header toggle and pills, and “Save as change request”. New flag: Cancel, the close icon, ⌘↵, the help box and a multi-line reason. Segments: fix the inspector overflow; add search, the Kind column and tabs. Audience: one table at a time behind tabs. Approvals: a table, a diff in place of the JSON, and tabs.</p>
+  </article>
+  <article class="work" id="WI-11" data-depends="WI-4 WI-9" data-reqs="FR-5 FR-11 FR-12 FR-13 NFR-4" data-estimate="4" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-11</span>Issues, Releases and Replays to their boards</h3>
+    <p>On the WI-4 branch (#140). Issues: the top frame and Resolve in the inspector. The issue page: fix the narrow stack trace and the state that disagrees with the header. Add the Stack, Breadcrumbs and Tags tabs and the event Previous and Next buttons. Replays: the Signals column, the path only, the linked issue and traces, and Play and Copy link. The replay player: Previous, “Play the next page load”, the error row and the tab overflow. Releases: the file count, an Issues column, the Files and Upload tabs and a file picker.</p>
+  </article>
+  <article class="work" id="WI-12" data-depends="WI-5 WI-9" data-reqs="FR-5 FR-11 FR-12 NFR-4" data-estimate="3" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-12</span>Traces, Code, Logs and Alerts to their boards</h3>
+    <p>On the WI-5 branch (#142). Traces: the time-by-service bar on each row, the “Errors only” chip and facets in a menu. The trace inspector: ms bars by service, and Open and Replay buttons. No column is cut off. The trace page: the span detail in the inspector column, the waterfall first, and the match count. Code: the Files and Lines toggle, the issue link and “Open in editor”. Logs: the JSON record with Copy, the Trace, Code and Issue links, and “Show logs around this”. Alerts: buttons, counts on the headings, Kind badges and the firing time.</p>
+  </article>
+  <article class="work" id="WI-13" data-depends="WI-3 WI-9" data-reqs="FR-5 FR-11 FR-12 NFR-4" data-estimate="2" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-13</span>PRODUCT pages to their boards</h3>
+    <p>On the WI-3 branch (#141). Events: the 7-day sparkline and day bars, the chips with counts and a JSON tree. Experiments: the status chips, “Lift so far”, and the Significant and day badges. The experiment inspector: the exposure, sample-ratio and interval cards, Ship, Stop and Open, and the Results, Setup and History tabs.</p>
+  </article>
+  <article class="work" id="WI-14" data-depends="WI-6 WI-9" data-reqs="FR-5 FR-11 FR-12 NFR-4" data-estimate="4" data-team="Frontend" data-issue="">
+    <h3><span class="work-id">WI-14</span>TRUST pages to their boards</h3>
+    <p>On the WI-6 branch (#139). Privacy: a rule list with an inspector, action badges and summary cards with Edit. Consent: radios, the table of what each choice turns on, and the banner and payload previews. Data requests: New export and New deletion in the inspector, type-to-confirm and a red delete button. Audit log: the query bar, kind chips, Export CSV and a before and after diff. Access: fix the header gutter and the empty Tenant label; a user table with an inspector for roles, Revoke, the grant form and “why denied”.</p>
+  </article>
+</section>
+
+<section id="future-work">
+  <h2>Future work and research</h2>
+  <p>Two features of the canvas need a decision or new data, so this PRD does not commit to them.</p>
+  <article class="future" id="FW-1" data-kind="spike" data-timebox="3d">
+    <h3><span class="future-id">FW-1</span>Can an error event record the flag values of its request?</h3>
+    <p>The canvas splits the errors of an issue by flag value. Issue events have no flag values today. The SDKs must attach the evaluations to the span or the error, so the spec and the three cores change.</p>
+    <p class="decides"><b>Decides:</b> Joe: a spec change for flag values on events, or no split.</p>
+  </article>
+  <article class="future" id="FW-2" data-kind="stretch" data-timebox="2d">
+    <h3><span class="future-id">FW-2</span>Edit variations, fallthrough and schedule on the flag page</h3>
+    <p>The flag page says “Edit these through the API or the CLI for now”. The PUT of a flag takes them, so the UI can edit them. It is a product choice, so it waits for Joe.</p>
+    <p class="decides"><b>Decides:</b> Joe.</p>
+  </article>
+  <article class="future" id="FW-3" data-kind="spike" data-timebox="3d">
+    <h3><span class="future-id">FW-3</span>Usage over time</h3>
+    <p>The boards show evaluations in 24 h, an evaluation chart with change markers, users on an event, and an event split by flag. <code>UsageEntry</code> has a total and a last time only. The API needs an hourly series.</p>
+    <p class="decides"><b>Decides:</b> Joe: add the series to the admin API, or leave these parts out.</p>
+  </article>
+  <article class="future" id="FW-4" data-kind="spike" data-timebox="4d">
+    <h3><span class="future-id">FW-4</span>More fields on Observe data</h3>
+    <p>Issues: service and file, user and user agent on events, tag shares, assignee. Traces: an hourly count with errors, the issue fingerprint, the user. Logs: level and service filters. Code: p95 by file, the source text, a 7-day series by line. Releases: uploader, service, source-map state by file. Replays: signals and duration by page load, location.</p>
+    <p class="decides"><b>Decides:</b> Joe: which fields, in which order.</p>
+  </article>
+  <article class="future" id="FW-5" data-kind="spike" data-timebox="3d">
+    <h3><span class="future-id">FW-5</span>More data on RELEASE and TRUST pages</h3>
+    <p>Approvals: the approved and rejected history. Segments: the match count, a segment check and the Expression kind. Privacy: the scope of a rule (logs, spans, replays, events). Consent: an Off mode. Data requests: a list and a pre-check count. Audit log: privacy, access and subject actions, request id and IP. Access: a log of decisions. Some of these change core types, so the spec can change.</p>
+    <p class="decides"><b>Decides:</b> Joe: which ones, and whether a spec change is acceptable.</p>
+  </article>
+</section>
+
+<section id="alternatives">
+  <h2>Alternatives considered</h2>
+  <p>The layout had three real options; the canvas shows each with screens.</p>
+  <h3>Product decisions</h3>
+  <article class="decision" id="DEC-1" data-kind="product" data-reqs="FR-1 FR-5">
+    <h3><span class="decision-id">DEC-1</span>What does the right pane do?</h3>
+    <p>All three options keep the nav and add a right pane. They differ in what the centre and the pane hold.</p>
+    <div class="table-wrap"><table class="options">
+      <thead><tr><th>Option</th><th>Cost</th><th>Verdict</th></tr></thead>
+      <tbody>
+        <tr class="chosen"><td>A · Console: the centre is a list, the pane is the selection</td><td>Least: Joinery has the Inspector</td><td>Chosen by Joe on 2026-12-07. <a href="#requirements">FR-1 to FR-6</a></td></tr>
+        <tr class="do-nothing"><td>Do nothing: a list route and a detail route</td><td>A page load for each look</td><td>The problem of this PRD.</td></tr>
+        <tr><td>B · Investigate: one time axis, the pane is what changed</td><td>Most: correlation queries</td><td>Kept for later; FR-7 takes its best part.</td></tr>
+        <tr><td>C · Change control: a document with a review pane</td><td>Medium: health checks</td><td>FR-8 takes its health box.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="revisit"><b>Revisit if:</b> on-call people ask for a time view of an incident.</p>
+  </article>
+  <h3>Technical decisions</h3>
+  <article class="decision" id="DEC-2" data-kind="technical" data-reqs="FR-1">
+    <h3><span class="decision-id">DEC-2</span>Where does the inspector live?</h3>
+    <p>The pane can be one region of the shell, or a part of each page.</p>
+    <div class="table-wrap"><table class="options">
+      <thead><tr><th>Option</th><th>Cost</th><th>Verdict</th></tr></thead>
+      <tbody>
+        <tr class="chosen"><td>Each list page wraps its grid in ListInspector</td><td>Low: the page owns its data</td><td>No portal and no shared state. <a href="#data-api">Frontend</a></td></tr>
+        <tr><td>One AppShell Aside filled by a service</td><td>A portal and a service for each page</td><td>More code for the same result.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="revisit"><b>Revisit if:</b> one pane must survive a move between pages.</p>
+  </article>
+</section>
+
+<section id="risks">
+  <h2>Risks</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Risk</th><th>Likelihood</th><th>Impact</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>Acceptance tests break where markup moves</td><td>High</td><td>Medium</td><td>Change the harnesses where the markup moves. Keep every test.</td></tr>
+      <tr><td>A suspect change is a false lead</td><td>Medium</td><td>Low</td><td>The box says “in the 60 minutes before”; it does not claim a cause.</td></tr>
+      <tr><td>Open PR #127 changes data-grid.gts</td><td>Medium</td><td>Low</td><td>This work does not change data-grid.gts.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="open-questions">
+  <h2>Open questions</h2>
+  <ul><li>FW-1: flag values on error events. Joe.</li><li>FW-2: edit variations, fallthrough and schedule in the UI. The flag-page board shows the Variations and Schedule cards. Recommendation: yes, in WI-10. Joe.</li><li>FW-3…FW-5: the admin API fields that the boards need. Recommendation: FW-3 first (Flags and Events), then the Issues part of FW-4. Joe.</li><li>Board or build, where they differ. Recommendation: follow the board for the banner text and the waterfall as the first trace view. Also follow it for “Turn off &lt;flag&gt;” on an issue, through Approvals when protected. Keep the build where it has more: the replay ranges (add 1 h), the separate form routes, and each feature in the “keep” list. Joe.</li></ul>
+</section>
+
+<section id="interview">
+  <h2>Interview record</h2>
+  <p>Each question of the interview with its answer and its source. A fact from the code or a document, a question that the author did not ask, and an assumption are rows too.</p>
+  <div class="table-wrap"><table class="interview">
+    <thead><tr><th>Question</th><th>Answer</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Which layout?</td><td>Option A, the console. “This looks great, build it.”</td><td>User, 2026-12-07</td></tr>
+      <tr><td>Do FR-19 and FR-20 change?</td><td>No. The canvas keeps the banner and the four groups.</td><td>Benchdog plan</td></tr>
+      <tr><td>Does Joinery have an inspector and a command menu?</td><td>Yes: Inspector and Command in 1.1.0.</td><td>Code: <code>@ember-joinery/ember/declarations/components/inspector.d.ts</code></td></tr>
+      <tr><td>Does the build match the boards?</td><td>No. “This doesn't look like what we designed.” A comparison of all 23 boards found the gaps in WI-9…WI-14 and FW-3…FW-5.</td><td>User, 2026-12-07</td></tr>
+      <tr><td>Do issue events hold flag values?</td><td>No.</td><td>Code: <code>packages/admin-api/src/index.ts:469</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="changelog">
+  <h2>Changelog</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
+    <tbody><tr><td class="num">2026-12-07</td><td>Joe Gaudet</td><td>First draft, from the Option A canvas.</td></tr><tr><td class="num">2026-12-07</td><td>Joe Gaudet</td><td>NFR-3: the example is the Issues page. A log keeps its request for the span name.</td></tr><tr><td class="num">2026-12-07</td><td>Joe Gaudet</td><td>The build did not match the canvas. Added FR-10…FR-13, NFR-4, NFR-5, WI-9…WI-14 and FW-3…FW-5; the banner non-goal now changes only the look.</td></tr><tr><td class="num">2026-12-08</td><td>Joe Gaudet</td><td>WI-8: the three tools of FR-9. The CSV export is in WI-14, and the data-request history waits for FW-5. The FR-9 preview shows the mask text of core, <code>[REDACTED]</code>.</td></tr></tbody>
+  </table></div>
+</section>
+
+<p class="foot">The <code>prd</code> skill of skillsaw wrote this page. The HTML in this file is the source of truth. The diagrams are the Mermaid sources in it.</p>
+</main>
+</div>
+<!-- skillsaw:script --><!-- mermaid 11.17.2: its licence is in ../_assets/mermaid.LICENSE.txt -->
+<script src="../_assets/mermaid.min.js"></script><script>
+window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-labelledby=\"t\">\n  \u003ctitle id=\"t\">Benchdog\u003c/title>\n  \u003cstyle>\n    .a { stop-color: #22c55e; }\n    .b { stop-color: #14532d; }\n    .d { color: #052e16; }\n    @media (prefers-color-scheme: dark) {\n      .a { stop-color: #4ade80; }\n      .b { stop-color: #15803d; }\n      .d { color: #07391c; }\n    }\n  \u003c/style>\n  \u003cdefs>\n    \u003clinearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      \u003cstop class=\"a\" offset=\"0\"/>\n      \u003cstop class=\"b\" offset=\"1\"/>\n    \u003c/linearGradient>\n    \u003cradialGradient id=\"h\" cx=\"16\" cy=\"4\" r=\"54\" gradientUnits=\"userSpaceOnUse\">\n      \u003cstop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0.26\"/>\n      \u003cstop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/>\n    \u003c/radialGradient>\n    \u003clinearGradient id=\"r\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n      \u003cstop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0.65\"/>\n      \u003cstop offset=\"0.4\" stop-color=\"#fff\" stop-opacity=\"0\"/>\n      \u003cstop offset=\"0.6\" stop-color=\"#000\" stop-opacity=\"0\"/>\n      \u003cstop offset=\"1\" stop-color=\"#000\" stop-opacity=\"0.34\"/>\n    \u003c/linearGradient>\n    \u003clinearGradient id=\"f\" x1=\"0\" y1=\"12\" x2=\"0\" y2=\"52\" gradientUnits=\"userSpaceOnUse\">\n      \u003cstop offset=\"0\" stop-color=\"#fff\"/>\n      \u003cstop offset=\"1\" stop-color=\"#dcfce7\"/>\n    \u003c/linearGradient>\n    \u003clinearGradient id=\"o\" x1=\"0\" y1=\"12\" x2=\"0\" y2=\"52\" gradientUnits=\"userSpaceOnUse\">\n      \u003cstop offset=\"0\" stop-color=\"#fde68a\"/>\n      \u003cstop offset=\"1\" stop-color=\"#f59e0b\"/>\n    \u003c/linearGradient>\n    \u003cfilter id=\"s\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"150%\">\n      \u003cfeDropShadow dx=\"0\" dy=\"1.8\" stdDeviation=\"1.5\" flood-color=\"#000\" flood-opacity=\"0.3\"/>\n    \u003c/filter>\n  \u003c/defs>\n  \u003crect width=\"64\" height=\"64\" rx=\"14\" fill=\"url(#g)\"/>\n  \u003crect width=\"64\" height=\"64\" rx=\"14\" fill=\"url(#h)\"/>\n  \u003crect x=\"0.75\" y=\"0.75\" width=\"62.5\" height=\"62.5\" rx=\"13.25\" fill=\"none\" stroke=\"url(#r)\" stroke-width=\"1.5\"/>\n  \u003cg transform=\"translate(-1.5 -1.75)\">\n    \u003cg filter=\"url(#s)\">\n      \u003cg class=\"d\" opacity=\"0.88\">\u003cg id=\"e0\" transform=\"translate(0.21 0.25)\">\n      \u003crect x=\"16\" y=\"22\" width=\"5.5\" height=\"23.5\" rx=\"1.3\" fill=\"currentColor\"/>\n      \u003crect x=\"42.5\" y=\"22\" width=\"5.5\" height=\"23.5\" rx=\"1.3\" fill=\"currentColor\"/>\u003c/g>\u003cuse href=\"#e0\" transform=\"translate(0.43 0.5)\"/>\u003cuse href=\"#e0\" transform=\"translate(0.64 0.75)\"/>\u003cuse href=\"#e0\" transform=\"translate(0.86 1)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.07 1.25)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.29 1.5)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.5 1.75)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.71 2)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.93 2.25)\"/>\u003cuse href=\"#e0\" transform=\"translate(2.14 2.5)\"/>\u003cuse href=\"#e0\" transform=\"translate(2.36 2.75)\"/>\u003cuse href=\"#e0\" transform=\"translate(2.57 3)\"/>\u003cuse href=\"#e0\" transform=\"translate(2.79 3.25)\"/>\u003cuse href=\"#e0\" transform=\"translate(3 3.5)\"/>\u003cg id=\"e1\" transform=\"translate(0.21 0.25)\">\n      \u003cpath d=\"M12 32h3v13.5h-3a2.5 2.5 0 0 1-2.5-2.5v-8.5a2.5 2.5 0 0 1 2.5-2.5ZM22.5 32h19v13.5h-19ZM49 32h3a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-3Z\" fill=\"currentColor\"/>\n      \u003crect x=\"22.5\" y=\"24.5\" width=\"19\" height=\"6.5\" rx=\"1.5\" fill=\"currentColor\"/>\u003c/g>\u003cuse href=\"#e1\" transform=\"translate(0.43 0.5)\"/>\u003cuse href=\"#e1\" transform=\"translate(0.64 0.75)\"/>\u003cuse href=\"#e1\" transform=\"translate(0.86 1)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.07 1.25)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.29 1.5)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.5 1.75)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.71 2)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.93 2.25)\"/>\u003cuse href=\"#e1\" transform=\"translate(2.14 2.5)\"/>\u003cuse href=\"#e1\" transform=\"translate(2.36 2.75)\"/>\u003cuse href=\"#e1\" transform=\"translate(2.57 3)\"/>\u003cuse href=\"#e1\" transform=\"translate(2.79 3.25)\"/>\u003cuse href=\"#e1\" transform=\"translate(3 3.5)\"/>\u003c/g>\n      \u003crect x=\"16\" y=\"22\" width=\"5.5\" height=\"23.5\" rx=\"1.3\" fill=\"url(#o)\"/>\n      \u003crect x=\"42.5\" y=\"22\" width=\"5.5\" height=\"23.5\" rx=\"1.3\" fill=\"url(#o)\"/>\n      \u003cpath d=\"M12 32h3v13.5h-3a2.5 2.5 0 0 1-2.5-2.5v-8.5a2.5 2.5 0 0 1 2.5-2.5ZM22.5 32h19v13.5h-19ZM49 32h3a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-3Z\" fill=\"url(#f)\"/>\n      \u003crect x=\"22.5\" y=\"24.5\" width=\"19\" height=\"6.5\" rx=\"1.5\" fill=\"url(#f)\"/>\n    \u003c/g>\n    \u003cpath class=\"d\" d=\"M25.5 36h13M27 39h10M25 42h14M25.5 27.8h13\" fill=\"none\" stroke=\"currentColor\" stroke-opacity=\"0.26\" stroke-width=\"0.8\" stroke-linecap=\"round\"/>\u003cpath d=\"M17.4 24.2h2.7M43.9 24.2h2.7\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\"0.7\" stroke-width=\"1\" stroke-linecap=\"round\"/>\n  \u003c/g>\n\u003c/svg>\u003c/span>\u003cspan class=\"brand-name\">Benchdog\u003c/span>","name":"Benchdog"}</script>
+<script>
+// skillsaw base runtime. `skillsaw <kind> build` inlines this file into each artifact.
+// It adds the top bar (logo, crumbs, search, the Markdown button, light / dark toggle), the
+// Markdown of the page, the tree or contents rail and the tabs. In a frame of the knowledge base
+// viewer (?kb=1), embed mode hides the top bar and the contents, and talks to the viewer.
+// Data comes from window.SKILLSAW = { brand: "<html of the logo>", name: "<project name>" }.
+(() => {
+  const root = document.documentElement;
+  const data = window.SKILLSAW || {};
+
+  // ---------- theme ----------
+  const KEY = 'skillsaw-theme';
+  const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  const setTheme = (t) => {
+    if (t === 'dark' || t === 'light') root.dataset.theme = t;
+    else delete root.dataset.theme;
+  };
+  // Embed mode: the page is in a frame of the knowledge base viewer. embed-head.js marks it in the
+  // head. The viewer owns the theme, so a stored theme does not apply.
+  const query = new URLSearchParams(location.search);
+  const embed = query.get('kb') === '1' && window.parent !== window;
+  if (embed) {
+    root.setAttribute('data-sk-embed', '');
+    setTheme(query.get('theme'));
+  } else {
+    try { const t = localStorage.getItem(KEY); if (t === 'light' || t === 'dark') root.dataset.theme = t; } catch (e) {}
+  }
+  // A message to the viewer. An opaque origin (a sandbox, a file) cannot name itself as the target.
+  const opaque = location.origin === 'null' || location.protocol === 'file:';
+  const tell = (msg) => parent.postMessage(Object.assign({ skillsawKb: 1 }, msg), opaque ? '*' : location.origin);
+
+  function themeButton() {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'theme-toggle';
+    const label = () => {
+      btn.textContent = isDark() ? '☀ Light' : '☾ Dark';
+      btn.setAttribute('aria-label', isDark() ? 'Switch to light mode' : 'Switch to dark mode');
+    };
+    btn.addEventListener('click', () => {
+      const next = isDark() ? 'light' : 'dark';
+      root.dataset.theme = next;
+      label();
+      try { localStorage.setItem(KEY, next); } catch (e) {}
+      document.dispatchEvent(new CustomEvent('skillsaw:theme', { detail: next }));
+    });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', label);
+    label();
+    return btn;
+  }
+
+  // ---------- Markdown ----------
+  // The page as Markdown, for an LLM. markdown.js (window.SkillsawMarkdown) turns a plain tree into
+  // the text; this part makes the tree from the live page, so the text has what a script drew.
+  // A kind script gives its own Markdown for an element, for example a view that shows one step:
+  //   SKILLSAW.markdownFor('#app', (el) => '## Steps\n\n…')
+  const own = [];
+  data.markdownFor = (selector, fn) => own.push({ selector, fn });
+
+  // The text of a ::before or ::after: only quoted strings, not counter() or attr().
+  function pseudoText(el, which) {
+    const v = getComputedStyle(el, which).content;
+    if (!v || v === 'none' || v === 'normal') return '';
+    return [...v.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1')).join('');
+  }
+
+  function mdTree(el, inPre) {
+    const node = { tag: el.localName, attrs: {}, children: [] };
+    for (const a of el.attributes) node.attrs[a.name] = a.value;
+    if (node.attrs['data-md'] === 'skip') return node;
+    for (const o of own) {
+      if (!el.matches(o.selector)) continue;
+      try {
+        return { tag: '#md', attrs: {}, children: [String(o.fn(el) || '')] };
+      } catch (e) {
+        console.error('skillsaw: the Markdown of ' + o.selector + ' failed', e);
+      }
+    }
+    // A chart or a rendered diagram: only its label. A diagram keeps its Mermaid source elsewhere.
+    if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+      const title = el.querySelector(':scope > title');
+      if (!node.attrs['aria-label'] && title) node.attrs['aria-label'] = title.textContent;
+      return node;
+    }
+    const style = getComputedStyle(el);
+    if (style.display !== 'none') node.attrs['#display'] = style.display;
+    // An inline badge with a side margin, such as the id of a requirement, has no space in the HTML.
+    if (/^inline/.test(style.display)) {
+      const left = parseFloat(style.marginLeft) > 0;
+      const right = parseFloat(style.marginRight) > 0;
+      if (left || right) node.attrs['#space'] = left && right ? 'both' : left ? 'before' : 'after';
+    }
+    const pre = inPre || node.tag === 'pre';
+    const before = pre ? '' : pseudoText(el, '::before');
+    const after = pre ? '' : pseudoText(el, '::after');
+    if (before) node.children.push({ tag: '#before', attrs: {}, children: [before] });
+    for (const c of el.childNodes) {
+      if (c.nodeType === 3) node.children.push(c.data);
+      else if (c.nodeType === 1) node.children.push(mdTree(c, pre));
+    }
+    if (after) node.children.push({ tag: '#after', attrs: {}, children: [after] });
+    return node;
+  }
+
+  function pageMarkdown(sheet) {
+    return window.SkillsawMarkdown ? window.SkillsawMarkdown.toMarkdown(mdTree(sheet, false)) : '';
+  }
+
+  // The file name: the folder of an index.html, else the name of the file, else the title.
+  function mdName() {
+    const clean = (text) => text.replace(/\.html?$/i, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '');
+    let parts = [];
+    try { parts = decodeURIComponent(location.pathname).split('/').filter(Boolean); } catch (e) {}
+    let name = parts.pop() || '';
+    // A path with no HTML file, such as a published page, has no useful name: the title is used.
+    if (/^index(\.inline)?\.html?$/i.test(name)) name = parts.pop() || '';
+    else if (!/\.html?$/i.test(name)) name = '';
+    return (clean(name) || clean(document.title).toLowerCase() || 'page') + '.md';
+  }
+
+  function markdownView(sheet) {
+    if (!window.SkillsawMarkdown) return null;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'md-toggle';
+    btn.textContent = 'Markdown';
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'skillsaw-markdown');
+    const panel = document.createElement('div');
+    panel.className = 'md-panel';
+    panel.id = 'skillsaw-markdown';
+    panel.dataset.md = 'skip';
+    panel.hidden = true;
+    panel.innerHTML =
+      '<div class="md-bar"><p>The text of this page as Markdown, for an LLM. Each diagram is its Mermaid source.</p>' +
+      '<span class="md-actions"><button type="button" data-act="copy">Copy</button>' +
+      '<button type="button" data-act="save">Download .md</button>' +
+      '<span class="md-said" role="status"></span></span></div>' +
+      '<pre class="md-text" tabindex="0" aria-label="Markdown of this page"><code></code></pre>';
+    const code = panel.querySelector('code');
+    const said = panel.querySelector('.md-said');
+    // The page can change after it loads (a diagram state, a filter), so each use makes the text again.
+    const fresh = () => (code.textContent = pageMarkdown(sheet));
+    let quiet = 0;
+    const say = (text) => {
+      said.textContent = text;
+      clearTimeout(quiet);
+      quiet = setTimeout(() => (said.textContent = ''), 4000);
+    };
+    btn.addEventListener('click', () => {
+      const open = panel.hidden;
+      if (open) fresh();
+      panel.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    });
+    panel.querySelector('[data-act="copy"]').addEventListener('click', async () => {
+      const text = fresh();
+      try {
+        await navigator.clipboard.writeText(text);
+        say('Copied.');
+      } catch (e) {
+        // No clipboard access (an old browser, or a frame with no permission): select the text.
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        say('Press Ctrl+C or ⌘C to copy the selected text.');
+      }
+    });
+    // On claude.ai a page cannot start a download: the viewer saves the file for the page with the
+    // `downloads` capability, which the page has when it is published with it. In a viewer with no
+    // capability, the button is hidden: Copy still works.
+    const save = panel.querySelector('[data-act="save"]');
+    const viewer = () => !!(window.claude && typeof window.claude.use === 'function');
+    let downloads; // undefined: not asked; null: the viewer cannot save; else the capability
+    const ask = () => {
+      if (!viewer() || downloads !== undefined) return;
+      downloads = null;
+      save.hidden = true;
+      Promise.resolve(window.claude.use('downloads')).then((d) => {
+        downloads = d || null;
+        save.hidden = !downloads;
+      }, () => {});
+    };
+    // In the viewer, the viewer saves the file and says the result: the page asks for nothing.
+    if (!embed) {
+      ask();
+      btn.addEventListener('click', ask);
+    }
+    save.addEventListener('click', () => {
+      if (embed) return tell({ type: 'save', filename: mdName(), data: fresh() });
+      if (downloads) {
+        downloads.save({ filename: mdName(), data: fresh() }).then(
+          () => say('Saved.'),
+          (e) => say(e && e.code === 'declined' ? 'Not saved.' : 'This view cannot save the file. Use Copy.'),
+        );
+        return;
+      }
+      if (viewer()) return say('This view cannot save the file. Use Copy.');
+      const url = URL.createObjectURL(new Blob([fresh()], { type: 'text/markdown' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = mdName();
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    return { btn, panel, say };
+  }
+
+  let mdView = null; // { btn, panel, say } of the Markdown view, for embed mode
+
+  // ---------- the frame: one top bar and the tree of pages ----------
+  // `tree build` writes the crumbs and the tree (script.sk-nav) into each page. With them, the
+  // top bar has the logo, the crumbs, a search of the tree and the theme button, and nav.toc has
+  // the tree with the sections of this page under it. With no tree, nav.toc lists the sections.
+  const navData = (() => {
+    const el = document.querySelector('script.sk-nav');
+    try { return el ? JSON.parse(el.textContent) : null; } catch (e) { return null; }
+  })();
+  const make = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  };
+
+  function topBar() {
+    if (document.querySelector('.sk-top')) return null;
+    const bar = make('header', 'sk-top');
+    // data.brand is built by the CLI from the livery; the logo SVG is sanitised there.
+    const brand = document.createElement('template');
+    brand.innerHTML = data.brand || '';
+    const mark = brand.content.querySelector('.brand-mark');
+    const home = (cls) => {
+      const el = make(navData ? 'a' : 'span', cls);
+      if (navData) el.href = navData.kb;
+      return el;
+    };
+    if (mark) {
+      const logo = home('brand-logo');
+      logo.append(mark);
+      if (navData) logo.setAttribute('aria-label', (data.name || 'Knowledge base') + ': knowledge base');
+      bar.append(logo);
+    }
+    // The wordmark, with the crumbs on a line under it. With no crumbs, it is centred on the mark.
+    const id = make('div', 'sk-id');
+    if (data.name) id.append(Object.assign(home('sk-wordmark'), { textContent: data.name }));
+    const crumbs = document.querySelector('nav.sk-crumbs');
+    if (crumbs && crumbs.querySelector('li')) id.append(crumbs);
+    else if (crumbs) crumbs.remove();
+    if (id.children.length) bar.append(id);
+    const tools = make('div', 'sk-tools');
+    let search = null;
+    if (navData) {
+      search = make('input');
+      search.type = 'search';
+      search.placeholder = 'Search pages';
+      search.setAttribute('aria-label', 'Search pages');
+      tools.append(search);
+    }
+    // The Markdown view of main.sheet: its button is in the top bar, its panel at the top of the sheet.
+    const sheet = document.querySelector('main.sheet');
+    const md = sheet ? markdownView(sheet) : null;
+    mdView = md;
+    if (md) tools.append(md.btn);
+    tools.append(themeButton());
+    bar.append(tools);
+    document.body.prepend(bar);
+    if (md) sheet.prepend(md.panel);
+    return search;
+  }
+
+  function sectionLinks() {
+    const heads = [...document.querySelectorAll('main.sheet section[id] > h2')];
+    return heads.map((h) => { const a = make('a', '', h.textContent); a.href = '#' + h.parentElement.id; return { a, h }; });
+  }
+
+  function railSpy(pairs) {
+    if (!pairs.length || !('IntersectionObserver' in window)) return;
+    const seen = new Set();
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
+      const first = pairs.findIndex((p) => seen.has(p.h.parentElement));
+      pairs.forEach((p, i) => p.a.classList.toggle('on', i === first));
+    }, { rootMargin: '-10% 0px -60% 0px' });
+    pairs.forEach((p) => io.observe(p.h.parentElement));
+  }
+
+  function tree(nav, search) {
+    const onKb = navData.here === 'tree';
+    const pairs = onKb ? [] : sectionLinks();
+    const list = make('ul', 'sk-tree');
+    for (const g of navData.groups) {
+      const gi = make('li', 'sk-group');
+      const head = make('div', 'sk-group-title', g.title);
+      const projects = make('ul');
+      for (const p of g.projects) {
+        const pi = make('li', 'sk-project');
+        const pa = make('a', 'sk-project-link', p.title);
+        pa.href = p.href;
+        pi.dataset.text = p.title.toLowerCase();
+        const docs = make('ul');
+        for (const d of p.docs) {
+          const di = make('li', 'sk-doc');
+          di.dataset.text = (d.label + ' ' + d.title).toLowerCase();
+          const da = make('a');
+          da.href = d.href;
+          da.append(make('b', '', d.label), document.createTextNode(d.title));
+          di.append(da);
+          if (d.key === navData.here) {
+            da.setAttribute('aria-current', 'page');
+            if (pairs.length) {
+              const secs = make('div', 'sk-sections');
+              pairs.forEach((x) => secs.append(x.a));
+              di.append(secs);
+            }
+          }
+          docs.append(di);
+        }
+        pi.append(pa, docs);
+        projects.append(pi);
+      }
+      gi.append(head, projects);
+      list.append(gi);
+    }
+    const more = make('li', 'sk-group');
+    const feed = make('a', 'sk-project-link', "What's new");
+    feed.href = (onKb ? '' : navData.kb) + '#whats-new';
+    more.append(feed);
+    list.append(more);
+    nav.append(list);
+    railSpy(pairs);
+    if (!search) return;
+    search.addEventListener('input', () => {
+      const t = search.value.trim().toLowerCase();
+      for (const p of nav.querySelectorAll('li.sk-project')) {
+        let any = false;
+        for (const d of p.querySelectorAll('li.sk-doc')) {
+          d.hidden = Boolean(t) && !d.dataset.text.includes(t) && !p.dataset.text.includes(t);
+          if (!d.hidden) any = true;
+        }
+        p.hidden = Boolean(t) && !any && !p.dataset.text.includes(t);
+      }
+      for (const g of nav.querySelectorAll('li.sk-group')) {
+        const ps = g.querySelectorAll('li.sk-project');
+        if (ps.length) g.hidden = ![...ps].some((p) => !p.hidden);
+      }
+    });
+  }
+
+  function contents(search) {
+    const nav = document.querySelector('nav.toc');
+    if (!nav || nav.children.length) return;
+    if (navData) return tree(nav, search);
+    const pairs = sectionLinks();
+    if (!pairs.length) return;
+    nav.append(make('div', 'overline', 'Contents'));
+    pairs.forEach((p) => nav.append(p.a));
+    railSpy(pairs);
+  }
+
+  // ---------- tabs ----------
+  // <div class="tabs" data-group="g"><button data-tab="a">A</button>…</div>
+  // <div class="tab-panel" data-group="g" data-tab="a">…</div>
+  function tabs() {
+    document.querySelectorAll('.tabs').forEach((bar) => {
+      const group = bar.dataset.group || '';
+      const buttons = [...bar.querySelectorAll('button[data-tab]')];
+      const panels = [...document.querySelectorAll('.tab-panel')].filter((p) => (p.dataset.group || '') === group);
+      bar.setAttribute('role', 'tablist');
+      const show = (name) => {
+        buttons.forEach((b) => { b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(b.dataset.tab === name)); });
+        panels.forEach((p) => { p.hidden = p.dataset.tab !== name; });
+      };
+      buttons.forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+      const start = buttons.find((b) => b.getAttribute('aria-selected') === 'true') || buttons[0];
+      if (start) show(start.dataset.tab);
+    });
+  }
+
+  // ---------- embed mode: the page side of the knowledge base viewer ----------
+  // Each message has skillsawKb: 1. To the viewer: ready, nav, at, open, md and save. From the
+  // viewer: theme, go, share, markdown and said. A message counts only when it comes from the
+  // parent window, and from the origin of the page when that origin is not opaque.
+  const decode = (text) => { try { return decodeURIComponent(text); } catch (e) { return text; } };
+  const heads = () => [...document.querySelectorAll('main.sheet section[id] > h2')];
+  let quiet = false; // true while the page changes its hash for the viewer
+
+  // The section in view, for the tree of the viewer.
+  function spy() {
+    const list = heads().map((h) => h.parentElement);
+    if (!list.length || !('IntersectionObserver' in window)) return;
+    const seen = new Set();
+    let last = '';
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
+      const first = list.find((s) => seen.has(s));
+      const id = first ? first.id : last;
+      if (id !== last) tell({ type: 'at', id: (last = id) });
+    }, { rootMargin: '-10% 0px -60% 0px' });
+    list.forEach((s) => io.observe(s));
+  }
+
+  function onMessage(e) {
+    if (e.source !== parent || (!opaque && e.origin !== location.origin)) return;
+    const d = e.data;
+    if (!d || typeof d !== 'object' || d.skillsawKb !== 1) return;
+    if (d.theme === '' || d.theme === 'dark' || d.theme === 'light') {
+      setTheme(d.theme);
+      document.dispatchEvent(new CustomEvent('skillsaw:theme', { detail: isDark() ? 'dark' : 'light' }));
+    }
+    if (typeof d.go === 'string') {
+      // The hash of the page follows the viewer, so a script that reads the hash (the panes of the
+      // knowledge base page) shows the part. The viewer knows of the change: no nav goes back.
+      if (decode(location.hash.slice(1)) !== d.go) {
+        history.replaceState(history.state, '', d.go ? '#' + encodeURIComponent(d.go) : location.pathname + location.search);
+        quiet = true;
+        dispatchEvent(new HashChangeEvent('hashchange'));
+        quiet = false;
+      }
+      const el = d.go && document.getElementById(d.go);
+      const fold = el && el.closest('details');
+      if (fold) fold.open = true;
+      if (el) el.scrollIntoView({ block: 'start' });
+      else if (!d.go) scrollTo(0, 0);
+    }
+    if (d.share && typeof d.share === 'object' && window.SkillsawShare) window.SkillsawShare.render(d.share);
+    if (d.markdown === true && mdView) {
+      mdView.btn.click();
+      const open = mdView.btn.getAttribute('aria-expanded') === 'true';
+      tell({ type: 'md', open });
+      if (open) scrollTo(0, 0);
+    }
+    if (typeof d.said === 'string' && mdView) mdView.say(d.said);
+  }
+
+  // A link to another page goes to the viewer, which swaps the page. A link to another site opens
+  // in a new tab from the viewer: a page cannot leave the frame. A link to a part of this page also
+  // goes to the viewer: the viewer adds the history entry and sends go, so Back takes one press.
+  function onClick(e) {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.hasAttribute('download')) return;
+    let url;
+    try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+    if (/^https?:$/.test(url.protocol) && url.origin !== location.origin) {
+      e.preventDefault();
+      tell({ type: 'open', href: url.href });
+      return;
+    }
+    if (url.protocol !== location.protocol) return;
+    if (url.pathname === location.pathname && a.classList.contains('sk-part-link')) return; // share.js
+    if (url.pathname !== location.pathname && !/(\.html?|\/)$/i.test(url.pathname)) return; // a file, such as an image
+    e.preventDefault();
+    tell({ type: 'nav', path: decode(url.pathname), part: decode(url.hash.slice(1)) });
+  }
+
+  function embedMode() {
+    addEventListener('message', onMessage);
+    document.addEventListener('click', onClick, true);
+    addEventListener('hashchange', () => {
+      if (!quiet) tell({ type: 'nav', path: decode(location.pathname), part: decode(location.hash.slice(1)) });
+    });
+    // Ready when the fonts are in, so the viewer can show the page at once with no reflow.
+    const send = () => {
+      tell({ type: 'ready', path: decode(location.pathname), part: decode(location.hash.slice(1)),
+        title: document.title, sections: heads().map((h) => ({ id: h.parentElement.id, text: h.textContent.trim() })) });
+      spy();
+    };
+    const fonts = document.fonts && document.fonts.ready;
+    Promise.race([fonts || Promise.resolve(), new Promise((r) => setTimeout(r, 800))]).then(() => setTimeout(send, 0));
+  }
+
+  // In embed mode the top bar is there but hidden: the viewer uses its Markdown view.
+  const start = () => {
+    const search = topBar();
+    if (embed) embedMode();
+    else contents(search);
+    tabs();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
+<script>
+// Generated from src/markdown/core.ts by scripts/markdown-core.mjs. Do not edit.
+window.SkillsawMarkdown = (() => {
+const tagSet = (list) => new Set(list.split(' '));
+const BLOCK = tagSet('address article aside blockquote details div dl fieldset figcaption figure footer form header hgroup hr main nav ol p pre section summary table ul h1 h2 h3 h4 h5 h6 #md');
+const STRUCTURE = tagSet('dl figure hr ol pre table ul h1 h2 h3 h4 h5 h6 #md');
+const SKIP = tagSet('canvas dialog head input link meta noscript option select source style template textarea title track');
+const BLOCK_DISPLAY = /^(block|flex|grid|list-item|table|flow-root)$/;
+const BOX_DISPLAY = /(^|-)(flex|grid)$/;
+const PHRASING = tagSet('a abbr b cite code data del dfn em i img ins kbd mark q s samp small span strong sub sup svg time u var');
+const BR = '\u2028';
+const FORM_CONTROL = tagSet('input select textarea');
+const PSEUDO = tagSet('#before #after');
+const OWN_LINE = /^(?:[-*+] |\d+\. |#|```|~~~|\||>)/;
+const elements = (n) => n.children.filter((c) => typeof c !== 'string');
+function descendants(n) {
+return elements(n).flatMap(c => [c, ...descendants(c)]);
+}
+const classes = (n) => (n.attrs.class ?? '').split(/\s+/).filter(Boolean);
+const hasClass = (n, cls) => classes(n).includes(cls);
+function textOf(n) {
+return typeof n === 'string' ? n : n.children.map(textOf).join('');
+}
+const isMermaid = (n) => n.tag === 'script' && n.attrs.type === 'text/x-mermaid';
+function skipped(n) {
+if (SKIP.has(n.tag) || n.attrs['data-md'] === 'skip' || n.attrs['aria-hidden'] === 'true')
+return true;
+if (n.attrs.hidden !== undefined && !hasClass(n, 'tab-panel'))
+return true;
+if (n.tag === 'script')
+return !isMermaid(n);
+if (n.tag === 'nav' && hasClass(n, 'toc'))
+return true;
+if (n.tag === 'label')
+return descendants(n).some(d => FORM_CONTROL.has(d.tag));
+if (n.tag === 'button')
+return !descendants(n).some(d => d.tag === 'img');
+return false;
+}
+function isBlock(n) {
+if (STRUCTURE.has(n.tag) || isMermaid(n))
+return true;
+const display = n.attrs['#display'];
+if (display)
+return BLOCK_DISPLAY.test(display);
+return BLOCK.has(n.tag);
+}
+function escapeText(text) {
+return text
+.replace(/[\\`*]/g, '\\$&')
+.replace(/(^|[^\p{L}\p{N}])_|_(?=[^\p{L}\p{N}]|$)/gu, (m) => m.replace('_', '\\_'))
+.replace(/<(?=[a-zA-Z/!?])/g, '\\<');
+}
+function escapeStart(line) {
+return line
+.replace(/^(\s*)(#{1,6}(?=\s|$)|>|[-+*](?=\s|$))/, '$1\\$2')
+.replace(/^(\s*\d+)([.)])(?=\s|$)/, '$1\\$2');
+}
+const collapse = (text) => text.replace(/[ \t\n\r\f]+/g, ' ');
+function fenceFor(text, min) {
+const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(m => m[0].length));
+return '`'.repeat(Math.max(min, longest + 1));
+}
+function codeSpan(text) {
+const body = collapse(text).trim();
+if (!body)
+return '';
+const fence = fenceFor(body, 1);
+const pad = body.startsWith('`') || body.endsWith('`') ? ' ' : '';
+return `${fence}${pad}${body}${pad}${fence}`;
+}
+function wrap(mark, text) {
+const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
+return m[2] ? `${m[1]}${mark}${m[2]}${mark}${m[3]}` : text;
+}
+const target = (href) => /[\s()<>]/.test(href) ? `<${href.replace(/[<>]/g, encodeURIComponent)}>` : href;
+function pseudo(n) {
+const text = textOf(n).trim();
+if (!text || text.endsWith(':') || !/[\p{L}\p{N}+\-−~·]/u.test(text))
+return '';
+const shown = /\p{L}/u.test(text) ? `[${escapeText(text)}]` : escapeText(text);
+return n.tag === '#before' ? `${shown} ` : ` ${shown}`;
+}
+function image(n) {
+const alt = collapse(n.attrs.alt ?? '')
+.trim()
+.replace(/[[\]]/g, '\\$&');
+const src = n.attrs.src ?? '';
+if (!src)
+return alt ? `[Image: ${alt}]` : '';
+if (src.startsWith('data:'))
+return `[Image: ${alt || 'no description'}]`;
+return `![${alt}](${target(src)})`;
+}
+function media(n, name) {
+const src = n.attrs.src || elements(n).find(c => c.tag === 'source')?.attrs.src || '';
+const title = collapse(n.attrs.title ?? n.attrs['aria-label'] ?? '').trim();
+const label = title ? `${name}: ${escapeText(title)}` : name;
+return src && !src.startsWith('data:') ? `[${label}](${target(src)})` : `[${label}]`;
+}
+function svgText(n) {
+const label = collapse(n.attrs['aria-label'] ?? textOf(elements(n).find(c => c.tag === 'title') ?? '')).trim();
+return label ? `[Graphic: ${escapeText(label)}]` : '';
+}
+function link(n, ctx) {
+const href = (n.attrs.href ?? '').trim();
+const dead = !href || /^javascript:/i.test(href);
+const text = n.children
+.filter(c => dead || typeof c === 'string' || !PSEUDO.has(c.tag))
+.map(c => inline(c, ctx))
+.join(BOX_DISPLAY.test(n.attrs['#display'] ?? '') ? ' ' : '')
+.trim();
+if (dead)
+return text;
+if (!text)
+return `<${href}>`;
+if (text === escapeText(href))
+return `<${href}>`;
+return `[${text}](${target(href)})`;
+}
+function inlineChildren(n, ctx) {
+const gap = BOX_DISPLAY.test(n.attrs['#display'] ?? '') ? ' ' : '';
+return n.children.map(c => inline(c, ctx)).join(gap);
+}
+function inline(n, ctx) {
+if (typeof n === 'string')
+return escapeText(collapse(n));
+if (skipped(n))
+return '';
+const text = inlineBody(n, ctx);
+const space = n.attrs['#space'] ?? '';
+const before = space === 'before' || space === 'both' ? ' ' : '';
+const after = space === 'after' || space === 'both' ? ' ' : '';
+return text ? before + text + after : text;
+}
+function inlineBody(n, ctx) {
+switch (n.tag) {
+case '#before':
+case '#after':
+return pseudo(n);
+case '#md':
+return textOf(n);
+case 'br':
+return BR;
+case 'wbr':
+return '';
+case 'img':
+return image(n);
+case 'iframe':
+return media(n, 'Embedded page');
+case 'video':
+return media(n, 'Video');
+case 'audio':
+return media(n, 'Audio');
+case 'svg':
+return svgText(n);
+case 'code':
+case 'kbd':
+case 'samp':
+return codeSpan(textOf(n));
+case 'strong':
+case 'b':
+return wrap('**', inlineChildren(n, ctx));
+case 'em':
+case 'i':
+case 'cite':
+return wrap('*', inlineChildren(n, ctx));
+case 'del':
+case 's':
+return wrap('~~', inlineChildren(n, ctx));
+case 'a':
+return link(n, ctx);
+}
+return inlineChildren(n, ctx);
+}
+function flat(text) {
+return text.split(BR).join(' ').replace(/ {2,}/g, ' ').trim();
+}
+function paragraph(text) {
+return text
+.split(BR)
+.map(line => escapeStart(line.replace(/ {2,}/g, ' ').trim()))
+.filter(Boolean)
+.join('  \n');
+}
+function blocks(n, ctx) {
+const out = [];
+const gap = BOX_DISPLAY.test(n.attrs['#display'] ?? '') ? ' ' : '';
+let run = '';
+const flush = () => {
+const p = paragraph(run);
+if (p)
+out.push(p);
+run = '';
+};
+for (const c of n.children) {
+if (typeof c !== 'string' && !skipped(c) && isBlock(c) && !(gap && PHRASING.has(c.tag))) {
+flush();
+out.push(...block(c, ctx));
+}
+else
+run += (run && gap) + inline(c, ctx);
+}
+flush();
+return out;
+}
+function indentAfterFirst(text, pad) {
+return text
+.split('\n')
+.map((line, i) => (i === 0 || line === '' ? line : pad + line))
+.join('\n');
+}
+function item(marker, body) {
+if (!body.length)
+return marker.trimEnd();
+return marker + indentAfterFirst(body.join('\n\n'), ' '.repeat(marker.length));
+}
+function list(n, ctx) {
+const ordered = n.tag === 'ol';
+const start = Number.parseInt(n.attrs.start ?? '1', 10);
+let k = Number.isFinite(start) ? start : 1;
+return elements(n)
+.filter(c => !skipped(c) && !PSEUDO.has(c.tag))
+.map(c => item(ordered ? `${k++}. ` : '- ', c.tag === 'li' ? blocks(c, ctx) : block(c, ctx)))
+.join('\n');
+}
+function definitions(n, ctx) {
+const items = [];
+let term = '';
+let open = false;
+const visit = (parent) => {
+for (const c of elements(parent)) {
+if (skipped(c))
+continue;
+if (c.tag === 'div')
+visit(c);
+else if (c.tag === 'dt') {
+if (open)
+items.push(item('- ', [`**${term}**`]));
+term = flat(inlineChildren(c, ctx)).replace(/:$/, '');
+open = !!term;
+}
+else if (c.tag === 'dd') {
+const body = blocks(c, ctx);
+const head = term ? `**${term}:**` : '';
+const parts = head && body[0] && OWN_LINE.test(body[0])
+? [head, ...body]
+: [[head, body[0] ?? ''].filter(Boolean).join(' '), ...body.slice(1)];
+if (parts[0])
+items.push(item('- ', parts));
+open = false;
+}
+}
+};
+visit(n);
+if (open)
+items.push(item('- ', [`**${term}**`]));
+return items.join('\n');
+}
+function cell(n, ctx) {
+return blocks(n, ctx)
+.join('\n')
+.split('\n')
+.map(s => s.trim())
+.filter(Boolean)
+.join('<br>')
+.replace(/\|/g, '\\|');
+}
+function tableRows(n) {
+const rows = [];
+const visit = (parent, head) => {
+for (const c of elements(parent)) {
+if (c.tag === 'tr')
+rows.push({ row: c, head });
+else if (c.tag === 'thead')
+visit(c, true);
+else if (c.tag === 'tbody' || c.tag === 'tfoot')
+visit(c, false);
+}
+};
+visit(n, false);
+return rows;
+}
+function table(n, ctx) {
+const rows = tableRows(n).map(({ row, head }) => {
+const cells = [];
+for (const c of elements(row).filter(c => c.tag === 'td' || c.tag === 'th')) {
+cells.push(cell(c, ctx));
+const span = Number.parseInt(c.attrs.colspan ?? '1', 10);
+for (let i = 1; i < span && i < 50; i++)
+cells.push('');
+}
+return { cells, head: head || elements(row).every(c => c.tag === 'th') };
+});
+if (!rows.length)
+return [];
+const width = Math.max(1, ...rows.map(r => r.cells.length));
+const line = (cells) => `| ${[...cells, ...Array(width - cells.length).fill('')].join(' | ')} |`;
+const [first, ...rest] = rows[0].head ? rows : [{ cells: [], head: true }, ...rows];
+const caption = elements(n).find(c => c.tag === 'caption');
+const out = [
+line(first.cells),
+`|${' --- |'.repeat(width)}`,
+...rest.map(r => line(r.cells)),
+].join('\n');
+return caption ? [paragraph(`**${flat(inlineChildren(caption, ctx))}**`), out] : [out];
+}
+function dedent(text) {
+const lines = text.replace(/\r\n?/g, '\n').split('\n');
+while (lines.length && !lines[0].trim())
+lines.shift();
+while (lines.length && !lines.at(-1).trim())
+lines.pop();
+const indent = Math.min(...lines.filter(l => l.trim()).map(l => /^[ \t]*/.exec(l)[0].length));
+return lines.map(l => l.slice(Number.isFinite(indent) ? indent : 0).trimEnd()).join('\n');
+}
+function fence(lang, code) {
+const f = fenceFor(code, 3);
+return `${f}${lang}\n${code}\n${f}`;
+}
+function preText(n) {
+const ADD = '\u0001';
+const DEL = '\u0002';
+let diff = false;
+const walk = (c) => {
+if (typeof c === 'string')
+return c;
+if (PSEUDO.has(c.tag) || skipped(c))
+return '';
+if (c.tag === 'br')
+return '\n';
+let text = c.children.map(walk).join('');
+if (c.tag === 'ins' || c.tag === 'del') {
+diff = true;
+const mark = c.tag === 'ins' ? ADD : DEL;
+text = text
+.split('\n')
+.map(l => (l ? mark + l : l))
+.join('\n');
+}
+if (BLOCK_DISPLAY.test(c.attrs['#display'] ?? '') && !text.endsWith('\n'))
+text += '\n';
+return text;
+};
+const raw = n.children.map(walk).join('').replace(/^\n/, '').replace(/\s+$/, '');
+if (!diff)
+return { text: raw, diff };
+const lines = raw.split('\n').map(line => {
+const mark = line.includes(ADD) ? '+' : line.includes(DEL) ? '-' : ' ';
+return mark + line.replace(/[\u0001\u0002]/g, '');
+});
+return { text: lines.join('\n'), diff };
+}
+function codeBlock(n) {
+const code = elements(n).find(c => c.tag === 'code');
+const lang = /(?:^|\s)lang(?:uage)?-(\S+)/.exec(`${code?.attrs.class ?? ''} ${n.attrs.class ?? ''}`)?.[1];
+const { text, diff } = preText(n);
+return text.trim() ? fence(diff ? 'diff' : (lang ?? ''), text) : '';
+}
+const STATE_NAMES = { current: 'Current', proposed: 'Proposed' };
+const stateName = (state) => STATE_NAMES[state] ?? state.charAt(0).toUpperCase() + state.slice(1);
+function words(value) {
+if (typeof value === 'string')
+return value.trim();
+if (Array.isArray(value))
+return value.filter(v => typeof v === 'string').join(', ');
+return '';
+}
+function details(fig) {
+const script = descendants(fig).find(d => d.tag === 'script' && hasClass(d, 'uml-details'));
+if (!script)
+return '';
+let value;
+try {
+value = JSON.parse(textOf(script));
+}
+catch {
+return '';
+}
+if (typeof value !== 'object' || value === null || Array.isArray(value))
+return '';
+const items = Object.entries(value).map(([key, raw]) => {
+const d = (typeof raw === 'object' && raw !== null ? raw : {});
+const title = words(d.title);
+const name = title && title !== key ? `**${escapeText(title)}** (\`${key}\`)` : `**${escapeText(key)}**`;
+const summary = words(d.summary);
+const body = words(d.body)
+.split(/\n{2,}/)
+.map(p => paragraph(escapeText(p).replace(/\n/g, BR)))
+.filter(Boolean);
+const facts = [
+['Why', words(d.why)],
+['Requirements', words(d.reqs)],
+['Paths', words(d.paths)],
+]
+.filter(([, v]) => v)
+.map(([k, v]) => `${k}: ${k === 'Paths' ? v.split(', ').map(codeSpan).join(', ') : escapeText(v)}`);
+return item('- ', [summary ? `${name}: ${escapeText(summary)}` : name, ...body, ...facts]);
+});
+return items.length ? `Elements of the diagram:\n\n${items.join('\n')}` : '';
+}
+function umlFigure(fig) {
+const out = [];
+const title = collapse(fig.attrs['data-title'] ?? '').trim();
+if (title)
+out.push(`**Diagram: ${escapeText(title)}**`);
+const sources = descendants(fig).filter(isMermaid);
+for (const s of sources) {
+const state = s.attrs['data-state'] || 'current';
+if (sources.length > 1)
+out.push(`*${stateName(state)}:*`);
+out.push(fence('mermaid', dedent(textOf(s))));
+}
+const text = hasClass(fig, 'work-graph') ? '' : details(fig);
+if (text)
+out.push(text);
+return out;
+}
+function figure(n, ctx) {
+if (hasClass(n, 'uml'))
+return umlFigure(n);
+return blocks(n, ctx);
+}
+const quote = (parts) => {
+const text = parts.join('\n\n');
+return text
+? [
+text
+.split('\n')
+.map(l => (l ? `> ${l}` : '>'))
+.join('\n'),
+]
+: [];
+};
+function tabLabels(n, ctx) {
+const group = n.attrs['data-group'] ?? '';
+for (const b of descendants(n).filter(d => d.attrs['data-tab'] !== undefined))
+ctx.tabs.set(`${group}\u0000${b.attrs['data-tab']}`, flat(inlineChildren(b, ctx)));
+}
+function block(n, ctx) {
+const heading = /^h([1-6])$/.exec(n.tag);
+if (heading) {
+const text = flat(inlineChildren(n, ctx));
+if (!text)
+return [];
+ctx.level = Number(heading[1]);
+return [`${'#'.repeat(ctx.level)} ${text}`];
+}
+switch (n.tag) {
+case '#md':
+return [textOf(n).trim()].filter(Boolean);
+case 'script':
+return [fence('mermaid', dedent(textOf(n)))];
+case 'p':
+return [paragraph(inlineChildren(n, ctx))].filter(Boolean);
+case 'ul':
+case 'ol':
+return [list(n, ctx)].filter(Boolean);
+case 'dl':
+return [definitions(n, ctx)].filter(Boolean);
+case 'table':
+return table(n, ctx);
+case 'pre':
+return [codeBlock(n)].filter(Boolean);
+case 'hr':
+return ['---'];
+case 'blockquote':
+return quote(blocks(n, ctx));
+case 'figure':
+return figure(n, ctx);
+case 'summary': {
+const text = flat(inlineChildren(n, ctx));
+return text ? [paragraph(`**${text}**`)] : [];
+}
+case 'header': {
+const parts = blocks(n, ctx);
+const title = parts.findIndex(p => p.startsWith('# '));
+return title > 0 ? [parts[title], ...parts.filter((_, i) => i !== title)] : parts;
+}
+case 'a':
+case 'img':
+case 'iframe':
+case 'video':
+case 'audio':
+case 'svg':
+return [paragraph(inline(n, ctx))].filter(Boolean);
+}
+if (hasClass(n, 'tabs')) {
+tabLabels(n, ctx);
+return [];
+}
+if (hasClass(n, 'callout'))
+return quote(blocks(n, ctx));
+if (hasClass(n, 'tab-panel')) {
+const label = ctx.tabs.get(`${n.attrs['data-group'] ?? ''}\u0000${n.attrs['data-tab'] ?? ''}`);
+const level = Math.min(ctx.level + 1, 6);
+const body = blocks(n, ctx);
+return label ? [`${'#'.repeat(level)} ${label}`, ...body] : body;
+}
+if (!BLOCK.has(n.tag) && !elements(n).some(c => !skipped(c) && isBlock(c)))
+return [paragraph(inline(n, ctx))].filter(Boolean);
+return blocks(n, ctx);
+}
+function toMarkdown(root) {
+const ctx = { level: 1, tabs: new Map() };
+const text = (isBlock(root) ? block(root, ctx) : [paragraph(inline(root, ctx))]).join('\n\n');
+return `${text.replace(/\n{3,}/g, '\n\n').trim()}\n`;
+}
+return { textOf, escapeText, dedent, toMarkdown };
+})();
+</script>
+<script>
+/* PRD and ADR runtime. `skillsaw prd build` and `skillsaw adr build` inline this file after Mermaid and base.js.
+   base.js makes the brand bar, the theme toggle and the contents rail. This file makes each
+   <figure class="uml"> an interactive diagram: pan, zoom, full screen, an explanation for each element,
+   a Current / Proposed toggle, diff colours and sequence steps. It also shows the facts of the work items.
+   Markup contract: skills/prd/reference/diagrams.md */
+(() => {
+  'use strict';
+
+  const root = document.documentElement;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  // Resolve a CSS token to #rrggbb: Mermaid's colour maths and classDef syntax both reject `rgb(a b c)`.
+  const probe = document.createElement('span');
+  function token(name) {
+    probe.style.color = `var(${name})`;
+    if (!probe.isConnected) document.body.appendChild(probe);
+    const m = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g) || ['0', '0', '0'];
+    return '#' + m.slice(0, 3).map((n) => Math.round(+n).toString(16).padStart(2, '0')).join('');
+  }
+  const isDark = () =>
+    root.dataset.theme === 'dark' || (root.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+
+  function mermaidConfig() {
+    const font = getComputedStyle(root).getPropertyValue('--font-sans').trim();
+    return {
+      startOnLoad: false,
+      securityLevel: 'strict',
+      theme: 'base',
+      fontFamily: font,
+      sequence: { mirrorActors: true }, // participant boxes at the top and bottom of every lifeline
+      themeVariables: {
+        darkMode: isDark(),
+        fontFamily: font,
+        fontSize: '14px',
+        background: token('--surface-2'),
+        primaryColor: token('--surface'),
+        primaryTextColor: token('--ink'),
+        primaryBorderColor: token('--accent'),
+        secondaryColor: token('--accent-soft'),
+        tertiaryColor: token('--surface-2'),
+        lineColor: token('--muted'),
+        textColor: token('--text'),
+        edgeLabelBackground: token('--surface'),
+        noteBkgColor: token('--warn-bg'),
+        noteTextColor: token('--ink'),
+        noteBorderColor: token('--warn'),
+      },
+    };
+  }
+
+  // ---------- diagrams ----------
+  const DIFF = ['added', 'changed', 'removed'];
+  // Diagram types whose every element must carry an explanation (the same list as EXTRACTORS in src/prd/diagrams.ts).
+  const ENFORCED = /^(flowchart|graph|classDiagram|erDiagram|stateDiagram(-v2)?|sequenceDiagram|gantt)$/;
+
+  function dedent(text) {
+    const lines = text.replace(/^\s*\n/, '').replace(/\s+$/, '').split('\n');
+    const pad = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^\s*/)[0].length));
+    return lines.map((l) => l.slice(pad)).join('\n');
+  }
+
+  // Give `:::added` / `class X changed` real colours from the theme, unless the author defined them.
+  function withDiffClasses(code) {
+    const used = DIFF.filter((c) => new RegExp(`(:::${c}\\b)|(^\\s*class\\s+.+\\s${c}\\s*;?$)|(cssClass\\s+.+\\s${c}\\b)`, 'm').test(code));
+    if (!used.length) return { code, used };
+    if (!DIFF_TYPES.test(code)) return { code, used: [] }; // no classDef support, so no colours to put in the legend
+    const colours = {
+      added: [token('--ok-bg'), token('--ok'), ''],
+      changed: [token('--warn-bg'), token('--warn'), ''],
+      removed: [token('--bad-bg'), token('--bad'), ',stroke-dasharray:5 4'],
+    };
+    const defs = used
+      .filter((c) => !new RegExp(`classDef\\s+${c}\\b`).test(code))
+      .map((c) => `  classDef ${c} fill:${colours[c][0]},stroke:${colours[c][1]},stroke-width:2px${colours[c][2]}`)
+      .join('\n');
+    return { code: defs ? code.replace(DIFF_TYPES, (line) => `${line}\n${defs}`) : code, used };
+  }
+
+
+  // skillsaw:pure
+  // The declaration line of a diagram type that takes classDef diff colours. The word must end at whitespace or the
+  // line's end, so a `flowchart:` key inside Mermaid's YAML front matter is not mistaken for it.
+  const DIFF_TYPES = /^\s*(flowchart|graph|stateDiagram(-v2)?|classDiagram)(?=\s|$).*$/m;
+
+  // Pure helpers, tested by tests/prd/diagrams.test.ts: keep them free of the DOM.
+
+  // ER and class diagrams: Mermaid's ER diagrams take no diff classes and class-diagram classes don't colour
+  // reliably, so compare the two sources. An element only in the proposed source is added, one whose body
+  // (attributes or members) differs is changed, one only in the current source is removed.
+  function diagramDiff(type, current, proposed) {
+    const word = '[A-Za-z_][\\w-]*';
+    const parse = (code) => {
+      const names = new Set();
+      const bodies = new Map();
+      const add = (n, line) => {
+        names.add(n);
+        if (line != null) bodies.set(n, [bodies.get(n), line].filter(Boolean).join(' '));
+      };
+      if (type === 'erDiagram') {
+        for (const m of code.matchAll(new RegExp(`^\\s*(${word})\\s+[|}{o.\\-]+\\s+(${word})\\s*:`, 'gm'))) { add(m[1]); add(m[2]); }
+        for (const m of code.matchAll(new RegExp(`^\\s*(${word})(?:\\[[^\\]]*\\])?\\s*\\{([^}]*)\\}`, 'gm'))) add(m[1], m[2].trim().split(/\s+/).join(' '));
+      } else {
+        for (const m of code.matchAll(new RegExp(`^\\s*class\\s+(${word})(?:\\s*\\{([^}]*)\\})?`, 'gm'))) add(m[1], m[2] == null ? null : m[2].trim().split(/\s+/).join(' '));
+        for (const m of code.matchAll(new RegExp(`^\\s*(${word})\\s*:\\s*(.+)$`, 'gm'))) add(m[1], m[2].trim());
+        const rel = new RegExp(`^\\s*(${word})\\s*(?:"[^"]*"\\s*)?(?:<\\|--|\\*--|o--|-->|--\\*|--o|--\\|>|--|\\.\\.>|\\.\\.\\|>|<\\.\\.|\\.\\.)\\s*(?:"[^"]*"\\s*)?(${word})`, 'gm');
+        for (const m of code.matchAll(rel)) { add(m[1]); add(m[2]); }
+        names.delete('class');
+        names.delete('cssClass');
+      }
+      return { names, bodies };
+    };
+    const c = parse(current);
+    const p = parse(proposed);
+    const out = { added: [], changed: [], removed: [] };
+    p.names.forEach((n) => {
+      if (!c.names.has(n)) out.added.push(n);
+      else if ((c.bodies.get(n) || '') !== (p.bodies.get(n) || '')) out.changed.push(n);
+    });
+    c.names.forEach((n) => { if (!p.names.has(n)) out.removed.push(n); });
+    return out;
+  }
+
+  // Work items as a Mermaid gantt: one section per team, each bar as long as its points, starting after
+  // the items it depends on. The dates are arbitrary; the page hides the axis because a PRD has no schedule.
+  function workGantt(items) {
+    const gid = (id) => id.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const label = (t) => t.replace(/[:;#]/g, ' -').replace(/\s+/g, ' ').trim();
+    const teams = [...new Set(items.map((i) => i.team || 'Unassigned'))];
+    // Bars are as long as their points, too short for titles: label them by id; hover and the cards carry the rest.
+    const lines = [
+      '---', 'config:', '  gantt:', '    barHeight: 22', '    barGap: 6', '    fontSize: 13', '    sectionFontSize: 13',
+      '    leftPadding: 110', '    rightPadding: 40', '    topPadding: 36', '    useWidth: 1100', '---',
+      'gantt', '  dateFormat YYYY-MM-DD', '  axisFormat %d', '  todayMarker off',
+    ];
+    teams.forEach((team) => {
+      lines.push(`  section ${label(team)}`);
+      items.filter((i) => (i.team || 'Unassigned') === team).forEach((i) => {
+        const start = i.depends.length ? `after ${i.depends.map(gid).join(' ')}` : '2026-01-05';
+        lines.push(`  ${i.id} :${gid(i.id)}, ${start}, ${Math.max(1, +i.estimate || 0)}d`);
+      });
+    });
+    return lines.join('\n');
+  }
+  // /skillsaw:pure
+
+  let renderSeq = 0;
+  let queue = Promise.resolve();
+  const tip = document.createElement('div');
+  tip.className = 'uml-tip';
+  tip.hidden = true;
+
+  class Diagram {
+    constructor(fig) {
+      this.fig = fig;
+      this.sources = [...fig.querySelectorAll('script[type="text/x-mermaid"]')].map((s) => ({
+        state: s.dataset.state || 'current',
+        code: dedent(s.textContent),
+      }));
+      if (!this.sources.length) throw new Error('it has no \x3Cscript type="text/x-mermaid"> source');
+      const det = fig.querySelector('script.uml-details');
+      try {
+        this.details = det ? JSON.parse(det.textContent) : {};
+      } catch (e) {
+        this.details = {};
+        console.error(`skillsaw: ${fig.id} has invalid details JSON`, e);
+      }
+      const wanted = fig.dataset.default;
+      this.state = this.sources.some((s) => s.state === wanted) ? wanted : this.sources[0].state;
+      this.k = 1; this.tx = 0; this.ty = 0; this.touched = false;
+      this.step = 0; this.steps = []; this.all = true; // `all` is its own state: step n is also a real step
+      this.build();
+    }
+
+    build() {
+      const fig = this.fig;
+      const states = this.sources.map((s) => s.state);
+      const cap = document.createElement('figcaption');
+      cap.innerHTML = `<span class="uml-title">${esc(fig.dataset.title || '')}</span><div class="uml-bar"></div>`;
+      const bar = cap.querySelector('.uml-bar');
+      const group = (html) => {
+        const g = document.createElement('div');
+        g.className = 'uml-group';
+        g.innerHTML = html;
+        bar.appendChild(g);
+        return g;
+      };
+      if (states.length > 1) {
+        this.stateGroup = group(
+          states.map((s) => `<button type="button" data-state="${esc(s)}">${s === 'current' ? 'Current' : s === 'proposed' ? 'Proposed' : esc(s)}</button>`).join('')
+        );
+        this.stateGroup.addEventListener('click', (e) => {
+          const b = e.target.closest('button');
+          if (b && b.dataset.state !== this.state) { this.state = b.dataset.state; this.touched = false; this.render(); }
+        });
+      }
+      this.stepGroup = group(
+        '<button type="button" data-step="first" aria-label="First step">⏮</button><button type="button" data-step="prev" aria-label="Previous step">◀</button><button type="button" data-step="next" aria-label="Next step">▶</button><button type="button" data-step="all">All</button>'
+      );
+      this.stepGroup.hidden = true;
+      this.stepLabel = document.createElement('span');
+      this.stepLabel.className = 'uml-step-label';
+      this.stepLabel.hidden = true;
+      bar.appendChild(this.stepLabel);
+      this.stepGroup.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        const n = this.steps.length;
+        if (!b || !n) return;
+        if (b.dataset.step === 'all') {
+          this.all = true;
+          this.step = n;
+        } else {
+          const from = this.all ? 0 : this.step;
+          this.step = { first: 1, prev: Math.max(1, from - 1), next: Math.min(n, from + 1) }[b.dataset.step];
+          this.all = false;
+        }
+        this.showStep();
+      });
+      const zoom = group(
+        '<button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit">Fit</button><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="full" aria-label="Toggle fullscreen">⛶</button>'
+      );
+      zoom.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        const r = this.view.getBoundingClientRect();
+        if (b.dataset.z === 'in') this.zoomAt(1.25, r.width / 2, r.height / 2);
+        if (b.dataset.z === 'out') this.zoomAt(0.8, r.width / 2, r.height / 2);
+        if (b.dataset.z === 'fit') { this.touched = false; this.fit(); }
+        if (b.dataset.z === 'full') this.toggleFull();
+      });
+
+      const body = document.createElement('div');
+      body.className = 'uml-body';
+      this.view = document.createElement('div');
+      this.view.className = 'uml-view';
+      this.view.tabIndex = 0;
+      this.view.setAttribute('aria-label', `${fig.dataset.title || 'Diagram'}: drag to pan, plus and minus keys to zoom`);
+      this.panel = document.createElement('aside');
+      this.panel.className = 'uml-panel';
+      this.panel.hidden = true;
+      body.append(this.view, this.panel);
+      this.legend = document.createElement('div');
+      this.legend.className = 'uml-legend';
+      fig.replaceChildren(cap, body, this.legend, ...fig.querySelectorAll('script'));
+      this.bindView();
+    }
+
+    render() {
+      queue = queue.then(() => this.renderNow()).catch((e) => console.error(`skillsaw: ${this.fig.id} failed to render`, e));
+      return queue;
+    }
+
+    async renderNow() {
+      const src = this.sources.find((s) => s.state === this.state);
+      if (this.stateGroup) this.stateGroup.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.state === this.state)));
+      const { code, used } = withDiffClasses(src.code);
+      this.renderId = `uml-svg-${++renderSeq}`;
+      const first = code.replace(/^\s*---[\s\S]*?\n\s*---\s*\n/, '').split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('%%')) || '';
+      this.type = (first.match(/^[\w-]+/) || [''])[0];
+      // participant id -> label, so details can be keyed by either
+      this.aliases = new Map([...code.matchAll(/^\s*(?:participant|actor)\s+(\S+)\s+as\s+(.+)$/gm)].map((m) => [m[2].trim(), m[1]]));
+      try {
+        const { svg } = await mermaid.render(this.renderId, code);
+        this.view.innerHTML = svg;
+      } catch (e) {
+        this.view.innerHTML = `<div class="uml-error">This diagram did not render. Mermaid said:\n${esc(e.message || e)}</div>`;
+        this.svg = null;
+        document.querySelectorAll(`#d${this.renderId}, #${this.renderId}`).forEach((n) => n.remove());
+        // The previous render's elements are gone: drop its steps, hits, panel and legend so nothing points at them.
+        this.hits = new Map();
+        this.steps = [];
+        this.stepGroup.hidden = this.stepLabel.hidden = this.panel.hidden = true;
+        this.legend.replaceChildren();
+        return;
+      }
+      this.svg = this.view.querySelector('svg');
+      const vb = this.svg.viewBox.baseVal;
+      this.w = vb && vb.width ? vb.width : this.svg.getBBox().width;
+      this.h = vb && vb.height ? vb.height : this.svg.getBBox().height;
+      this.svg.setAttribute('width', this.w);
+      this.svg.setAttribute('height', this.h);
+      this.svg.style.maxWidth = 'none';
+      this.isSequence = /^\s*sequenceDiagram\b/m.test(code);
+      this.bindNodes();
+      this.setupSteps();
+      this.renderLegend([...new Set([...used, ...this.markDiff()])]);
+      if (!this.touched) this.fit(); else this.apply();
+      // Re-apply the selection only now that steps and layout belong to this render. Steps reset to All.
+      if (this.selected && this.hits.has(this.selected) && !/^\d+$/.test(this.selected)) this.select(this.selected);
+      else this.panel.hidden = true;
+    }
+
+    // Colour ER entities and classes by comparing this figure's current and proposed sources (see diagramDiff).
+    markDiff() {
+      const cur = this.sources.find((s) => s.state === 'current');
+      const prop = this.sources.find((s) => s.state === 'proposed');
+      if (!['erDiagram', 'classDiagram'].includes(this.type) || !cur || !prop) return [];
+      const d = diagramDiff(this.type, cur.code, prop.code);
+      const marks = this.state === 'proposed' ? { added: d.added, changed: d.changed } : { removed: d.removed };
+      return Object.entries(marks).filter(([kind, names]) => {
+        names.forEach((n) => (this.hits.get(n) || []).forEach((el) => el.classList.add(`uml-diff-${kind}`)));
+        return names.some((n) => this.hits.has(n));
+      }).map(([kind]) => kind);
+    }
+
+    renderLegend(used) {
+      const items = used.map((c) => `<span class="${c}">${c[0].toUpperCase() + c.slice(1)}</span>`);
+      if (this.hits.size) items.push('<span class="linked">Click any element for its explanation</span>');
+      const missing = [...this.hits.keys()].filter((k) => !this.details[k]).length;
+      if (missing) items.push(`<span class="missing">${missing} element${missing > 1 ? 's' : ''} without an explanation</span>`);
+      this.legend.innerHTML = `${items.join('')}<em class="uml-hint">Double-click to expand · drag to pan · ⌘/Ctrl + scroll to zoom</em>`;
+    }
+
+    // ----- pan / zoom -----
+    fit() {
+      if (!this.svg) return;
+      const full = this.fig.classList.contains('is-full');
+      const vw = this.view.clientWidth || this.fig.clientWidth;
+      if (full) this.view.style.height = '';
+      // Inline: fit both the width and the screen height (less the toolbar and legend), never upscaling, so the
+      // whole diagram is visible at rest. Fullscreen: fill the screen, up to 3x.
+      const chrome = this.fig.offsetHeight - this.view.offsetHeight - (this.panel.hidden ? 0 : this.panel.offsetHeight);
+      const maxH = full ? this.view.clientHeight : Math.max(200, window.innerHeight - chrome - 32);
+      this.k = full ? Math.min(3, vw / this.w, maxH / this.h) : Math.min(1, vw / this.w, maxH / this.h);
+      this.minK = Math.min(0.2, this.k); // a huge diagram fits below 0.2; zooming out must never enlarge it
+      if (!full) this.view.style.height = `${Math.max(160, this.h * this.k)}px`;
+      const vh = this.view.clientHeight;
+      this.tx = (vw - this.w * this.k) / 2;
+      this.ty = Math.max(0, (vh - this.h * this.k) / 2);
+      this.apply();
+    }
+    apply() {
+      if (this.svg) this.svg.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.k})`;
+    }
+    zoomAt(factor, cx, cy) {
+      const k = clamp(this.k * factor, this.minK ?? 0.2, 6);
+      this.tx = cx - (cx - this.tx) * (k / this.k);
+      this.ty = cy - (cy - this.ty) * (k / this.k);
+      this.k = k;
+      this.touched = true;
+      this.apply();
+    }
+    pan(dx, dy) {
+      this.tx += dx;
+      this.ty += dy;
+      this.touched = true;
+      this.apply();
+    }
+    toggleFull(force) {
+      const on = force ?? !this.fig.classList.contains('is-full');
+      this.fig.classList.toggle('is-full', on);
+      document.body.style.overflow = on ? 'hidden' : '';
+      this.touched = false;
+      requestAnimationFrame(() => this.fit());
+      if (on) {
+        this.returnFocus = document.activeElement;
+        this.view.focus();
+      } else {
+        this.endSteps();
+        this.returnFocus?.focus({ preventScroll: true }); // preventScroll: a requirement link may have just jumped
+        this.returnFocus = null;
+      }
+    }
+
+    // Fullscreen is modal: Tab wraps within the diagram instead of reaching the page hidden underneath.
+    trapFocus(e) {
+      if (e.key !== 'Tab' || !this.fig.classList.contains('is-full')) return;
+      const items = [...this.fig.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])')].filter(
+        (n) => !n.disabled && n.getClientRects().length
+      );
+      const edge = e.shiftKey ? items[0] : items.at(-1);
+      if (items.length && document.activeElement !== edge) return;
+      e.preventDefault();
+      (e.shiftKey ? items.at(-1) : items[0])?.focus();
+    }
+
+    // Leaving a step-through (closing its panel or fullscreen) returns the diagram to All, undimmed.
+    endSteps() {
+      if (this.steps.length < 2 || this.all) return;
+      this.all = true;
+      this.step = this.steps.length;
+      this.showStep();
+    }
+
+    // Light up every piece of one element (a message's arrow and label together), dimmed or not.
+    hover(key, on) {
+      (this.hits.get(key) || []).forEach((n) => n.classList.toggle('uml-hover', on));
+    }
+
+    bindView() {
+      const v = this.view;
+      let start = null;
+      v.addEventListener('pointerdown', (e) => {
+        this.suppressClick = false; // a captured drag's click lands on the view, so a stale flag must not eat this one
+        if (e.button !== 0) return;
+        start = { x: e.clientX, y: e.clientY, tx: this.tx, ty: this.ty, id: e.pointerId, moved: false };
+      });
+      v.addEventListener('pointermove', (e) => {
+        if (!start || e.pointerId !== start.id) return;
+        const dx = e.clientX - start.x;
+        const dy = e.clientY - start.y;
+        if (!start.moved && Math.hypot(dx, dy) < 4) return;
+        if (!start.moved) { start.moved = true; v.setPointerCapture(e.pointerId); v.classList.add('dragging'); }
+        this.tx = start.tx + dx;
+        this.ty = start.ty + dy;
+        this.touched = true;
+        this.apply();
+      });
+      const end = () => {
+        if (start && start.moved) this.suppressClick = true;
+        start = null;
+        v.classList.remove('dragging');
+      };
+      v.addEventListener('pointerup', end);
+      v.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        this.toggleFull();
+      });
+      v.addEventListener('pointercancel', end);
+      v.addEventListener(
+        'wheel',
+        (e) => {
+          const full = this.fig.classList.contains('is-full');
+          if (!(e.ctrlKey || e.metaKey || full)) return;
+          e.preventDefault();
+          const r = v.getBoundingClientRect();
+          if (e.ctrlKey || e.metaKey) this.zoomAt(Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top);
+          else this.pan(-e.deltaX, -e.deltaY);
+        },
+        { passive: false }
+      );
+      v.addEventListener('keydown', (e) => {
+        const r = v.getBoundingClientRect();
+        const keys = {
+          '+': () => this.zoomAt(1.25, r.width / 2, r.height / 2),
+          '=': () => this.zoomAt(1.25, r.width / 2, r.height / 2),
+          '-': () => this.zoomAt(0.8, r.width / 2, r.height / 2),
+          0: () => { this.touched = false; this.fit(); },
+          ArrowLeft: () => this.pan(40, 0),
+          ArrowRight: () => this.pan(-40, 0),
+          ArrowUp: () => this.pan(0, 40),
+          ArrowDown: () => this.pan(0, -40),
+          Escape: () => this.fig.classList.contains('is-full') && this.toggleFull(false),
+        };
+        if (e.target.closest('.uml-hit') && e.key === 'Enter') return;
+        if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+      });
+      this.fig.addEventListener('keydown', (e) => this.trapFocus(e));
+      if ('ResizeObserver' in window) new ResizeObserver(() => { if (!this.touched) this.fit(); }).observe(this.view);
+    }
+
+    // ----- explanations on hover / click -----
+    // Every element is clickable. Keys are the Mermaid id (participant label for sequences, "1", "2"... for
+    // messages): the same keys that the check command needs in uml-details.
+    collectElements() {
+      const svg = this.svg;
+      const out = new Map();
+      const add = (key, el) => {
+        if (!key || !el) return;
+        if (!out.has(key)) out.set(key, []);
+        out.get(key).push(el);
+      };
+      const pre = `${this.renderId}-`;
+      const local = (g) => (g.id.startsWith(pre) ? g.id.slice(pre.length) : g.id);
+      const idKey = (g, kind) => (local(g).match(new RegExp(`^${kind}-(.+)-\\d+$`)) || [])[1];
+      const t = this.type;
+      if (t === 'flowchart' || t === 'graph') {
+        svg.querySelectorAll('g.node[id]').forEach((g) => add(idKey(g, 'flowchart'), g));
+        svg.querySelectorAll('g.cluster[id]').forEach((g) => add(local(g), g));
+      } else if (t === 'classDiagram') {
+        svg.querySelectorAll('g.node[id]').forEach((g) => add(idKey(g, 'classId'), g));
+      } else if (t === 'erDiagram') {
+        svg.querySelectorAll('g.node[id]').forEach((g) => add(idKey(g, 'entity'), g));
+      } else if (t.startsWith('stateDiagram')) {
+        const states = [...svg.querySelectorAll('g.node[id], g.statediagram-cluster[id]')].map((g) => [idKey(g, 'state'), g]).filter(([k]) => k);
+        const names = new Set(states.map(([k]) => k));
+        states.forEach(([k, g]) => {
+          const m = k.match(/^(.+)_(start|end)$/);
+          if (!(m && (m[1] === 'root' || names.has(m[1])))) add(k, g); // skip Mermaid's own [*] pseudo-states only
+        });
+      } else if (t === 'gantt') {
+        // Each task's label is <id>-text next to its bar <id>; both open the task, keyed by its name.
+        svg.querySelectorAll('text[id$="-text"]').forEach((tx) => {
+          if (!/taskText/.test(tx.getAttribute('class') || '')) return;
+          const key = tx.textContent.trim();
+          add(key, tx);
+          add(key, svg.querySelector(`#${CSS.escape(tx.id.slice(0, -'-text'.length))}`));
+        });
+        svg.querySelectorAll('text.sectionTitle').forEach((tx) => add(tx.textContent.trim(), tx));
+      } else if (t === 'sequenceDiagram') {
+        svg.querySelectorAll('text.actor').forEach((tx) => {
+          const label = tx.textContent.trim();
+          const g = tx.closest('g');
+          add(this.aliases.get(label) || label, g && g.querySelectorAll('text').length <= 3 ? g : tx);
+        });
+        const lines = [...svg.querySelectorAll('.messageLine0, .messageLine1')];
+        const texts = [...svg.querySelectorAll('text.messageText')];
+        lines.forEach((l, i) => {
+          add(String(i + 1), l);
+          if (texts.length === lines.length) add(String(i + 1), texts[i]);
+        });
+      }
+      Object.keys(this.details).forEach((key) => {
+        if (out.has(key)) return;
+        const id = this.aliases.get(key); // details keyed by a participant's label rather than its id
+        if (id && out.has(id)) {
+          out.set(key, out.get(id));
+          out.delete(id);
+        } else if (!ENFORCED.test(t)) {
+          // Gantt, C4, journey and the rest: only explained elements, found by id or visible label.
+          const found = this.findTargets(key);
+          if (found.length) out.set(key, found);
+        }
+      });
+      return out;
+    }
+
+    findTargets(key) {
+      const svg = this.svg;
+      const re = new RegExp(`(^|[-_])${escRe(key)}([-_]\\d+)*$`);
+      let hits = [...svg.querySelectorAll('g[id]')].filter(
+        (g) => re.test(g.id) && !g.closest('.edgeLabel, .edgeLabels, .edgePaths, .edgePath') && g !== svg.firstElementChild
+      );
+      if (!hits.length) {
+        const labels = [...svg.querySelectorAll('text, foreignObject span, foreignObject p')].filter(
+          (n) => n.textContent.trim() === key && ![...n.children].some((c) => c.textContent.trim() === key && c.matches('span, p'))
+        );
+        hits = labels.map((n) => {
+          const g = n.closest('g');
+          return g && g.querySelectorAll('text, foreignObject').length <= 3 ? g : n;
+        });
+      }
+      return [...new Set(hits)].filter((h) => !hits.some((o) => o !== h && o.contains(h)));
+    }
+
+    // The explanation for a key, or a visible placeholder telling the author what to add.
+    info(key) {
+      if (this.details[key]) return this.details[key];
+      const name = /^\d+$/.test(key) ? `Step ${key}` : key;
+      return { title: name, summary: 'No explanation yet.', body: `Add "${key}" to this figure's uml-details.`, missing: true };
+    }
+
+    bindNodes() {
+      this.hits = this.collectElements();
+      this.hits.forEach((targets, key) => {
+        const d = this.info(key);
+        targets.forEach((t) => {
+          t.classList.add('uml-hit');
+          t.classList.toggle('uml-missing', !!d.missing);
+          t.dataset.umlKey = key;
+          t.setAttribute('tabindex', '0');
+          t.setAttribute('role', 'button');
+          t.setAttribute('aria-label', d.title || key);
+        });
+      });
+      const missing = [...this.hits.keys()].filter((k) => !this.details[k]);
+      if (missing.length) console.warn(`skillsaw: ${this.fig.id} (${this.state}) has no explanation for: ${missing.join(', ')}`);
+      const svg = this.svg;
+      const hitOf = (e) => e.target.closest && e.target.closest('.uml-hit');
+      svg.addEventListener('pointerover', (e) => {
+        const h = hitOf(e);
+        if (!h) return;
+        const d = this.info(h.dataset.umlKey);
+        this.hover(h.dataset.umlKey, true);
+        tip.innerHTML = `<b>${esc(d.title || h.dataset.umlKey)}</b>${d.summary ? esc(d.summary) : ''}`;
+        tip.hidden = false;
+      });
+      svg.addEventListener('pointermove', (e) => {
+        if (tip.hidden) return;
+        tip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - 300)}px`;
+        tip.style.top = `${e.clientY + 14}px`;
+      });
+      svg.addEventListener('pointerout', (e) => {
+        const h = hitOf(e);
+        if (!h || h.contains(e.relatedTarget)) return;
+        tip.hidden = true;
+        this.hover(h.dataset.umlKey, false);
+      });
+      svg.addEventListener('click', (e) => {
+        if (this.suppressClick) { this.suppressClick = false; return; }
+        const h = hitOf(e);
+        if (h) this.select(h.dataset.umlKey);
+      });
+      svg.addEventListener('keydown', (e) => {
+        const h = hitOf(e);
+        if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.select(h.dataset.umlKey); }
+      });
+    }
+
+    select(key, fromStep = false) {
+      // Clicking a message moves the step-through to it.
+      if (!fromStep && /^\d+$/.test(key) && this.steps.length > 1) {
+        this.step = +key;
+        this.all = false;
+        this.showStep();
+        return;
+      }
+      this.selected = key;
+      this.svg.querySelectorAll('.uml-sel').forEach((n) => n.classList.remove('uml-sel'));
+      (this.hits.get(key) || []).forEach((n) => n.classList.add('uml-sel'));
+      const d = this.info(key);
+      const paras = String(d.body || '').split(/\n{2,}/).filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join('');
+      const reqs = (d.reqs || []).map((r) => {
+        const el = document.getElementById(r);
+        const name = el ? el.querySelector('h3')?.textContent.replace(r, '').trim() : '';
+        // In an ADR the requirement is in the linked PRD, so the link goes to that page.
+        const prd = el ? '' : document.querySelector('dd[data-meta="prd"] a')?.getAttribute('href') || '';
+        return `<li><a href="${esc(prd)}#${esc(r)}"><code>${esc(r)}</code></a>${name ? ` ${esc(name)}` : ''}</li>`;
+      });
+      const paths = (d.paths || []).map((p) => `<li><code class="path">${esc(p)}</code></li>`);
+      const over = /^\d+$/.test(key) && this.steps.length ? `<div class="overline">Step ${key} of ${this.steps.length}</div>` : '';
+      this.panel.classList.toggle('is-missing', !!d.missing);
+      this.panel.innerHTML =
+        `${over}<h4><span>${esc(d.title || key)}</span><button type="button" aria-label="Close details">Close</button></h4>` +
+        (d.why ? `<div class="overline">Why</div><p class="why">${esc(d.why)}</p>` : '') +
+        `${paras}` +
+        (reqs.length ? `<div class="overline">Requirements</div><ul class="chips">${reqs.join('')}</ul>` : '') +
+        (paths.length ? `<div class="overline">Code</div><ul class="chips">${paths.join('')}</ul>` : '');
+      this.panel.hidden = false;
+      // A requirement link scrolls the page, so leave fullscreen first or the target stays under the overlay.
+      this.panel.querySelectorAll('a[href^="#"]').forEach((link) =>
+        link.addEventListener('click', () => { if (this.fig.classList.contains('is-full')) this.toggleFull(false); })
+      );
+      this.panel.querySelector('button').addEventListener('click', () => {
+        // Hiding the focused Close button would drop focus to the body, where Tab escapes a fullscreen figure.
+        if (this.panel.contains(document.activeElement)) this.view.focus({ preventScroll: true });
+        this.panel.hidden = true;
+        this.selected = null;
+        this.svg.querySelectorAll('.uml-sel').forEach((n) => n.classList.remove('uml-sel'));
+        this.endSteps();
+      });
+    }
+
+    // ----- sequence step-through -----
+    setupSteps() {
+      this.steps = [];
+      if (this.isSequence) {
+        const lines = [...this.svg.querySelectorAll('.messageLine0, .messageLine1')];
+        const texts = [...this.svg.querySelectorAll('text.messageText')];
+        this.steps = lines.map((line, i) => ({ els: texts.length === lines.length ? [line, texts[i]] : [line], label: texts.length === lines.length ? texts[i].textContent.trim() : '' }));
+      }
+      const on = this.steps.length > 1;
+      this.stepGroup.hidden = !on;
+      this.stepLabel.hidden = !on;
+      this.step = this.steps.length;
+      this.all = true;
+      if (on) this.showStep();
+    }
+
+    showStep() {
+      const n = this.steps.length;
+      this.steps.forEach((s, i) =>
+        s.els.forEach((el) => {
+          el.classList.toggle('uml-dim', !this.all && i >= this.step);
+          el.classList.toggle('uml-now', !this.all && i === this.step - 1);
+        })
+      );
+      const cur = this.steps[this.step - 1];
+      this.stepLabel.textContent = !this.all ? `${this.step} / ${n}: ${cur.label}` : `${n} steps`;
+      this.stepLabel.title = this.stepLabel.textContent;
+      this.stepGroup.querySelector('[data-step="all"]').setAttribute('aria-pressed', String(this.all));
+      if (!this.all) {
+        this.reveal(cur.els[0]);
+        this.select(String(this.step), true); // the panel narrates each step
+      }
+    }
+
+    // Keep the current message inside the viewport while stepping.
+    reveal(el) {
+      const v = this.view.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      if (r.top >= v.top + 8 && r.bottom <= v.bottom - 8) return;
+      this.ty += v.top + v.height / 2 - (r.top + r.height / 2);
+      this.touched = true;
+      this.apply();
+    }
+  }
+
+  // A space-separated data-* attribute (data-reqs, data-depends) as a list of ids.
+  const words = (el, name) => (el.dataset[name] || '').split(/\s+/).filter(Boolean);
+
+  // ---------- work items ----------
+  // Cards carry their facts as data-* attributes (the check command validates them). Render each card's footer,
+  // and turn the empty figure.work-graph into a normal interactive diagram of the dependencies.
+  function buildWorkItems() {
+    const items = [...document.querySelectorAll('article.work')];
+    if (!items.length) return;
+    const title = (el) => [...el.querySelector('h3')?.childNodes || []].filter((n) => !(n.classList && n.classList.contains('work-id'))).map((n) => n.textContent).join('').trim();
+    const reqName = (r) => document.getElementById(r)?.querySelector('h3')?.textContent.replace(r, '').trim() || '';
+    let points = 0;
+    items.forEach((el) => {
+      points += +el.dataset.estimate || 0;
+      const reqs = words(el, 'reqs').map((r) => `<a href="#${esc(r)}"><code>${esc(r)}</code></a>`).join(' ');
+      const deps = words(el, 'depends').map((d) => `<a href="#${esc(d)}"><code>${esc(d)}</code></a>`).join(' ') || 'None';
+      const issue = el.dataset.issue || '';
+      const link = /^https:\/\//.test(issue)
+        ? `<a href="${esc(issue)}">${esc(issue.split(/[?#]/)[0].split('/').filter(Boolean).pop() || 'Issue')}</a>`
+        : '<span class="work-new">No issue yet</span>';
+      el.insertAdjacentHTML(
+        'beforeend',
+        `<dl class="work-meta"><div><dt>Covers</dt><dd>${reqs}</dd></div><div><dt>Depends on</dt><dd>${deps}</dd></div>` +
+          `<div><dt>Estimate</dt><dd>${esc(el.dataset.estimate || '?')} pts</dd></div><div><dt>Team</dt><dd>${esc(el.dataset.team || '')}</dd></div>` +
+          `<div><dt>Issue</dt><dd>${link}</dd></div></dl>`
+      );
+    });
+    document.querySelectorAll('figure.work-graph').forEach((fig) => {
+      const data = items.map((el) => ({ id: el.id, title: title(el), team: el.dataset.team || 'Unassigned', estimate: +el.dataset.estimate || 0, depends: words(el, 'depends') }));
+      const details = {};
+      const code = workGantt(data);
+      // gantt elements are keyed by their visible task text and section name (see collectElements)
+      code.split('\n').forEach((line) => {
+        const task = line.match(/^\s+(WI-\d+) :/);
+        const section = line.match(/^\s+section (.+)$/);
+        if (section) {
+          const team = section[1];
+          const own = data.filter((d) => d.team.replace(/[:;#]/g, ' -') === team);
+          details[team] = {
+            title: `${team}`,
+            summary: `${own.length} item${own.length === 1 ? '' : 's'} · ${own.reduce((n, d) => n + d.estimate, 0)} pts`,
+            body: own.map((d) => `${d.id} ${d.title}`).join('\n\n'),
+          };
+        }
+        if (!task) return;
+        const el = items.find((i) => i.id === task[1]);
+        const reqs = words(el, 'reqs');
+        const deps = words(el, 'depends');
+        details[task[1]] = {
+          title: `${el.id} · ${title(el)}`,
+          summary: `${el.dataset.estimate || '?'} pts · ${el.dataset.team || ''}${deps.length ? ` · after ${deps.join(', ')}` : ''}`,
+          body: [...el.querySelectorAll(':scope > p')].map((p) => p.textContent.trim()).join('\n\n') +
+            (reqs.length ? `\n\nCovers: ${reqs.map((r) => `${r} ${reqName(r)}`.trim()).join('; ')}` : ''),
+          reqs,
+        };
+      });
+      fig.classList.add('uml');
+      fig.dataset.title = `${fig.dataset.title || 'Work items'} · ${items.length} items · ${points} pts · bar length is points`;
+      const src = document.createElement('script');
+      src.type = 'text/x-mermaid';
+      src.textContent = code;
+      const det = document.createElement('script');
+      det.type = 'application/json';
+      det.className = 'uml-details';
+      det.textContent = JSON.stringify(details);
+      fig.append(src, det);
+    });
+  }
+
+  // ---------- future work and research ----------
+  // Spikes and stretch goals carry their facts as data-* attributes, like work items; show them as a footer.
+  function buildFutureWork() {
+    const links = (ids) => ids.map((r) => `<a href="#${esc(r)}"><code>${esc(r)}</code></a>`).join(' ') || 'None';
+    document.querySelectorAll('article.future').forEach((el) => {
+      const kind = el.dataset.kind === 'spike' ? 'Spike' : 'Stretch goal';
+      el.insertAdjacentHTML(
+        'beforeend',
+        `<dl class="work-meta"><div><dt>Kind</dt><dd>${kind}</dd></div>` +
+          (el.dataset.timebox ? `<div><dt>Time box</dt><dd>${esc(el.dataset.timebox)}</dd></div>` : '') +
+          `<div><dt>Covers</dt><dd>${links(words(el, 'reqs'))}</dd></div><div><dt>After</dt><dd>${links(words(el, 'depends'))}</dd></div></dl>`
+      );
+    });
+  }
+
+  function start() {
+    buildWorkItems();
+    buildFutureWork();
+    const figs = [...document.querySelectorAll('figure.uml')];
+    if (!figs.length) return;
+    document.body.appendChild(tip);
+    if (!window.mermaid) {
+      figs.forEach((f) => f.insertAdjacentHTML('beforeend', '<div class="uml-error">Mermaid is missing. Run the build command of skillsaw on this file.</div>'));
+      return;
+    }
+    mermaid.initialize(mermaidConfig());
+    // A figure with an error (for example no Mermaid source) shows its own error and does not stop the others.
+    const diagrams = figs.flatMap((f) => {
+      try {
+        return [new Diagram(f)];
+      } catch (e) {
+        console.error(`skillsaw: ${f.id} could not be set up`, e);
+        f.insertAdjacentHTML('beforeend', `<div class="uml-error">This diagram could not be set up: ${esc(e.message || e)}. Run the check command of skillsaw on this file.</div>`);
+        return [];
+      }
+    });
+    diagrams.forEach((d) => d.render());
+    window.addEventListener('resize', () => diagrams.forEach((d) => !d.touched && d.fit()));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') diagrams.forEach((d) => d.fig.classList.contains('is-full') && d.toggleFull(false));
+    });
+    // Mermaid gets its colours as values, so a theme change needs a new render.
+    const rerender = () => {
+      mermaid.initialize(mermaidConfig());
+      diagrams.forEach((d) => d.render());
+    };
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rerender);
+    document.addEventListener('skillsaw:theme', rerender);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
+<script>
+// skillsaw share control. `skillsaw <kind> build` inlines this file into each document page, after
+// the scripts of the kind. It adds a Share button to the header of the page (or to the top bar of a
+// page with no header), and a link button to each section and each card with an id.
+// The links come from script.sk-share, which `tree build` writes: { key, title, publicBase, links }.
+// The knowledge base viewer gives a page in its frame other links with SkillsawShare.render(data).
+(() => {
+  const make = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  };
+
+  // The browser copy of withPart in src/share/links.ts: keep the two the same.
+  const withPart = (url, part) => {
+    if (!part) return url;
+    const at = url.indexOf('#');
+    if (at === -1) return url + '#' + part;
+    return at === url.length - 1 ? url + part : url + '--' + part;
+  };
+  const hostOf = (url) => {
+    try { return new URL(url).hostname; } catch (e) { return ''; }
+  };
+  const NAMES = { team: 'Team link', public: 'Public link' };
+  const WHO = {
+    team: 'For the people who can open the artifact on claude.ai.',
+    public: 'For anyone with the link.',
+  };
+  const PRESS = 'Press Ctrl+C or ⌘C to copy the selected link.';
+
+  const read = () => {
+    const el = document.querySelector('script.sk-share');
+    try { return el ? JSON.parse(el.textContent) : null; } catch (e) { return null; }
+  };
+  let data = read() || { title: document.title, links: [] };
+
+  // The link of the place where the reader is comes first: the public link on the public site.
+  const links = () => {
+    const all = (data.links || []).filter((l) => l && /^https?:\/\//.test(l.url));
+    const onPublic = data.publicBase && location.href.startsWith(data.publicBase + '/');
+    return onPublic ? all.filter((l) => l.kind === 'public').concat(all.filter((l) => l.kind !== 'public')) : all;
+  };
+
+  async function copy(text, field) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      // No clipboard access (an old browser, or a frame with no permission): select the text.
+      if (field) {
+        field.hidden = false;
+        field.value = text;
+        field.focus();
+        field.select();
+      }
+      return false;
+    }
+  }
+
+  // ---------- the toast of a link button ----------
+  let toastEl = null;
+  let quiet = 0;
+  function toast(text, link) {
+    if (!toastEl) {
+      toastEl = make('div', 'sk-toast');
+      toastEl.setAttribute('role', 'status');
+      toastEl.dataset.md = 'skip';
+      document.body.append(toastEl);
+    }
+    toastEl.textContent = text;
+    clearTimeout(quiet);
+    if (link) {
+      const field = make('input', 'sk-toast-field');
+      field.readOnly = true;
+      field.setAttribute('aria-label', 'Link');
+      toastEl.append(field);
+      field.value = link;
+      field.focus();
+      field.select();
+    } else quiet = setTimeout(() => (toastEl.textContent = ''), 3000);
+    toastEl.classList.toggle('on', true);
+    if (!link) setTimeout(() => toastEl.classList.toggle('on', Boolean(toastEl.textContent)), 3100);
+  }
+
+  // ---------- the Share button and its panel ----------
+  const wrap = make('div', 'sk-share');
+  wrap.dataset.md = 'skip';
+  const btn = make('button', 'sk-share-btn', 'Share');
+  btn.type = 'button';
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', 'sk-share-panel');
+  const panel = make('div', 'sk-share-panel');
+  panel.id = 'sk-share-panel';
+  panel.hidden = true;
+  panel.setAttribute('role', 'group');
+  panel.setAttribute('aria-label', 'Share this page');
+  wrap.append(btn, panel);
+
+  let said;
+  let mdField;
+  function fill() {
+    panel.textContent = '';
+    const list = links();
+    panel.append(make('p', 'sk-share-title', 'Share “' + (data.title || document.title) + '”'));
+    list.forEach((l, i) => {
+      const id = 'sk-share-' + i;
+      const label = make('label', 'sk-share-label', NAMES[l.kind] + ' · ' + hostOf(l.url));
+      label.htmlFor = id;
+      const row = make('div', 'sk-share-row');
+      const field = make('input');
+      field.id = id;
+      field.readOnly = true;
+      field.value = l.url;
+      const go = make('button', '', 'Copy');
+      go.type = 'button';
+      go.dataset.copy = String(i);
+      go.setAttribute('aria-label', 'Copy the ' + NAMES[l.kind].toLowerCase());
+      row.append(field, go);
+      panel.append(label, make('p', 'sk-share-who', WHO[l.kind]), row);
+    });
+    // A page alone on claude.ai cannot know its own claude.ai link: the menu of claude.ai has it.
+    const inClaude = !!(window.claude && typeof window.claude.use === 'function');
+    if (inClaude && !list.some((l) => l.kind === 'team'))
+      panel.append(make('p', 'sk-share-claude',
+        'Team link: use Copy link in the claude.ai menu. It keeps the part of the page that you see.'));
+    if (!list.length && !inClaude)
+      panel.append(make('p', 'sk-share-none',
+        'This page has no link yet. Publish it to claude.ai, or set tracker.pagesUrl in the config of skillsaw.'));
+    const md = make('button', 'sk-share-md', 'Copy as Markdown link');
+    md.type = 'button';
+    md.hidden = !list.length;
+    mdField = make('input', 'sk-share-mdtext');
+    mdField.readOnly = true;
+    mdField.hidden = true;
+    mdField.setAttribute('aria-label', 'Markdown link');
+    said = make('p', 'sk-share-said');
+    said.setAttribute('role', 'status');
+    panel.append(md, mdField, said);
+  }
+
+  const say = (text) => {
+    said.textContent = text;
+  };
+  const markdownLink = (url) => '[' + String(data.title || document.title).replace(/([[\]])/g, '\\$1') + '](' + url + ')';
+
+  function show(open) {
+    if (open) fill();
+    panel.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const first = panel.querySelector('[data-copy], .sk-share-none');
+      if (first && first.localName === 'button') first.focus();
+    }
+  }
+  btn.addEventListener('click', () => show(panel.hidden));
+  panel.addEventListener('click', async (e) => {
+    const go = e.target.closest('[data-copy]');
+    const list = links();
+    if (go) {
+      const l = list[Number(go.dataset.copy)];
+      if (!l) return;
+      const field = panel.querySelector('#sk-share-' + go.dataset.copy);
+      say((await copy(l.url, field)) ? NAMES[l.kind] + ' copied.' : PRESS);
+    } else if (e.target.closest('.sk-share-md') && list[0]) {
+      say((await copy(markdownLink(list[0].url), mdField)) ? 'Markdown link copied.' : PRESS);
+    }
+  });
+  wrap.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || panel.hidden) return;
+    show(false);
+    btn.focus();
+  });
+  document.addEventListener('click', (e) => {
+    if (!panel.hidden && !wrap.contains(e.target)) show(false);
+  });
+
+  function place() {
+    const header = document.querySelector('main.sheet > header');
+    if (header && !header.hidden && getComputedStyle(header).display !== 'none') {
+      header.classList.add('sk-has-share');
+      header.prepend(wrap);
+      return;
+    }
+    const tools = document.querySelector('.sk-top .sk-tools');
+    wrap.classList.add('in-bar');
+    if (tools) tools.prepend(wrap);
+    else (document.querySelector('main.sheet') || document.body).prepend(wrap);
+  }
+
+  // ---------- the link button of each section and card ----------
+  const nameOf = (h) => [...h.childNodes].map((n) => n.textContent.trim()).filter(Boolean).join(' ');
+  function partLinks() {
+    const sheet = document.querySelector('main.sheet');
+    if (!sheet) return;
+    const heads = sheet.querySelectorAll('section[id] > h2, article[id] > h3, details[id] > summary');
+    for (const h of heads) {
+      if (h.querySelector(':scope > .sk-part-link')) continue;
+      const id = h.parentElement.id;
+      const a = make('a', 'sk-part-link');
+      a.href = '#' + id;
+      a.dataset.md = 'skip';
+      a.setAttribute('aria-label', 'Copy the link to ' + (nameOf(h) || id));
+      h.append(a);
+    }
+    sheet.addEventListener('click', async (e) => {
+      const a = e.target.closest && e.target.closest('a.sk-part-link');
+      if (!a) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const id = a.getAttribute('href').slice(1);
+      const first = links()[0];
+      const name = nameOf(a.parentElement) || id;
+      const copied = first ? copy(withPart(first.url, id)) : Promise.resolve(null);
+      // In the viewer, replace: the viewer adds the history entry when it hears of the hashchange.
+      const inViewer = document.documentElement.hasAttribute('data-sk-embed');
+      if (location.hash !== '#' + id) inViewer ? location.replace('#' + id) : (location.hash = id);
+      const ok = await copied;
+      if (ok === null) toast('This page has no link yet. Open Share to see why.');
+      else if (ok) toast('The link to ' + name + ' is copied.');
+      else toast(PRESS + ' ', withPart(first.url, id));
+    });
+  }
+
+  // The viewer (or a test) gives the page its links again.
+  window.SkillsawShare = {
+    withPart,
+    render(next) {
+      if (next) data = next;
+      if (!panel.hidden) fill();
+    },
+  };
+
+  const start = () => {
+    place();
+    partLinks();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script><!-- /skillsaw:script -->

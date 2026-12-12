@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/next",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Benchdog for Next.js: route handlers for the admin API.",
   "keywords": [
     "feature-flags",

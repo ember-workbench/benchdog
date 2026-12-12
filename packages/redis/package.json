@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/redis",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A Redis or Valkey cache and change feed for Benchdog, for ioredis and node-redis.",
   "keywords": [
     "feature-flags",

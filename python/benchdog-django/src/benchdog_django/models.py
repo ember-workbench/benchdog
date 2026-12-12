@@ -46,6 +46,8 @@ class Approval(models.Model):
     uid = models.CharField(max_length=64)
     state = models.CharField(max_length=16)
     requested_at = models.CharField(max_length=32)
+    # The time of the decision. Null for a pending request and for a request decided before 0002.
+    decided_at = models.CharField(max_length=32, null=True)
     data = models.TextField()
 
     class Meta:

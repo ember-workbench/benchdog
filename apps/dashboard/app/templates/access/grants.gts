@@ -9,6 +9,7 @@ import { Alert, Button } from '@ember-joinery/ember'
 import type ApiService from '../../services/api.ts'
 import type { AuthzGrant } from '../../services/api.ts'
 import type SessionService from '../../services/session.ts'
+import AccessToolbar from '../../components/access-toolbar.gts'
 import { messageOf, valueOf } from '../../components/access-form.ts'
 
 const scopeOf = (g: AuthzGrant) =>
@@ -73,6 +74,7 @@ export default class AccessGrants extends Component<{ Args: { model: AuthzGrant[
   }
 
   <template>
+    <AccessToolbar />
     <section data-test-access-grants>
       {{#if this.error}}
         <Alert @variant="destructive" data-test-access-error as |a|><a.Description>{{this.error}}</a.Description></Alert>

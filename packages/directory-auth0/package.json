@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/directory-auth0",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Auth0 directory for Benchdog Authz: list, invite, block and remove users, and set roles, through the Auth0 Management API.",
   "keywords": [
     "authorization",

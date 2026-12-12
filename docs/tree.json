@@ -11,6 +11,11 @@
       "id": "observe",
       "title": "Observe",
       "summary": "The PRDs of Benchdog Observe: session replay, traces and code links."
+    },
+    {
+      "id": "dashboard",
+      "title": "Dashboard",
+      "summary": "The PRDs of the dashboard layout: the console workspace."
     }
   ],
   "place": {
@@ -31,6 +36,12 @@
     },
     "walkthrough/2026-12-05-trace-code-links": {
       "parent": "prd/2026-12-05-trace-code-links"
+    },
+    "prd/2026-12-07-console-workspace": {
+      "group": "dashboard"
+    },
+    "prd/2026-12-09-console-api-data": {
+      "parent": "prd/2026-12-07-console-workspace"
     }
   },
   "published": {

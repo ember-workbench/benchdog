@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/nestjs",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Benchdog for NestJS: mount the admin API on a Nest app.",
   "keywords": [
     "feature-flags",

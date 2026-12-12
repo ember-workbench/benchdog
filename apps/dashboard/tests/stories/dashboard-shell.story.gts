@@ -7,11 +7,17 @@ import { DashboardShellHarness } from '../harnesses/shell.ts'
 const environments = ['staging', 'production']
 const noop = () => {}
 const hrefFor = (route: string) => `#/${route}`
-const groups = navGroups({ observe: true, current: 'replay', counts: { approvals: 3, issues: 12 } })
+const groups = navGroups({
+  observe: true,
+  current: 'issues',
+  counts: { approvals: 3, issues: 12 },
+  views: [{ label: 'Regressed', query: { state: 'regressed' }, count: 2 }],
+})
 
 // FR-19 and FR-20: the frame of each dashboard page, a fullscreen Joinery AppShell, with the
-// sidebar in groups by job. The play goes through the badges, a closed group and the rail, and
-// leaves the sidebar as it found it.
+// sidebar in groups by job. FR-10 of the console workspace PRD: the live banner across the shell,
+// the environment and "Go to or run…" at the top, and the saved views of the current page. The
+// play goes through the badges, a closed group and the rail, and leaves the sidebar as it found it.
 export const story = {
   name: 'Dashboard/Shell',
   parameters: { order: 15 },
@@ -39,7 +45,10 @@ export const story = {
     await shell.toggleSidebar()
     await shell.view().should.equal('expanded')
     await shell.environment().should.equal('production')
-    await shell.liveBanner().should.equal('production')
+    await shell.liveBanner().should.equal('production Protected. Changes go to Approvals first.')
+    await shell.bannerSpansShell().should.be.true()
+    await shell.top().should.eql(['environment', 'search'])
+    await shell.views().should.eql(['Regressed 2'])
     await shell.user().should.equal('J joe Admin')
   },
 }
@@ -51,12 +60,13 @@ export const template = <template>
     @userId="joe"
     @role="Admin"
     @live={{true}}
+    @liveLine="Protected. Changes go to Approvals first."
     @groups={{groups}}
     @hrefFor={{hrefFor}}
     @onNavigate={{noop}}
     @onEnvironmentChange={{noop}}
   >
-    <h1>Replays</h1>
+    <h1>Issues</h1>
     <p>The content of the page is here. Only this part scrolls.</p>
   </DashboardShell>
 </template>

@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/authz-opa",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "OPA engine for Benchdog Authz: the default model as a Rego package, with plans from OPA partial evaluation.",
   "keywords": [
     "authorization",

@@ -11,12 +11,34 @@ import {
 } from '@ember/test-helpers'
 import type { EnvConfig, Selector } from '@harnessed-ts/core'
 import { GridHarness } from '@ember-lattice/test-support'
+import { ListInspectorHarness } from './inspector.ts'
 
 type HarnessClass = abstract new (env: EnvConfig, parentScope?: readonly Selector[]) => unknown
 const host = (selector: Selector) => (Class: HarnessClass) =>
   Harness({ host: selector })(Class, undefined as never)
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+/** The text of each row of the grid in view, the cells joined by a space, with the time as `<time>`. */
+const timedRows = (grid: string, timeColumn: string): string[] =>
+  [...document.querySelectorAll(`[role=grid][aria-label="${grid}"] [role=row][data-row-id]`)].map(
+    r =>
+      squash(
+        [...r.querySelectorAll('[role=gridcell]')]
+          .map(c =>
+            c.getAttribute('data-column-id') === timeColumn ? '<time>' : (c.textContent ?? ''),
+          )
+          .join(' '),
+      ),
+  )
+
+/** The column ids of the first row of the grid with the name, in order. */
+const columnIds = (grid: string): string[] => {
+  const row = document.querySelector(`[role=grid][aria-label="${grid}"] [role=row][data-row-id]`)
+  return [...(row?.querySelectorAll('[role=gridcell]') ?? [])].map(
+    c => c.getAttribute('data-column-id') ?? '',
+  )
+}
 
 /** `<StackView>`: the frames of an error, with code links and the backend causes (FR-16). */
 export class StackViewHarness extends ComponentHarness {
@@ -414,6 +436,13 @@ export class TraceViewHarness extends ComponentHarness {
     return squash(pressed?.textContent ?? '')
   }
 
+  /** The buttons of the view switch, in order. */
+  async views(): Promise<string[]> {
+    return [...document.querySelectorAll('[data-test-trace-views] button')].map(b =>
+      squash(b.textContent ?? ''),
+    )
+  }
+
   async showView(name: string): Promise<void> {
     await this.elementBy(role('button', { name })).click()
   }
@@ -511,6 +540,36 @@ export class LogsPageHarness extends ComponentHarness {
     )
   }
 
+  /** The column ids of the grid, in order. */
+  async columns(): Promise<string[]> {
+    await settled()
+    return columnIds('Logs')
+  }
+
+  /** Each row of the grid in view, with the time as `<time>`. */
+  async rows(): Promise<string[]> {
+    await settled()
+    return timedRows('Logs', 'time')
+  }
+
+  /** Clicks the message of the record: it shows in the inspector (FR-1 of the console PRD). */
+  async select(message: string): Promise<void> {
+    await this.elementBy(role('link', { name: message })).click()
+  }
+
+  /** The JSON of the record in the inspector. */
+  async json(): Promise<string> {
+    return (await this.elementBy(testId('log-json')).text()).trim()
+  }
+
+  /** The text of each link under "Linked" in the inspector. */
+  async linked(): Promise<string[]> {
+    await settled()
+    return [...document.querySelectorAll('[data-test-log-linked] a')].map(a =>
+      squash(a.textContent ?? ''),
+    )
+  }
+
   async search(text: string): Promise<void> {
     await this.elementBy(label('Text')).fill(text)
     await this.elementBy(role('button', { name: 'Search' })).click()
@@ -544,13 +603,20 @@ export class CodePageHarness extends ComponentHarness {
     return this.#rows('Lines')
   }
 
-  async openFile(file: string): Promise<void> {
+  /** Clicks the file: it shows in the inspector (FR-1 of the console PRD). */
+  async selectFile(file: string): Promise<void> {
     await settled()
     const link = [...document.querySelectorAll<HTMLElement>('[data-test-code-file]')].find(
       l => l.getAttribute('data-test-code-file') === file,
     )
     if (!link) throw new Error(`No file ${file}`)
     await click(link)
+  }
+
+  /** Selects the file, then shows its lines with "Open the file" in the inspector. */
+  async openFile(file: string): Promise<void> {
+    await this.selectFile(file)
+    await new ListInspectorHarness(this._env).clickInPane('Open the file')
   }
 
   async selectLine(line: number): Promise<void> {
@@ -567,7 +633,7 @@ export class CodePageHarness extends ComponentHarness {
 
   /** The links of the selected line: `<text>|<route>`. */
   async lineLinks(): Promise<string[]> {
-    return [...document.querySelectorAll('[data-test-line-links] a')].map(
+    return [...document.querySelectorAll('[data-test-line-issue] a, [data-test-line-links] a')].map(
       a =>
         `${squash(a.textContent ?? '')}|${(a.getAttribute('href') ?? '').replace(/^#/, '').replace(/\?.*$/, '')}`,
     )
@@ -587,21 +653,83 @@ export class CodePageHarness extends ComponentHarness {
   async setRange(label: string): Promise<void> {
     await this.elementBy(role('button', { name: label })).click()
   }
+
+  /** The pressed button of the Files and Lines toggle. */
+  async mode(): Promise<string> {
+    return squash(
+      document.querySelector('[data-test-code-mode] [aria-pressed="true"]')?.textContent ?? '',
+    )
+  }
+
+  /** Presses `Files` or `Lines`. */
+  async setMode(mode: 'Files' | 'Lines'): Promise<void> {
+    await this.elementBy(role('button', { name: mode })).click()
+  }
 }
 host(role('main'))(CodePageHarness)
 
-/** The traces list (FR-10): one search field, range buttons, facets, a histogram and a grid. */
-export class TracesListHarness extends ComponentHarness {
-  /** Each row of the grid in view, with ISO times as `<time>`. The time bar has no text. */
-  async rows(): Promise<string[]> {
+/** The Alerts page: the rules and the channels (FR-6 of the console PRD). */
+export class AlertsPageHarness extends ComponentHarness {
+  /** The headings of the lists, with their counts: `Rules · 2`. */
+  async headings(): Promise<string[]> {
+    return (await this.elementBy(role('heading', { level: 2 })).texts()).map(squash)
+  }
+
+  /** The text of each cell of the column of the grid, in the rows in view. */
+  async column(grid: string, column: string): Promise<string[]> {
     await settled()
     return [
-      ...document.querySelectorAll('[role=grid][aria-label="Traces"] [role=row][data-row-id]'),
-    ].map(r =>
-      squash(
-        [...r.querySelectorAll('[role=gridcell]')].map(c => c.textContent ?? '').join(' '),
-      ).replace(/\d{4}-\d{2}-\d{2}[T ][0-9:.]+Z?/g, '<time>'),
+      ...document.querySelectorAll(
+        `[role=grid][aria-label="${grid}"] [role=gridcell][data-column-id="${column}"]`,
+      ),
+    ].map(c => squash(c.textContent ?? ''))
+  }
+}
+host(role('main'))(AlertsPageHarness)
+
+/** The traces list (FR-10): one search field, range buttons, facets, a histogram and a grid. */
+export class TracesListHarness extends ComponentHarness {
+  /** Each row of the grid in view, with the start as `<time>`. The time bar has no text. */
+  async rows(): Promise<string[]> {
+    await settled()
+    return timedRows('Traces', 'start')
+  }
+
+  /** The column ids of the grid, in order. */
+  async columns(): Promise<string[]> {
+    await settled()
+    return columnIds('Traces')
+  }
+
+  /** `true` when the "Errors only" chip is on. */
+  async errorsOnly(): Promise<boolean> {
+    return (
+      (await this.elementBy(role('button', { name: 'Errors only' })).attribute('aria-pressed')) ===
+      'true'
     )
+  }
+
+  async toggleErrorsOnly(): Promise<void> {
+    await this.elementBy(role('button', { name: 'Errors only' })).click()
+  }
+
+  /** `true` while the facets menu is open. */
+  async facetsShown(): Promise<boolean> {
+    return document.querySelector<HTMLDetailsElement>('[data-test-facets-menu]')?.open ?? false
+  }
+
+  async openFacets(): Promise<void> {
+    await this.elementBy(testId('facets-toggle')).click()
+  }
+
+  /** Clicks the root span of a trace: the trace shows in the inspector (FR-1 of the console PRD). */
+  async select(rootName: string): Promise<void> {
+    await settled()
+    const link = [...document.querySelectorAll<HTMLElement>('[data-test-root-name]')].find(
+      l => l.textContent?.trim() === rootName,
+    )
+    if (!link) throw new Error(`No trace ${rootName}`)
+    await click(link)
   }
 
   /** The name of the time bar of the trace with the root span. */

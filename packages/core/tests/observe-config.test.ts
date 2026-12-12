@@ -149,6 +149,7 @@ describe('checkPattern (OBSERVE.md section 4.4)', () => {
 describe('issue states', () => {
   const group = (releases: [string, string, string][], lastSeen: string): IssueGroup => ({
     fingerprint: 'f1',
+    users: null,
     type: 'TypeError',
     message: 'boom',
     count: 3,

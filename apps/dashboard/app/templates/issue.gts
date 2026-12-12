@@ -1,12 +1,21 @@
 import Component from '@glimmer/component'
-import { tracked } from '@glimmer/tracking'
+import { cached, tracked } from '@glimmer/tracking'
+import { concat, hash } from '@ember/helper'
+import { LinkTo } from '@ember/routing'
 import { service } from '@ember/service'
 import type RouterService from '@ember/routing/router-service'
 import { Form } from '@ember-formwright/ember'
 import { Alert } from '@ember-joinery/ember'
 import type { CodeHostKind, IssueState } from '@benchdog-ts/core'
 
+import DataGrid from '../components/data-grid.gts'
 import IssueEventView from '../components/issue-event.gts'
+import KeyHints from '../components/key-hints.gts'
+import ListInspector from '../components/list-inspector.gts'
+import PageToolbar from '../components/page-toolbar.gts'
+import RelativeTime from '../components/relative-time.gts'
+import { eventId } from '../controllers/issue.ts'
+import type IssueController from '../controllers/issue.ts'
 import { IssueStatusDraft, validateIssueStatus } from '../observe.ts'
 import type ApiService from '../services/api.ts'
 import type { Issue, IssueEventDetail } from '../services/api.ts'
@@ -14,12 +23,94 @@ import type SessionService from '../services/session.ts'
 
 const STATES: IssueState[] = ['open', 'resolved', 'ignored']
 
-export default class IssuePage extends Component<{ Args: { model: { issue: Issue; events: IssueEventDetail[]; codeHosts?: Record<string, CodeHostKind> } } }> {
+/** The tabs of the event in the inspector (console WI-11). */
+const EVENT_TABS = [
+  { id: 'stack', label: 'Stack' },
+  { id: 'breadcrumbs', label: 'Breadcrumbs' },
+  { id: 'trace', label: 'Trace' },
+  { id: 'tags', label: 'Tags' },
+]
+
+/** The keys of the issue page: the inspector shows an event, and the page has no ↵. */
+const KEYS = [
+  { keys: ['J', 'K'], does: 'move' },
+  { keys: ['Esc'], does: 'close inspector' },
+]
+
+/** The state of the select for an issue: a regressed issue is open. */
+const formState = (issue: Issue): IssueState => (issue.state === 'regressed' ? 'open' : issue.state)
+
+const time = (e: IssueEventDetail) => e.timestamp.slice(0, 19).replace('T', ' ')
+const release = (e: IssueEventDetail) => e.release
+const serviceOf = (e: IssueEventDetail) => e.serviceName
+// Not `path`: in a template, a value in scope with the name of an element (`<path>`) replaces that element.
+const pathOf = (e: IssueEventDetail) => e.path
+const traceOf = (e: IssueEventDetail) => e.traceId
+// The user of an event (FR-5 of the console API data PRD): `user.id`, else —.
+const userOf = (e: IssueEventDetail) => e.userId || '—'
+// The browser of an event (FR-6 of the console API data PRD): `Safari 18`, else —. An older host
+// gives no `browser`.
+const browserOf = (e: IssueEventDetail) => e.browser || '—'
+/** The browser shares of an issue: `Safari 18 67% · Chrome 131 33%`, or `''` with no browser. */
+const sharesOf = (issue: Issue): string => {
+  const browsers = issue.browsers ?? []
+  const total = browsers.reduce((sum, b) => sum + b.count, 0)
+  return browsers.map(b => `${b.browser} ${Math.round((b.count / total) * 100)}%`).join(' · ')
+}
+// A count of users: `null` (no identity) and `undefined` (an older host) give no text (NFR-1).
+const isCount = (value: unknown) => typeof value === 'number'
+const ids = (events: IssueEventDetail[]) => events.map(eventId)
+const find = (events: IssueEventDetail[], id: string) => events.find(e => eventId(e) === id)
+/** `selected` for the row of the event in the inspector. */
+const toneOf = (selected: string) => (e: IssueEventDetail) => (eventId(e) === selected ? 'selected' : undefined)
+
+export default class IssuePage extends Component<{
+  Args: {
+    model: { issue: Issue; events: IssueEventDetail[]; codeHosts?: Record<string, CodeHostKind> }
+    controller: IssueController
+  }
+}> {
   @service declare api: ApiService
   @service declare session: SessionService
   @service declare router: RouterService
   @tracked error = ''
-  @tracked model = new IssueStatusDraft(this.args.model.issue.state === 'resolved' ? 'open' : 'resolved')
+  /** One more after each save, so the form starts again from the new state. */
+  @tracked saves = 0
+  #draft: { key: string; draft: IssueStatusDraft } | undefined
+
+  /** The draft of the state form: it starts at the state of the issue, as the header shows it. */
+  get draft() {
+    const { issue } = this.args.model
+    const key = `${issue.fingerprint} ${issue.state} ${this.saves}`
+    if (this.#draft?.key !== key) this.#draft = { key, draft: new IssueStatusDraft(formState(issue)) }
+    return this.#draft.draft
+  }
+
+  @cached
+  get ids() {
+    return ids(this.args.model.events)
+  }
+
+  /**
+   * The tone of each event row. Cached: a new function at each render updates the grid, and the
+   * grid then measures again, so the page renders with no end.
+   */
+  @cached
+  get rowTone() {
+    return toneOf(this.args.controller.selected)
+  }
+
+  /** The newer event before the selected one, for the Previous button. */
+  get previous() {
+    const at = this.ids.indexOf(this.args.controller.selected)
+    return at > 0 ? this.ids[at - 1] : undefined
+  }
+
+  /** The older event after the selected one, for the Next button. */
+  get next() {
+    const at = this.ids.indexOf(this.args.controller.selected)
+    return at >= 0 ? this.ids[at + 1] : undefined
+  }
 
   get releases() {
     return this.args.model.issue.releases.map(r => r.release).join(', ') || 'none'
@@ -30,7 +121,7 @@ export default class IssuePage extends Component<{ Args: { model: { issue: Issue
     try {
       const { fingerprint } = this.args.model.issue
       await this.api.putIssueState(this.session.environment, fingerprint, m.state ?? 'open', m.release.trim(), m.reason)
-      this.model = new IssueStatusDraft(m.state === 'resolved' ? 'open' : 'resolved')
+      this.saves++
       await this.router.refresh()
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e)
@@ -38,29 +129,104 @@ export default class IssuePage extends Component<{ Args: { model: { issue: Issue
   }
 
   <template>
-    <div class="bd-page-header">
-      <div>
-        <h1><span class="bd-mono">{{@model.issue.type}}</span> {{@model.issue.message}}</h1>
-        <p class="bd-subtitle" data-test-issue-summary>{{@model.issue.state}} · {{@model.issue.count}} events · first {{@model.issue.firstSeen}} · last {{@model.issue.lastSeen}} · releases {{this.releases}}</p>
-        {{#if @model.issue.status.release}}
-          <p data-test-fixed-in>Fixed in release <span class="bd-mono">{{@model.issue.status.release}}</span>.</p>
-        {{/if}}
-      </div>
-    </div>
-    {{#if this.error}}
-      <Alert @variant="destructive" data-test-error as |a|><a.Description>{{this.error}}</a.Description></Alert>
-    {{/if}}
-    <section class="bd-card bd-card-padded bd-narrow">
-      <Form @model={{this.model}} @name="issue-state" @validator={{validateIssueStatus}} @onSubmit={{this.save}} as |f|>
-        <f.Field @for="state" @control="select" @label="State" @options={{STATES}} @hint="A resolved issue regresses when its error comes back." />
-        <f.Field @for="release" @label="Fixed in release" @hint="Optional, for a resolved issue. Errors from older releases do not make it regress." />
-        <f.Field @for="reason" @label="Reason" />
-        <f.Submit>Save the state</f.Submit>
-      </Form>
-    </section>
-    <h2>Events</h2>
-    {{#each @model.events as |event|}}
-      <IssueEventView @event={{event}} @codeHosts={{@model.codeHosts}} />
-    {{/each}}
+    {{! The issue in the centre, with its events. The inspector shows the selected event (console WI-4, WI-11). }}
+    <ListInspector
+      @label="Error event"
+      @selected={{@controller.selected}}
+      @ids={{this.ids}}
+      @onSelect={{@controller.select}}
+      @onClose={{@controller.close}}
+    >
+      <:list>
+        <PageToolbar @title={{concat @model.issue.type " " @model.issue.message}}>
+          <:crumb><LinkTo @route="issues">Issues</LinkTo></:crumb>
+          <:sub><span class="bd-pill" data-tone={{if (isOpen @model.issue) "on" "off"}} data-test-issue-state>{{@model.issue.state}}</span></:sub>
+        </PageToolbar>
+        <div class="bd-issue-head">
+          <p class="bd-issue-meta" data-test-issue-summary>
+            <span class="bd-mono">{{@model.issue.type}}</span> · {{@model.issue.state}} · {{@model.issue.count}} events{{#if (isCount @model.issue.users)}} · {{@model.issue.users}} users{{/if}} · first <RelativeTime @iso={{@model.issue.firstSeen}} /> · last <RelativeTime @iso={{@model.issue.lastSeen}} /> · releases <span class="bd-mono">{{this.releases}}</span>
+          </p>
+          {{#if (sharesOf @model.issue)}}
+            <p class="bd-issue-meta" data-test-issue-browsers>Browsers: {{sharesOf @model.issue}}</p>
+          {{/if}}
+          {{#if @model.issue.status.release}}
+            <p data-test-fixed-in>Fixed in release <span class="bd-mono">{{@model.issue.status.release}}</span>.</p>
+          {{/if}}
+          {{#if this.error}}
+            <Alert @variant="destructive" data-test-error as |a|><a.Description>{{this.error}}</a.Description></Alert>
+          {{/if}}
+          <section class="bd-issue-state" aria-label="State of the issue">
+            <Form @model={{this.draft}} @name="issue-state" @validator={{validateIssueStatus}} @onSubmit={{this.save}} as |f|>
+              <f.Field @for="state" @control="select" @label="State" @options={{STATES}} />
+              <f.Field @for="release" @label="Fixed in release" @placeholder="Only for a resolved issue" />
+              <f.Field @for="reason" @label="Reason" @placeholder="Why does the state change?" />
+              <f.Submit>Save the state</f.Submit>
+            </Form>
+          </section>
+          <h2 class="bd-eyebrow">Events · newest first</h2>
+        </div>
+        <section class="bd-card bd-issue-events">
+          <DataGrid
+            @label="Events"
+            @rows={{@model.events}}
+            @rowId={{eventId}}
+            @onRowActivate={{@controller.select}}
+            @rowTone={{this.rowTone}}
+            as |g|
+          >
+            <g.Column @id="time" @label="Time" @value={{time}} @sortable={{true}} @minSize={{184}}>
+              <:cell as |c|><LinkTo @route="issue" @model={{@model.issue.fingerprint}} @query={{hash sel=(eventId c.data)}}>{{c.text}}</LinkTo></:cell>
+            </g.Column>
+            <g.Column @id="release" @label="Release" @value={{release}} @sortable={{true}} @minSize={{104}} @cellKind="cheap">
+              <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+            </g.Column>
+            <g.Column @id="user" @label="User" @value={{userOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap">
+              <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+            </g.Column>
+            <g.Column @id="browser" @label="Browser" @value={{browserOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap" />
+            <g.Column @id="service" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
+            <g.Column @id="path" @label="Path" @value={{pathOf}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
+              <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+            </g.Column>
+            <g.Column @id="links" @label="Links" @value={{traceOf}} @minSize={{128}}>
+              <:cell as |c|>
+                {{#if c.data.replayId}}<LinkTo @route="replay" @model={{c.data.replayId}} @query={{hash at=c.data.timestamp tab="errors" t=null row=null}}>replay</LinkTo> · {{/if}}
+                {{#if c.data.traceId}}<LinkTo @route="trace" @model={{c.data.traceId}}>trace</LinkTo>{{/if}}
+              </:cell>
+            </g.Column>
+          </DataGrid>
+        </section>
+        <KeyHints @keys={{KEYS}} />
+      </:list>
+      <:pane as |pane Header|>
+        {{#let (find @model.events @controller.selected) as |event|}}
+          {{#if event}}
+            <Header @title={{concat "Event " (time event)}} @tabs={{EVENT_TABS}} @tab={{@controller.tab}} @onTabChange={{@controller.setTab}}>
+              <:actions>
+                {{! Links: they change "sel", as a click on a row does. }}
+                {{#if this.previous}}
+                  <LinkTo @route="issue" @model={{@model.issue.fingerprint}} @query={{hash sel=this.previous}} class="bd-icon-button" aria-label="Previous event" title="Previous event (K)">
+                    <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
+                  </LinkTo>
+                {{/if}}
+                {{#if this.next}}
+                  <LinkTo @route="issue" @model={{@model.issue.fingerprint}} @query={{hash sel=this.next}} class="bd-icon-button" aria-label="Next event" title="Next event (J)">
+                    <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+                  </LinkTo>
+                {{/if}}
+              </:actions>
+              <:tab as |tab|>
+                <IssueEventView @event={{event}} @codeHosts={{@model.codeHosts}} @section={{tab}} />
+              </:tab>
+            </Header>
+          {{else}}
+            <Header @title="Error event" />
+            <pane.Body><p class="bd-muted" data-test-no-selection>This event is not in the last 10 events.</p></pane.Body>
+          {{/if}}
+        {{/let}}
+      </:pane>
+    </ListInspector>
   </template>
 }
+
+const isOpen = (i: Issue) => i.state === 'open' || i.state === 'regressed'

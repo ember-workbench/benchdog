@@ -56,7 +56,7 @@ export type {
   ReplayElement,
 } from './observe.js'
 export { DETECTORS, MASK, redact } from './redact.js'
-export { deviceName, userAgentInfo } from './user-agent.js'
+export { browserAttributes, deviceName, userAgentInfo } from './user-agent.js'
 export type { UserAgentInfo } from './user-agent.js'
 export {
   BENCHDOG_EVENT_TAG,
@@ -135,13 +135,17 @@ export type {
   ReplaySignal,
   ReplaySummary,
   TraceFacets,
+  TraceHour,
   TraceQuery,
   TraceSummary,
   CodeFile,
   CodeLine,
   CodeQuery,
+  BrowserCount,
+  IssueBrowserQuery,
   IssueEventQuery,
   IssueGroup,
+  IssueHour,
   IssueRelease,
   SourceMap,
   SourceMapRelease,
@@ -153,6 +157,9 @@ export type {
   SubjectExport,
   EventCount,
   EventCountQuery,
+  EventUsers,
+  ExposureCount,
+  HourCount,
   LogQuery,
   LogRecord,
   ObserveStore,
@@ -162,6 +169,12 @@ export type {
 } from './observe-store.js'
 export {
   FINGERPRINT_ATTRIBUTE,
+  MAX_EVENT_USER_NAMES,
+  MAX_EXPOSURE_FLAGS,
+  MAX_ISSUE_BROWSERS,
+  MAX_ISSUE_HOUR_ISSUES,
+  MAX_TRACE_HOURS,
+  hasTraceHours,
   MAX_CODE_FILES,
   MAX_CODE_LINES,
   MAX_FACET_DURATIONS,

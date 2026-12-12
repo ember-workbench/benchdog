@@ -1,5 +1,28 @@
 # @benchdog-ts/rum
 
+## 0.8.0
+
+### Minor Changes
+
+- 4b1d738: OBSERVE.md 0.7: the RUM SDK adds `user_agent.name` and `user_agent.version` (the browser name and
+  major version, from the new `browserAttributes`) to each error record. It sends no raw user agent.
+  `ObserveStore` gets `issueBrowsers`: a host with its own store must add it.
+  `GET /observe/issues/:fingerprint` gives `browsers` on the issue (the 10 browsers with the most
+  records) and `browser` on each event. The issue page shows a Browser column and the browser
+  shares. A record from before 0.7 shows —.
+
+### Patch Changes
+
+- Updated dependencies [8e73103]
+- Updated dependencies [1922838]
+- Updated dependencies [4b1d738]
+- Updated dependencies [7e11daf]
+- Updated dependencies [cebeb9a]
+- Updated dependencies [9ceea7c]
+- Updated dependencies [fc87774]
+  - @benchdog-ts/core@0.8.0
+  - @benchdog-ts/client@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

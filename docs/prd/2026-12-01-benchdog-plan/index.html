@@ -95,6 +95,15 @@ body{margin:0;background:var(--paper);color:var(--text);font:400 16px/1.5 var(--
 .sk-group-title{font:600 12px/1.6 var(--font-mono);color:var(--muted);padding:2px var(--space-3)}
 .toc .sk-tree a{display:block;padding:4px var(--space-3);font-size:14px;overflow-wrap:anywhere}
 .toc .sk-tree a.sk-project-link{font-weight:600}
+/* each plan folds: the twist is in the left padding of the plan row (base.js) */
+.toc .sk-project{position:relative}
+.toc .sk-project>a.sk-project-link{padding-left:24px}
+.sk-twist{all:unset;box-sizing:border-box;position:absolute;left:1px;top:3px;width:22px;height:24px;display:grid;place-items:center;color:var(--muted);cursor:pointer;border-radius:var(--radius-sm)}
+.sk-twist:hover{color:var(--ink);background:var(--accent-soft)}
+.sk-twist:focus-visible{box-shadow:var(--focus-ring)}
+.sk-twist::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.sk-twist[aria-expanded="true"]::before{transform:rotate(45deg)}
+@media (prefers-reduced-motion:reduce){.sk-twist::before{transition:none}}
 .sk-project>ul{margin:2px 0 var(--space-2) var(--space-3);padding-left:var(--space-2);border-left:1px solid var(--line)}
 .toc .sk-doc>a{font-size:13px;color:var(--muted)}
 .sk-doc b{font:500 11px/1.4 var(--font-mono);color:var(--accent-ink);margin-right:6px}
@@ -730,7 +739,7 @@ ul.questions .who{display:block;font:400 13px/1.5 var(--font-sans);color:var(--m
   .reqs-head{margin:6px 0 2px;font-size:12px}
   .callout{padding:4px 8px 4px 32px}.callout::before{left:10px;top:4px}
 }
-</style><!-- /skillsaw:style --><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li><li><a href="https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#group-plan">Plan</a></li><li><span aria-current="page">Benchdog: plan</span></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"prd/2026-12-01-benchdog-plan","kb":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"#","status":"Building","state":"building"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html","status":"Shipped","state":"shipped"},{"key":"adr/0001-log-search-text-index","label":"ADR","title":"Log search uses a ClickHouse text index","href":"https://ember-workbench.dev/benchdog/docs/adr/0001-log-search-text-index/index.html","status":"Accepted","state":"accepted"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html","status":"Draft","state":"draft"}]},{"title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html","status":"Draft","state":"draft"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"prd/2026-12-01-benchdog-plan","title":"Benchdog: plan","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html"}]}</script><!-- /skillsaw:crumbs -->
+</style><!-- /skillsaw:style --><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li><li><a href="https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#group-plan">Plan</a></li><li><span aria-current="page">Benchdog: plan</span></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"prd/2026-12-01-benchdog-plan","kb":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"#","status":"Building","state":"building"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html","status":"Shipped","state":"shipped"},{"key":"adr/0001-log-search-text-index","label":"ADR","title":"Log search uses a ClickHouse text index","href":"https://ember-workbench.dev/benchdog/docs/adr/0001-log-search-text-index/index.html","status":"Accepted","state":"accepted"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html","status":"Draft","state":"draft"}]},{"title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html","status":"Draft","state":"draft"}]}]},{"title":"Dashboard","projects":[{"title":"Console workspace","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-07-console-workspace","docs":[{"key":"prd/2026-12-07-console-workspace","label":"PRD","title":"Console workspace","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html","status":"Approved","state":"approved"},{"key":"prd/2026-12-09-console-api-data","label":"PRD","title":"Console API data","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html","status":"Draft","state":"draft"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"prd/2026-12-01-benchdog-plan","title":"Benchdog: plan","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html"}]}</script><!-- /skillsaw:crumbs -->
 
 <div class="shell">
 <nav class="toc" aria-label="Contents"></nav>
@@ -1631,7 +1640,7 @@ See the risks in <code>BENCHDOG_OBSERVE_PLAN.md</code>.</li>
 <tr><td class="num">2026-12-04</td><td>Joe Gaudet (agent)</td><td>Status Building: the packages are at version 0.4.0 (packages/core/package.json), and the last phase (Phase 18, 0.x to 1.0) is not done. The Markdown file has no status line.</td></tr>
 <tr><td class="num">2026-12-05</td><td>Joe Gaudet (agent)</td><td>Phase 10: the release kit (#100) publishes the gems and the Python packages with trusted publishing. This closes the open item.</td></tr>
 <tr><td class="num">2026-12-06</td><td>Joe Gaudet (agent)</td><td>Merged the Observe and Authz branch (#77): its edits to <code>BENCHDOG_PLAN.md</code> came to this page. These are the 30 Observe decisions (in Alternatives considered), the Observe packages in the layout, Phases 19 to 33, and the Observe risk. The Observe design is in <code>BENCHDOG_OBSERVE_PLAN.md</code>, and the Authz plan is in <code>AUTHZ_PLAN.md</code>.</td></tr>
-<tr><td class="num">2026-12-06</td><td>Joe Gaudet (agent)</td><td>Marketing site and guide: the landing page and the guide introduction show the four products. They are feature flags, experiments, Observe and Authz. Joe Gaudet asked for the change.</td></tr>
+<tr><td class="num">2026-12-06</td><td>Joe Gaudet (agent)</td><td>Marketing site and guide: the landing page and the guide introduction show the four products. They are feature flags, experiments, Observe and Authz. Joe Gaudet asked for the change.</td></tr><tr><td class="num">2026-12-07</td><td>Joe Gaudet</td><td>The console workspace (Option A) gets its own PRD, <a href="../2026-12-07-console-workspace/index.html">2026-12-07-console-workspace</a>. FR-19 and FR-20 do not change.</td></tr>
 <tr><td class="num">2026-12-07</td><td>Joe Gaudet (agent)</td><td>Kiln Tracker WI-17: guarded rollouts. A metric store (memory and Kysely), <code>POST /metrics</code>, guards that halt a rollout or roll it back, <code>POST /cron/rollouts</code> and the Health page of the dashboard. The cron route writes <code>rollout.completed</code> after 24 hours at 100% with no halt.</td></tr>
 <tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>ADR-0001: the Observe log search uses a ClickHouse text index on the log body (schema 008). Joe Gaudet chose it over OpenSearch, so ClickHouse stays the only Observe store.</td></tr></tbody>
   </table></div>
@@ -2168,6 +2177,9 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     const onKb = navData.here === 'tree';
     const pairs = onKb ? [] : sectionLinks();
     const list = make('ul', 'sk-tree');
+    // Each plan folds. Only the plan of the page is open, so the page is near the top of a long
+    // tree. A search shows the matches of a closed plan; an empty search closes the plan again.
+    const folds = [];
     for (const g of navData.groups) {
       const gi = make('li', 'sk-group');
       const head = make('div', 'sk-group-title', g.title);
@@ -2201,7 +2213,19 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
             docs.append(di);
           }
         }
-        pi.append(pa, docs);
+        const twist = make('button', 'sk-twist');
+        twist.type = 'button';
+        docs.id = 'sk-plan-' + (folds.length + 1);
+        twist.setAttribute('aria-controls', docs.id);
+        twist.setAttribute('aria-label', 'Pages of ' + p.title);
+        const set = (open) => {
+          docs.hidden = !open;
+          twist.setAttribute('aria-expanded', String(open));
+        };
+        set(p.docs.some((d) => d.key === navData.here));
+        twist.addEventListener('click', () => set(twist.getAttribute('aria-expanded') !== 'true'));
+        folds.push({ twist, docs });
+        pi.append(twist, pa, docs);
         projects.append(pi);
       }
       gi.append(head, projects);
@@ -2214,9 +2238,16 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     list.append(more);
     nav.append(list);
     railSpy(pairs);
+    // The rail scrolls, not the page: show the page when its row is under the fold of the rail.
+    const here = nav.querySelector('a[aria-current="page"]');
+    if (here) {
+      const below = here.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom;
+      if (below > 0) nav.scrollTop += below + nav.clientHeight / 3;
+    }
     if (!search) return;
     search.addEventListener('input', () => {
       const t = search.value.trim().toLowerCase();
+      for (const f of folds) f.docs.hidden = !t && f.twist.getAttribute('aria-expanded') !== 'true';
       for (const p of nav.querySelectorAll('li.sk-project')) {
         let any = false;
         for (const d of p.querySelectorAll('li.sk-doc')) {

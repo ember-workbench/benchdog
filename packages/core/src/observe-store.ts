@@ -56,6 +56,36 @@ export interface EventCount {
   count: number
 }
 
+/**
+ * The count of the records of one UTC hour (the console API data PRD). `bucket` is the start of
+ * the hour in Unix seconds.
+ */
+export interface HourCount {
+  bucket: number
+  count: number
+}
+
+/** The exposures (`feature_flag.evaluation` events) of one flag in one hour (DEC-2). */
+export interface ExposureCount extends HourCount {
+  flag: string
+}
+
+/** The most flags that {@link ObserveStore.exposureCounts} gives: the flags with the most exposures. */
+export const MAX_EXPOSURE_FLAGS = 500
+
+/**
+ * The distinct identities of the events of one name (DEC-3 of the console API data PRD). The
+ * identity of a record is its `user.id`, else its `benchdog.anonymous_id`. `users` is `null` when
+ * no event of the name has an identity.
+ */
+export interface EventUsers {
+  name: string
+  users: number | null
+}
+
+/** The most event names that {@link ObserveStore.eventUsers} gives: the names with the most events. */
+export const MAX_EVENT_USER_NAMES = 500
+
 /** The count of the rejected events of one name and reason (OBSERVE.md section 8.1). */
 export interface RejectCount {
   name: string
@@ -123,6 +153,40 @@ export interface IssueGroup {
   lastSeen: string
   /** The releases of the records, oldest first. A record with no release is in no release. */
   releases: IssueRelease[]
+  /**
+   * The distinct identities (`user.id`, else `benchdog.anonymous_id`) of the records in the
+   * range, or `null` when no record has one: a backend error record has no identity (DEC-5 of
+   * the console API data PRD).
+   */
+  users: number | null
+}
+
+/** The error records of one issue in one UTC hour (DEC-5 of the console API data PRD). */
+export interface IssueHour extends HourCount {
+  fingerprint: string
+}
+
+/**
+ * The most issues that {@link ObserveStore.issueHours} gives: the issues with the newest record in
+ * the range.
+ */
+export const MAX_ISSUE_HOUR_ISSUES = 500
+
+/**
+ * The error records of one issue in one browser (FR-6 of the console API data PRD). `browser` is
+ * `user_agent.name` and `user_agent.version` of the record, for example `Safari 18`.
+ */
+export interface BrowserCount {
+  browser: string
+  count: number
+}
+
+/** The most browsers that {@link ObserveStore.issueBrowsers} gives (NFR-2). */
+export const MAX_ISSUE_BROWSERS = 10
+
+/** The query of {@link ObserveStore.issueBrowsers}. */
+export interface IssueBrowserQuery extends TimeRange {
+  fingerprint: string
 }
 
 /** The query of {@link ObserveStore.issueEvents}. */
@@ -195,7 +259,28 @@ export interface TraceFacets {
   p50Ms: number
   p95Ms: number
   p99Ms: number
+  /**
+   * The traces of the search by the hour of their first span, oldest first, with no entry for an
+   * hour with no trace (DEC-4 of the console API data PRD). `[]` for a range of more than
+   * {@link MAX_TRACE_HOURS} hours.
+   */
+  hours: TraceHour[]
 }
+
+/** The traces of one UTC hour, and the ones of them with an error span. */
+export interface TraceHour {
+  /** The start of the hour, in Unix seconds. */
+  bucket: number
+  traces: number
+  errors: number
+}
+
+/** The longest range, in hours, of {@link TraceFacets.hours}: 7 days. */
+export const MAX_TRACE_HOURS = 168
+
+/** `true` when the range is {@link MAX_TRACE_HOURS} hours or less: the facets then have hours. */
+export const hasTraceHours = (range: TimeRange) =>
+  Date.parse(range.to) - Date.parse(range.from) <= MAX_TRACE_HOURS * 3_600_000
 
 /**
  * The query of the Code page (FR-18 of the code links PRD). A file matches the code file of a
@@ -364,6 +449,16 @@ export type AlertMetric =
 export interface ObserveStore {
   /** Event counts for each name and bucket, sorted by bucket and then by name. */
   eventCounts(environment: string, query: EventCountQuery): Promise<EventCount[]>
+  /**
+   * The exposures of each flag in each hour of the range, sorted by flag and then by hour. At most
+   * {@link MAX_EXPOSURE_FLAGS} flags.
+   */
+  exposureCounts(environment: string, range: TimeRange): Promise<ExposureCount[]>
+  /**
+   * The distinct identities of the events of each name in the range, sorted by name. At most
+   * {@link MAX_EVENT_USER_NAMES} names.
+   */
+  eventUsers(environment: string, range: TimeRange): Promise<EventUsers[]>
   /** The rejected events, counted by name and reason, sorted by name and then by reason. */
   rejectCounts(environment: string, range: TimeRange): Promise<RejectCount[]>
   /** The spans of one trace, sorted by start time. An unknown trace gives `[]`. */
@@ -374,6 +469,16 @@ export interface ObserveStore {
   experimentUnits(environment: string, query: ExperimentQuery): Promise<ExperimentUnit[]>
   /** The issues with an error record in the range, the newest `lastSeen` first. */
   issues(environment: string, range: TimeRange): Promise<IssueGroup[]>
+  /**
+   * The error records of each issue in each hour of the range, sorted by fingerprint and then by
+   * hour, with no entry for an hour with no record. At most {@link MAX_ISSUE_HOUR_ISSUES} issues.
+   */
+  issueHours(environment: string, range: TimeRange): Promise<IssueHour[]>
+  /**
+   * The error records of one issue for each browser, the most records first, then by browser
+   * name. A record with no `user_agent.name` is in no browser. At most {@link MAX_ISSUE_BROWSERS}.
+   */
+  issueBrowsers(environment: string, query: IssueBrowserQuery): Promise<BrowserCount[]>
   /** The error records of one issue, newest first. */
   issueEvents(environment: string, query: IssueEventQuery): Promise<LogRecord[]>
   /** The traces with a span that matches, the newest start first. */

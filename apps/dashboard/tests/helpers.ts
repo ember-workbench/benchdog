@@ -39,6 +39,11 @@ export interface Backend {
   observeConfig: MemoryObserveConfigStore
   /** Set it before `visit` for a backend with no Observe routes. */
   noObserve?: boolean
+  /**
+   * Set it before `visit` for a backend of before WI-2 of the console API data PRD: its
+   * `GET /observe/events` gives no `users`.
+   */
+  noEventUsers?: boolean
   /** The alerts that the API sent: `<url> <body>` for Slack and webhooks, `<to> <subject>` for email. */
   alertsSent: string[]
   /** The authz store of the `/authz` routes (A8). */
@@ -171,6 +176,10 @@ export function setupBackend(hooks: NestedHooks): () => Backend {
             ? handle
             : withObserve
       )(new Request(url, init))
+      if (backend.noEventUsers && path.endsWith('/observe/events')) {
+        const { users: _users, ...counts } = (await response.json()) as Record<string, unknown>
+        return Response.json(counts)
+      }
       if (!backend.noAudience || !path.endsWith('/capabilities')) return response
       const { audience: _audience, ...rest } = (await response.json()) as Record<string, unknown>
       return Response.json(rest)

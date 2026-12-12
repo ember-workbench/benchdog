@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/authz-cerbos",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Cerbos engine for Benchdog Authz: the default model as a Cerbos resource policy, with plans from PlanResources.",
   "keywords": [
     "authorization",

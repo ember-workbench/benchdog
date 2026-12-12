@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/svelte",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Benchdog for Svelte: stores that update when a flag changes.",
   "keywords": [
     "feature-flags",

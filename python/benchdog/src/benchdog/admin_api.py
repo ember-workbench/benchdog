@@ -83,6 +83,13 @@ Handler = Callable[[Request], Response]
 RANK = {"viewer": 1, "editor": 2, "approver": 3, "admin": 4}
 SOURCES = {"dashboard", "cli"}
 STALE_DAYS = 30
+# The stored states for each value of "state" of the approvals route (console API data, FR-7).
+_APPROVAL_STATES = {
+    "pending": ("pending",),
+    "applied": ("applied",),
+    "rejected": ("rejected",),
+    "decided": ("applied", "rejected"),
+}
 STREAM_POLL_SECONDS = 1.0
 KEEP_ALIVE_SECONDS = 25.0
 
@@ -685,7 +692,16 @@ def create_admin_api(
         user = signed_in(request)
         env = environment(params[0])
         need(user, env, "viewer")
-        return _json({"approvals": approval_store.list(env, "pending")})
+        state = request.query.get("state", "pending")
+        states = _APPROVAL_STATES.get(state)
+        if states is None:
+            raise _invalid('"state" must be pending, applied, rejected or decided')
+        found = [a for a in approval_store.list(env) if a["state"] in states]
+        if state != "pending":
+            # The decided requests: newest decision first, at most 200.
+            found.sort(key=lambda a: str(a.get("decidedAt") or a["requestedAt"]), reverse=True)
+            found = found[:200]
+        return _json({"approvals": [{"decidedAt": None, **a} for a in found]})
 
     def decide(request: Request, params: list[str]) -> Response:
         user = signed_in(request)
@@ -705,6 +721,7 @@ def create_admin_api(
                 "state": "approved" if decision == "approve" else "rejected",
                 "decidedBy": user["id"],
                 "decisionReason": reason,
+                "decidedAt": iso_time(time.time(), keep_millis=True),
             },
         )
         if decided is None:

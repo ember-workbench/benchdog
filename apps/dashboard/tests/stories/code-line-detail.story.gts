@@ -35,7 +35,7 @@ export const story = {
   harness: CodePageHarness,
   play: async ({ env }: PlayContext<CodePageHarness>) => {
     const page = new CodePageHarness(env)
-    await page.lineLinks().should.eql(['Issue|/issues/e3c1', 'Newest trace|/traces/4bf92f3577b34da6a3ce929d0e0e4736'])
+    await page.lineLinks().should.eql(['Issue · 38 events|/issues/e3c1', 'Newest trace|/traces/4bf92f3577b34da6a3ce929d0e0e4736'])
     await page.context().should.eql(['25', '26', '27 hit', '28', '29'])
   },
 }

@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/authz-openfga",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "OpenFGA engine for Benchdog Authz: the default model as an OpenFGA model with CEL conditions, and a sync of the policy tuples.",
   "keywords": [
     "authorization",

@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/identity-firebase",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Firebase identity for Benchdog Authz: the Firebase ID token mapper (custom claims, Identity Platform tenants) and a reader for firebase-admin.",
   "keywords": [
     "authorization",

@@ -224,6 +224,17 @@ describe('spec/vectors/observe/capture.json', () => {
   }
 })
 
+describe('spec/vectors/observe/user-agent.json', () => {
+  const doc = vectors<{
+    cases: { name: string; userAgent: string; expect: Record<string, string> }[]
+  }>('user-agent.json')
+  for (const c of doc.cases) {
+    it(c.name, async () => {
+      await core.browserAttributes(c.userAgent).should.eql(c.expect)
+    })
+  }
+})
+
 describe('spec/vectors/observe/code.json', () => {
   const code = CodeCoreHarness.create()
   const doc = vectors<{ cases: { name: string; fn: string; args: unknown[]; expect: unknown }[] }>(

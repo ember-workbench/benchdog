@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/identity-clerk",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Clerk identity for Benchdog Authz: the Clerk session token mapper (version 1 and 2, organizations) and a reader for @clerk/* auth().",
   "keywords": [
     "authorization",

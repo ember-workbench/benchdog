@@ -107,7 +107,8 @@ module('Integration | dashboard shell', function (hooks) {
         'OBSERVE: Issues, Replays, Traces, Code, Logs, Alerts',
         'TRUST: Privacy, Consent, Data requests, Audit log',
       ])
-    await shell().foot().should.eql(['environment', 'user'])
+    await shell().top().should.eql(['environment', 'search'])
+    await shell().foot().should.eql(['user'])
     await auditA11y(assert)
   })
 })

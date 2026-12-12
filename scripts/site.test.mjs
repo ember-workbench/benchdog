@@ -162,6 +162,7 @@ test('the guide is a docs-app with a page for each topic, in sections', () => {
     observe: [
       'overview',
       'self-host',
+      'railway',
       'events',
       'privacy',
       'experiments',
@@ -247,8 +248,28 @@ test('the hero is the dark band of the siblings, with a picture of a rollout', (
 /** The HTML of the section that the heading with this id starts, to the end of the section. */
 const sectionOf = (html, id) => {
   const start = html.lastIndexOf('<section', html.indexOf(`id="${id}"`))
-  return html.slice(start, html.indexOf('</section>', start))
+  // A section can hold sections (the panels of the Works on rack), so count the depth.
+  const tag = /<section[\s>]|<\/section>/g
+  tag.lastIndex = start
+  let depth = 0
+  for (let match = tag.exec(html); match; match = tag.exec(html)) {
+    depth += match[0] === '</section>' ? -1 : 1
+    if (depth === 0) return html.slice(start, match.index)
+  }
+  return html.slice(start)
 }
+
+test('the nav links the server packages, and their section starts with the Works on rack', () => {
+  const html = read('index.html')
+  const nav = html.slice(html.indexOf('<nav class="site-nav"'), html.indexOf('</nav>'))
+  assert.match(nav, /<a href="#servers">Servers<\/a>/)
+  const servers = sectionOf(html, 'servers')
+  assert.match(servers, /^<section id="servers"[^>]*aria-labelledby="stacks-title"/)
+  assert.match(servers, /<p class="eyebrow">Works on<\/p>/)
+  const rack = servers.indexOf('data-works-on="benchdog"')
+  assert.ok(rack > 0, 'the section has the Works on rack')
+  assert.ok(rack < servers.indexOf('<table'), 'the rack comes before the table of the parts')
+})
 
 // Benchdog is four products: flags, experiments, Observe (APM) and Authz (RBAC, ABAC and user
 // management). The page says so from the first screen.

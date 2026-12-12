@@ -1,6 +1,6 @@
 import type { PlayContext } from '@jig-ts/harnessed'
 
-import LogDetail from 'benchdog-dashboard/components/log-detail'
+import LogDetail, { logMessage } from 'benchdog-dashboard/components/log-detail'
 import { demoTraceLogs } from 'benchdog-dashboard/demo-trace'
 import { LogsPageHarness } from '../harnesses/trace.ts'
 
@@ -23,5 +23,9 @@ export const story = {
 }
 
 export const template = <template>
-  <main style="max-width: 420px"><LogDetail @record={{record}} @releaseCode={{code}} /></main>
+  {{! The Logs page puts the message in the title of the inspector. }}
+  <main style="max-width: 420px">
+    <h2 class="bd-mono" data-test-log-title>{{logMessage record}}</h2>
+    <LogDetail @record={{record}} @releaseCode={{code}} />
+  </main>
 </template>

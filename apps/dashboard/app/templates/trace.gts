@@ -2,6 +2,7 @@ import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { cached, tracked } from '@glimmer/tracking'
 import { on } from '@ember/modifier'
+import { LinkTo } from '@ember/routing'
 import { Input } from '@ember-joinery/ember'
 import type { CodeHostKind, LogRecord, SpanRecord } from '@benchdog-ts/core'
 import type { ReleaseCode } from '../code-links.ts'
@@ -15,6 +16,7 @@ import TraceWaterfall from '../components/trace-waterfall.gts'
 import FlameGraph from '../components/flame-graph.gts'
 import SpanList from '../components/span-list.gts'
 import Segmented from '../components/segmented.gts'
+import PageToolbar from '../components/page-toolbar.gts'
 import { TraceModel, errorPaths, matchSpans } from '../trace-model.ts'
 import type TraceController from '../controllers/trace.ts'
 
@@ -34,10 +36,10 @@ interface TraceModelData {
   truncated?: boolean
 }
 
-/** The views of a trace (DEC-1): the flame graph first. */
+/** The views of a trace (DEC-1, changed by the console workspace PRD): the waterfall first. */
 const VIEWS = [
-  { value: 'flame', label: 'Flame graph' },
   { value: 'waterfall', label: 'Waterfall' },
+  { value: 'flame', label: 'Flame graph' },
   { value: 'list', label: 'Span list' },
 ]
 /** The view of the last visit stays in the browser (DEC-1). */
@@ -70,10 +72,10 @@ class TraceView extends Component<{
     return new TraceModel(this.args.model.spans)
   }
 
-  /** The view: the `view` param, else the view of the last visit, else the flame graph. */
+  /** The view: the `view` param, else the view of the last visit, else the waterfall. */
   get view(): string {
     const value = this.args.controller.view || readView()
-    return VIEWS.some(v => v.value === value) ? value : 'flame'
+    return VIEWS.some(v => v.value === value) ? value : 'waterfall'
   }
 
   setView = (view: string) => {
@@ -143,63 +145,73 @@ class TraceView extends Component<{
   <template>
     <section class="bd-trace-page" aria-label="Trace">
       {{#if @model.spans.length}}
-        <TraceHeader @trace={{this.trace}} @traceId={{@model.traceId}} @replayId={{this.replay}} @anchor={{this.anchor}} @selectedName={{this.selectedName}} />
-        <div class="bd-trace">
-          <div class="bd-trace-main">
-            <div class="bd-trace-tools">
+        {{! The span panel is the inspector column at the right, as on the board (WI-12). }}
+        <div class="bd-trace-workspace">
+          <div class="bd-trace-col">
+            <div class="bd-trace-bar">
+              <LinkTo @route="traces" class="bd-trace-crumb">Traces</LinkTo>
+              <span class="bd-muted" aria-hidden="true">/</span>
+              <TraceHeader @trace={{this.trace}} @traceId={{@model.traceId}} @replayId={{this.replay}} @anchor={{this.anchor}} @selectedName={{this.selectedName}} />
               <Segmented aria-label="View" @value={{this.view}} @options={{VIEWS}} @onChange={{this.setView}} data-test-trace-views />
+            </div>
+            <div class="bd-trace-tools">
               <Input type="search" class="bd-trace-find" placeholder="service:shop-api status:error duration:>100ms" aria-label="Find a span" value={{this.query}} {{on "input" this.find}} />
               {{#if this.matchCount}}<span class="bd-muted" role="status" data-test-match-count>{{this.matchCount}}</span>{{/if}}
               <label><input type="checkbox" checked={{this.errorsOnly}} {{on "change" this.toggleErrors}} /> Errors only</label>
               <label><input type="checkbox" checked={{this.critical}} {{on "change" this.toggleCritical}} /> Critical path</label>
             </div>
             <ServiceLegend @services={{this.trace.services}} />
-            {{#if (eq this.view "flame")}}
-              <FlameGraph
-                @trace={{this.trace}}
-                @selected={{this.selectedId}}
-                @onSelect={{this.select}}
-                @from={{@controller.from}}
-                @to={{@controller.to}}
-                @onZoom={{this.zoom}}
-                @dimmed={{this.kept}}
-                @critical={{this.critical}}
-              />
-            {{else if (eq this.view "list")}}
-              <SpanList @trace={{this.trace}} @onSelect={{this.select}} />
-            {{else}}
-              <TraceWaterfall @spans={{@model.spans}} @selected={{this.selected.spanId}} @onSelect={{this.select}} @replayLinks={{true}} @critical={{this.critical}} @controls={{true}} />
-            {{/if}}
+            <div class="bd-trace-view">
+              {{#if (eq this.view "flame")}}
+                <FlameGraph
+                  @trace={{this.trace}}
+                  @selected={{this.selectedId}}
+                  @onSelect={{this.select}}
+                  @from={{@controller.from}}
+                  @to={{@controller.to}}
+                  @onZoom={{this.zoom}}
+                  @dimmed={{this.kept}}
+                  @critical={{this.critical}}
+                />
+              {{else if (eq this.view "list")}}
+                <SpanList @trace={{this.trace}} @onSelect={{this.select}} />
+              {{else}}
+                <TraceWaterfall @spans={{@model.spans}} @selected={{this.selected.spanId}} @onSelect={{this.select}} @replayLinks={{true}} @critical={{this.critical}} @controls={{true}} />
+              {{/if}}
+            </div>
+            <TraceLogs @logs={{@model.logs}} />
           </div>
           {{#if this.panelNode}}
             <SpanPanel @node={{this.panelNode}} @logs={{@model.logs}} @replayId={{this.replay}} @releases={{@model.releases}} @hosts={{@model.codeHosts}} />
           {{/if}}
         </div>
       {{else}}
-        <div class="bd-page-header">
-          <div>
-            <h1>Trace</h1>
-            <p class="bd-subtitle bd-mono">{{@model.traceId}}</p>
-          </div>
-        </div>
+        <PageToolbar @title="Trace">
+          <:sub><span class="bd-mono">· {{@model.traceId}}</span></:sub>
+        </PageToolbar>
         <p class="bd-muted" data-test-no-trace>The trace is not kept (sampling or retention).</p>
-      {{/if}}
-      <h2>Logs</h2>
-      {{#if @model.logs.length}}
-        <section class="bd-card">
-          <DataGrid @label="Logs" @rows={{@model.logs}} as |g|>
-            <g.Column @id="time" @label="Time" @value={{timestamp}} @format={{time}} @sortable={{true}} @minSize={{240}} />
-            <LevelColumn @g={{g}} />
-            <g.Column @id="service" @label="Service" @value={{service}} @sortable={{true}} @minSize={{112}} />
-            <g.Column @id="message" @label="Message" @value={{body}} @sortable={{true}} @flex={{4}} @minSize={{240}} />
-          </DataGrid>
-        </section>
-      {{else}}
-        <p class="bd-muted">No logs in this trace.</p>
+        <TraceLogs @logs={{@model.logs}} />
       {{/if}}
     </section>
   </template>
 }
+
+/** The logs of the trace, under the view. */
+const TraceLogs: TOC<{ Args: { logs: LogRecord[] } }> = <template>
+  <section class="bd-trace-logs" aria-labelledby="bd-trace-logs-h">
+    <h2 id="bd-trace-logs-h">Logs · {{@logs.length}}</h2>
+    {{#if @logs.length}}
+      <DataGrid @label="Logs" @rows={{@logs}} as |g|>
+        <g.Column @id="time" @label="Time" @value={{timestamp}} @format={{time}} @sortable={{true}} @minSize={{200}} />
+        <LevelColumn @g={{g}} />
+        <g.Column @id="service" @label="Service" @value={{service}} @sortable={{true}} @minSize={{112}} />
+        <g.Column @id="message" @label="Message" @value={{body}} @sortable={{true}} @flex={{4}} @minSize={{240}} />
+      </DataGrid>
+    {{else}}
+      <p class="bd-muted">No logs in this trace.</p>
+    {{/if}}
+  </section>
+</template>
 
 const TracePage: TOC<{
   Args: { model: TraceModelData; controller: TraceController }

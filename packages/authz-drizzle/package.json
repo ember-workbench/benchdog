@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/authz-drizzle",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Drizzle store for Benchdog Authz: grant, role and audit tables for PostgreSQL, MySQL and SQLite, and query plans as Drizzle where filters.",
   "keywords": [
     "authorization",

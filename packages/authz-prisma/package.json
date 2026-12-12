@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/authz-prisma",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Prisma store for Benchdog Authz: grant, role and audit tables, and query plans as Prisma where filters.",
   "keywords": [
     "authorization",

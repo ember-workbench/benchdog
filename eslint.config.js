@@ -29,6 +29,8 @@ export default tseslint.config(
       'python/**',
       // The shared Ember Workbench footer: copies of the kit, written by its script.
       'scripts/workbench-footer/**',
+      // The Ember Workbench "Works on" kit: a copy, checked by scripts/workbench-works-on.test.mjs.
+      'scripts/workbench-works-on/**',
       'scripts/release-kit/**',
     ],
   },

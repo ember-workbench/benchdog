@@ -66,11 +66,10 @@ module('Acceptance | replays list', function (hooks) {
   test('shows a session of 3 page loads as one row that opens', async function () {
     ingestHeroSession(backend().observe)
     await visit('/replays')
-    await page()
-      .tableRows('Replays')
-      .should.eql([
-        '▶ Play user:1042 https://shop.example/products/oak-desk <time> 04:07 3 1 error · 1 failed request · 1 rage click Chrome 131 · macOS',
-      ])
+    await page().tableRows('Replays').should.eql([
+      // The first page shows its path only, and the start its age (console WI-11).
+      '▶ Play user:1042 /products/oak-desk 04:07 3 1 error 1 failed request 1 rage click 1 h Chrome 131 · macOS',
+    ])
     await page().tree('Replays').cell(0, 'play').toggleGroup()
     await page().tree('Replays').rowCount().should.equal(4)
     await page().follow('Play page load 2 of user:1042')

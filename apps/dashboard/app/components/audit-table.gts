@@ -1,10 +1,20 @@
 import { Badge, Table } from '@ember-joinery/ember'
+import { hash } from '@ember/helper'
+import { LinkTo } from '@ember/routing'
 import type { TOC } from '@ember/component/template-only'
 import type { AuditEntry } from '@benchdog-ts/core'
 
 const when = (at: string) => at.replace('T', ' ').replace('Z', ' UTC')
+const seqOf = (e: AuditEntry) => String(e.seq)
+const isSelected = (selected: string | undefined, e: AuditEntry) => selected === String(e.seq)
 
-const AuditTable: TOC<{ Args: { entries: AuditEntry[]; showFlag?: boolean } }> = <template>
+/**
+ * The audit entries, newest first. With `@route`, the number of each entry is a link that
+ * selects it on that page (`?sel=<seq>`, the console workspace PRD, FR-1).
+ */
+const AuditTable: TOC<{
+  Args: { entries: AuditEntry[]; showFlag?: boolean; route?: string; selected?: string }
+}> = <template>
   {{#if @entries.length}}
     <div class="bd-card">
       <Table as |t|>
@@ -21,8 +31,12 @@ const AuditTable: TOC<{ Args: { entries: AuditEntry[]; showFlag?: boolean } }> =
         </t.Header>
         <t.Body>
           {{#each @entries as |e|}}
-            <t.Row data-test-entry={{e.seq}}>
-              <t.Cell class="bd-muted">{{e.seq}}</t.Cell>
+            <t.Row data-test-entry={{e.seq}} data-selected={{if (isSelected @selected e) "true"}}>
+              {{#if @route}}
+                <t.Cell><LinkTo @route={{@route}} @query={{hash sel=(seqOf e)}} aria-label="Entry {{e.seq}}">{{e.seq}}</LinkTo></t.Cell>
+              {{else}}
+                <t.Cell class="bd-muted">{{e.seq}}</t.Cell>
+              {{/if}}
               <t.Cell class="bd-muted">{{when e.at}}</t.Cell>
               <t.Cell>{{if e.actor.name e.actor.name e.actor.id}}</t.Cell>
               <t.Cell><Badge @variant="secondary">{{e.action}}</Badge></t.Cell>

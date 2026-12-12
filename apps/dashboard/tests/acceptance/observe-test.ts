@@ -9,6 +9,8 @@ import type { EnvConfig, Selector } from '@harnessed-ts/core'
 import { auditA11y, setupBackend } from '../helpers.ts'
 import type { Backend } from '../helpers.ts'
 import { DashboardPageHarness } from '../harnesses/observe.ts'
+import { LogsPageHarness, TracesListHarness } from '../harnesses/trace.ts'
+import { TrustHarness } from '../harnesses/trust.ts'
 import { replayEvents } from '../replay-events.ts'
 
 /** What the test backend stored, as a harness. No method uses the DOM. */
@@ -21,10 +23,10 @@ class StoredHarness extends ComponentHarness {
 
   backend!: Backend
 
-  /** Each audit entry of the Observe config as `<action> <reason>`. */
+  /** Each audit entry of the Observe config as `<action> <reason>`, with `—` for no reason. */
   async audit(): Promise<string[]> {
     return (await this.backend.observeConfig.auditLog('development')).map(
-      e => `${e.action} ${e.reason}`,
+      e => `${e.action} ${e.reason ?? '—'}`,
     )
   }
 
@@ -50,6 +52,8 @@ Harness({ host: testId('observe-stored') as Selector })(
 
 const now = () => `${BigInt(Date.now() - 3_600_000) * 1_000_000n}`
 const page = () => new DashboardPageHarness(ember())
+const traces = () => new TracesListHarness(ember())
+const logs = () => new LogsPageHarness(ember())
 const resource = {
   attributes: [{ key: 'deployment.environment.name', value: { stringValue: 'development' } }],
 }
@@ -94,9 +98,9 @@ module('Acceptance | Observe', function (hooks) {
       .events()
       .events()
       .should.eql([
-        'cart.viewed 1 Not in the file',
-        'checkout.completed 2 In the file',
-        'page.opened 0 In the file',
+        'cart.viewed 1 — Not in the file',
+        'checkout.completed 2 — In the file',
+        'page.opened 0 0 In the file',
       ])
     await page().events().rejects().should.eql(['checkout.completed REQUIRED /total 1'])
   })
@@ -122,7 +126,7 @@ module('Acceptance | Observe', function (hooks) {
     await page().fill('Reason', 'First events')
     await page().submit('Save the events file')
     await page().heading().should.equal('Events')
-    await page().events().events().should.eql(['page.opened 0 In the file'])
+    await page().events().events().should.eql(['page.opened 0 0 In the file'])
     await StoredHarness.of(backend()).audit().should.eql(['observe.events First events'])
   })
 
@@ -139,6 +143,7 @@ module('Acceptance | Observe', function (hooks) {
       .rules()
       .should.eql(['secrets keys password, token drop', 'people detect email hash'])
 
+    await new TrustHarness().click('Edit the replay unmask list')
     await page().fill('Replay unmask list', '[data-test-price]')
     await page().fill('Reason', 'Hide the secrets')
     await page().submit('Save the rules')
@@ -152,6 +157,7 @@ module('Acceptance | Observe', function (hooks) {
 
   test('saves the capture rules with a reason and an audit entry (FR-15)', async function (assert) {
     await visit('/settings/privacy')
+    await new TrustHarness().click('Edit the capture rules')
     await page().capture().levels().should.eql(['log', 'info', 'warn', 'error'])
     await page().capture().addUrl('https://shop.example/orders')
     await page().capture().addHeader('content-type')
@@ -176,6 +182,7 @@ module('Acceptance | Observe', function (hooks) {
 
   test('refuses a header that is never recorded and a bad URL pattern, and saves nothing (FR-15)', async function () {
     await visit('/settings/privacy')
+    await new TrustHarness().click('Edit the capture rules')
     await page().capture().addHeader('Authorization')
     await page().capture().addUrl('https://*.shop.example/orders')
     await page().fill('Reason', 'Debug')
@@ -196,7 +203,9 @@ module('Acceptance | Observe', function (hooks) {
     await rules.set(1, { id: 'orders', kind: 'pattern', value: '^ORD.[0-9]+', action: 'mask' })
     await rules.add()
     await rules.set(2, { id: 'orders', kind: 'detect', value: 'emails', action: 'mask' })
+    await new TrustHarness().click('Edit the capture rules')
     await page().fill('Salt', 'short')
+    await new TrustHarness().click('Edit the replay unmask list')
     await page().fill('Replay unmask list', '[data-test-price]\nnav > a')
     await page().submit('Save the rules')
     await page()
@@ -206,8 +215,8 @@ module('Acceptance | Observe', function (hooks) {
         'Rule orders: Do not use the anchors ^ and $.',
         'Rule orders: Do not use ".". Use a class such as [^\\n].',
         'Rule orders: use only the detectors email, jwt, api_key, card, ipv6, ipv4, phone.',
-        'Use 32 characters or more, or leave it empty and the server makes one.',
         'Replay cannot use "nav > a". Use one compound selector: a tag, #id, .class, [attr] or [attr="value"].',
+        'Use 32 characters or more, or leave it empty and the server makes one.',
         'Say why you change the rules. It goes in the audit log.',
       ])
 
@@ -222,14 +231,14 @@ module('Acceptance | Observe', function (hooks) {
       { actor: { id: 'seed' }, source: 'code', reason: 'seed' },
     )
     await visit('/settings/consent')
-    await page().select('Mode', 'opt-out')
+    await new TrustHarness().choose(/^Opt out/)
     await page().fill('Privacy policy URL', 'not a url')
     await page().submit('Save the consent settings')
     await page()
       .fieldErrors()
       .should.eql([
-        'Type a version, for example 2026-12. A new version asks each user again.',
         'Type a full URL, for example https://shop.example/privacy.',
+        'Type a version, for example 2026-12. A new version asks each user again.',
         'Say why you change the consent settings. It goes in the audit log.',
       ])
     await page().fill('Version', '2026-12')
@@ -265,14 +274,16 @@ module('Acceptance | Observe', function (hooks) {
         },
       ],
     })
-    await visit('/settings/subjects')
+    await visit('/settings/subjects?sel=export')
     await page().fill('Person to export', 'user:7')
     await page().submit('Export')
     await page()
       .textOf('export-summary')
       .should.equal('user:7: 1 events, 0 consent choices, 0 aliases')
 
+    await new TrustHarness().click('New deletion')
     await page().fill('Person to delete', 'user:7')
+    await page().fill('Type the person id to confirm', 'user:7')
     await page().submit('Delete the data')
     await page()
       .fieldErrors()
@@ -280,7 +291,10 @@ module('Acceptance | Observe', function (hooks) {
     await page().fill('Reason', 'Request 12')
     await page().submit('Delete the data')
     await page().textOf('deleted').should.equal('The data of user:7 is deleted.')
-    await StoredHarness.of(backend()).audit().should.eql(['observe.subject.delete Request 12'])
+    // The export writes an entry too, with no reason (WI-7 of the console API data PRD).
+    await StoredHarness.of(backend())
+      .audit()
+      .should.eql(['observe.subject.export —', 'observe.subject.delete Request 12'])
   })
 
   test('creates an experiment with the metric builder, and shows its results', async function () {
@@ -440,7 +454,7 @@ module('Acceptance | Observe', function (hooks) {
     })
 
     await visit('/issues')
-    await page().issues().rows().should.eql(['open TypeError No user 1 <time> 1.1'])
+    await page().issues().rows().should.eql(['open TypeError No user 1 — None found <time> 1.1'])
     await page().issues().open('TypeError')
     await page().heading().should.equal('TypeError No user')
     const event = page().issueEvent()
@@ -464,7 +478,10 @@ module('Acceptance | Observe', function (hooks) {
     await visit('/issues?state=open')
     await page().textOf('no-issues').should.equal('No issues.')
     await visit('/issues?state=resolved')
-    await page().issues().rows().should.eql(['resolved TypeError No user 1 <time> 1.1'])
+    await page()
+      .issues()
+      .rows()
+      .should.eql(['resolved TypeError No user 1 — None found <time> 1.1'])
   })
 
   test('uploads a source map for a release, and checks it first', async function () {
@@ -485,7 +502,7 @@ module('Acceptance | Observe', function (hooks) {
     await page().sourceMapForm().fill('Source map', '{"version":3,"mappings":""}')
     await page().sourceMapForm().fill('Reason', 'Release 1.4.2')
     await page().sourceMapForm().submit()
-    await page().tableRows('Releases').should.eql([`1.4.2 assets/app.js <time>`])
+    await page().tableRows('Releases').should.eql([`1.4.2 1 now 0 new`])
     await StoredHarness.of(backend()).audit().should.eql(['observe.sourcemap Release 1.4.2'])
   })
 
@@ -597,7 +614,7 @@ module('Acceptance | Observe', function (hooks) {
     })
 
     await visit('/traces')
-    await page().tableRows('Traces').should.eql(['<time> POST /answer shop-api 500.0 ms 2 1'])
+    await traces().rows().should.eql(['<time> shop-api POST /answer 500.0 ms 2 1'])
     await page().aiUsage().rows().should.eql(['openai gpt-4o 1 0 120 30 $0.0006 300 ms'])
     await page().fill('Search', 'duration:fast')
     await page().submit('Search')
@@ -609,7 +626,7 @@ module('Acceptance | Observe', function (hooks) {
     await page().textOf('no-traces').should.equal('No traces match.')
     await page().fill('Search', 'chat')
     await page().submit('Search')
-    await page().tableRows('Traces').should.eql(['<time> POST /answer shop-api 500.0 ms 2 1'])
+    await traces().rows().should.eql(['<time> shop-api POST /answer 500.0 ms 2 1'])
 
     await page().follow('POST /answer')
     await page()
@@ -624,7 +641,7 @@ module('Acceptance | Observe', function (hooks) {
     await visit('/logs')
     await page().fill('Text', 'answer')
     await page().submit('Search')
-    await page().tableRows('Logs').should.eql(['<time> INFO shop-api Answer sent trace'])
+    await logs().rows().should.eql(['<time> INFO shop-api Answer sent trace'])
     await page().follow('Trace of Answer sent')
     await page().heading().should.equal('POST /answer')
   })
@@ -662,9 +679,7 @@ module('Acceptance | Observe', function (hooks) {
       ],
     })
     await visit('/logs')
-    await page()
-      .tableRows('Logs')
-      .should.eql(['<time> page_view /checkout', '<time> web_vital LCP 2140'])
+    await logs().rows().should.eql(['<time> page_view /checkout', '<time> web_vital LCP 2140'])
   })
 
   test('lists the replays, plays one, and links to it from its error and its trace', async function () {
@@ -737,7 +752,7 @@ module('Acceptance | Observe', function (hooks) {
     })
 
     await visit('/replays')
-    await page().tableRows('Replays').should.eql(['▶ Play user:7 <time> 00:03 1'])
+    await page().tableRows('Replays').should.eql(['▶ Play user:7 00:03 1 1 h'])
     await page().follow(/^Play the replay of user:7/)
     await page().player().ready().should.be.true()
     await page().player().time().should.equal('00:00.0 / 00:03.2')
@@ -767,7 +782,7 @@ module('Acceptance | Observe', function (hooks) {
     await page().submit('Save the channel')
     await page()
       .tableRows('Channels')
-      .should.eql(['Ops hook ops webhook https://hooks.example/benchdog'])
+      .should.eql(['Ops hook Webhook https://hooks.example/benchdog'])
 
     await page().follow('New rule')
     await page().fill('Id', 'checkout-errors')
@@ -783,7 +798,7 @@ module('Acceptance | Observe', function (hooks) {
     await page().submit('Save the rule')
     await page()
       .tableRows('Rules')
-      .should.eql(['Checkout errors checkout-errors a new issue, or errors > 10 15 min ops 0'])
+      .should.eql(['Checkout errors a new issue, or errors > 10 15 min ops Quiet'])
     await StoredHarness.of(backend())
       .audit()
       .should.eql(['observe.alert.channel On call', 'observe.alert.rule Watch checkout'])

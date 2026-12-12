@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/stats",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "The experiment statistics of Benchdog Observe: the mSPRT, CUPED and the sample ratio check.",
   "keywords": [
     "benchdog",

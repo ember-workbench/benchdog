@@ -5,9 +5,15 @@ import {
   FRAMES_ATTRIBUTE,
   MAX_CODE_FILES,
   MAX_CODE_LINES,
+  MAX_EVENT_USER_NAMES,
+  MAX_EXPOSURE_FLAGS,
   MAX_FACET_DURATIONS,
+  MAX_ISSUE_BROWSERS,
+  MAX_ISSUE_HOUR_ISSUES,
+  MAX_TRACE_HOURS,
   REPLAY_ID_ATTRIBUTE,
   applyObserveChange,
+  hasTraceHours,
   deviceName,
   observeAuditEntry,
 } from '@benchdog-ts/core'
@@ -18,6 +24,8 @@ import type {
   CodeQuery,
   TraceFacets,
   EventCount,
+  EventUsers,
+  ExposureCount,
   EventCountQuery,
   LogQuery,
   LogRecord,
@@ -42,8 +50,11 @@ import type {
   ReplaySummary,
   TraceQuery,
   TraceSummary,
+  BrowserCount,
+  IssueBrowserQuery,
   IssueEventQuery,
   IssueGroup,
+  IssueHour,
   RejectCount,
   SourceMap,
   SourceMapRelease,
@@ -192,6 +203,13 @@ export async function migrate(client: ClickHouseClient, retention: Retention = {
 }
 
 const RANGE = `Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})`
+
+/**
+ * The identity of a log record: `user.id`, else `benchdog.anonymous_id` (the console API data
+ * PRD, glossary).
+ */
+const IDENTITY = `if(LogAttributes['user.id'] != '', LogAttributes['user.id'], LogAttributes['benchdog.anonymous_id'])`
+const HAS_IDENTITY = `(LogAttributes['user.id'] != '' OR LogAttributes['benchdog.anonymous_id'] != '')`
 
 const rangeParams = (query: { from: string; to: string }) => ({
   from: isoToNanos(query.from),
@@ -439,6 +457,42 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
     }))
   }
 
+  async eventUsers(environment: string, range: TimeRange): Promise<EventUsers[]> {
+    // uniqExact, not uniq: the memory store gives the same number (DEC-10).
+    const rows = await this.client.query<{ name: string; users: string }>(
+      `SELECT name, users FROM (
+         SELECT EventName AS name,
+                uniqExactIf(if(ActorId != '', ActorId, AnonymousId),
+                            ActorId != '' OR AnonymousId != '') AS users
+         FROM ${this.db}.bd_events
+         WHERE Environment = {env:String} AND ${RANGE}
+         GROUP BY name
+         ORDER BY count() DESC, name
+         LIMIT ${MAX_EVENT_USER_NAMES})
+       ORDER BY name`,
+      { env: environment, ...rangeParams(range) },
+    )
+    return rows.map(r => ({ name: r.name, users: Number(r.users) || null }))
+  }
+
+  async exposureCounts(environment: string, range: TimeRange): Promise<ExposureCount[]> {
+    const exposures = `Environment = {env:String} AND EventName = 'feature_flag.evaluation'
+         AND ${RANGE} AND LogAttributes['feature_flag.key'] != ''`
+    const rows = await this.client.query<{ flag: string; bucket: number; count: string }>(
+      `SELECT LogAttributes['feature_flag.key'] AS flag,
+              toUnixTimestamp(toStartOfHour(Timestamp, 'UTC')) AS bucket, count() AS count
+       FROM ${this.db}.bd_events
+       WHERE ${exposures}
+         AND flag IN (SELECT LogAttributes['feature_flag.key'] AS f FROM ${this.db}.bd_events
+                      WHERE ${exposures}
+                      GROUP BY f ORDER BY count() DESC, f LIMIT ${MAX_EXPOSURE_FLAGS})
+       GROUP BY flag, bucket
+       ORDER BY flag, bucket`,
+      { env: environment, ...rangeParams(range) },
+    )
+    return rows.map(r => ({ flag: r.flag, bucket: Number(r.bucket), count: Number(r.count) }))
+  }
+
   async rejectCounts(environment: string, range: TimeRange): Promise<RejectCount[]> {
     const rows = await this.client.query<{ name: string; reason: string; count: string }>(
       `SELECT EventName AS name, Reason AS reason, count() AS count
@@ -671,6 +725,37 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
 
   async traceFacets(environment: string, query: TraceQuery): Promise<TraceFacets> {
     const { filters, having, params } = traceFilters(this.db, query)
+    const traces = `WITH t AS (
+         SELECT TraceId,
+                ${TRACE_DURATION_NS} AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM ${this.db}.otel_traces
+         WHERE Environment = {env:String} AND ${RANGE}
+           AND TraceId IN (SELECT TraceId FROM ${this.db}.otel_traces
+                           WHERE Environment = {env:String} AND ${RANGE} ${filters})
+         GROUP BY TraceId
+         HAVING ${having}
+       )`
+    const values = { env: environment, ...rangeParams(query), ...params }
+    // The traces by the hour of their first span (DEC-4 of the console API data PRD): one more
+    // SELECT on the same traces, so the hours and the facets have the same search. A range of 168
+    // hours that does not start on the hour touches 169 hours.
+    const hours = hasTraceHours(query)
+      ? await this.client.query<{ bucket: number; traces: string; errors: string }>(
+          `${traces}
+           SELECT toUnixTimestamp(toStartOfHour(start, 'UTC')) AS bucket,
+                  count() AS traces, countIf(failed) AS errors
+           FROM t
+           GROUP BY bucket
+           ORDER BY bucket
+           LIMIT ${MAX_TRACE_HOURS + 1}`,
+          values,
+        )
+      : []
     const [row] = await this.client.query<{
       n: string
       errors: string
@@ -681,20 +766,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
       p95: number
       p99: number
     }>(
-      `WITH t AS (
-         SELECT TraceId,
-                ${TRACE_DURATION_NS} AS durationNs,
-                durationNs / 1e6 AS ms,
-                countIf(StatusCode = 'Error') > 0 AS failed,
-                groupUniqArray(toString(ServiceName)) AS services,
-                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
-         FROM ${this.db}.otel_traces
-         WHERE Environment = {env:String} AND ${RANGE}
-           AND TraceId IN (SELECT TraceId FROM ${this.db}.otel_traces
-                           WHERE Environment = {env:String} AND ${RANGE} ${filters})
-         GROUP BY TraceId
-         HAVING ${having}
-       )
+      `${traces}
        SELECT count() AS n, countIf(failed) AS errors,
               sumMap(services, arrayMap(x -> toUInt64(1), services)) AS services,
               sumMap(releases, arrayMap(x -> toUInt64(1), releases)) AS releases,
@@ -703,7 +775,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
               quantileExact(${NEAREST_RANK(0.95)})(ms) AS p95,
               quantileExact(${NEAREST_RANK(0.99)})(ms) AS p99
        FROM t`,
-      { env: environment, ...rangeParams(query), ...params },
+      values,
     )
     const n = Number(row?.n ?? 0)
     const counts = ([keys, values]: [string[], string[]]) =>
@@ -717,9 +789,15 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
         p50Ms: 0,
         p95Ms: 0,
         p99Ms: 0,
+        hours: [],
       }
     }
     return {
+      hours: hours.map(h => ({
+        bucket: Number(h.bucket),
+        traces: Number(h.traces),
+        errors: Number(h.errors),
+      })),
       services: counts(row.services),
       status: { ok: n - Number(row.errors), error: Number(row.errors) },
       releases: counts(row.releases),
@@ -913,11 +991,13 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
         count: string
         first: string
         last: string
+        users: string
       }>(
         `SELECT LogAttributes['${FINGERPRINT_ATTRIBUTE}'] AS fingerprint,
                 argMax(LogAttributes['exception.type'], Timestamp) AS type,
                 argMax(LogAttributes['exception.message'], Timestamp) AS message,
                 count() AS count,
+                uniqExactIf(${IDENTITY}, ${HAS_IDENTITY}) AS users,
                 toString(toUnixTimestamp64Nano(min(Timestamp))) AS first,
                 toString(toUnixTimestamp64Nano(max(Timestamp))) AS last
          FROM ${this.db}.otel_logs
@@ -945,6 +1025,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
       count: Number(g.count),
       firstSeen: nanosToIso(g.first),
       lastSeen: nanosToIso(g.last),
+      users: Number(g.users) || null,
       releases: releases
         .filter(r => r.fingerprint === g.fingerprint)
         .map(r => ({
@@ -953,6 +1034,46 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
           lastSeen: nanosToIso(r.last),
         })),
     }))
+  }
+
+  async issueHours(environment: string, range: TimeRange): Promise<IssueHour[]> {
+    const where = `Environment = {env:String} AND ${RANGE} AND EventName = ''
+         AND LogAttributes['${FINGERPRINT_ATTRIBUTE}'] != ''`
+    const rows = await this.client.query<{ fingerprint: string; bucket: number; count: string }>(
+      `SELECT LogAttributes['${FINGERPRINT_ATTRIBUTE}'] AS fingerprint,
+              toUnixTimestamp(toStartOfHour(Timestamp, 'UTC')) AS bucket, count() AS count
+       FROM ${this.db}.otel_logs
+       WHERE ${where}
+         AND fingerprint IN (SELECT LogAttributes['${FINGERPRINT_ATTRIBUTE}'] AS f
+                             FROM ${this.db}.otel_logs WHERE ${where}
+                             GROUP BY f ORDER BY max(Timestamp) DESC, f
+                             LIMIT ${MAX_ISSUE_HOUR_ISSUES})
+       GROUP BY fingerprint, bucket
+       ORDER BY fingerprint, bucket`,
+      { env: environment, ...rangeParams(range) },
+    )
+    return rows.map(r => ({
+      fingerprint: r.fingerprint,
+      bucket: Number(r.bucket),
+      count: Number(r.count),
+    }))
+  }
+
+  async issueBrowsers(environment: string, query: IssueBrowserQuery): Promise<BrowserCount[]> {
+    const rows = await this.client.query<{ browser: string; count: string }>(
+      `SELECT trim(concat(LogAttributes['user_agent.name'], ' ',
+                          LogAttributes['user_agent.version'])) AS browser,
+              count() AS count
+       FROM ${this.db}.otel_logs
+       WHERE Environment = {env:String} AND ${RANGE} AND EventName = ''
+         AND LogAttributes['${FINGERPRINT_ATTRIBUTE}'] = {fingerprint:String}
+         AND LogAttributes['user_agent.name'] != ''
+       GROUP BY browser
+       ORDER BY count DESC, browser
+       LIMIT ${MAX_ISSUE_BROWSERS}`,
+      { env: environment, fingerprint: query.fingerprint, ...rangeParams(query) },
+    )
+    return rows.map(r => ({ browser: r.browser, count: Number(r.count) }))
   }
 
   async issueEvents(environment: string, query: IssueEventQuery): Promise<LogRecord[]> {
@@ -1307,7 +1428,11 @@ export class ClickHouseObserveConfigStore implements ObserveConfigStore {
     await this.client.insert('bd_config_audit', [
       { Environment: environment, Seq: entry.seq, Entry: JSON.stringify(entry) },
     ])
-    if (change.kind !== 'subjectDeleted' && change.kind !== 'sourceMap') {
+    if (
+      change.kind !== 'subjectDeleted' &&
+      change.kind !== 'subjectExported' &&
+      change.kind !== 'sourceMap'
+    ) {
       const [kind, value] =
         change.kind === 'rules'
           ? ['rules', next.rules]
