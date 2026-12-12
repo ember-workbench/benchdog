@@ -997,6 +997,133 @@
         </p>
       </section>
 
+      <section class="container product-section" aria-labelledby="migrate-title">
+        <p class="eyebrow migrate">Benchdog Migrate: in development</p>
+        <h2 id="migrate-title">Migrate: change a field that has live data</h2>
+        <p class="lede">
+          A plan names the old side, the new side and the transform between them. Benchdog writes
+          the migrations for your migrator. A ledger in your database holds the phase, and a gate
+          stops a step that is not safe.
+        </p>
+
+        <figure class="migrate-flow">
+          <div class="migrate-flow-scroll">
+            <svg
+              viewBox="0 0 1100 302"
+              role="img"
+              aria-labelledby="migrate-flow-title migrate-flow-desc"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <title id="migrate-flow-title">The twelve phases of a migration</title>
+              <desc id="migrate-flow-desc">
+                Four stages: expand, copy, verify and switch, clean up. The app writes the old side,
+                then the two sides, then the new side. The reads move from the old side to the new
+                side in steps. Two phases need a second person. The way back stays open until the
+                cleanup.
+              </desc>
+              <text class="mf-stage" x="84" y="20">
+                <tspan class="mf-n">1</tspan>
+                Expand
+              </text>
+              <line class="mf-rule" x1="84" y1="30" x2="246" y2="30" />
+              <text class="mf-stage" x="252" y="20">
+                <tspan class="mf-n">2</tspan>
+                Copy
+              </text>
+              <line class="mf-rule" x1="252" y1="30" x2="498" y2="30" />
+              <text class="mf-stage" x="504" y="20">
+                <tspan class="mf-n">3</tspan>
+                Verify and switch
+              </text>
+              <line class="mf-rule" x1="504" y1="30" x2="750" y2="30" />
+              <text class="mf-stage" x="756" y="20">
+                <tspan class="mf-n">4</tspan>
+                Clean up
+              </text>
+              <line class="mf-rule" x1="756" y1="30" x2="1086" y2="30" />
+              <rect class="mf-phase" x="84" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="123.0" y="72" text-anchor="middle">Planned</text>
+              <rect class="mf-phase" x="168" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="207.0" y="72" text-anchor="middle">Expanded</text>
+              <rect class="mf-phase" x="252" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="291.0" y="63" text-anchor="middle">Dual</text>
+              <text class="mf-label" x="291.0" y="80" text-anchor="middle">writing</text>
+              <rect class="mf-phase" x="336" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="375.0" y="72" text-anchor="middle">Backfilling</text>
+              <rect class="mf-phase" x="420" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="459.0" y="72" text-anchor="middle">Backfilled</text>
+              <rect class="mf-phase" x="504" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="543.0" y="72" text-anchor="middle">Verifying</text>
+              <rect class="mf-phase" x="588" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="627.0" y="63" text-anchor="middle">Reads</text>
+              <text class="mf-label" x="627.0" y="80" text-anchor="middle">ramping</text>
+              <rect class="mf-phase mf-gate" x="672" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="711.0" y="72" text-anchor="middle">Cut over</text>
+              <rect class="mf-phase" x="756" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="795.0" y="72" text-anchor="middle">Soaking</text>
+              <rect class="mf-phase mf-gate" x="840" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="879.0" y="63" text-anchor="middle">Cleanup</text>
+              <text class="mf-label" x="879.0" y="80" text-anchor="middle">merged</text>
+              <rect class="mf-phase" x="924" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="963.0" y="72" text-anchor="middle">Contracted</text>
+              <rect class="mf-phase" x="1008" y="42" width="78" height="50" rx="8" />
+              <text class="mf-label" x="1047.0" y="72" text-anchor="middle">Closed</text>
+              <text class="mf-lane" x="72" y="138" text-anchor="end">Writes</text>
+              <rect class="mf-bar mf-old" x="84" y="118" width="162" height="30" rx="6" />
+              <text class="mf-bar-text mf-old" x="165.0" y="138" text-anchor="middle">
+                old side
+              </text>
+              <rect class="mf-bar mf-both" x="252" y="118" width="582" height="30" rx="6" />
+              <text class="mf-bar-text mf-both" x="543.0" y="138" text-anchor="middle">
+                old side and new side
+              </text>
+              <rect class="mf-bar mf-new" x="840" y="118" width="246" height="30" rx="6" />
+              <text class="mf-bar-text mf-new" x="963.0" y="138" text-anchor="middle">
+                new side
+              </text>
+              <text class="mf-lane" x="72" y="178" text-anchor="end">Reads</text>
+              <rect class="mf-bar mf-old" x="84" y="158" width="498" height="30" rx="6" />
+              <text class="mf-bar-text mf-old" x="333.0" y="178" text-anchor="middle">
+                old side
+              </text>
+              <rect class="mf-bar mf-both" x="588" y="158" width="78" height="30" rx="6" />
+              <text class="mf-bar-text mf-both" x="627.0" y="178" text-anchor="middle">
+                1 to 100%
+              </text>
+              <rect class="mf-bar mf-new" x="672" y="158" width="414" height="30" rx="6" />
+              <text class="mf-bar-text mf-new" x="879.0" y="178" text-anchor="middle">
+                new side
+              </text>
+              <line class="mf-tick" x1="711.0" y1="188" x2="711.0" y2="206" />
+              <rect class="mf-pill" x="649.0" y="206" width="124" height="26" rx="13" />
+              <text class="mf-pill-text" x="711.0" y="224" text-anchor="middle">
+                A second person
+              </text>
+              <line class="mf-tick" x1="879.0" y1="188" x2="879.0" y2="206" />
+              <rect class="mf-pill" x="817.0" y="206" width="124" height="26" rx="13" />
+              <text class="mf-pill-text" x="879.0" y="224" text-anchor="middle">
+                A second person
+              </text>
+              <path class="mf-back" d="M834 264 H176" />
+              <path class="mf-back-head" d="M168 264 l10 -6 v12 z" />
+              <text class="mf-note" x="501.0" y="290" text-anchor="middle">
+                The way back is open: move the reads back, or roll back, with no data loss
+              </text>
+              <text class="mf-note mf-quiet" x="963.0" y="268" text-anchor="middle">
+                The old side is gone
+              </text>
+            </svg>
+          </div>
+          <figcaption>
+            A migration goes through twelve phases. The cut over and the cleanup need a second
+            person.
+          </figcaption>
+        </figure>
+        <p>
+          <a href="guide/migrate/overview.md" role="button">Read the Migrate guide</a>
+        </p>
+      </section>
+
       <section class="container bd-demo" aria-labelledby="demo-title">
         <h2 id="demo-title">Try the dashboard</h2>
         <p>

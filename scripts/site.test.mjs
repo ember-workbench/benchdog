@@ -44,7 +44,9 @@ test('the logo is two dogs that hold a board on a bench top', () => {
 
 test('the landing page says that Benchdog is released on npm, RubyGems and PyPI', () => {
   const html = read('index.html')
-  assert.doesNotMatch(html, /not released yet|Planned/)
+  // "Planned" is also the name of the first phase of a migration, in the Migrate diagram.
+  const migrate = sectionOf(html, 'migrate-title') ?? ''
+  assert.doesNotMatch(html.replace(migrate, ''), /not released yet|Planned/)
   const status = html.match(/class="status"[^>]*>([\s\S]*?)<\/span/)?.[1] ?? ''
   assert.match(status, /npmjs\.com\/package\/@benchdog-ts\/core/)
   assert.match(status, /rubygems\.org\/gems\/benchdog-rails/)
@@ -491,4 +493,29 @@ test('each colour of the code meets WCAG AA on the code background of Pico, ligh
     assert.ok(contrast(light, background.light) >= 4.5, `${light} on ${background.light}`)
     assert.ok(contrast(dark, background.dark) >= 4.5, `${dark} on ${background.dark}`)
   }
+})
+
+test('the Migrate section has the workflow diagram of the twelve phases, and links the guide', () => {
+  const html = read('index.html')
+  const migrate = sectionOf(html, 'migrate-title')
+  assert.ok(migrate, 'the Migrate section is missing')
+  assert.ok(
+    html.indexOf('id="authz-title"') < html.indexOf('id="migrate-title"') &&
+      html.indexOf('id="migrate-title"') < html.indexOf('id="demo-title"'),
+    'Migrate comes after Authz and before the demo',
+  )
+  assert.match(migrate, /<figure class="migrate-flow">/)
+  assert.match(
+    migrate,
+    /<svg[^>]+role="img"[^>]+aria-labelledby="migrate-flow-title migrate-flow-desc"/,
+  )
+  assert.equal((migrate.match(/class="mf-phase[ "]/g) ?? []).length, 12)
+  assert.equal((migrate.match(/class="mf-phase mf-gate"/g) ?? []).length, 2)
+  for (const phase of ['Planned', 'Backfilling', 'Cut over', 'Soaking', 'Closed'])
+    assert.match(migrate, new RegExp(`>\\s*${phase}\\s*<`))
+  assert.match(migrate, /in development/)
+  assert.match(migrate, /href="guide\/migrate\/overview\.md"/)
+  const css = read('site.css')
+  assert.match(css, /--c-migrate: #0f766e/)
+  assert.match(css, /--c-migrate: #5eead4/)
 })
