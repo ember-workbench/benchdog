@@ -1,0 +1,20 @@
+# normalize_email with the kysely migrator on mysql.
+id: kysely_normalize_email
+spec: 1
+shape: same_table
+adapter: { migrator: kysely, store: mysql }
+source: { table: users, columns: [email] }
+target:
+  table: users
+  columns:
+    - { name: email_normalized, type: string, nullable: false, limit: 320 }
+transform:
+  forward: { columns: { email_normalized: "lower(trim(email))" } }
+  reverse: { columns: { email: email_normalized } }
+sync: { mode: trigger }
+backfill: { batch: 500, runner: bullmq }
+verify:
+  invariants: ["email_normalized = lower(email_normalized)"]
+  fullDiff: true
+flag: migrate.kysely_normalize_email
+owner: it's-a-team

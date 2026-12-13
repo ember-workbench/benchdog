@@ -20,7 +20,7 @@ class Page {
   @tracked phone = false
 }
 
-const groups = navGroups({ observe: true, current: 'index', counts: { approvals: 0, issues: 0 } })
+const groups = navGroups({ observe: true, current: 'index', counts: { approvals: 0, issues: 0, migrations: 0 } })
 
 function clearStorage() {
   for (const key of Object.keys(localStorage))

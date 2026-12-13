@@ -1,0 +1,105 @@
+{
+  "description": "The phases in order, the gates of each forward edge, and the edges back.",
+  "specVersion": 1,
+  "phases": [
+    "planned",
+    "expanded",
+    "dual_writing",
+    "backfilling",
+    "backfilled",
+    "verifying",
+    "reads_ramping",
+    "cut_over",
+    "soaking",
+    "cleanup_merged",
+    "contracted",
+    "closed"
+  ],
+  "terminal": [
+    "closed",
+    "rolled_back"
+  ],
+  "statuses": [
+    "active",
+    "paused",
+    "failed"
+  ],
+  "gates": {
+    "expanded": [
+      "expand_applied"
+    ],
+    "dual_writing": [
+      "writers_ready"
+    ],
+    "backfilling": [
+      "writers_ready",
+      "old_builds_drained"
+    ],
+    "backfilled": [
+      "jobs_succeeded"
+    ],
+    "verifying": [
+      "backfill_finalized"
+    ],
+    "reads_ramping": [
+      "invariants_passed",
+      "offline_mismatches",
+      "full_diff_passed",
+      "shadow_mismatches"
+    ],
+    "cut_over": [
+      "reads_at_100"
+    ],
+    "soaking": [
+      "reverse_verify_running"
+    ],
+    "cleanup_merged": [
+      "soak_elapsed",
+      "reverse_mismatches",
+      "reference_scan_clean",
+      "cleanup_deployed"
+    ],
+    "contracted": [
+      "drop_applied"
+    ],
+    "closed": [
+      "flag_archived",
+      "scaffolding_removed"
+    ]
+  },
+  "automationOk": [
+    "backfilled",
+    "closed",
+    "contracted",
+    "soaking"
+  ],
+  "approval": [
+    "cleanup_merged",
+    "cut_over"
+  ],
+  "retreats": {
+    "reads_ramping": [
+      "verifying"
+    ],
+    "cut_over": [
+      "verifying"
+    ],
+    "soaking": [
+      "verifying"
+    ],
+    "verifying": [
+      "backfilling"
+    ],
+    "backfilled": [
+      "backfilling"
+    ]
+  },
+  "rollbackFrom": [
+    "planned",
+    "expanded",
+    "dual_writing",
+    "backfilling",
+    "backfilled",
+    "verifying"
+  ]
+}

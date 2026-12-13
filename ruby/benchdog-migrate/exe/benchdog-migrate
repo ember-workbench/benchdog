@@ -1,0 +1,12 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Loads the app in the current directory, then runs the command.
+environment = File.expand_path("config/environment.rb", Dir.pwd)
+if File.exist?(environment)
+  ENV["BENCHDOG_MIGRATE_HEARTBEAT"] ||= "0"
+  require environment
+end
+require "benchdog/migrate/rails"
+
+exit Benchdog::Migrate::CLI.new(ARGV).run

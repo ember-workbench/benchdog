@@ -1,0 +1,789 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+import { describe, expect, it } from 'vitest'
+
+import { compilePlan, contractSql, expandSql } from '../src/compiler/index.js'
+import { explainMigration, explainStatement, splitSql } from '../src/explain.js'
+import type { Explanation } from '../src/explain.js'
+
+const vector = (path: string): string =>
+  readFileSync(
+    fileURLToPath(new URL(`../../../spec/vectors/migrate/compile/${path}`, import.meta.url)),
+    'utf8',
+  )
+
+type Tri = boolean | 'unknown'
+
+/** The values of a record that a row of a table names. */
+interface Expected {
+  kind: string
+  table?: string
+  level?: string
+  reads?: Tri
+  writes?: Tri
+  rewrite?: Tri
+  reversible?: Tri
+  risk?: string
+  compatible?: Tri
+  codes?: string[]
+}
+
+function check(record: Explanation, expected: Expected): void {
+  const actual: Expected = { kind: record.kind }
+  if ('table' in expected) actual.table = record.table
+  if ('level' in expected) actual.level = record.locks.level
+  if ('reads' in expected) actual.reads = record.locks.blocksReads
+  if ('writes' in expected) actual.writes = record.locks.blocksWrites
+  if ('rewrite' in expected) actual.rewrite = record.rewrite.value
+  if ('reversible' in expected) actual.reversible = record.reversible.value
+  if ('risk' in expected) actual.risk = record.dataLoss.risk
+  if ('compatible' in expected) actual.compatible = record.nMinusOne.compatible
+  if (expected.codes) {
+    actual.codes = expected.codes.filter(code => record.findings.some(item => item.code === code))
+  }
+  expect(actual).toEqual(expected)
+}
+
+const AE = { level: 'ACCESS EXCLUSIVE', reads: true, writes: true }
+
+const POSTGRES: [string, Expected][] = [
+  [
+    'ALTER TABLE "users" ADD COLUMN "nick" varchar(40) NULL',
+    {
+      kind: 'add_column',
+      table: 'users',
+      ...AE,
+      rewrite: false,
+      reversible: true,
+      risk: 'none',
+      compatible: true,
+      codes: ['lock_queue'],
+    },
+  ],
+  [
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS score integer NOT NULL DEFAULT 0',
+    { kind: 'add_column', ...AE, rewrite: false, compatible: true, codes: [] },
+  ],
+  [
+    "ALTER TABLE users ADD COLUMN state text DEFAULT 'new'::text",
+    { kind: 'add_column', rewrite: false, compatible: true },
+  ],
+  [
+    'ALTER TABLE users ADD COLUMN token uuid DEFAULT gen_random_uuid()',
+    { kind: 'add_column', ...AE, rewrite: 'unknown' },
+  ],
+  ['ALTER TABLE users ADD COLUMN seq bigserial', { kind: 'add_column', rewrite: true }],
+  [
+    'ALTER TABLE users ADD COLUMN score integer NOT NULL',
+    { kind: 'add_column', rewrite: false, compatible: false, codes: ['not_null_no_default'] },
+  ],
+  [
+    'ALTER TABLE users ADD COLUMN team_id bigint REFERENCES teams (id)',
+    { kind: 'add_column', codes: ['inline_foreign_key'] },
+  ],
+  [
+    'ALTER TABLE public.users DROP COLUMN email',
+    {
+      kind: 'drop_column',
+      table: 'users',
+      ...AE,
+      rewrite: false,
+      reversible: false,
+      risk: 'high',
+      compatible: false,
+    },
+  ],
+  [
+    'DROP TABLE IF EXISTS "customers"',
+    {
+      kind: 'drop_table',
+      table: 'customers',
+      ...AE,
+      rewrite: false,
+      reversible: false,
+      risk: 'high',
+      compatible: false,
+    },
+  ],
+  [
+    'CREATE TABLE "clients" ("id" bigint NOT NULL PRIMARY KEY, "name" text NULL)',
+    {
+      kind: 'create_table',
+      table: 'clients',
+      level: 'none',
+      reads: false,
+      writes: false,
+      rewrite: false,
+      reversible: true,
+      risk: 'none',
+      compatible: true,
+    },
+  ],
+  [
+    'CREATE TABLE notes (id bigint PRIMARY KEY, user_id bigint REFERENCES users (id))',
+    {
+      kind: 'create_table',
+      table: 'notes',
+      level: 'SHARE ROW EXCLUSIVE',
+      reads: false,
+      writes: true,
+    },
+  ],
+  [
+    'CREATE TABLE copy AS SELECT * FROM users',
+    { kind: 'unknown', level: 'unknown', risk: 'unknown' },
+  ],
+  [
+    'ALTER TABLE users RENAME TO people',
+    {
+      kind: 'rename_table',
+      ...AE,
+      rewrite: false,
+      reversible: true,
+      risk: 'none',
+      compatible: false,
+    },
+  ],
+  [
+    'ALTER TABLE users RENAME COLUMN email TO mail',
+    {
+      kind: 'rename_column',
+      ...AE,
+      rewrite: false,
+      reversible: true,
+      risk: 'none',
+      compatible: false,
+    },
+  ],
+  [
+    'ALTER TABLE users ALTER COLUMN age TYPE bigint USING age::bigint',
+    {
+      kind: 'alter_column_type',
+      ...AE,
+      rewrite: 'unknown',
+      reversible: 'unknown',
+      risk: 'unknown',
+      compatible: 'unknown',
+      codes: ['type_change'],
+    },
+  ],
+  [
+    'ALTER TABLE users ALTER COLUMN email SET NOT NULL',
+    {
+      kind: 'set_not_null',
+      ...AE,
+      rewrite: false,
+      reversible: true,
+      risk: 'none',
+      compatible: 'unknown',
+      codes: ['not_null_full_scan'],
+    },
+  ],
+  [
+    'ALTER TABLE users ALTER COLUMN email DROP NOT NULL',
+    { kind: 'drop_not_null', ...AE, rewrite: false, reversible: 'unknown', compatible: true },
+  ],
+  [
+    "ALTER TABLE users ALTER COLUMN state SET DEFAULT 'new'",
+    { kind: 'set_default', ...AE, rewrite: false, compatible: true },
+  ],
+  [
+    'ALTER TABLE users ALTER COLUMN state DROP DEFAULT',
+    { kind: 'drop_default', ...AE, rewrite: false, compatible: 'unknown' },
+  ],
+  [
+    'ALTER TABLE users ADD CONSTRAINT c CHECK (email IS NOT NULL) NOT VALID',
+    {
+      kind: 'add_constraint',
+      ...AE,
+      rewrite: false,
+      reversible: true,
+      risk: 'none',
+      compatible: 'unknown',
+      codes: ['constraint_not_valid'],
+    },
+  ],
+  [
+    'ALTER TABLE users ADD CONSTRAINT c CHECK (age > 0)',
+    { kind: 'add_constraint', ...AE, codes: ['constraint_scan_under_lock'] },
+  ],
+  [
+    'ALTER TABLE notes ADD CONSTRAINT fk FOREIGN KEY (user_id) REFERENCES users (id) NOT VALID',
+    {
+      kind: 'add_constraint',
+      level: 'SHARE ROW EXCLUSIVE',
+      reads: false,
+      writes: true,
+      codes: ['constraint_not_valid'],
+    },
+  ],
+  [
+    'ALTER TABLE users ADD CONSTRAINT u UNIQUE (email)',
+    { kind: 'add_constraint', ...AE, codes: ['constraint_builds_index'] },
+  ],
+  [
+    'ALTER TABLE users ADD CONSTRAINT x EXCLUDE USING gist (span WITH &&)',
+    { kind: 'unknown', table: 'users', level: 'unknown' },
+  ],
+  [
+    'ALTER TABLE users VALIDATE CONSTRAINT c',
+    {
+      kind: 'validate_constraint',
+      level: 'SHARE UPDATE EXCLUSIVE',
+      reads: false,
+      writes: false,
+      rewrite: false,
+      compatible: true,
+      codes: ['validate_scans'],
+    },
+  ],
+  [
+    'ALTER TABLE users DROP CONSTRAINT IF EXISTS c',
+    {
+      kind: 'drop_constraint',
+      ...AE,
+      rewrite: false,
+      reversible: true,
+      risk: 'none',
+      compatible: true,
+    },
+  ],
+  [
+    'CREATE INDEX idx_users_email ON users (email)',
+    {
+      kind: 'create_index',
+      table: 'users',
+      level: 'SHARE',
+      reads: false,
+      writes: true,
+      rewrite: false,
+      reversible: true,
+      compatible: true,
+      codes: ['index_blocks_writes'],
+    },
+  ],
+  [
+    'CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_users_email ON users (lower(email))',
+    {
+      kind: 'create_index',
+      table: 'users',
+      level: 'SHARE UPDATE EXCLUSIVE',
+      reads: false,
+      writes: false,
+      compatible: 'unknown',
+      codes: ['concurrent_index', 'unique_can_fail'],
+    },
+  ],
+  ['DROP INDEX idx_users_email', { kind: 'drop_index', ...AE, reversible: true, compatible: true }],
+  [
+    'DROP INDEX CONCURRENTLY idx_users_email',
+    { kind: 'drop_index', level: 'SHARE UPDATE EXCLUSIVE', reads: false, writes: false },
+  ],
+  [
+    'CREATE TRIGGER t BEFORE INSERT OR UPDATE ON "users" FOR EACH ROW EXECUTE FUNCTION f()',
+    {
+      kind: 'create_trigger',
+      table: 'users',
+      level: 'SHARE ROW EXCLUSIVE',
+      reads: false,
+      writes: true,
+      rewrite: false,
+      reversible: true,
+      compatible: 'unknown',
+    },
+  ],
+  [
+    'DROP TRIGGER IF EXISTS t ON "users"',
+    { kind: 'drop_trigger', table: 'users', ...AE, reversible: true, compatible: 'unknown' },
+  ],
+  [
+    'CREATE OR REPLACE FUNCTION f() RETURNS trigger AS $x$ BEGIN UPDATE users SET a = 1; RETURN NEW; END $x$ LANGUAGE plpgsql',
+    {
+      kind: 'create_function',
+      level: 'none',
+      rewrite: false,
+      reversible: 'unknown',
+      risk: 'none',
+      compatible: 'unknown',
+    },
+  ],
+  [
+    'CREATE FUNCTION f() RETURNS integer AS $$ SELECT 1 $$ LANGUAGE sql',
+    { kind: 'create_function', level: 'none', reversible: true, compatible: true },
+  ],
+  ['DROP FUNCTION IF EXISTS f()', { kind: 'drop_function', level: 'none', compatible: 'unknown' }],
+  [
+    "UPDATE users SET email = lower(email) WHERE email <> ''",
+    {
+      kind: 'update',
+      table: 'users',
+      level: 'ROW EXCLUSIVE',
+      reads: false,
+      writes: false,
+      rewrite: false,
+      reversible: false,
+      risk: 'unknown',
+      compatible: 'unknown',
+      codes: ['data_change'],
+    },
+  ],
+  ['UPDATE users SET email = lower(email)', { kind: 'update', codes: ['data_change', 'all_rows'] }],
+  [
+    'DELETE FROM users WHERE id < 10',
+    { kind: 'delete', table: 'users', level: 'ROW EXCLUSIVE', reversible: false, risk: 'high' },
+  ],
+  [
+    "INSERT INTO users (email) VALUES ('a@example.com')",
+    {
+      kind: 'insert',
+      table: 'users',
+      level: 'ROW EXCLUSIVE',
+      risk: 'none',
+      codes: ['data_change'],
+    },
+  ],
+  [
+    'INSERT INTO t (id, a) SELECT id, a FROM s ON CONFLICT (id) DO UPDATE SET a = excluded.a',
+    { kind: 'insert', reversible: false, risk: 'unknown' },
+  ],
+  ['TRUNCATE TABLE users', { kind: 'truncate', ...AE, reversible: false, risk: 'high' }],
+  [
+    'SELECT count(*) FROM users',
+    {
+      kind: 'select',
+      level: 'ACCESS SHARE',
+      reads: false,
+      writes: false,
+      risk: 'none',
+      compatible: true,
+    },
+  ],
+  ['SELECT id FROM users WHERE id = 1 FOR UPDATE', { kind: 'select', level: 'ROW SHARE' }],
+  [
+    "DO $$ BEGIN UPDATE users SET email = 'x'; END $$",
+    {
+      kind: 'do_block',
+      level: 'unknown',
+      reads: 'unknown',
+      writes: 'unknown',
+      rewrite: 'unknown',
+      reversible: 'unknown',
+      risk: 'unknown',
+      compatible: 'unknown',
+      codes: ['opaque_code'],
+    },
+  ],
+  ['BEGIN', { kind: 'transaction', level: 'none' }],
+  // The rest: the explainer has no rule, and it says so.
+  [
+    'VACUUM FULL users',
+    { kind: 'unknown', level: 'unknown', rewrite: 'unknown', codes: ['unknown_statement'] },
+  ],
+  [
+    'ALTER TABLE users SET (fillfactor = 70)',
+    { kind: 'unknown', table: 'users', level: 'unknown' },
+  ],
+  ['ALTER TABLE users RENAME CONSTRAINT a TO b', { kind: 'unknown', level: 'unknown' }],
+  ["ALTER TYPE mood ADD VALUE 'ok'", { kind: 'unknown' }],
+  ['CLUSTER users USING idx', { kind: 'unknown' }],
+  ['WITH gone AS (DELETE FROM users RETURNING id) SELECT count(*) FROM gone', { kind: 'unknown' }],
+  ['', { kind: 'unknown' }],
+]
+
+const MYSQL: [string, Expected][] = [
+  [
+    'ALTER TABLE `users` ADD COLUMN `nick` varchar(40) NULL',
+    {
+      kind: 'add_column',
+      table: 'users',
+      level: 'unknown',
+      reads: 'unknown',
+      writes: 'unknown',
+      rewrite: 'unknown',
+      reversible: true,
+      risk: 'none',
+      compatible: true,
+      codes: ['implicit_commit'],
+    },
+  ],
+  [
+    'ALTER TABLE `users` MODIFY `nick` varchar(40) NOT NULL',
+    {
+      kind: 'modify_column',
+      level: 'unknown',
+      rewrite: 'unknown',
+      reversible: 'unknown',
+      risk: 'unknown',
+      compatible: 'unknown',
+    },
+  ],
+  [
+    'ALTER TABLE `users` DROP COLUMN `email`',
+    { kind: 'drop_column', rewrite: 'unknown', reversible: false, risk: 'high' },
+  ],
+  [
+    'UPDATE `users` SET `a` = 1 WHERE `id` = 2',
+    { kind: 'update', level: 'ROW LOCKS', reads: false, writes: false },
+  ],
+  ['DROP TRIGGER IF EXISTS `t`', { kind: 'drop_trigger', level: 'unknown' }],
+  [
+    'CREATE INDEX i ON users (email)',
+    { kind: 'create_index', level: 'unknown', rewrite: 'unknown' },
+  ],
+]
+
+const SQLITE: [string, Expected][] = [
+  [
+    'ALTER TABLE "users" ADD COLUMN "nick" varchar(40) NULL',
+    {
+      kind: 'add_column',
+      level: 'DATABASE WRITE LOCK',
+      reads: 'unknown',
+      writes: true,
+      rewrite: false,
+      compatible: true,
+    },
+  ],
+  ['ALTER TABLE "users" DROP COLUMN "email"', { kind: 'drop_column', rewrite: true, risk: 'high' }],
+  [
+    'ALTER TABLE users ALTER COLUMN email SET NOT NULL',
+    { kind: 'set_not_null', codes: ['sqlite_unsupported'] },
+  ],
+  [
+    'CREATE TRIGGER "t" AFTER UPDATE ON "users" FOR EACH ROW WHEN new.a IS NOT old.a BEGIN UPDATE "users" SET "b" = 1 WHERE "id" = new."id"; END',
+    { kind: 'create_trigger', table: 'users', level: 'DATABASE WRITE LOCK', writes: true },
+  ],
+  ['SELECT 1', { kind: 'select', level: 'SHARED', reads: false, writes: false }],
+]
+
+describe('explainStatement', () => {
+  it.each(POSTGRES)('postgres: %s', (sql, expected) => {
+    check(explainStatement(sql, { dialect: 'postgres' }), expected)
+  })
+  it.each(MYSQL)('mysql: %s', (sql, expected) => {
+    check(explainStatement(sql, { dialect: 'mysql' }), expected)
+  })
+  it.each(SQLITE)('sqlite: %s', (sql, expected) => {
+    check(explainStatement(sql, { dialect: 'sqlite' }), expected)
+  })
+
+  it('names the source and the rule of each field', () => {
+    const records = [...POSTGRES, ...MYSQL, ...SQLITE].map(([sql]) =>
+      explainStatement(sql, { dialect: 'postgres' }),
+    )
+    for (const record of records) {
+      for (const field of [
+        record.locks,
+        record.rewrite,
+        record.reversible,
+        record.dataLoss,
+        record.nMinusOne,
+      ]) {
+        expect(field.source).toBe('rule')
+        expect(field.rule).toMatch(/^[a-z_]+$/)
+        expect(field.why.length).toBeGreaterThan(10)
+      }
+      for (const item of record.findings) expect(item.source).toBe('rule')
+    }
+  })
+
+  it('is deterministic', () => {
+    const sql = 'ALTER TABLE users ADD COLUMN a int, DROP COLUMN b'
+    expect(explainStatement(sql, { dialect: 'postgres' })).toEqual(
+      explainStatement(sql, { dialect: 'postgres' }),
+    )
+  })
+
+  it('gives the worst value of each field for an ALTER TABLE with two actions', () => {
+    check(
+      explainStatement('ALTER TABLE users ADD COLUMN a int, DROP COLUMN b', {
+        dialect: 'postgres',
+      }),
+      {
+        kind: 'alter_table',
+        table: 'users',
+        ...AE,
+        rewrite: false,
+        reversible: false,
+        risk: 'high',
+        compatible: false,
+      },
+    )
+    check(
+      explainStatement('ALTER TABLE users VALIDATE CONSTRAINT a, ALTER COLUMN b TYPE text', {
+        dialect: 'postgres',
+      }),
+      { kind: 'alter_table', ...AE, rewrite: 'unknown' },
+    )
+  })
+
+  it('does not read a string or a comment as SQL', () => {
+    check(
+      explainStatement(
+        "-- DROP TABLE users\nINSERT INTO notes (body) VALUES ('DROP TABLE users; --')",
+        {
+          dialect: 'postgres',
+        },
+      ),
+      { kind: 'insert', table: 'notes' },
+    )
+  })
+
+  it('knows the ledger guard of the compiler, and no other DO block', () => {
+    const guard =
+      'DO $bdm$ BEGIN IF NOT EXISTS (SELECT 1 FROM "benchdog_migrations" WHERE "id" = \'a\') THEN RAISE EXCEPTION \'Do not drop the old columns.\'; END IF; END $bdm$'
+    check(explainStatement(guard, { dialect: 'postgres' }), {
+      kind: 'ledger_guard',
+      level: 'ACCESS SHARE',
+      rewrite: false,
+      risk: 'none',
+      compatible: true,
+    })
+    const other = guard.replace('RAISE EXCEPTION', 'DELETE FROM users; RAISE EXCEPTION')
+    check(explainStatement(other, { dialect: 'postgres' }), { kind: 'do_block', level: 'unknown' })
+  })
+})
+
+describe('splitSql', () => {
+  it('keeps a `;` in a string, a dollar-quoted body and a trigger body', () => {
+    const text = `-- header
+CREATE FUNCTION f() RETURNS trigger AS $x$ BEGIN NEW.a := 1; RETURN NEW; END $x$ LANGUAGE plpgsql;
+INSERT INTO t (a) VALUES ('x;y');
+CREATE TRIGGER t AFTER INSERT ON u FOR EACH ROW BEGIN UPDATE u SET a = 1; UPDATE u SET b = 2; END;
+DROP TABLE t;`
+    const parts = splitSql(text)
+    expect(parts).toHaveLength(4)
+    expect(parts[0]).toMatch(/^CREATE FUNCTION[\s\S]*plpgsql$/)
+    expect(parts[2]).toMatch(/END$/)
+    expect(parts[3]).toBe('DROP TABLE t')
+  })
+})
+
+describe('explainMigration', () => {
+  const kinds = (text: string, dialect: 'postgres' | 'mysql' | 'sqlite' = 'postgres'): string[] =>
+    explainMigration(text, { dialect }).statements.map(record => record.kind)
+
+  const CONTRACT = [
+    'ledger_guard',
+    'drop_trigger',
+    'drop_function',
+    'add_constraint',
+    'validate_constraint',
+    'set_not_null',
+    'drop_constraint',
+    'drop_column',
+  ]
+
+  it.each([
+    [
+      'sql',
+      'sql_normalize_email/expected/db/migrations/20261212070001_benchdog_sql_normalize_email_contract.sql',
+    ],
+    [
+      'sql',
+      'prisma_normalize_email/expected/prisma/migrations/20261212070001_benchdog_prisma_normalize_email_contract/migration.sql',
+    ],
+    [
+      'alembic',
+      'alembic_normalize_email/expected/alembic/versions/20261212070001_benchdog_alembic_normalize_email_contract.py',
+    ],
+  ])('reads the %s contract migration of the compiler', (format, path) => {
+    const result = explainMigration(vector(path), { dialect: 'postgres' })
+    expect(result.format).toBe(format)
+    expect(result.statements.map(record => record.kind)).toEqual(CONTRACT)
+    expect(result.statements.every(record => record.kind !== 'unknown')).toBe(true)
+  })
+
+  it('reads the up step of a Kysely migration, not the down step', () => {
+    const path =
+      'kysely_normalize_email/expected/migrations/20261212070000_benchdog_kysely_normalize_email_expand.ts'
+    const text = vector(path)
+    const dialect = /`users`/.test(text) ? 'mysql' : 'postgres'
+    const result = explainMigration(text, { dialect })
+    expect(result.format).toBe('kysely')
+    expect(result.statements[0]).toMatchObject({ kind: 'add_column', table: 'users' })
+    expect(result.statements.map(record => record.kind)).not.toContain('drop_column')
+  })
+
+  it('maps the DSL calls of a Rails migration that the compiler writes', () => {
+    const expand = explainMigration(
+      vector(
+        'trigger_normalize_email/expected/db/migrate/20261212070000_benchdog_trigger_normalize_email_expand.rb',
+      ),
+      { dialect: 'postgres' },
+    )
+    expect(expand.format).toBe('rails')
+    // The down block of `reversible` is not a part of the up direction.
+    expect(expand.statements.map(record => record.kind)).toEqual([
+      'add_column',
+      'create_function',
+      'create_trigger',
+    ])
+    expect(expand.statements[0]).toMatchObject({
+      statement: expect.stringMatching(/^add_column :users, :email_normalized/),
+      sql: expect.stringMatching(/^ALTER TABLE "users" ADD COLUMN "email_normalized" string/),
+    })
+    const contract = explainMigration(
+      vector(
+        'normalize_email/expected/db/migrate/20261212070001_benchdog_normalize_email_contract.rb',
+      ),
+      { dialect: 'postgres' },
+    )
+    expect(contract.statements.map(record => record.kind)).toEqual([
+      'ledger_guard',
+      'add_constraint',
+      'validate_constraint',
+      'set_not_null',
+      'drop_constraint',
+      'drop_column',
+      'ledger_update',
+    ])
+    // The CHECK that is valid proves NOT NULL: no scan under the strong lock.
+    const notNull = contract.statements[3]!
+    expect(notNull.findings.map(item => item.code)).toContain('not_null_scan_skipped')
+    expect(contract.findings).toEqual([])
+  })
+
+  it('reads create_table and drop_table of a Rails table rewrite', () => {
+    expect(
+      kinds(
+        vector(
+          'rewrite_customers/expected/db/migrate/20261212070000_benchdog_rewrite_customers_expand.rb',
+        ),
+      ),
+    ).toEqual(['create_table'])
+    expect(
+      kinds(
+        vector(
+          'rewrite_customers/expected/db/migrate/20261212070001_benchdog_rewrite_customers_contract.rb',
+        ),
+      ),
+    ).toContain('drop_table')
+  })
+
+  it('gives unknown for a Rails call that it does not map, and adds the lint findings', () => {
+    const text = `class Change < ActiveRecord::Migration[7.1]
+  def up
+    add_column :users, :score, :integer, null: false, default: 0
+    add_index :users, :score
+    execute "UPDATE users SET score = #{1 + 1}"
+    User.update_all(score: 1)
+    remove_column :users, :legacy
+  end
+
+  def down
+    drop_table :users
+  end
+end
+`
+    const result = explainMigration(text, { dialect: 'postgres' })
+    expect(result.statements.map(record => record.kind)).toEqual([
+      'add_column',
+      'unknown',
+      'unknown',
+      'unknown',
+      'drop_column',
+    ])
+    expect(result.statements[0]!.nMinusOne.compatible).toBe(true)
+    expect(result.findings.map(item => [item.code, item.source])).toEqual([
+      ['mixed_ddl_data', 'lint'],
+      ['destructive_pre_deploy', 'lint'],
+    ])
+  })
+
+  it('maps the operations of a Django migration that the compiler writes', () => {
+    const contract = explainMigration(
+      vector(
+        'django_trigger_normalize_email/expected/apps/accounts/migrations/0005_benchdog_django_trigger_normalize_email_contract.py',
+      ),
+      { dialect: 'postgres' },
+    )
+    expect(contract.format).toBe('django')
+    // The state operations of SeparateDatabaseAndState do not change the database.
+    expect(contract.statements.map(record => record.kind)).toEqual([...CONTRACT, 'ledger_update'])
+  })
+
+  it('knows that a Django default is not in the database', () => {
+    const text = `from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+    dependencies = []
+    operations = [
+        migrations.AddField(model_name="user", name="score", field=models.IntegerField(default=0)),
+        migrations.AddField(model_name="user", name="nick", field=models.CharField(max_length=40, null=True)),
+        migrations.AlterField(model_name="user", name="nick", field=models.CharField(max_length=80)),
+        migrations.RunPython(fill_scores),
+        migrations.RunSQL(f"UPDATE {table} SET a = 1"),
+        migrations.RunSQL("UPDATE accounts_user SET a = 1; DELETE FROM accounts_user WHERE a = 2"),
+    ]
+`
+    const result = explainMigration(text, { dialect: 'postgres' })
+    expect(result.statements.map(record => record.kind)).toEqual([
+      'add_column',
+      'add_column',
+      'unknown',
+      'unknown',
+      'unknown',
+      'update',
+      'delete',
+    ])
+    expect(result.statements[0]!.nMinusOne).toMatchObject({
+      compatible: false,
+      rule: 'django_default_not_in_database',
+    })
+    expect(result.statements[1]!.nMinusOne.compatible).toBe(true)
+    expect(result.findings.map(item => item.source)).toContain('lint')
+  })
+
+  it('reads the temporary guard table of MySQL and SQLite as the ledger guard', () => {
+    const plan = vector('sql_sqlite_normalize_email/plan.yaml')
+    const compiled = compilePlan(plan, { contract: true, now: new Date(0) })
+    if (!compiled.ok) throw new Error('The vector plan must compile.')
+    const statements = contractSql(
+      compiled.plan,
+      compiled.manifest.planHash,
+      'sqlite',
+      compiled.manifest.triggers,
+    )
+    const result = explainMigration(statements, { dialect: 'sqlite' })
+    expect(result.format).toBe('statements')
+    const guard = result.statements.filter(record => record.kind === 'ledger_guard')
+    expect(guard.length).toBeGreaterThanOrEqual(3)
+    expect(guard.every(record => record.dataLoss.risk === 'none')).toBe(true)
+    expect(result.statements.at(-1)).toMatchObject({ kind: 'drop_column', table: 'users' })
+  })
+
+  it('has a record with no unknown kind for each statement that the compiler writes', () => {
+    for (const name of [
+      'sql_normalize_email',
+      'sql_move_email',
+      'sql_rewrite_customers',
+      'sql_mysql_normalize_email',
+      'sql_mysql_rewrite_customers',
+      'sql_sqlite_normalize_email',
+      'sql_sqlite_move_email',
+    ]) {
+      const compiled = compilePlan(vector(`${name}/plan.yaml`), {
+        contract: true,
+        now: new Date(0),
+      })
+      if (!compiled.ok) throw new Error(`The plan ${name} must compile.`)
+      const dialect = compiled.plan.adapter.store as 'postgres' | 'mysql' | 'sqlite'
+      const { up, down } = expandSql(compiled.plan, dialect, compiled.manifest.triggers)
+      const contract = contractSql(
+        compiled.plan,
+        compiled.manifest.planHash,
+        dialect,
+        compiled.manifest.triggers,
+      )
+      for (const statements of [up, down, contract]) {
+        const result = explainMigration(statements, { dialect })
+        expect(
+          result.statements.map(record => [name, record.statement.slice(0, 40), record.kind]),
+        ).not.toContainEqual([name, expect.anything(), 'unknown'])
+      }
+    }
+  })
+})

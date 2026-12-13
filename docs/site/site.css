@@ -19,6 +19,7 @@
   --c-experiments: #a16207;
   --c-observe: #1d4ed8;
   --c-authz: #6d28d9;
+  --c-migrate: #0f766e;
 }
 
 /* Same selectors as Pico so these win by source order. Light values, and the values that both
@@ -51,6 +52,7 @@
     --c-experiments: #fbbf24;
     --c-observe: #93c5fd;
     --c-authz: #c4b5fd;
+    --c-migrate: #5eead4;
   }
 }
 
@@ -1118,6 +1120,10 @@ main > section {
   --c: var(--c-authz);
 }
 
+.product.migrate {
+  --c: var(--c-migrate);
+}
+
 .product-tag,
 .step-tag {
   margin-bottom: 0.35rem;
@@ -1590,4 +1596,132 @@ main > section {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: 1rem;
   align-items: start;
+}
+
+/* Benchdog Migrate: the phases of a migration, as one diagram. */
+.eyebrow.migrate {
+  color: var(--c-migrate);
+}
+
+.migrate-flow {
+  margin-block: 2rem;
+}
+
+.migrate-flow-scroll {
+  overflow-x: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.75rem;
+}
+
+.migrate-flow svg {
+  display: block;
+  width: 100%;
+  min-width: 780px;
+  height: auto;
+  font-family: var(--pico-font-family-sans-serif);
+}
+
+.migrate-flow figcaption {
+  margin-top: 0.75rem;
+  color: var(--pico-muted-color);
+  font-size: 0.875rem;
+}
+
+.migrate-flow text {
+  fill: var(--pico-color);
+  font-size: 13px;
+}
+
+.migrate-flow .mf-stage {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.migrate-flow .mf-n {
+  fill: var(--c-migrate);
+}
+
+.migrate-flow .mf-rule {
+  stroke: var(--c-migrate);
+  stroke-width: 2;
+}
+
+.migrate-flow .mf-phase {
+  fill: var(--pico-background-color);
+  stroke: var(--pico-muted-border-color);
+  stroke-width: 1.5;
+}
+
+.migrate-flow .mf-phase.mf-gate {
+  stroke: var(--c-migrate);
+  stroke-width: 2;
+}
+
+.migrate-flow .mf-label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.migrate-flow .mf-lane {
+  fill: var(--pico-muted-color);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.migrate-flow .mf-bar.mf-old {
+  fill: var(--pico-muted-border-color);
+}
+
+.migrate-flow .mf-bar.mf-both {
+  fill: color-mix(in srgb, var(--c-migrate) 22%, var(--pico-background-color));
+  stroke: var(--c-migrate);
+  stroke-width: 1;
+}
+
+.migrate-flow .mf-bar.mf-new {
+  fill: var(--c-migrate);
+}
+
+.migrate-flow .mf-bar-text {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.migrate-flow .mf-bar-text.mf-new {
+  fill: var(--pico-background-color);
+}
+
+.migrate-flow .mf-tick {
+  stroke: var(--c-migrate);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+
+.migrate-flow .mf-pill {
+  fill: var(--pico-background-color);
+  stroke: var(--c-migrate);
+  stroke-width: 1.5;
+}
+
+.migrate-flow .mf-pill-text {
+  fill: var(--c-migrate);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.migrate-flow .mf-back {
+  fill: none;
+  stroke: var(--pico-muted-color);
+  stroke-width: 2;
+}
+
+.migrate-flow .mf-back-head {
+  fill: var(--pico-muted-color);
+}
+
+.migrate-flow .mf-quiet {
+  fill: var(--pico-muted-color);
 }

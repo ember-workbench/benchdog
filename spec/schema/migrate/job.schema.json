@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ember-workbench.dev/benchdog/schema/migrate/job.schema.json",
+  "title": "Ledger row of a data job (Migrate 1)",
+  "type": "object",
+  "required": ["id", "migrationId", "kind", "status", "batchSize", "rowsDone", "attempts"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "migrationId": { "type": "string" },
+    "kind": { "enum": ["backfill", "full_diff", "invariant", "reconcile"] },
+    "status": {
+      "enum": ["pending", "running", "paused", "failed", "succeeded", "finalized", "cancelled"]
+    },
+    "cursor": { "type": ["string", "null"] },
+    "batchSize": { "type": "integer", "minimum": 1 },
+    "rowsTotal": { "type": ["integer", "null"], "minimum": 0 },
+    "rowsDone": { "type": "integer", "minimum": 0 },
+    "attempts": { "type": "integer", "minimum": 0 },
+    "throttleReason": { "type": ["string", "null"] },
+    "lastError": { "type": ["string", "null"] },
+    "startedAt": { "type": ["string", "null"], "format": "date-time" },
+    "finishedAt": { "type": ["string", "null"], "format": "date-time" }
+  }
+}

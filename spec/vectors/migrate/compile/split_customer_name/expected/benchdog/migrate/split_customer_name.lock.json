@@ -1,0 +1,239 @@
+{
+  "spec": 1,
+  "id": "split_customer_name",
+  "planHash": "563cd95f358f2bcea38dd66353daad0e28a5631b22145aa56a62cfddaee54787",
+  "shape": "same_table",
+  "migrator": "rails",
+  "store": "postgres",
+  "source": {
+    "table": "customers",
+    "key": "id",
+    "columns": [
+      "name"
+    ]
+  },
+  "target": {
+    "table": "customers",
+    "key": "id",
+    "columns": [
+      "first_name",
+      "last_name"
+    ]
+  },
+  "forwardHook": "Customers::SplitName",
+  "reverseHook": null,
+  "sync": {
+    "mode": "app",
+    "bulkGuard": "patch",
+    "triggerNet": false
+  },
+  "backfill": {
+    "batch": 1000,
+    "minBatch": 100,
+    "maxBatch": 10000,
+    "targetBatchMs": 1000,
+    "sleepMs": 100,
+    "backoffMs": 5000,
+    "throttle": [
+      "replication_lag",
+      "lock_waits",
+      "observe_guard",
+      "fixed"
+    ],
+    "limits": {
+      "replicationLagMs": 5000,
+      "lockWaits": 0,
+      "load": 0.8,
+      "apiRemaining": 0.2
+    },
+    "runner": "sidekiq"
+  },
+  "policy": {
+    "fullDiff": true,
+    "shadowReads": true,
+    "minSamples": 1000,
+    "offlineBudget": 0,
+    "shadowRate": 0,
+    "soakHours": 24
+  },
+  "ramp": [
+    1,
+    10,
+    50,
+    100
+  ],
+  "compare": {
+    "trim": true,
+    "emptyIsNull": true
+  },
+  "invariants": [
+    {
+      "name": "invariant1",
+      "expr": "first_name IS NOT NULL OR name IS NULL"
+    }
+  ],
+  "flag": "migrate.split_customer_name",
+  "owner": "team-billing",
+  "deadline": "2027-02-01",
+  "paramStyle": "numbered",
+  "statements": {
+    "rangeEndFirst": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"customers\" ORDER BY \"id\" LIMIT $1) AS page",
+      "binds": [
+        "limit"
+      ]
+    },
+    "rangeEnd": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"customers\" WHERE \"id\" > $1 ORDER BY \"id\" LIMIT $2) AS page",
+      "binds": [
+        "lo",
+        "limit"
+      ]
+    },
+    "total": {
+      "sql": "SELECT count(*) AS n FROM \"customers\"",
+      "binds": []
+    },
+    "remaining": {
+      "sql": "SELECT count(*) AS n FROM \"customers\" WHERE \"id\" > $1",
+      "binds": [
+        "lo"
+      ]
+    },
+    "selectRangeFirst": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"customers\" WHERE \"id\" <= $1 ORDER BY \"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "lockRangeFirst": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"customers\" WHERE \"id\" <= $1 ORDER BY \"id\" FOR UPDATE",
+      "binds": [
+        "hi"
+      ]
+    },
+    "selectRange": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"customers\" WHERE \"id\" > $1 AND \"id\" <= $2 ORDER BY \"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "lockRange": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"customers\" WHERE \"id\" > $1 AND \"id\" <= $2 ORDER BY \"id\" FOR UPDATE",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "selectKey": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"customers\" WHERE \"id\" = $1",
+      "binds": [
+        "key"
+      ]
+    },
+    "lockKey": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"customers\" WHERE \"id\" = $1 FOR UPDATE",
+      "binds": [
+        "key"
+      ]
+    },
+    "writeTarget": {
+      "sql": "UPDATE \"customers\" SET \"first_name\" = $1, \"last_name\" = $2 WHERE \"id\" = $3",
+      "binds": [
+        "first_name",
+        "last_name",
+        "key"
+      ]
+    },
+    "writeSource": {
+      "sql": "UPDATE \"customers\" SET \"name\" = $1 WHERE \"id\" = $2",
+      "binds": [
+        "name",
+        "key"
+      ]
+    },
+    "syncReverse": {
+      "sql": "UPDATE \"customers\" SET \"name\" = trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))) WHERE \"id\" = $1",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillReverseFirst": {
+      "sql": "UPDATE \"customers\" SET \"name\" = trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))) WHERE \"id\" <= $1",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseFirst": {
+      "sql": "SELECT count(*) AS n FROM \"customers\" WHERE \"id\" <= $1 AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", '')))))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseRowsFirst": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"customers\" WHERE \"id\" <= $1 AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))))) ORDER BY \"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseKeysFirst": {
+      "sql": "SELECT \"id\" AS k FROM \"customers\" WHERE \"id\" <= $1 AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))))) ORDER BY \"id\" LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillReverse": {
+      "sql": "UPDATE \"customers\" SET \"name\" = trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))) WHERE \"id\" > $1 AND \"id\" <= $2",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverse": {
+      "sql": "SELECT count(*) AS n FROM \"customers\" WHERE \"id\" > $1 AND \"id\" <= $2 AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", '')))))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseRows": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"customers\" WHERE \"id\" > $1 AND \"id\" <= $2 AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))))) ORDER BY \"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseKeys": {
+      "sql": "SELECT \"id\" AS k FROM \"customers\" WHERE \"id\" > $1 AND \"id\" <= $2 AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))))) ORDER BY \"id\" LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "invariant1": {
+      "sql": "SELECT count(*) AS n FROM \"customers\" WHERE NOT ((\"first_name\" IS NOT NULL) OR (\"name\" IS NULL))",
+      "binds": []
+    },
+    "invariant1Keys": {
+      "sql": "SELECT \"id\" AS k FROM \"customers\" WHERE NOT ((\"first_name\" IS NOT NULL) OR (\"name\" IS NULL)) ORDER BY \"id\" LIMIT 20",
+      "binds": []
+    }
+  },
+  "triggers": null,
+  "migrations": {
+    "expand": {
+      "version": "20261212070000",
+      "name": "benchdog_split_customer_name_expand",
+      "file": "db/migrate/20261212070000_benchdog_split_customer_name_expand.rb"
+    },
+    "contract": {
+      "version": "20261212070001",
+      "name": "benchdog_split_customer_name_contract",
+      "file": "db/migrate/20261212070001_benchdog_split_customer_name_contract.rb"
+    }
+  },
+  "host": {
+    "model": "Customer"
+  }
+}

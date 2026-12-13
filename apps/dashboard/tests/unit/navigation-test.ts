@@ -2,7 +2,7 @@ import { module, test } from 'qunit'
 
 import { navGroups } from 'benchdog-dashboard/navigation'
 
-const counts = { approvals: 0, issues: 0 }
+const counts = { approvals: 0, issues: 0, migrations: 0 }
 const trust = (authz: boolean, current = 'index') =>
   navGroups({ observe: true, authz, current, counts }).find(group => group.id === 'trust')!
 

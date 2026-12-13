@@ -10,6 +10,8 @@ export interface NavCounts {
   approvals: number
   /** The new issues: open, with no status. */
   issues: number
+  /** The migrations that need a person: a request that waits, or a status that is not active. */
+  migrations: number
 }
 
 /** A link of the sidebar. */
@@ -59,6 +61,8 @@ interface Page {
   observe?: true
   /** The page needs the Authz routes of the backend. */
   authz?: true
+  /** The page needs the Migrate routes of the host. */
+  migrate?: true
   /** The `data-test-nav-<id>` of the link, when it is not the route. */
   id?: string
   /** The count of its badge, and the noun of the badge name. */
@@ -86,6 +90,13 @@ const GROUPS: { id: string; label: string; pages: Page[] }[] = [
         count: { of: 'approvals', noun: 'pending' },
       },
       { route: 'health', label: 'Health', icon: 'M2.5 10h3l2-5 4 10 2-5h4' },
+      {
+        route: 'migrations',
+        label: 'Migrations',
+        icon: 'M4 5.5c0-1.1 2.7-2 6-2s6 .9 6 2-2.7 2-6 2-6-.9-6-2ZM4 5.5v9c0 1.1 2.7 2 6 2s6-.9 6-2v-9M4 10c0 1.1 2.7 2 6 2s6-.9 6-2',
+        migrate: true,
+        count: { of: 'migrations', noun: 'to check' },
+      },
     ],
   },
   {
@@ -162,6 +173,7 @@ const SECTION: Record<string, string> = {
   'new-alert-channel': 'alerts',
   releases: 'issues',
   issue: 'issues',
+  migration: 'migrations',
   replay: 'replays',
   trace: 'traces',
   experiment: 'experiments',
@@ -175,18 +187,20 @@ export function sectionOf(route: string): string {
 }
 
 /**
- * The groups of the sidebar: only the pages that the backend has (`observe`, `authz`), each
+ * The groups of the sidebar: only the pages that the backend has (`observe`, `authz`, `migrate`), each
  * group with at least one page. `current` is the name of the current route.
  */
 export function navGroups({
   observe,
   authz = false,
+  migrate = false,
   current,
   counts,
   views = [],
 }: {
   observe: boolean
   authz?: boolean
+  migrate?: boolean
   current: string
   counts: NavCounts
   /** The saved views of the current page. */
@@ -195,7 +209,9 @@ export function navGroups({
   const section = sectionOf(current)
   return GROUPS.map(group => {
     const items = group.pages
-      .filter(page => (observe || !page.observe) && (authz || !page.authz))
+      .filter(
+        page => (observe || !page.observe) && (authz || !page.authz) && (migrate || !page.migrate),
+      )
       .map(page => {
         const count = page.count ? counts[page.count.of] : 0
         const active = sectionOf(page.route) === section

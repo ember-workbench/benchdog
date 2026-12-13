@@ -32,6 +32,7 @@ export default class Application extends Component {
     return navGroups({
       observe: this.session.observe,
       authz: this.session.authz,
+      migrate: this.navCounts.migrate,
       current: this.router.currentRouteName ?? 'index',
       counts: this.navCounts.counts,
       views: this.views,

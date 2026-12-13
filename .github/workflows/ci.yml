@@ -88,7 +88,7 @@ jobs:
       - run: pnpm build
       - name: bundle install (the other gems and the Rails test app)
         run: |
-          for dir in ruby/benchdog-rails ruby/benchdog-flipper ruby/benchdog-otel ruby/benchdog-authz ruby/benchdog-sidekiq test-apps/rails; do
+          for dir in ruby/benchdog-rails ruby/benchdog-flipper ruby/benchdog-otel ruby/benchdog-authz ruby/benchdog-sidekiq ruby/benchdog-migrate test-apps/rails; do
             (cd "$dir" && bundle install)
           done
       - run: sh scripts/ruby-check.sh
@@ -159,6 +159,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test:databases
+      # The Rails runtime of Benchdog Migrate, against PostgreSQL. It uses a schema of its own.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+          working-directory: ruby/benchdog-migrate
+      - run: bundle exec rspec spec/runtime
+        working-directory: ruby/benchdog-migrate
+      # The Django and SQLAlchemy runtimes of Benchdog Migrate, against PostgreSQL. It uses a schema of its own.
+      - uses: astral-sh/setup-uv@v10.4.1
+      - run: uv run pytest tests/test_django_runtime.py tests/test_sqlalchemy_runtime.py tests/test_sqlalchemy_admin_api.py
+        working-directory: python/benchdog-migrate
 
   # ClickHouse and the OTel Collector of collector/docker-compose.yml (Benchdog Observe).
   observe:

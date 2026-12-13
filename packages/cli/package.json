@@ -51,6 +51,7 @@
   },
   "dependencies": {
     "@benchdog-ts/core": "workspace:^",
-    "@benchdog-ts/observe": "workspace:^"
+    "@benchdog-ts/observe": "workspace:^",
+    "@benchdog-ts/migrate": "workspace:^"
   }
 }

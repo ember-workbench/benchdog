@@ -753,7 +753,7 @@ ul.questions .who{display:block;font:400 13px/1.5 var(--font-sans);color:var(--m
     <div><dt>Status</dt><dd data-meta="status" data-status="building"><span class="tag">Building</span></dd></div>
     <div><dt>Owner</dt><dd data-meta="owner">Joe Gaudet</dd></div>
     <div><dt>Created</dt><dd data-meta="created"><time>2026-12-01</time></dd></div>
-    <div><dt>Updated</dt><dd data-meta="updated"><time>2026-12-03</time></dd></div>
+    <div><dt>Updated</dt><dd data-meta="updated"><time>2026-12-11</time></dd></div>
     <div><dt>One-pager</dt><dd data-meta="one-pager">None</dd></div>
     <div><dt>Related</dt><dd data-meta="related"><a href="../../adr/0001-log-search-text-index/index.html">ADR-0001 Log search uses a ClickHouse text index</a></dd></div>
   </dl>
@@ -955,6 +955,199 @@ wrong state. The worker only writes the change and its audit entry.</p>
 <code>&lt;script type=&quot;application/json&quot;&gt;</code> tag) or serves it at <code>GET /benchdog/client</code>. A flag is visible
 to clients only when it has the <code>client</code> tag. The vanilla client reads the payload and can listen
 for SSE updates. The Ember, React, Vue and Svelte packages use the vanilla client.</p>
+<h3 id="md-benchdog-migrate">Benchdog Migrate</h3>
+<p>Migrate is the fifth part of Benchdog. It moves a field or a table to a new form while the app
+runs. It adds state and control to the migrator that the app already has. It does not replace
+that migrator. The research is in the report &quot;Stateful schema and data migration tool&quot;
+(2026-12-11). The 30 decisions are in Alternatives considered.</p>
+<h4 id="md-migrate-what-it-is">What it is</h4>
+<ul>
+<li><strong>A plan file.</strong> One YAML or JSON file for each migration, in the app repo. A JSON Schema in
+<code>spec/schema</code> validates it. It names the shape, the source, the target, the transform, the sync mode,
+the backfill settings, the checks, the flag, the owner and the deadline.</li>
+<li><strong>A compiler.</strong> The CLI reads the plan and writes native migrations for Rails, Django,
+Prisma, Drizzle, Kysely, Alembic and plain SQL. It also writes the dual-write code or the
+trigger, the backfill job and the check queries. The framework migrator applies the migrations. Its table stays the source
+of truth for DDL.</li>
+<li><strong>A ledger.</strong> Tables in the app database hold the phase, the jobs, the checks, the writers
+and the events of each migration.</li>
+<li><strong>A phase machine.</strong> A person moves a migration forward. Automation only moves it back to a
+safe state.</li>
+</ul>
+<p>Schema changes stay native migrations. Data changes are jobs in the ledger, and the backfill
+runner runs them. They do not run in <code>db:migrate</code> or <code>manage.py migrate</code>. A migration that
+mixes DDL and data fails CI, unless an annotation gives a reason.</p>
+<h4 id="md-migrate-plan-file">Plan file</h4>
+<pre><code># benchdog/migrate/2026_12_split_customer_name.plan.yaml
+id: split_customer_name
+spec: 1
+shape: same_table            # same_table | move_field | table_rewrite | cross_store
+adapter: { migrator: rails, store: postgres }
+source: { table: customers, columns: [name], key: id }
+target:
+  table: customers
+  columns:
+    - { name: first_name, type: text, nullable: true }
+    - { name: last_name,  type: text, nullable: true }
+transform:
+  forward: { hook: Customers::SplitName }      # or { columns: { first_name: &quot;lower(name)&quot; } }
+  reverse: { columns: { name: &quot;first_name || ' ' || last_name&quot; } }
+sync: { mode: app, bulkGuard: patch, triggerNet: false }   # mode: app | trigger
+backfill: { batch: 1000, runner: sidekiq, throttle: [replication_lag, lock_waits, observe_guard, fixed] }
+verify:
+  invariants: [&quot;first_name IS NOT NULL OR name IS NULL&quot;]
+  fullDiff: true
+  shadowReads: { ramp: [1, 10, 50, 100] }
+  mismatchBudget: { offline: 0 }
+flag: migrate.split_customer_name
+owner: team-billing
+deadline: 2027-02-01
+</code></pre>
+<ul>
+<li>The plan has no raw SQL operation. A transform is an expression from a closed grammar, or the
+name of a hook in the host code. The hook is the only escape.</li>
+<li>An expression can run in a trigger, in a one-statement backfill and in an invariant. A hook
+runs only in app code, so a plan with a hook cannot use trigger sync.</li>
+<li>The validator refuses a plan that the capability flags of its adapters do not allow.</li>
+<li>The mismatch budget, the soak time and the ramp are plan fields with safe defaults. No source
+gives an industry number.</li>
+</ul>
+<h4 id="md-migrate-adapters">Adapters</h4>
+<p>There are two kinds. Each one declares capability flags, because the targets are not the same.</p>
+<ul>
+<li><strong>Migrator adapter:</strong> <code>info</code>, <code>list</code>, <code>plan</code>, <code>apply</code>, <code>generate</code>, and the optional <code>revert</code>,
+<code>mark_applied</code> and <code>emit_sql</code>. It is a small shim in the host runtime that prints JSON.</li>
+<li><strong>Store adapter:</strong> <code>introspect</code>, <code>statistics</code>, <code>read_batch</code>, <code>write_batch</code>, <code>checkpoint</code>,
+<code>install_sync</code>, <code>throttle_signals</code>, <code>verify</code>, <code>contract</code>. PostgreSQL, MySQL, SQLite, Redis
+(source only) and Salesforce are store adapters.</li>
+<li><strong>Flags:</strong> <code>transactional_ddl</code>, <code>native_applied_ledger</code>, <code>emit_sql</code>, <code>phase_filter</code>,
+<code>trigger_sync</code>, <code>server_side_transform</code>, <code>partial_batch_success</code>, <code>throttle</code>,
+<code>in_place_type_change</code>, <code>soft_delete_window_days</code>, <code>write_side_effects</code>, <code>async_apply</code>.</li>
+</ul>
+<h4 id="md-migrate-phases">Phases</h4>
+<div class="table-wrap"><table>
+<thead><tr><th>Phase</th><th>Writes</th><th>Reads</th><th>Gate to enter</th><th>Way back</th></tr></thead>
+<tbody>
+<tr><td><code>planned</code></td><td>old</td><td>old</td><td>Schema valid, lint clean, shadow apply passed</td><td>Delete the plan</td></tr>
+<tr><td><code>expanded</code></td><td>old</td><td>old</td><td>The framework table shows the expand migration</td><td>Framework down migration</td></tr>
+<tr><td><code>dual_writing</code></td><td>old, then new</td><td>old</td><td>Each writer reports the dual-write build</td><td>Stop the sync, drop the new field</td></tr>
+<tr><td><code>backfilling</code></td><td>both</td><td>old</td><td>Dual-write is on for all writers</td><td>Pause or cancel the job</td></tr>
+<tr><td><code>backfilled</code></td><td>both</td><td>old</td><td>All jobs succeeded</td><td>Same</td></tr>
+<tr><td><code>verifying</code></td><td>both</td><td>old, shadow new</td><td>Backfill finalized: no rows remain</td><td>Same</td></tr>
+<tr><td><code>reads_ramping</code></td><td>both</td><td>new for the ramp</td><td>No offline mismatch; shadow mismatch at the noise floor</td><td>Flag back to old (automatic on a guard)</td></tr>
+<tr><td><code>cut_over</code></td><td>new, then old</td><td>new</td><td>Reads at 100%; approval by a second person</td><td>Flag back; old is current</td></tr>
+<tr><td><code>soaking</code></td><td>new, then old</td><td>new</td><td>Reverse check runs</td><td>Same</td></tr>
+<tr><td><code>cleanup_merged</code></td><td>new</td><td>new</td><td>Reference scan clean; approval; cleanup PR deployed</td><td>None without a restore</td></tr>
+<tr><td><code>contracted</code></td><td>new</td><td>new</td><td>Post-deploy drop applied, with the ledger guard</td><td>Backup only</td></tr>
+<tr><td><code>closed</code></td><td>new</td><td>new</td><td>Flag archived, scaffolding removed</td><td>None</td></tr>
+</tbody></table></div>
+<p>The second end state is <code>rolled_back</code>. Each migration also has a status: <code>active</code>,
+<code>paused</code> or <code>failed</code>. The status does not change what the app writes or reads. A migration
+that is not active cannot move forward.</p>
+<p>Automation can take a forward edge only when the edge does not change what the app reads or
+writes. These edges enter <code>backfilled</code>, <code>soaking</code>, <code>contracted</code> and <code>closed</code>. Automation
+can also take each edge back.</p>
+<ul>
+<li><strong>Write mode has no ramp.</strong> Dual-write is on for all writers before the backfill starts. Only
+the read path has a ramp.</li>
+<li><strong>The ledger owns the phase.</strong> The managed flag is a variant flag over the read modes (<code>old</code>,
+<code>shadow</code>, <code>new</code>). If the flag store is not available, the runtime reads old and writes both.</li>
+<li><strong>Cutover is manual.</strong> A person advances each phase. The rollout guards
+(<code>packages/core/src/guards.ts</code>) move reads back to old when the mismatch rate goes up.</li>
+<li><strong>Deploy phases.</strong> Expand migrations are pre-deploy. Contract migrations are post-deploy.
+Each contract migration starts with a guard that reads the ledger and fails in the wrong
+phase. This works on migrators that apply all pending files (Prisma, Drizzle).</li>
+</ul>
+<h4 id="md-migrate-ledger">Ledger</h4>
+<pre><code>benchdog_migrations           id, plan_hash, spec_version, shape, phase, phase_entered_at, sync_mode,
+                              flag_key, owner, deadline, finalized_by, blocked_by, last_audit_hash
+benchdog_migration_jobs       id, migration_id, kind, status, cursor, batch_size, rows_total, rows_done,
+                              attempts, throttle_reason, last_error, started_at, finished_at
+benchdog_migration_checks     id, migration_id, kind, rows_compared, mismatches, sample_keys, ran_at
+benchdog_migration_writers    migration_id, service, build, dual_write_ready, last_seen_at
+benchdog_migration_events     id, migration_id, from_phase, to_phase, actor, approval_id, reason, at
+benchdog_migration_tombstones migration_id, key, deleted_at
+</code></pre>
+<p>The ledger tables come as a generated native migration. The approval is for the plan hash, so
+the plan that a person reviewed is the plan that runs. v1 has one writer row for each app. The
+gate &quot;all writers ready&quot; is a query, so more services can join later.</p>
+<h4 id="md-migrate-mechanics">Mechanics</h4>
+<ul>
+<li><strong>Dual-write.</strong> The default is an ORM hook from the SDK, in the same transaction. A plan can
+select a database trigger. For writes that skip the hooks (<code>update_all</code>, <code>QuerySet.update</code>, raw
+SQL) there are four layers: a static scan, patches on the bulk APIs, an optional trigger, and
+the continuous check.</li>
+<li><strong>Backfill.</strong> Keyset batches, outside a long transaction, idempotent, with a checkpoint. Live
+writes always win over backfill writes. An explicit marker shows rows that are not migrated.
+Tombstones stop the return of deleted rows. The job does not import app models. The host job
+system runs it (Sidekiq, Celery, a Node queue), and a CLI loop is the fallback.</li>
+<li><strong>Throttle.</strong> Replication lag, database load and lock waits, an Observe guardrail, and a fixed
+batch and sleep.</li>
+<li><strong>Verify.</strong> A full-table diff, shadow reads on live traffic (with a noise floor from a
+control run), SQL invariants, and a mismatch counter on each write. The counter runs in the
+reverse direction after the cutover.</li>
+<li><strong>Rollback.</strong> After the cutover, the old field still gets writes. Reads can go back with no
+data loss until the cleanup deploy.</li>
+<li><strong>Cleanup.</strong> An agent skill removes the dual-write code and the old references, adds the
+ignore-column change and the guarded post-deploy drop, and opens a PR. A second small PR
+removes the ignore line and archives the flag. The skill does not merge its own PR.</li>
+<li><strong>Lint.</strong> The CLI runs strong_migrations, Squawk and django-migration-linter and gives one
+format for the findings. Benchdog has its own rules only for the expand and contract order.</li>
+</ul>
+<h4 id="md-migrate-llm">Explain and generate</h4>
+<ul>
+<li>The LLM explains a migration and proposes a plan. The compiler writes the migrations. The LLM
+does not write the SQL that runs.</li>
+<li>Delivery is a skill in <code>@benchdog-ts/skills</code> and an MCP server for the coding agent of the
+user. The tool holds no API key.</li>
+<li>The context is the schema and the statistics. Row data does not go to the model.</li>
+<li>The check of a proposed plan: JSON Schema, a check against the schema snapshot, compile,
+lint, then up, down and up on a throwaway database with fixture rows. The backfill runs two
+times to test that it is idempotent.</li>
+<li>The MCP tools are <code>inspect_schema</code>, <code>statistics</code>, <code>lint</code>, <code>explain</code>, <code>propose_plan</code>, <code>compile</code>
+and <code>shadow_apply</code>. The server holds no credential that can change a database that is not
+the shadow. Phase changes stay in the dashboard and the CLI.</li>
+<li>An explanation is a typed record for each statement: locks, rewrite, reversibility, data-loss
+risk, N-1 compatibility and findings. Each field says where it comes from: a trace, a lint
+rule or the model.</li>
+</ul>
+<h4 id="md-migrate-salesforce">Salesforce</h4>
+<p>Salesforce is a store adapter in three modes: a field migration in one org, a destination for
+app data, and a source for extraction.</p>
+<ul>
+<li>Schema: Metadata API deploys through the <code>sf</code> CLI (validate, then quick deploy). Deletes use a
+destructive manifest. Salesforce has no migration table, so the ledger holds the applied
+state. An in-org migration also keeps a marker record in the org, because a sandbox refresh
+makes an external ledger wrong.</li>
+<li>Dual-write: a before-save record-triggered Flow or an Apex trigger.</li>
+<li>Backfill and extraction: Bulk API 2.0. A batch can succeed in part, so the checkpoint is the
+job and its failed results. Sort by parent to prevent row-lock errors. The throttle signals
+are the API allocations that remain and the error mix.</li>
+<li>Destination: an External ID field holds the app key, and a Bulk upsert makes the load
+idempotent. Writes go through an outbox.</li>
+<li>Verify: extract the two fields and compare them off the platform.</li>
+<li>Contract: a field delete is a soft delete for 15 days.</li>
+<li>Auth: the JWT bearer flow with an External Client App. Sandboxes come first.</li>
+</ul>
+<p>The official Salesforce hosts were not readable during the research. Check each limit against
+the live page or the <code>/limits</code> endpoint of the org before the code uses it.</p>
+<h4 id="md-migrate-reuse">What Migrate uses from Benchdog</h4>
+<ul>
+<li>Flags: one managed flag for each migration controls the read ramp.</li>
+<li>Approvals: for the cutover and for the cleanup.</li>
+<li>Audit log: each phase change. <code>last_audit_hash</code> in the ledger ties the two.</li>
+<li>Rollout guards: the mismatch rate is the guarded metric.</li>
+<li>Observe: the mismatch counter, the backfill rate, the throttle reasons and the alerts.</li>
+<li>Authz: who can advance, pause, approve and roll back.</li>
+<li>Spec and vectors: <code>spec/MIGRATE_VERSION</code>, the plan schema, and vectors for transitions and
+behaviour. The TypeScript, Ruby and Python cores pass them.</li>
+<li>CLI: the compiler. <code>benchdog refs</code> also finds references to the old column.</li>
+<li>Dashboard: full control in v1 (advance, pause, approve, roll back).</li>
+</ul>
+<p>The compiler is in the TypeScript CLI only, with golden-file vectors for each framework. The
+three cores share the vectors for the logic that runs in the host. This is a reading of
+decision 5 that Joe must confirm. The Sidekiq and Celery packages carry the Authz principal
+today. They are not job runners, so the backfill runner is new code in each language.</p>
 <h3 id="md-target-layout">Target layout</h3>
 <pre><code>benchdog/
   spec/                      SPEC.md, schema/*.json, openapi.yaml, vectors/{eval,bucket,audit,admin-api}
@@ -984,10 +1177,14 @@ for SSE updates. The Ember, React, Vue and Svelte packages use the vanilla clien
     replay                   rrweb recorder, lazy-loaded (Observe)
     otel                     OTel SDK layer for the Node hosts and BullMQ (Observe)
     stats                    experiment statistics (Observe, server only)
+    migrate                  plan schema, phase machine, compiler, ledger store, runtime (Migrate)
+    migrate-mcp              MCP server: inspect, lint, explain, propose, compile, shadow apply (Migrate)
+    migrate-salesforce       Salesforce store adapter (Migrate)
   ruby/                      gems: benchdog, benchdog-rails, benchdog-sidekiq, benchdog-redis,
-                             benchdog-flipper, benchdog-otel (Observe)
+                             benchdog-flipper, benchdog-otel (Observe), benchdog-migrate (Migrate)
   python/                    packages: benchdog, benchdog-django, benchdog-fastapi, benchdog-flask,
-                             benchdog-celery, benchdog-redis, benchdog-waffle, benchdog-otel
+                             benchdog-celery, benchdog-redis, benchdog-waffle, benchdog-otel,
+                             benchdog-migrate (Migrate; Django and Alembic shims)
   collector/                 OTel Collector config, ClickHouse schema, docker compose (Observe)
   docs/site/                 marketing site (static, as the siblings)
   docs-app/                  the guide (Ember), with a live dashboard on an in-browser memory store
@@ -1465,6 +1662,30 @@ Each one declares its capabilities.</li>
 <code>BENCHDOG_OBSERVE_PLAN.md</code>. Changes to the flag spec and the admin
 API in these phases are additive under the 1.0 stability policy.</li>
 </ul>
+<h4 id="md-phases-m0-to-m9-benchdog-migrate">Phases M0 to M9: Benchdog Migrate</h4>
+<p>Each phase adds one axis to a core that works. Each one is one PR or a short stack.</p>
+<ul>
+<li><strong>M0: Spec.</strong> <code>spec/MIGRATE_VERSION</code>, the plan JSON Schema, the transition and behaviour
+vectors, the ledger schema, and the pure phase machine in the three cores. No I/O.</li>
+<li><strong>M1: Rails and PostgreSQL.</strong> A same-table change from start to end. It has app dual-write
+with patches on the bulk APIs, the Sidekiq runner and the CLI loop. It has SQL invariants, the
+managed flag, a manual cutover from the CLI, audit entries and a manual cleanup checklist.</li>
+<li><strong>M2: Django and Celery on PostgreSQL.</strong> The wrapped linters, the pre-deploy and post-deploy
+rule, the CI error for mixed DDL and data, and the ledger guard in contract migrations.</li>
+<li><strong>M3: Control.</strong> The dashboard with approvals and Authz, the Observe mismatch counter, shadow
+reads, the guard that moves reads back, and the lag, lock and load throttles.</li>
+<li><strong>M4: MySQL and SQLite.</strong> Trigger sync and the trigger safety net. The full-table diff.</li>
+<li><strong>M5: Node, Alembic and plain SQL.</strong> Drizzle and Kysely, then Prisma. A Node queue runner.</li>
+<li><strong>M6: More shapes.</strong> Move a field to another table. Rewrite a table. Tombstones.</li>
+<li><strong>M7: Skills and MCP.</strong> Explain, propose, the shadow-database check, and the cleanup skill
+with its two PRs. Explain can come earlier.</li>
+<li><strong>M8: Cross-store.</strong> Redis to a database, with an outbox.</li>
+<li><strong>M9: Salesforce.</strong> A scratch-org spike first. Then the in-org field migration, the
+destination and the extraction.</li>
+</ul>
+<p>Three spikes come first. Before M2: the MySQL and SQLite forms of the ledger guard. Before M5:
+the phase filter on Prisma 8 and Drizzle 1.0, and the Kysely migrator. Before M9: a test that a
+Salesforce validate job shows the live references to a field.</p>
 </section>
 
 <section id="future-work">
@@ -1584,6 +1805,42 @@ webhook.</li>
 <p>Also decided 2026-12-03: each part has a Harnessed harness, and each test uses <code>should</code>
 matchers. Each UI part has a Jig story. Each dashboard form follows the Formwright pattern of
 <code>apps/dashboard/app/templates/new-flag.gts</code>.</p>
+<h3 id="md-decisions-from-the-30-question-intake-2026-12-11">Decisions (from the 30-question intake, 2026-12-11)</h3>
+<p>These are for Benchdog Migrate: schema migrations, data migrations and stateful field
+migrations. The design is in Proposed design, and the phases are M0 to M9.</p>
+<ol>
+<li>Home: a new part of Benchdog, in this repo.</li>
+<li>App repo: a plan file, and generated native migrations and dual-write code.</li>
+<li>Migrators: Rails, Django, Node (Prisma, Drizzle, Kysely), Alembic and plain SQL (as Flyway).</li>
+<li>Databases: PostgreSQL, MySQL and SQLite.</li>
+<li>Core: a spec with vectors, and TypeScript, Ruby and Python cores.</li>
+<li>Migrator: Benchdog drives it. The framework table stays the source of truth for DDL.</li>
+<li>Plan format: declarative YAML or JSON, with a named hook into host code for transforms.</li>
+<li>Ledger: tables in the app database.</li>
+<li>Separation: data changes do not run in the migrate chain. They are jobs in the ledger.</li>
+<li>Deploy phases: pre-deploy and post-deploy, enforced.</li>
+<li>Mixed DDL and data: a CI error, with an annotated opt-out.</li>
+<li>Safety lint: wrap strong_migrations, Squawk and django-migration-linter.</li>
+<li>Dual-write: selected for each migration. An ORM hook is the default; a trigger is the option.</li>
+<li>Phase control: Benchdog flags.</li>
+<li>Shapes: same-table change, move to another table, table rewrite, cross-store.</li>
+<li>Backfill: the host job system, with a CLI loop as the fallback.</li>
+<li>Throttle: replication lag, load and lock waits, Observe guardrails, fixed batch and sleep.</li>
+<li>Verify: full-table diff, shadow reads, SQL invariants, a continuous mismatch counter.</li>
+<li>Cutover: always manual.</li>
+<li>Rollback: reverse dual-write after the cutover, until the cleanup.</li>
+<li>Cleanup: an agent skill writes the changes and opens the PR.</li>
+<li>Writes that skip the ORM: a static scan, runtime patches and an optional trigger.</li>
+<li>Writers: the protocol is for many services. v1 ships one app for each database.</li>
+<li>LLM role: explain, and propose a plan. A deterministic compiler writes the migrations.</li>
+<li>LLM delivery: an agent skill and an MCP server. No API key in the tool.</li>
+<li>LLM context: schema and statistics. No row data.</li>
+<li>Validation: JSON Schema, lint, and a run on a shadow database.</li>
+<li>Dashboard: full control in v1.</li>
+<li>Salesforce: in-org field migrations, a destination for app data, and extraction. Joe added
+Salesforce as a target on 2026-12-11.</li>
+<li>Next step: add Migrate to this plan.</li>
+</ol>
 </section>
 
 <section id="risks">
@@ -1605,6 +1862,27 @@ batches, and make it optional.</li>
 or wheel release.</li>
 <li><strong>Observe.</strong> TCF needs IAB CMP registration (Joe). The Collector needs a way to reload rules.
 See the risks in <code>BENCHDOG_OBSERVE_PLAN.md</code>.</li>
+<li><strong>Migrate: size.</strong> v1 has seven migrators, three databases, four shapes and three Salesforce
+modes. Phases M0 to M9 add one axis at a time. Publish a support matrix that marks each cell
+as tested, experimental or planned.</li>
+<li><strong>Migrate: framework internals.</strong> The shims use APIs that are not public in Rails and Django.
+Each shim needs tests for each framework version. Prisma 8 and Drizzle 1.0 are release
+candidates. The Kysely migrator has no research yet.</li>
+<li><strong>Migrate: lint gaps.</strong> The wrapped linters do not cover MySQL outside Rails, or SQLite.</li>
+<li><strong>Migrate: silent drift.</strong> A write path that skips the hooks, a backfill that overwrites
+newer data, and an old pod without the dual-write build all cause drift. The continuous
+check is the last defence.</li>
+<li><strong>Migrate: two authorities.</strong> The phase is in the ledger and the read ramp is in a flag. A
+difference must give &quot;read old, write both&quot;.</li>
+<li><strong>Migrate: writes that are not atomic.</strong> Cross-store and Salesforce writes need an outbox and
+a reconcile job.</li>
+<li><strong>Migrate: Salesforce evidence.</strong> The limits come from search extracts. The official pages
+were not readable. A backfill changes the modification stamp of each record, and each integration in the
+org sees it.</li>
+<li><strong>Migrate: cleanup by an agent.</strong> The PR removes code and drops a column. The ledger guard,
+the reference scan and a second approver are the controls.</li>
+<li><strong>Migrate: migrations that do not finish.</strong> The plan deadline and the stale-flag check raise
+an alert for a migration that stays in dual-write.</li>
 </ul>
 </section>
 
@@ -1642,6 +1920,18 @@ See the risks in <code>BENCHDOG_OBSERVE_PLAN.md</code>.</li>
 <tr><td class="num">2026-12-06</td><td>Joe Gaudet (agent)</td><td>Merged the Observe and Authz branch (#77): its edits to <code>BENCHDOG_PLAN.md</code> came to this page. These are the 30 Observe decisions (in Alternatives considered), the Observe packages in the layout, Phases 19 to 33, and the Observe risk. The Observe design is in <code>BENCHDOG_OBSERVE_PLAN.md</code>, and the Authz plan is in <code>AUTHZ_PLAN.md</code>.</td></tr>
 <tr><td class="num">2026-12-06</td><td>Joe Gaudet (agent)</td><td>Marketing site and guide: the landing page and the guide introduction show the four products. They are feature flags, experiments, Observe and Authz. Joe Gaudet asked for the change.</td></tr><tr><td class="num">2026-12-07</td><td>Joe Gaudet</td><td>The console workspace (Option A) gets its own PRD, <a href="../2026-12-07-console-workspace/index.html">2026-12-07-console-workspace</a>. FR-19 and FR-20 do not change.</td></tr>
 <tr><td class="num">2026-12-07</td><td>Joe Gaudet (agent)</td><td>Kiln Tracker WI-17: guarded rollouts. A metric store (memory and Kysely), <code>POST /metrics</code>, guards that halt a rollout or roll it back, <code>POST /cron/rollouts</code> and the Health page of the dashboard. The cron route writes <code>rollout.completed</code> after 24 hours at 100% with no halt.</td></tr>
+<tr><td class="num">2026-12-11</td><td>Joe Gaudet (agent)</td><td>Benchdog Migrate: a new part for schema, data and stateful field migrations, with Salesforce as a target. Added the design (Proposed design), the packages in the layout and Phases M0 to M9. Added the 30 decisions of the 2026-12-11 intake (in Alternatives considered) and the Migrate risks. Joe Gaudet asked for the change.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M0: <code>spec/MIGRATE_VERSION</code>, the schemas in <code>spec/schema/migrate</code>, the vectors in <code>spec/vectors/migrate</code> and the three cores. Change from the plan: <code>paused</code> and <code>failed</code> are a status beside the phase, not phases. The plan file uses camelCase field names, as the flag schema does.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M1: the plan compiler (<code>@benchdog-ts/migrate/compiler</code>), the <code>benchdog migrate init</code>, <code>compile</code> and <code>check</code> commands, and the Rails runtime of the <code>benchdog-migrate</code> gem for PostgreSQL. Decisions in the build: one compiler, in TypeScript, writes the SQL of each statement to <code>benchdog/migrate/&lt;id&gt;.lock.json</code>, and each runtime runs that file. The database evaluates each expression. The runtime keeps the read percent in the ledger. A flag store can replace it with the <code>variant</code> setting. A person attests the reference count, the flag archive and the scaffolding removal. The events have a hash chain.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M2: Django migrations from the compiler, the Django runtime (<code>benchdog_migrate.django</code>) with a Celery task, <code>benchdog migrate lint</code>, and the deploy phases (<code>benchdog:migrate:pre</code> and <code>post</code> for Rails, <code>benchdog_deploy</code> for Django). Decisions in the build: the lint rules read the text of a migration. Benchdog checks that strong_migrations or django-migration-linter is in the app, and does not write their rules again. The comment <code>benchdog:phase post</code> makes a migration post-deploy. The comment <code>benchdog:allow</code> permits a finding. Result of the spike on the ledger guard: the guard of Rails and Django is code of the runtime, so MySQL and SQLite need no SQL form of it. The plain SQL migrator of Phase M5 needs one.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M3: the admin API of Migrate (<code>/benchdog/api/migrate</code>, in the Rails engine and as Django URLs), the Migrations pages of the dashboard, the approval by a second person, the guard of the reads and the <code>load</code> signal. Decisions in the build: an approval has no table of its own. The events <code>request</code>, <code>withdraw</code> and <code>approve</code> in the ledger hold it. The person who asks cannot approve. The guard of the reads runs with the heartbeat. It moves the migration back to <code>verifying</code> when the shadow mismatch rate is above the policy, or when the Observe guard reports harm. The shadow counters start from zero at each entry to <code>verifying</code> and <code>reads_ramping</code>. The <code>on_shadow</code> callback sends the shadow counts to Benchdog Observe.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M4: sync triggers for PostgreSQL, MySQL and SQLite (<code>sync.mode: trigger</code> and <code>sync.triggerNet</code>), the Rails and Django runtimes on SQLite and MySQL, and the full-table diff with rows. Decisions in the build: the triggers do not read the phase. They keep the two sides equal in each direction, and a rule on stale values stops a loop and keeps the backfill safe. The reverse diff passes a row that the forward transform left as it is, because a lossy transform has no exact reverse. A rollback drops the triggers. Not tested here: MySQL has no server in the build container. The MySQL specs run when <code>BENCHDOG_TEST_MYSQL_URL</code> is set.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M6, first part: the shapes <code>move_field</code> and <code>table_rewrite</code> in the compiler (Rails and the SQL migrators) and in the Rails runtime, with tombstones. Decisions in the build: the statements of a plan with two tables have the same names and parameters as a same-table plan, so one runtime runs each shape. A row with the two sides gives each target column the name <code>bdm_new_&lt;column&gt;</code>, because the two tables can have equal column names. A <code>move_field</code> plan does not make target rows: a source row with no target row is not a part of the migration. A <code>table_rewrite</code> plan makes the target table with the key of the source table as a <code>bigint</code>. Its contract step drops the source table. A write of the backfill reads the source row in the same statement, so a deleted row does not come back. The ledger keeps a tombstone for each delete that the dual write sends to the other table. An invariant of a plan with two tables reads the new side only. Not in this part: sync triggers for two tables, Django, and a key that is not a <code>bigint</code>.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M5: the compiler writes migrations for the migrators <code>sql</code>, <code>prisma</code>, <code>drizzle</code>, <code>kysely</code> and <code>alembic</code>. New runtimes: <code>@benchdog-ts/migrate-node</code>, and <code>benchdog_migrate.sqlalchemy</code> in the Python package. Decisions in the build: the contract migration of a SQL migrator starts with a SQL form of the ledger guard. A contract migration in SQL cannot write a ledger event, so the tick of the runtime moves <code>cleanup_merged</code> to <code>contracted</code> when the old columns are gone. Trigger sync is the recommended mode for Node, because Node has no one callback for each write. With app sync the app calls <code>dualWrite</code> in the transaction of each write. The Python runtime has a shared layer, and the Django and SQLAlchemy layers use it. Not done: the spike of the phase filter on Prisma 8 and Drizzle 1.0. The Node runner of SQL files has its own phase filter. Not tested here: MySQL, a generated Prisma client and a real BullMQ worker.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M6, second part: the Node runtime runs <code>move_field</code> and <code>table_rewrite</code>, with <code>dualDelete</code> and tombstones. The Django and SQLAlchemy runtimes do not run a plan with two tables.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M7: the explainer (<code>explainStatement</code> and <code>explainMigration</code> in <code>@benchdog-ts/migrate/compiler</code>), the MCP server <code>@benchdog-ts/migrate-mcp</code> and the skills <code>benchdog-migrate</code> and <code>benchdog-migrate-cleanup</code>. Decisions in the build: a field of an explanation names its source: <code>rule</code>, <code>lint</code> or <code>trace</code>. There is no <code>model</code> source, because the server calls no model. A field is <code>unknown</code> when the statement does not give enough to decide. The locks and the rewrite of a MySQL schema change are <code>unknown</code>. No tool changes a phase or writes to the database of the app. The shadow check runs on PostgreSQL and SQLite. It does not run the reverse transform or the contract migration.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M8: the shape <code>cross_store</code>, from Redis hashes to a SQL table, in the compiler and in the Node runtime. Decisions in the build: only the SQL migrators take this shape. The expand migration makes the target table and an outbox table for each plan. A transform is a mapping of columns or a hook. The plan has no SQL invariants. After the cut over the app writes SQL and an outbox row in one transaction, and a relay writes Redis from the state of the SQL row. The entry to <code>cleanup_merged</code> needs an empty outbox. The command <code>purge-source</code> removes the Redis keys after the contract. No lock spans the two stores: the full diff is the last defence. Not tested here: MySQL and Redis Cluster.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M9, a part: <code>@benchdog-ts/migrate-salesforce</code>, experimental. It has the JWT bearer flow, a Bulk API 2.0 client, the extraction to a SQL table, the destination with an outbox and an External ID upsert, the verify and the throttle signals. The spike on a scratch org did not run: the build had no org. No code ran against Salesforce. The tests use a fake server from the memory of the API, and the README lists each shape to check. The code has no Salesforce limit as a fact: it reads <code>/limits</code>. Not built: the field migration in one org (Metadata API deploys, the Flow or Apex dual write and the marker record). It waits for the spike.</td></tr>
 <tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>ADR-0001: the Observe log search uses a ClickHouse text index on the log body (schema 008). Joe Gaudet chose it over OpenSearch, so ClickHouse stays the only Observe store.</td></tr></tbody>
   </table></div>
 </section>

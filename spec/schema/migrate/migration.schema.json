@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ember-workbench.dev/benchdog/schema/migrate/migration.schema.json",
+  "title": "Ledger row of a migration (Migrate 1)",
+  "type": "object",
+  "required": [
+    "id",
+    "planHash",
+    "specVersion",
+    "shape",
+    "phase",
+    "status",
+    "phaseEnteredAt",
+    "syncMode",
+    "flagKey",
+    "owner"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
+    "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "specVersion": { "type": "integer", "minimum": 1 },
+    "shape": { "enum": ["same_table", "move_field", "table_rewrite", "cross_store"] },
+    "phase": { "$ref": "#/$defs/phase" },
+    "status": { "$ref": "#/$defs/status" },
+    "phaseEnteredAt": { "type": "string", "format": "date-time" },
+    "syncMode": { "enum": ["app", "trigger"] },
+    "flagKey": { "type": "string" },
+    "owner": { "type": "string" },
+    "deadline": { "type": ["string", "null"], "format": "date" },
+    "finalizedBy": { "type": ["string", "null"] },
+    "blockedBy": { "type": ["string", "null"] },
+    "lastAuditHash": { "type": ["string", "null"] }
+  },
+  "$defs": {
+    "phase": {
+      "enum": [
+        "planned",
+        "expanded",
+        "dual_writing",
+        "backfilling",
+        "backfilled",
+        "verifying",
+        "reads_ramping",
+        "cut_over",
+        "soaking",
+        "cleanup_merged",
+        "contracted",
+        "closed",
+        "rolled_back"
+      ]
+    },
+    "status": { "enum": ["active", "paused", "failed"] }
+  }
+}
