@@ -1,5 +1,14 @@
 # @benchdog-ts/dashboard
 
+## 0.9.0
+
+### Minor Changes
+
+- abd5ed6: Add the Migrations pages. The list shows each data migration with its phase, its status, the
+  percent of the reads on the new side and the backfill. The detail page shows the gates of the
+  next phase, the jobs, the checks, the facts and the audit trail. A person can advance, ramp the
+  reads, pause, go back, ask for an approval and approve the request of a different person.
+
 ## 0.8.0
 
 ### Minor Changes

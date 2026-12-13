@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/migrate",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "description": "Stateful schema and data migrations: a plan, a ledger and a phase machine beside the migrator that the app already has.",
   "keywords": [
     "migrations",
