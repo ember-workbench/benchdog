@@ -53,7 +53,7 @@ allowlist, sampling and retention, alert rule, alert channel, source-map release
 ### Grids
 
 Each grid in the dashboard is a Lattice grid (`@ember-lattice/ember` 1.0, from
-[joegaudet/ember-lattice](https://github.com/joegaudet/ember-lattice); guide at
+[joegaudet/ember-lattice](https://github.com/ember-workbench/ember-lattice); guide at
 <https://ember-workbench.dev/ember-lattice/guide/>). A plain `<table>` is not used for data.
 
 - Use the Lattice theme with the Joinery tokens, so the grids match the dashboard.
