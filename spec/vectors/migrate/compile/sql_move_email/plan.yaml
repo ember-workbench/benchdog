@@ -1,0 +1,20 @@
+# Moves users.email to profiles.email. Each profile has the key of its user in user_id.
+id: sql_move_email
+spec: 1
+shape: move_field
+adapter: { migrator: sql, store: postgres }
+source: { table: users, columns: [email] }
+target:
+  table: profiles
+  joinKey: user_id
+  columns:
+    - { name: email, type: string, limit: 320 }
+transform:
+  forward: { columns: { email: "lower(trim(email))" } }
+  reverse: { columns: { email: email } }
+backfill: { batch: 500, runner: cli }
+verify:
+  invariants: ["email = lower(email)"]
+  fullDiff: true
+flag: migrate.sql_move_email
+owner: it's-a-team

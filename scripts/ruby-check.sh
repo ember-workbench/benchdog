@@ -3,7 +3,7 @@
 # gem directory and `pnpm install` at the root (for the contract runs).
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
-for gem in benchdog benchdog-rails benchdog-flipper benchdog-otel benchdog-authz benchdog-sidekiq; do
+for gem in benchdog benchdog-rails benchdog-flipper benchdog-otel benchdog-authz benchdog-sidekiq benchdog-migrate; do
   echo "== ruby/$gem"
   (cd "$root/ruby/$gem" && bundle exec rubocop && bundle exec steep check && bundle exec rspec)
 done

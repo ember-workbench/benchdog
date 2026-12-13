@@ -13,6 +13,9 @@ import {
   findReferences,
   flagKeys,
   codeTelemetry,
+  migrateCompile,
+  migrateInit,
+  migrateLint,
   parsePathMap,
   RAILWAY_CLICKHOUSE_HOST,
   railwaySpec,
@@ -82,6 +85,37 @@ const HELP = `benchdog: the Benchdog command line
       benchdog migrate --sql | railway ssh --service clickhouse -- sh -c 'clickhouse-client
         --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery'
 
+  benchdog migrate init|compile|lint|check: the commands of Benchdog Migrate, for the data
+      migrations of your app. They are not the ClickHouse command above.
+
+  benchdog migrate init [--dir <app>] [--migrator <name>] [--rails-version <7.1>]
+      [--store postgres|mysql|sqlite] [--migrations-dir <path>] [--head <revision>]
+      Rails: writes the migration that makes the ledger tables of Benchdog Migrate.
+      Django: shows how to add the ledger app.
+      The migrators sql, prisma, drizzle, kysely and alembic: writes the ledger migration as
+      SQL for the store. --head is the head revision of Alembic.
+
+  benchdog migrate compile <plan.yaml> [--dir <app>] [--contract] [--model <Model>]
+      [--rails-version <7.1>] [--app <label>] [--app-dir <path>]
+      [--migrations-dir <path>] [--head <revision>]
+      Checks a plan, then writes its files into the app: the expand migration, the manifest
+      (benchdog/migrate/<id>.lock.json) and the cleanup checklist. --contract also writes the
+      post-deploy migration that removes the old columns. Use it only for the cleanup PR.
+      --app and --app-dir are for a Django app that the table name does not show.
+      --migrations-dir is the folder of a SQL, Prisma, Drizzle, Kysely or Alembic app.
+      --head is the head revision of Alembic: the new migration comes after it.
+
+  benchdog migrate lint [--dir <app>] [--migrator rails|django] [--base <git ref>] [--strict]
+      [--run-linters]
+      Checks the migration chain of the app. A data change in a migration is an error. A
+      schema change and a data change in one migration is an error. A removal or a rename
+      that is not a post-deploy migration is an error. The comment "benchdog:allow <code>"
+      permits a finding. --base checks only the migrations that are new after the git ref.
+      It also checks that strong_migrations (Rails) or django-migration-linter (Django) is in
+      the app. --strict makes that an error. --run-linters runs the linter that has a command.
+
+  benchdog migrate check <plan.yaml>
+      Checks a plan against the schema, the plan rules and the expression grammar.
 `
 
 const fail = (message: string): never => {
@@ -429,11 +463,80 @@ async function code(argv: string[]) {
   if (result.code) process.exit(result.code)
 }
 
+async function migratePlans(argv: string[]) {
+  const [sub, ...args] = argv
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      dir: { type: 'string', default: '.' },
+      migrator: { type: 'string' },
+      'rails-version': { type: 'string' },
+      model: { type: 'string' },
+      contract: { type: 'boolean' },
+      app: { type: 'string' },
+      'app-dir': { type: 'string' },
+      base: { type: 'string' },
+      strict: { type: 'boolean' },
+      'run-linters': { type: 'boolean' },
+      store: { type: 'string' },
+      'migrations-dir': { type: 'string' },
+      head: { type: 'string' },
+    },
+  })
+  const dir = resolve(values.dir!)
+  const railsVersion = values['rails-version']
+  let result
+  if (sub === 'init') {
+    result = await migrateInit({
+      dir,
+      ...(values.migrator ? { migrator: values.migrator } : {}),
+      ...(railsVersion ? { railsVersion } : {}),
+      ...(values.store ? { store: values.store } : {}),
+      ...(values['migrations-dir'] ? { migrationsDir: values['migrations-dir'] } : {}),
+      ...(values.head ? { head: values.head } : {}),
+    })
+  } else if (sub === 'lint') {
+    result = await migrateLint({
+      dir,
+      ...(values.migrator ? { migrator: values.migrator } : {}),
+      ...(values.base ? { base: values.base } : {}),
+      ...(values.strict ? { strict: true } : {}),
+      ...(values['run-linters'] ? { runLinters: true } : {}),
+    })
+    if (result.code === 2) fail(result.output.trim())
+  } else if (sub === 'compile' || sub === 'check') {
+    const plan = positionals[0]
+    if (!plan) fail(`migrate ${sub} needs a plan file`)
+    result = await migrateCompile({
+      dir,
+      plan: resolve(plan!),
+      check: sub === 'check',
+      ...(values.contract ? { contract: true } : {}),
+      ...(values.model ? { model: values.model } : {}),
+      ...(railsVersion ? { railsVersion } : {}),
+      ...(values.app ? { app: values.app } : {}),
+      ...(values['app-dir'] ? { appDir: values['app-dir'] } : {}),
+      ...(values['migrations-dir'] ? { migrationsDir: values['migrations-dir'] } : {}),
+      ...(values.head ? { head: values.head } : {}),
+    })
+  } else {
+    return fail('migrate needs a command: init, compile, check or lint')
+  }
+  process.stdout.write(result.output)
+  if (result.code) process.exit(result.code)
+}
+
+// `benchdog migrate` with one of these words is Benchdog Migrate. With flags only, it is the
+// ClickHouse schema of Benchdog Observe.
+const MIGRATE_PLAN_COMMANDS = new Set(['init', 'compile', 'lint', 'check'])
+
 const [command, ...rest] = process.argv.slice(2)
 if (command === 'refs') await refs(rest)
 else if (command === 'audit-verify') await auditVerify(rest)
 else if (command === 'collector-config') collectorConfigCommand(rest)
 else if (command === 'deploy') deploy(rest)
+else if (command === 'migrate' && MIGRATE_PLAN_COMMANDS.has(rest[0] ?? '')) await migratePlans(rest)
 else if (command === 'migrate') await migrateCommand(rest)
 else if (command === 'events') events(rest)
 else if (command === 'sourcemaps') await sourcemaps(rest)

@@ -1,0 +1,73 @@
+{
+  "description": "The capability flags of each store.",
+  "specVersion": 1,
+  "stores": {
+    "postgres": {
+      "transactionalDdl": true,
+      "triggerSync": true,
+      "serverSideTransform": true,
+      "partialBatchSuccess": false,
+      "asyncApply": false,
+      "softDeleteWindowDays": 0,
+      "throttle": [
+        "replication_lag",
+        "lock_waits",
+        "load",
+        "observe_guard",
+        "fixed"
+      ]
+    },
+    "mysql": {
+      "transactionalDdl": false,
+      "triggerSync": true,
+      "serverSideTransform": true,
+      "partialBatchSuccess": false,
+      "asyncApply": false,
+      "softDeleteWindowDays": 0,
+      "throttle": [
+        "replication_lag",
+        "lock_waits",
+        "load",
+        "observe_guard",
+        "fixed"
+      ]
+    },
+    "sqlite": {
+      "transactionalDdl": true,
+      "triggerSync": true,
+      "serverSideTransform": true,
+      "partialBatchSuccess": false,
+      "asyncApply": false,
+      "softDeleteWindowDays": 0,
+      "throttle": [
+        "observe_guard",
+        "fixed"
+      ]
+    },
+    "redis": {
+      "transactionalDdl": false,
+      "triggerSync": false,
+      "serverSideTransform": false,
+      "partialBatchSuccess": false,
+      "asyncApply": false,
+      "softDeleteWindowDays": 0,
+      "throttle": [
+        "observe_guard",
+        "fixed"
+      ]
+    },
+    "salesforce": {
+      "transactionalDdl": false,
+      "triggerSync": true,
+      "serverSideTransform": false,
+      "partialBatchSuccess": true,
+      "asyncApply": true,
+      "softDeleteWindowDays": 15,
+      "throttle": [
+        "api_allocation",
+        "observe_guard",
+        "fixed"
+      ]
+    }
+  }
+}

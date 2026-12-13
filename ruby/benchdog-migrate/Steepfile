@@ -1,0 +1,8 @@
+# frozen_string_literal: true
+
+target :lib do
+  signature "sig"
+  check "lib"
+  # The runtime is ActiveRecord code. The specs in spec/runtime test it against PostgreSQL.
+  ignore "lib/benchdog/migrate/runtime", "lib/benchdog/migrate/rails.rb"
+end

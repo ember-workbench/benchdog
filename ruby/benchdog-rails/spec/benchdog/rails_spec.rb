@@ -29,6 +29,23 @@ RSpec.describe Benchdog::Rails do
     expect(get("/benchdog/api/capabilities").status).to eq(401)
   end
 
+  it "answers 404 for the Migrate API when the app does not have the benchdog-migrate gem" do
+    response = get("/benchdog/api/migrate/migrations", "HTTP_AUTHORIZATION" => "Bearer joe")
+    expect(response.status).to eq(404)
+    expect(JSON.parse(response.body)).to include("code" => "NOT_FOUND")
+  end
+
+  it "mounts the Migrate API of the benchdog-migrate gem" do
+    seen = []
+    app = lambda do |env|
+      seen << env["PATH_INFO"]
+      [200, { "content-type" => "application/json" }, ['{"migrations":[]}']]
+    end
+    stub_const("Benchdog::Migrate::AdminApi", Class.new { define_singleton_method(:for_rails) { app } })
+    response = get("/benchdog/api/migrate/migrations")
+    expect([response.status, response.body, seen]).to eq([200, '{"migrations":[]}', ["/migrations"]])
+  end
+
   it "serves the dashboard files, and adds the slash to the mount path" do
     expect(get("/benchdog/").body).to include("<title>dashboard</title>")
     expect(get("/benchdog").location).to eq("/benchdog/")

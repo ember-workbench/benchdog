@@ -1,0 +1,309 @@
+{
+  "spec": 1,
+  "id": "alembic_mysql_normalize_email",
+  "planHash": "6b519666b27f160c6647d66b13fd602ed8697cc5ee5651eb857b5e4159a17e66",
+  "shape": "same_table",
+  "migrator": "alembic",
+  "store": "mysql",
+  "source": {
+    "table": "users",
+    "key": "id",
+    "columns": [
+      "email"
+    ]
+  },
+  "target": {
+    "table": "users",
+    "key": "id",
+    "columns": [
+      "email_normalized"
+    ]
+  },
+  "forwardHook": null,
+  "reverseHook": null,
+  "sync": {
+    "mode": "trigger",
+    "bulkGuard": "patch",
+    "triggerNet": false
+  },
+  "backfill": {
+    "batch": 500,
+    "minBatch": 100,
+    "maxBatch": 10000,
+    "targetBatchMs": 1000,
+    "sleepMs": 100,
+    "backoffMs": 5000,
+    "throttle": [
+      "fixed"
+    ],
+    "limits": {
+      "replicationLagMs": 5000,
+      "lockWaits": 0,
+      "load": 0.8,
+      "apiRemaining": 0.2
+    },
+    "runner": "cli"
+  },
+  "policy": {
+    "fullDiff": true,
+    "shadowReads": false,
+    "minSamples": 0,
+    "offlineBudget": 0,
+    "shadowRate": 0,
+    "soakHours": 24
+  },
+  "ramp": [
+    100
+  ],
+  "compare": {},
+  "invariants": [
+    {
+      "name": "invariant1",
+      "expr": "email_normalized = lower(email_normalized)"
+    },
+    {
+      "name": "invariant2",
+      "expr": "email_normalized NOT IN ('', 'n/a')"
+    }
+  ],
+  "flag": "migrate.alembic_mysql_normalize_email",
+  "owner": "it's-a-team",
+  "deadline": null,
+  "paramStyle": "format",
+  "statements": {
+    "rangeEndFirst": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT `id` AS k FROM `users` ORDER BY `id` LIMIT %s) AS page",
+      "binds": [
+        "limit"
+      ]
+    },
+    "rangeEnd": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT `id` AS k FROM `users` WHERE `id` > %s ORDER BY `id` LIMIT %s) AS page",
+      "binds": [
+        "lo",
+        "limit"
+      ]
+    },
+    "total": {
+      "sql": "SELECT count(*) AS n FROM `users`",
+      "binds": []
+    },
+    "remaining": {
+      "sql": "SELECT count(*) AS n FROM `users` WHERE `id` > %s",
+      "binds": [
+        "lo"
+      ]
+    },
+    "selectRangeFirst": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` <= %s ORDER BY `id`",
+      "binds": [
+        "hi"
+      ]
+    },
+    "lockRangeFirst": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` <= %s ORDER BY `id` FOR UPDATE",
+      "binds": [
+        "hi"
+      ]
+    },
+    "selectRange": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` > %s AND `id` <= %s ORDER BY `id`",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "lockRange": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` > %s AND `id` <= %s ORDER BY `id` FOR UPDATE",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "selectKey": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` = %s",
+      "binds": [
+        "key"
+      ]
+    },
+    "lockKey": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` = %s FOR UPDATE",
+      "binds": [
+        "key"
+      ]
+    },
+    "writeTarget": {
+      "sql": "UPDATE `users` SET `email_normalized` = %s WHERE `id` = %s",
+      "binds": [
+        "email_normalized",
+        "key"
+      ]
+    },
+    "writeSource": {
+      "sql": "UPDATE `users` SET `email` = %s WHERE `id` = %s",
+      "binds": [
+        "email",
+        "key"
+      ]
+    },
+    "syncForward": {
+      "sql": "UPDATE `users` SET `email_normalized` = lower(trim(`email`)) WHERE `id` = %s",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillForwardFirst": {
+      "sql": "UPDATE `users` SET `email_normalized` = lower(trim(`email`)) WHERE `id` <= %s",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardFirst": {
+      "sql": "SELECT count(*) AS n FROM `users` WHERE `id` <= %s AND ((NOT (`email_normalized` <=> lower(trim(`email`)))))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardRowsFirst": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` <= %s AND ((NOT (`email_normalized` <=> lower(trim(`email`))))) ORDER BY `id`",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardKeysFirst": {
+      "sql": "SELECT `id` AS k FROM `users` WHERE `id` <= %s AND ((NOT (`email_normalized` <=> lower(trim(`email`))))) ORDER BY `id` LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillForward": {
+      "sql": "UPDATE `users` SET `email_normalized` = lower(trim(`email`)) WHERE `id` > %s AND `id` <= %s",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForward": {
+      "sql": "SELECT count(*) AS n FROM `users` WHERE `id` > %s AND `id` <= %s AND ((NOT (`email_normalized` <=> lower(trim(`email`)))))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForwardRows": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` > %s AND `id` <= %s AND ((NOT (`email_normalized` <=> lower(trim(`email`))))) ORDER BY `id`",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForwardKeys": {
+      "sql": "SELECT `id` AS k FROM `users` WHERE `id` > %s AND `id` <= %s AND ((NOT (`email_normalized` <=> lower(trim(`email`))))) ORDER BY `id` LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "syncReverse": {
+      "sql": "UPDATE `users` SET `email` = `email_normalized` WHERE `id` = %s",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillReverseFirst": {
+      "sql": "UPDATE `users` SET `email` = `email_normalized` WHERE `id` <= %s",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseFirst": {
+      "sql": "SELECT count(*) AS n FROM `users` WHERE `id` <= %s AND ((NOT (`email` <=> `email_normalized`)))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseRowsFirst": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` <= %s AND ((NOT (`email` <=> `email_normalized`))) ORDER BY `id`",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseKeysFirst": {
+      "sql": "SELECT `id` AS k FROM `users` WHERE `id` <= %s AND ((NOT (`email` <=> `email_normalized`))) ORDER BY `id` LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillReverse": {
+      "sql": "UPDATE `users` SET `email` = `email_normalized` WHERE `id` > %s AND `id` <= %s",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverse": {
+      "sql": "SELECT count(*) AS n FROM `users` WHERE `id` > %s AND `id` <= %s AND ((NOT (`email` <=> `email_normalized`)))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseRows": {
+      "sql": "SELECT `id`, `email`, `email_normalized` FROM `users` WHERE `id` > %s AND `id` <= %s AND ((NOT (`email` <=> `email_normalized`))) ORDER BY `id`",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseKeys": {
+      "sql": "SELECT `id` AS k FROM `users` WHERE `id` > %s AND `id` <= %s AND ((NOT (`email` <=> `email_normalized`))) ORDER BY `id` LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "invariant1": {
+      "sql": "SELECT count(*) AS n FROM `users` WHERE NOT (`email_normalized` = lower(`email_normalized`))",
+      "binds": []
+    },
+    "invariant1Keys": {
+      "sql": "SELECT `id` AS k FROM `users` WHERE NOT (`email_normalized` = lower(`email_normalized`)) ORDER BY `id` LIMIT 20",
+      "binds": []
+    },
+    "invariant2": {
+      "sql": "SELECT count(*) AS n FROM `users` WHERE NOT (`email_normalized` NOT IN ('', 'n/a'))",
+      "binds": []
+    },
+    "invariant2Keys": {
+      "sql": "SELECT `id` AS k FROM `users` WHERE NOT (`email_normalized` NOT IN ('', 'n/a')) ORDER BY `id` LIMIT 20",
+      "binds": []
+    }
+  },
+  "triggers": {
+    "create": [
+      "CREATE TRIGGER `bdm_alembic_mysql_normalize_email_ins` BEFORE INSERT ON `users` FOR EACH ROW BEGIN IF (`new`.`email` IS NOT NULL) AND (`new`.`email_normalized` IS NULL) THEN SET `new`.`email_normalized` = lower(trim(`new`.`email`)); ELSEIF (`new`.`email_normalized` IS NOT NULL) AND (`new`.`email` IS NULL) THEN SET `new`.`email` = `new`.`email_normalized`; END IF; END",
+      "CREATE TRIGGER `bdm_alembic_mysql_normalize_email_upd` BEFORE UPDATE ON `users` FOR EACH ROW BEGIN IF ((NOT (`new`.`email` <=> `old`.`email`))) AND (NOT ((NOT (`new`.`email_normalized` <=> `old`.`email_normalized`)))) AND ((NOT (`new`.`email` <=> `new`.`email_normalized`))) THEN SET `new`.`email_normalized` = lower(trim(`new`.`email`)); ELSEIF ((NOT (`new`.`email_normalized` <=> `old`.`email_normalized`))) AND (NOT ((NOT (`new`.`email` <=> `old`.`email`)))) AND ((NOT (`new`.`email_normalized` <=> lower(trim(`new`.`email`))))) THEN SET `new`.`email` = `new`.`email_normalized`; END IF; END"
+    ],
+    "drop": [
+      "DROP TRIGGER IF EXISTS `bdm_alembic_mysql_normalize_email_ins`",
+      "DROP TRIGGER IF EXISTS `bdm_alembic_mysql_normalize_email_upd`"
+    ]
+  },
+  "migrations": {
+    "expand": {
+      "version": "20261212082410",
+      "name": "benchdog_alembic_mysql_normalize_email_expand",
+      "file": "alembic/versions/20261212082410_benchdog_alembic_mysql_normalize_email_expand.py"
+    },
+    "contract": {
+      "version": "20261212082413",
+      "name": "benchdog_alembic_mysql_normalize_email_contract",
+      "file": "alembic/versions/20261212082413_benchdog_alembic_mysql_normalize_email_contract.py"
+    }
+  },
+  "host": {
+    "dir": "alembic/versions",
+    "expandAfter": "20261212082335",
+    "contractAfter": "20261212082410"
+  }
+}

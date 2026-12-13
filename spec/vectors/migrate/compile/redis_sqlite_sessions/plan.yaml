@@ -1,0 +1,20 @@
+# Moves the sessions from Redis hashes (session:<id>) to the table sessions.
+id: redis_sqlite_sessions
+spec: 1
+shape: cross_store
+adapter: { migrator: sql, store: sqlite }
+source: { store: redis, table: session, columns: [user_id, data, seen_at] }
+target:
+  table: sessions
+  columns:
+    - { name: user_id, type: string, nullable: false }
+    - { name: data, type: text }
+    - { name: seen_at, type: string }
+transform:
+  forward: { columns: { user_id: user_id, data: data, seen_at: seen_at } }
+  reverse: { columns: { user_id: user_id, data: data, seen_at: seen_at } }
+backfill: { batch: 200, runner: bullmq, throttle: [fixed] }
+verify:
+  fullDiff: true
+flag: migrate.redis_sqlite_sessions
+owner: it's-a-team

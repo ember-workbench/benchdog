@@ -25,6 +25,7 @@
    livery variables (--accent and the three font stacks). Each tint comes from --accent, so one
    colour themes the page. Layout: a paper canvas, one document sheet, a sticky contents rail. */
 :root{
+  --sk-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --paper:#f4f3f0;--surface:#ffffff;--surface-2:#faf9f7;--line:#eceae6;--line-strong:#dcdad5;
   --muted:#5b5b5b;--text:#2e2e2e;--ink:#181818;
   --accent-soft:color-mix(in oklab,var(--accent) 12%,var(--surface));
@@ -94,10 +95,20 @@ body{margin:0;background:var(--paper);color:var(--text);font:400 16px/1.5 var(--
 .sk-group-title{font:600 12px/1.6 var(--font-mono);color:var(--muted);padding:2px var(--space-3)}
 .toc .sk-tree a{display:block;padding:4px var(--space-3);font-size:14px;overflow-wrap:anywhere}
 .toc .sk-tree a.sk-project-link{font-weight:600}
+/* each plan folds: the twist is in the left padding of the plan row (base.js) */
+.toc .sk-project{position:relative}
+.toc .sk-project>a.sk-project-link{padding-left:24px}
+.sk-twist{all:unset;box-sizing:border-box;position:absolute;left:1px;top:3px;width:22px;height:24px;display:grid;place-items:center;color:var(--muted);cursor:pointer;border-radius:var(--radius-sm)}
+.sk-twist:hover{color:var(--ink);background:var(--accent-soft)}
+.sk-twist:focus-visible{box-shadow:var(--focus-ring)}
+.sk-twist::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.sk-twist[aria-expanded="true"]::before{transform:rotate(45deg)}
+@media (prefers-reduced-motion:reduce){.sk-twist::before{transition:none}}
 .sk-project>ul{margin:2px 0 var(--space-2) var(--space-3);padding-left:var(--space-2);border-left:1px solid var(--line)}
 .toc .sk-doc>a{font-size:13px;color:var(--muted)}
 .sk-doc b{font:500 11px/1.4 var(--font-mono);color:var(--accent-ink);margin-right:6px}
 .toc .sk-tree a[aria-current]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.toc .sk-subhead{font-size:12px;color:var(--muted);padding:6px var(--space-3) 2px;list-style:none}
 .sk-sections{margin:2px 0 var(--space-2) var(--space-3);border-left:1px solid var(--line)}
 .toc .sk-sections a{font-size:13px;padding:3px var(--space-3)}
 .theme-toggle,.md-toggle,.md-actions button{font:500 13px/1 var(--font-sans);color:var(--text);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-pill);padding:7px 12px;cursor:pointer;white-space:nowrap}
@@ -228,6 +239,260 @@ img{max-width:100%;height:auto}
 [data-sk-embed] .sk-top,[data-sk-embed] nav.toc{display:none!important}
 [data-sk-embed] .shell{grid-template-columns:minmax(0,1fr);max-width:1080px}
 @media print{.toc,.sk-top,.md-panel,.tabs,.sk-share,.sk-part-link,.sk-toast{display:none}.shell{display:block;padding:0}.sheet{border:0;box-shadow:none;padding:0}body{background:#fff}}
+
+/* ===== The house style, 2026-12: a white page, a grey rail, a serif body and emoji tiles. =====
+   Colour: the accent is for links and controls only; the status colours are for status pills
+   and results only. Density: Airy (default) or Compact (data-density on :root, base.js). */
+:root{
+  --paper:#ffffff;--rail:#f7f7f5;--surface:#ffffff;--surface-2:#f7f7f5;--tile:#f0efec;
+  --line:#ebeae7;--line-strong:#d9d8d4;--muted:#5b5a56;--text:#2f2e2b;--ink:#191917;
+  --fs:17px;--lh:1.7;--sp:1;--measure:60ch;--wide:860px;--motion:150ms;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#191919;--rail:#1f1f1f;--surface:#191919;--surface-2:#222222;--tile:#2b2b2a;
+  --line:#2c2c2c;--line-strong:#3b3b3a;--muted:#a3a29e;--text:#d9d8d4;--ink:#f1f0ec}}
+:root[data-theme="dark"]{
+  --paper:#191919;--rail:#1f1f1f;--surface:#191919;--surface-2:#222222;--tile:#2b2b2a;
+  --line:#2c2c2c;--line-strong:#3b3b3a;--muted:#a3a29e;--text:#d9d8d4;--ink:#f1f0ec}
+:root[data-density="compact"]{--fs:15px;--lh:1.55;--sp:.6;--measure:68ch}
+@media (prefers-reduced-motion:reduce){:root{--motion:0ms}}
+
+body{background:var(--paper)}
+.shell{max-width:none;margin:0;padding:0;gap:0;grid-template-columns:272px minmax(0,1fr)}
+.toc{top:57px;height:calc(100vh - 57px);max-height:none;background:var(--rail);border-right:1px solid var(--line);padding:var(--space-6) var(--space-3)}
+.sk-top{background:var(--paper)}
+.sheet{background:none;border:0;border-radius:0;box-shadow:none;padding:calc(56px*var(--sp)) clamp(16px,5vw,72px) 96px;max-width:calc(var(--wide) + 144px)}
+@media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
+@media (max-width:640px){.sheet{padding:var(--space-6) var(--space-4)}}
+.sheet{margin-inline:auto;width:100%}
+:root[data-align="left"] .sheet{margin-left:0}
+:root[data-align="right"] .sheet{margin-right:0}
+:root[data-width="full"]{--wide:100%}
+:root[data-width="full"] .sheet{max-width:none}
+.sheet section>*{max-width:var(--measure)}
+.sheet section>.wide,.sheet section>figure,.sheet section>.table-wrap,.sheet section>.grid,.sheet section>.tabs,.sheet section>.tab-panel,.sheet section>.stage{max-width:var(--wide)}
+
+/* type: Inter for headings and controls, the serif for reading */
+.sheet{font-size:var(--fs);line-height:var(--lh)}
+.sheet p,.sheet li,.sheet dd,.sheet .lead{font-family:var(--font-serif)}
+.sheet svg p,.sheet svg li,.sheet .mermaid p{font-family:var(--font-sans);margin:0;line-height:1.3}
+.sheet p,.sheet li{margin-bottom:calc(var(--space-4)*var(--sp))}
+.overline{text-transform:none;letter-spacing:0;font-size:14px}
+.sheet h1{font-size:calc(38px - 4px*(1 - var(--sp)));letter-spacing:-.02em;margin:var(--space-2) 0 var(--space-3)}
+.sheet .lead{font-size:calc(var(--fs) + 3px);line-height:1.55;color:var(--ink)}
+.sheet h3{font-size:18px}
+
+/* each section h2 gets one emoji in a soft tile, from this map; no emoji is typed in an h2 */
+.sheet section[id]>h2{display:flex;align-items:center;gap:12px;border-top:0;padding-top:0;margin-top:calc(64px*var(--sp));font-size:24px}
+.sheet section[id]>h2:not([data-state])::before{content:var(--tile-emoji,"\1F4C4");flex:0 0 auto;width:36px;height:36px;border-radius:10px;background:var(--tile);display:grid;place-items:center;font-size:18px;line-height:1}
+#tldr{--tile-emoji:"\1F4A1"}#change,#summary{--tile-emoji:"\1F9ED"}#examples,#screens,#ui{--tile-emoji:"\1F5BC\FE0F"}
+#how{--tile-emoji:"\2699\FE0F"}#release,#rollout{--tile-emoji:"\1F680"}#risks{--tile-emoji:"\26A0\FE0F"}
+#codebase{--tile-emoji:"\1F5C2\FE0F"}#interface{--tile-emoji:"\1F9E9"}#migrations{--tile-emoji:"\1F5C4\FE0F"}#infrastructure{--tile-emoji:"\1F3D7\FE0F"}
+#interview{--tile-emoji:"\1F399\FE0F"}#changelog{--tile-emoji:"\1F4DD"}#glossary{--tile-emoji:"\1F4D6"}#problem,#context{--tile-emoji:"\1F3AF"}
+#goals{--tile-emoji:"\1F3C1"}#customers{--tile-emoji:"\1F465"}#stakeholders{--tile-emoji:"\1F91D"}#users{--tile-emoji:"\1F464"}
+#current-state{--tile-emoji:"\1F4CD"}#proposed{--tile-emoji:"\2728"}#requirements{--tile-emoji:"\2705"}#data-api{--tile-emoji:"\1F50C"}
+#security{--tile-emoji:"\1F512"}#compliance{--tile-emoji:"\1F4DC"}#observability{--tile-emoji:"\1F4C8"}#work-items{--tile-emoji:"\1F9F1"}
+#future-work{--tile-emoji:"\1F52D"}#alternatives,#options{--tile-emoji:"\1F500"}#open-questions{--tile-emoji:"\2753"}
+#drivers{--tile-emoji:"\1F9F2"}#decision{--tile-emoji:"\2696\FE0F"}#consequences{--tile-emoji:"\1F30A"}#confirmation{--tile-emoji:"\2714\FE0F"}
+#before{--tile-emoji:"\1F9F0"}#not-in-video{--tile-emoji:"\270B"}#run{--tile-emoji:"\1F3A5"}#place-hold{--tile-emoji:"\1F4D5"}#check-in{--tile-emoji:"\1F4E5"}#expiry{--tile-emoji:"\23F0"}#safety{--tile-emoji:"\1F6E1\FE0F"}#steps,#tour{--tile-emoji:"\1F3AC"}#checks{--tile-emoji:"\2705"}#coverage{--tile-emoji:"\1F5FA\FE0F"}#tests{--tile-emoji:"\1F9EA"}#results{--tile-emoji:"\1F4CA"}
+
+/* the shared top: the kind, the title, the TL;DR, then status, owner and date in one quiet row */
+.sheet>header .meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-6);border-top:0;padding:0;margin:var(--space-4) 0 0}
+.sheet>header .meta div{display:flex;align-items:baseline;gap:6px}
+.sheet>header .meta dt{text-transform:none;letter-spacing:0;font-size:13px;font-weight:400;color:var(--muted)}
+.sheet>header .meta dd{margin:0;font-family:var(--font-sans);font-size:14px}
+.sheet>header .meta div:not(:has(>dd[data-meta="status"],>dd[data-meta="owner"],>dd[data-meta="date"],>dd[data-meta="updated"])){display:none}
+.sheet>header .meta div:has(>dd[data-meta="status"])>dt{display:none}
+
+/* status: an emoji pill */
+.tag{font-family:var(--font-sans);font-size:12.5px;font-weight:500;padding:2px 10px 2px 8px;background:var(--surface-2);color:var(--text)}
+.tag::before{content:"\270F\FE0F";margin-right:5px}
+[data-status="in-review"] .tag::before,[data-status="proposed"] .tag::before,[data-status="open"] .tag::before{content:"\1F7E1"}
+[data-status="approved"] .tag::before{content:"\1F44D"}
+[data-status="building"] .tag::before{content:"\1F6E0\FE0F"}
+[data-status="planned"] .tag::before{content:"\23F3"}
+[data-status="shipped"] .tag::before,[data-status="accepted"] .tag::before,[data-status="current"] .tag::before{content:"\2705"}
+[data-status="superseded"] .tag::before,[data-status="rejected"] .tag::before,[data-status="deprecated"] .tag::before{content:"\26D4"}
+[data-status="approved"] .tag{background:var(--ok-bg);color:var(--ok)}
+[data-status="pass"] .tag::before{content:"\2705"}[data-status="fail"] .tag::before,[data-status="missing"] .tag::before{content:"\274C"}
+[data-status="suggested"] .tag{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong)}[data-status="suggested"] .tag::before{content:"\1F4A1"}
+[data-status="notrun"] .tag,[data-status="skip"] .tag,[data-status="manual"] .tag{color:var(--muted)}
+[data-status="notrun"] .tag::before,[data-status="skip"] .tag::before{content:"\23F8\FE0F"}[data-status="manual"] .tag::before{content:"\270B"}
+[data-status="custom"] .tag::before{content:"\1F527"}[data-status="missing"] .tag{background:var(--bad-bg);color:var(--bad)}
+
+/* tests: a test block with its pill, its file, its harnesses, the Shiki code and the failure */
+.sk-run{margin-left:auto}
+.sk-test{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--surface)}
+.sk-test[data-status="suggested"]{border-style:dashed;background:transparent}
+.sheet .sk-test-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 6px;font:400 13px/1.5 var(--font-sans)}
+.sk-test-head .sk-run{margin-left:0}
+.sk-test-head code{font:500 12.5px/1.5 var(--font-mono)}
+.sk-test-head .ms{color:var(--muted);margin-left:auto}
+.sheet .sk-harness{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font:400 12.5px/1.6 var(--font-sans);color:var(--muted)}
+.hchip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:0 8px;font:500 12px/1.8 var(--font-mono);color:var(--text);background:var(--surface-2)}
+.hchip small{font:400 11.5px/1.8 var(--font-sans);color:var(--muted)}
+.hchip.custom{border-color:var(--accent)}.hchip.suggested{border-style:dashed;background:transparent}
+.sheet .sk-fail{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--bad-bg);color:var(--bad);font:500 12.5px/1.5 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.sheet pre.shiki{margin:0;padding:10px 0;border-radius:8px;overflow-x:auto;background:var(--surface-2)!important;font:400 12.5px/1.6 var(--font-mono);border:1px solid var(--line)}
+pre.shiki code{display:block;min-width:max-content;background:none;padding:0;font:inherit}
+pre.shiki .line{display:inline-block;min-width:100%;box-sizing:border-box;padding:0 12px 0 14px;border-left:3px solid transparent}
+pre.shiki .line.sk-should{border-left-color:var(--ok);background:var(--ok-bg)}
+:root{--shiki-foreground:#24292e;--shiki-background:transparent;--shiki-token-constant:#005cc5;--shiki-token-string:#032f62;--shiki-token-comment:#6a737d;--shiki-token-keyword:#d73a49;--shiki-token-parameter:#e36209;--shiki-token-function:#6f42c1;--shiki-token-string-expression:#032f62;--shiki-token-punctuation:#24292e;--shiki-token-link:#032f62}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--shiki-foreground:#e1e4e8;--shiki-token-constant:#79b8ff;--shiki-token-string:#9ecbff;--shiki-token-comment:#8b949e;--shiki-token-keyword:#f97583;--shiki-token-parameter:#ffab70;--shiki-token-function:#b392f0;--shiki-token-string-expression:#9ecbff;--shiki-token-punctuation:#e1e4e8;--shiki-token-link:#9ecbff}}
+:root[data-theme="dark"]{--shiki-foreground:#e1e4e8;--shiki-token-constant:#79b8ff;--shiki-token-string:#9ecbff;--shiki-token-comment:#8b949e;--shiki-token-keyword:#f97583;--shiki-token-parameter:#ffab70;--shiki-token-function:#b392f0;--shiki-token-string-expression:#9ecbff;--shiki-token-punctuation:#e1e4e8;--shiki-token-link:#9ecbff}
+.sheet .sk-test-tabs{margin:0 0 6px;gap:4px}
+.sk-test-tabs button{font-size:12.5px;padding:2px 10px}
+.sk-test-def{margin:0 0 8px}
+.sheet .sk-unmatched{margin:4px 0 0;font:400 13px/1.6 var(--font-mono);color:var(--bad)}
+@media print{.sk-test .tab-panel[hidden]{display:block!important}.sk-test-tabs{display:none}}
+.sheet .run-line{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font:400 14px/1.6 var(--font-sans);color:var(--muted)}
+.run-line code{font:500 12.5px var(--font-mono)}
+
+/* callouts: an emoji block with a soft fill */
+.callout{position:relative;border:0;border-radius:10px;background:var(--surface-2);padding:var(--space-3) var(--space-4) var(--space-3) 46px}
+.callout::before{content:"\1F4A1";position:absolute;left:16px;top:var(--space-3);font-size:17px;line-height:var(--lh)}
+.callout.warn{background:var(--warn-bg)}.callout.warn::before{content:"\26A0\FE0F"}
+.callout.bad{background:var(--bad-bg)}.callout.bad::before{content:"\26D4"}
+.callout.ok{background:var(--ok-bg)}.callout.ok::before{content:"\2705"}
+
+/* tables: a box with grid lines */
+.table-wrap{border-radius:10px}
+.sheet table{font-size:calc(var(--fs) - 2px)}
+.sheet th{background:var(--surface-2);text-transform:none;letter-spacing:0}
+.sheet th,.sheet td{border-right:1px solid var(--line)}
+.sheet th:last-child,.sheet td:last-child{border-right:0}
+
+/* a kind index: the page frame, and one row for each page, as on the knowledge base */
+.sk-index>header .filter{margin-top:var(--space-4);width:min(100%,320px)}
+.idx-rows{list-style:none;margin:var(--space-6) 0 0;padding:0;max-width:var(--wide)}
+.idx-row{padding:var(--space-4) 0;border-top:1px solid var(--line)}
+.idx-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3)}
+.idx-head>a{font:600 17px/1.4 var(--font-sans);color:var(--ink);text-decoration:none}
+.idx-head>a:hover{color:var(--accent-strong);text-decoration:underline}
+.idx-sum{margin:var(--space-1) 0 0;max-width:var(--measure)}
+.sheet .idx-meta{margin:var(--space-1) 0 0;font:400 13px/1.5 var(--font-sans);color:var(--muted)}
+.idx-empty{padding:var(--space-8) 0;color:var(--muted)}
+.sk-index .foot{margin-top:var(--space-8);font:400 13px/1.5 var(--font-sans);color:var(--muted)}
+/* folds: a "Show more" link under the one-line summary; the details stays after the h2 */
+.sheet details.more{margin:calc(var(--space-2)*var(--sp)) 0 var(--space-4)}
+.sheet details.more>summary{display:inline-flex;align-items:center;gap:6px;list-style:none;cursor:pointer;font:500 15px/1.5 var(--font-sans);color:var(--accent-strong);border-radius:var(--radius-sm)}
+.sheet details.more>summary::-webkit-details-marker{display:none}
+.sheet details.more>summary::after,.sheet details.endpoint>summary::before{content:"";flex:0 0 auto;width:16px;height:16px;background:currentColor;-webkit-mask:var(--sk-chevron) center/16px no-repeat;mask:var(--sk-chevron) center/16px no-repeat;transition:transform var(--motion)}
+.sheet details.more[open]>summary,.sheet details.more>summary:hover{color:var(--ink)}
+.sheet details.more[open]>summary::after,.sheet details.endpoint[open]>summary::before{transform:rotate(180deg)}
+/* a row (an article with an h3 and a fold): the chevron alone at the end, and the title opens it */
+.sheet article:has(>h3+details.more)>h3{cursor:pointer}
+.sheet article>h3+details.more>summary{font-size:0;gap:0;padding:5px;border-radius:999px;color:var(--muted)}
+.sheet article>h3+details.more>summary:hover,.sheet article>h3+details.more[open]>summary{background:var(--surface-2);color:var(--ink);text-decoration:none}
+.sheet details.more>summary:hover{text-decoration:underline}
+.sheet details.more[open]>:not(summary){animation:sk-in var(--motion) ease-out}
+.sheet details.more>.more-body{padding-top:var(--space-3)}
+/* a section fold: a soft pill opens an inset that is carved into the page (paper is darker than surface in both themes) */
+.sheet details.more:not(h3+*)>summary{gap:var(--space-2);padding:6px var(--space-3) 6px var(--space-4);border-radius:var(--radius-pill);background:color-mix(in oklab,var(--accent) 9%,var(--surface));color:var(--accent-strong);font:500 14px/20px var(--font-sans);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--accent) 16%,var(--surface));transition:background-color var(--motion),color var(--motion),box-shadow var(--motion)}
+.sheet details.more:not(h3+*)>summary::after{width:14px;height:14px;-webkit-mask-size:14px;mask-size:14px;opacity:.8}
+.sheet details.more:not(h3+*)>summary:hover,.sheet details.more:not(h3+*)[open]>summary{text-decoration:none;background:color-mix(in oklab,var(--accent) 16%,var(--surface));color:var(--ink)}
+.sheet details.more:not(h3+*)>summary:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.sheet details.more:not(h3+*)>.more-body{margin:var(--space-3) 0 0;padding:var(--space-4);border-radius:var(--radius-md);background:var(--paper);box-shadow:inset 0 2px 4px color-mix(in oklab,black 9%,transparent),inset 0 0 0 1px color-mix(in oklab,black 7%,transparent)}
+.sheet details.more:not(h3+*)>.more-body>:first-child{margin-top:0}
+.sheet details.more:not(h3+*)>.more-body>:last-child{margin-bottom:0}
+@keyframes sk-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+
+/* the tree: an emoji, then the title; the subheads Plans and Walkthroughs */
+.sk-doc .sk-kind{margin-right:7px;font-size:14px}
+.sk-group-title{font:600 12px/1.6 var(--font-sans)}
+.toc .sk-subhead{font:500 12px/1.4 var(--font-sans);color:var(--muted);padding:10px var(--space-3) 4px}
+.toc .sk-tree a{border-radius:6px}
+.toc .sk-tree a[aria-current]{background:var(--tile);color:var(--ink)}
+
+/* "On this page": a column on the right on a wide screen (base.js) */
+.shell:has(>.sk-onpage){grid-template-columns:272px minmax(0,1fr) 240px}
+.sk-onpage{position:sticky;top:57px;align-self:start;max-height:calc(100vh - 57px);overflow-y:auto;padding:calc(56px*var(--sp)) var(--space-4) var(--space-6) 0;display:flex;flex-direction:column;gap:2px}
+.sk-onpage-title{font:600 12.5px/1.4 var(--font-sans);color:var(--muted);margin:0 0 var(--space-2);padding:0 var(--space-2)}
+.sk-onpage a{display:flex;gap:8px;align-items:baseline;font:400 13.5px/1.4 var(--font-sans);color:var(--muted);text-decoration:none;padding:5px var(--space-2) 5px calc(var(--space-2) + 2px);border-left:2px solid var(--line);transition:color var(--motion),border-color var(--motion),background var(--motion)}
+.sk-onpage a:hover{background:var(--surface-2);color:var(--ink)}
+.sk-onpage a.done{border-left-color:var(--accent);color:var(--text)}
+.sk-onpage a.done::after{content:"✓";margin-left:auto;padding-left:6px;color:var(--accent);font-size:12px}
+.sk-onpage a.on{border-left:4px solid var(--accent);padding-left:var(--space-2);color:var(--ink);font-weight:600}
+.sk-onpage a.on::after{content:none}
+.sk-progress{display:grid;gap:4px;margin:0 0 var(--space-3);padding:0 var(--space-2);font:500 12.5px/1.4 var(--font-sans);color:var(--muted)}
+.sk-read{color:var(--ink);font-weight:600}
+.sk-meter{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.sk-meter::before{content:"";display:block;height:100%;background:var(--accent);transform:scaleX(var(--read,0));transform-origin:left;transition:transform var(--motion)}
+.sk-onpage-top{align-self:start;margin-top:var(--space-3);padding:5px var(--space-2);border:0;background:none;font:400 12.5px/1.4 var(--font-sans);color:var(--muted);cursor:pointer;border-radius:6px}
+.sk-onpage-top:hover{background:var(--surface-2);color:var(--ink)}
+.sk-readbar{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);transform:scaleX(var(--read,0));transform-origin:left;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.sk-meter::before{transition:none}}
+.sk-onpage-emoji{flex:0 0 auto;font-size:13px}
+@media (max-width:1099px){.sk-onpage{display:none}.shell:has(>.sk-onpage){grid-template-columns:272px minmax(0,1fr)}}
+@media (max-width:900px){.shell:has(>.sk-onpage){grid-template-columns:minmax(0,1fr)}}
+[data-sk-embed]:not([data-sk-onpage]) .sk-onpage,[data-sk-embed]:not([data-sk-onpage]) .sk-readbar{display:none}
+[data-sk-embed]:not([data-sk-onpage]) .shell:has(>.sk-onpage){grid-template-columns:minmax(0,1fr)}
+[data-sk-embed][data-sk-onpage] .shell:has(>.sk-onpage){max-width:none;grid-template-columns:minmax(0,1fr) 240px}
+@media (max-width:1099px){[data-sk-embed][data-sk-onpage] .shell:has(>.sk-onpage){grid-template-columns:minmax(0,1fr)}}
+[data-sk-embed] .sk-onpage{top:0;max-height:100vh}
+body>.sk-readbar{position:fixed;top:0;bottom:auto;z-index:30}
+@media print{.sk-onpage,.sk-readbar{display:none}}
+
+/* a callout right under the shared top (the ADR decision, Before you start) */
+.sheet>.callout{max-width:var(--wide);margin:var(--space-8) 0 0}
+
+/* the TL;DR of the shared top: one sentence beside one picture, on each kind that has a picture */
+.tldr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--space-6);align-items:center;max-width:var(--wide)!important;margin:var(--space-6) 0 0}
+.tldr p{font-size:calc(var(--fs) + 3px);line-height:1.5;color:var(--ink);margin:0}
+@media (max-width:760px){.tldr{grid-template-columns:minmax(0,1fr)}}
+/* a small mono chip: a requirement id, a work item id */
+.chip{display:inline-block;font:500 12px/1.6 var(--font-mono);padding:0 6px;border-radius:var(--radius-sm);background:var(--tile);color:var(--ink);text-decoration:none;white-space:nowrap}
+a.chip:hover{background:var(--line-strong)}
+
+/* the feature toolbar: the documents of this feature, under the shared top (base.js) */
+.sk-feature{display:flex;align-items:center;gap:8px;margin:var(--space-6) 0 0;max-width:var(--wide)}
+.sk-feature-list{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.sk-feature[data-collapsed="true"] .sk-feature-list{display:none}
+.sk-feature a{display:inline-flex;align-items:center;gap:6px;font:500 14px/1 var(--font-sans);padding:7px 11px;border-radius:99px;border:1px solid var(--line-strong);background:var(--paper);color:var(--ink);text-decoration:none;transition:border-color var(--motion),background var(--motion)}
+.sk-feature a:hover{border-color:var(--accent);background:var(--surface-2)}
+.sk-feature a[aria-current="page"]{background:var(--tile);border-color:var(--tile)}
+.sk-feature a .tag{font-size:11.5px;padding:1px 7px 1px 5px}
+.sk-feature .sk-kind{font-size:14px}
+.sk-feature-toggle{flex:0 0 auto;font:500 13px/1 var(--font-sans);border:0;background:none;color:var(--muted);padding:7px 8px;border-radius:6px;cursor:pointer}
+.sk-feature-toggle:hover{background:var(--surface-2);color:var(--ink)}
+.sk-feature[data-collapsed="true"] .sk-feature-toggle{border:1px solid var(--line-strong);border-radius:99px;color:var(--ink);padding:7px 11px}
+@media print{.sk-feature{display:none}}
+
+/* the density switch, in the shared top of each page (base.js) */
+.sk-modes{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.sk-mode{display:inline-flex;gap:1px}
+.sk-mode+.sk-mode{margin-left:3px;padding-left:4px;border-left:1px solid var(--line)}
+.sk-modes button{display:inline-grid;place-items:center;width:30px;height:26px;border:0;border-radius:999px;background:none;color:var(--muted);cursor:pointer;transition:background var(--motion),color var(--motion)}
+.sk-modes button:hover{color:var(--ink);background:var(--surface-2)}
+.sk-modes button[aria-pressed="true"]{background:var(--tile);color:var(--ink)}
+.sk-modes button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+:root[data-width="full"] .sk-mode[data-attr="align"]{opacity:.45;pointer-events:none}
+@media (max-width:900px){.sk-mode[data-attr="align"],.sk-mode[data-attr="width"]{display:none}}
+[data-sk-embed][data-sk-onpage] main.sheet>header .sk-share{display:none}
+.sk-density{display:inline-flex;gap:2px;padding:3px;border-radius:8px;background:var(--surface-2);margin-top:var(--space-4)}
+.sk-density button{font:500 13px/1 var(--font-sans);border:0;background:none;color:var(--text);padding:7px 12px;border-radius:6px;cursor:pointer;transition:background var(--motion)}
+.sk-density button[aria-pressed="true"]{background:var(--paper);color:var(--ink);box-shadow:var(--shadow-subtle)}
+:root[data-density="compact"] .sheet img.shot{max-width:min(100%,520px)}
+
+/* the showcase: a picture opens large (base.js) */
+.sheet img.shot{cursor:zoom-in;border-radius:10px;border:1px solid var(--line)}
+.sk-showcase{border:0;padding:0;background:none;max-width:96vw;max-height:94vh}
+.sk-showcase::backdrop{background:rgba(10,10,10,.72)}
+.sk-showcase[open]{animation:sk-in var(--motion) ease-out}
+.sk-showcase img{display:block;max-width:96vw;max-height:88vh;border-radius:10px}
+.sk-showcase p{margin:8px 0 0;color:#f1f0ec;font:400 14px/1.4 var(--font-sans);text-align:center}
+.sk-showcase button{position:absolute;top:8px;right:8px;font:600 13px/1 var(--font-sans);padding:8px 10px;border-radius:8px;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+
+@media print{
+  .toc,.sk-modes,.sk-top,.sk-readbar{display:none!important}
+  .shell{display:block}
+  .sheet{padding:0;max-width:none}
+  :root{--fs:11.5px;--lh:1.45;--sp:.5}
+  .sheet details.more:not([open]){display:none}
+  .sheet h1{font-size:22px;margin:2px 0 6px}
+  .sheet .lead{font-size:13px}
+  .sheet th,.sheet td{padding:3px 8px}
+}
 
 /* PRD and ADR styles. `skillsaw prd build` and `skillsaw adr build` inline this file after base.css.
    It has only the parts that base.css does not have. Colour comes from the base variables, so the
@@ -377,8 +642,6 @@ table.options tr.do-nothing td{color:var(--muted)}
 details.endpoint{border:1px solid var(--line-strong);border-radius:var(--radius-md);margin:0 0 var(--space-2);scroll-margin-top:var(--space-6)}
 details.endpoint>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2) var(--space-3);padding:var(--space-3) var(--space-4);cursor:pointer;list-style:none}
 details.endpoint>summary::-webkit-details-marker{display:none}
-details.endpoint>summary::before{content:"▸";color:var(--muted);transition:transform .15s}
-details.endpoint[open]>summary::before{transform:rotate(90deg)}
 details.endpoint>summary:focus-visible{outline:none;box-shadow:var(--focus-ring);border-radius:var(--radius-md)}
 details.endpoint .method{font:600 12px/1.5 var(--font-mono);padding:1px 8px;border-radius:var(--radius-sm);background:var(--line);color:var(--text)}
 details.endpoint[data-change="added"] .method{background:var(--ok-bg);color:var(--ok)}
@@ -410,6 +673,72 @@ table.interview td:first-child{color:var(--ink)}
 ul.assumptions li::marker{color:var(--accent-strong)}
 @media print{figure.uml .uml-bar,.uml-hint{display:none}}
 .decision .review[data-state="in-review"]::before{content:"In review";display:inline-block;font:600 11px/1.5 var(--font-sans);text-transform:uppercase;letter-spacing:.06em;background:var(--info-bg);color:var(--info);border-radius:var(--radius-pill);padding:0 8px;margin-right:var(--space-2)}
+
+/* ===== The house style, 2026-12 (PRD): rows, chips and pills. The accent is for links and controls only. ===== */
+.tldr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--space-6);align-items:center;max-width:var(--wide)!important;margin:var(--space-6) 0 0}
+.tldr p{font-size:calc(var(--fs) + 3px);line-height:1.5;color:var(--ink);margin:0}
+@media (max-width:760px){.tldr{grid-template-columns:minmax(0,1fr)}}
+.chip{display:inline-block;font:500 12.5px/1.6 var(--font-sans);padding:1px 10px;border-radius:var(--radius-pill);background:var(--tile);color:var(--ink);text-decoration:none;white-space:nowrap}
+a.chip{color:var(--accent-strong)}
+a.chip:hover{text-decoration:underline}
+table.sum th{width:8em;text-align:left;vertical-align:top;font-family:var(--font-sans);font-weight:600;color:var(--ink)}
+/* neutral marks: ids are mono chips, Gherkin words are ink */
+.req-id,.future-id,.decision-id,.work-id{font:500 12px/1.6 var(--font-mono);background:var(--tile);color:var(--ink);padding:1px 7px;border-radius:var(--radius-sm);margin-right:10px}
+.ac b{color:var(--ink)}
+.screen-state[data-state="proposed"]::before{color:var(--muted)}
+table.options tr.chosen td{background:var(--tile)}
+table.options tr.chosen td:first-child{box-shadow:none}
+table.options tr.chosen td:first-child::after{background:var(--tile);color:var(--ink)}
+.req:target,.work:target,.future:target,.decision:target{border-color:var(--line-strong);box-shadow:none;background:var(--surface-2)}
+/* requirements, work items, future work and decisions: one row each, with a "Show more" fold */
+.sheet article.req,.sheet article.work,.sheet article.future,.sheet article.decision{position:relative;margin:0;padding:10px 44px 10px 0;border:0;border-top:1px solid var(--line);border-radius:0;max-width:var(--wide)}
+
+.sheet article.req>h3,.sheet article.work>h3,.sheet article.future>h3,.sheet article.decision>h3,.later-rows li{display:flex;align-items:baseline;gap:0;margin:0;font:500 16px/1.5 var(--font-sans);color:var(--ink)}
+.sheet article.req>h3::before,.later-rows li::before{content:"\1F7E2";flex:0 0 auto;width:28px;font-size:13px}
+.later-rows li::before{content:"\26AA"}
+.later-rows{list-style:none;padding:0;margin:0;max-width:var(--wide)}
+.later-rows li{padding:8px 0;border-top:1px solid var(--line)}
+.later-rows small{margin-left:auto;padding-left:12px;color:var(--muted);font-size:13px;white-space:nowrap}
+.sheet article:is(.req,.work,.future,.decision)>details.more{margin:0}
+.sheet article:is(.req,.work,.future,.decision)>details.more>summary{position:absolute;right:0;top:7px}
+.sheet article:is(.req,.work,.future,.decision)>details.more>.more-body{padding:var(--space-2) 0 var(--space-2) 28px}
+.sheet article.work>h3 [data-status],.sheet article.work>h3 .pts{margin-left:12px;font-weight:400}
+.sheet article.work>h3 .pts{color:var(--muted);font-size:13px}
+.sheet article.work>h3::before{content:none}
+.sheet article.work>.facts{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.work-meta{border-top:0;padding-top:0}
+.reqs-head{font:600 15px/1.5 var(--font-sans);color:var(--muted);margin:var(--space-6) 0 var(--space-1)}
+p.legend{font-family:var(--font-sans)!important;font-size:14px;color:var(--muted)}
+/* open questions: a short list with the owner and the date */
+ul.questions{padding-left:20px}
+ul.questions .who{display:block;font:400 13px/1.5 var(--font-sans);color:var(--muted)}
+@media print{
+  .tldr{grid-template-columns:1fr 1.1fr;gap:12px;margin-top:6px}
+  .sheet article.req,.sheet article.work{padding:2px 0}
+  .sheet article.req>h3,.sheet article.work>h3,.later-rows li{font-size:11px}
+  .sheet section[id]>h2{margin:10px 0 4px;font-size:15px}
+  .sheet section[id]>h2::before{width:22px;height:22px;font-size:12px}
+  .sheet li{margin-bottom:2px}
+  .sheet p{margin-bottom:5px}
+  .foot{display:none}
+}
+.sheet article .req-id,.sheet article .work-id,.later-rows .req-id{min-width:5.2em;text-align:center}
+.sheet article.work>.facts{font-family:var(--font-sans)}
+/* Mermaid measures its labels in the sans font; the serif body font of the base must not reach them */
+.sheet .uml-view :is(p,li,dd,span,div){font-family:var(--font-sans);margin:0;line-height:1.5}
+.sheet article.decision[data-kind]::before{float:none;position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);padding:0;border:0}
+/* base change wanted: the house style sets the rail column after the narrow-screen rule of the base, so a phone keeps a 272px column */
+@media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.sheet article.req,.sheet article.work,.sheet article.future,.sheet article.decision{padding-right:0}.sheet article:is(.req,.work,.future,.decision)>details.more>summary{position:static}.sheet article:is(.req,.work,.future,.decision)>details.more>.more-body{padding-left:0}}
+@media print{
+  .sheet article.req,.sheet article.work{padding:0;border-top-color:var(--line)}
+  .sheet article.req>h3,.sheet article.work>h3,.later-rows li{font-size:10.5px;line-height:1.35}
+  .sheet article .req-id,.sheet article .work-id{font-size:9.5px;padding:0 4px;min-width:4.6em}
+  .sheet article.req>h3::before{width:18px;font-size:9px}
+  .sheet article.work>.facts,p.legend,:root:has(meta[name="prd:version"]) :is(#interview,#changelog){display:none}
+  .reqs-head{margin:6px 0 2px;font-size:12px}
+  .callout{padding:4px 8px 4px 32px}.callout::before{left:10px;top:4px}
+}
 </style><!-- /skillsaw:style --><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li><li><a href="https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#group-plan">Plan</a></li><li><span aria-current="page">Benchdog: plan</span></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"prd/2026-12-01-benchdog-plan","kb":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"#","status":"Building","state":"building"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html","status":"Shipped","state":"shipped"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html","status":"Draft","state":"draft"}]},{"title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html","status":"Draft","state":"draft"}]}]},{"title":"Dashboard","projects":[{"title":"Console workspace","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-07-console-workspace","docs":[{"key":"prd/2026-12-07-console-workspace","label":"PRD","title":"Console workspace","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html","status":"Approved","state":"approved"},{"key":"prd/2026-12-09-console-api-data","label":"PRD","title":"Console API data","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html","status":"Draft","state":"draft"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"prd/2026-12-01-benchdog-plan","title":"Benchdog: plan","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html"}]}</script><!-- /skillsaw:crumbs -->
 
 <div class="shell">
@@ -424,7 +753,7 @@ ul.assumptions li::marker{color:var(--accent-strong)}
     <div><dt>Status</dt><dd data-meta="status" data-status="building"><span class="tag">Building</span></dd></div>
     <div><dt>Owner</dt><dd data-meta="owner">Joe Gaudet</dd></div>
     <div><dt>Created</dt><dd data-meta="created"><time>2026-12-01</time></dd></div>
-    <div><dt>Updated</dt><dd data-meta="updated"><time>2026-12-03</time></dd></div>
+    <div><dt>Updated</dt><dd data-meta="updated"><time>2026-12-11</time></dd></div>
     <div><dt>One-pager</dt><dd data-meta="one-pager">None</dd></div>
     <div><dt>Related</dt><dd data-meta="related">None</dd></div>
   </dl>
@@ -626,6 +955,199 @@ wrong state. The worker only writes the change and its audit entry.</p>
 <code>&lt;script type=&quot;application/json&quot;&gt;</code> tag) or serves it at <code>GET /benchdog/client</code>. A flag is visible
 to clients only when it has the <code>client</code> tag. The vanilla client reads the payload and can listen
 for SSE updates. The Ember, React, Vue and Svelte packages use the vanilla client.</p>
+<h3 id="md-benchdog-migrate">Benchdog Migrate</h3>
+<p>Migrate is the fifth part of Benchdog. It moves a field or a table to a new form while the app
+runs. It adds state and control to the migrator that the app already has. It does not replace
+that migrator. The research is in the report &quot;Stateful schema and data migration tool&quot;
+(2026-12-11). The 30 decisions are in Alternatives considered.</p>
+<h4 id="md-migrate-what-it-is">What it is</h4>
+<ul>
+<li><strong>A plan file.</strong> One YAML or JSON file for each migration, in the app repo. A JSON Schema in
+<code>spec/schema</code> validates it. It names the shape, the source, the target, the transform, the sync mode,
+the backfill settings, the checks, the flag, the owner and the deadline.</li>
+<li><strong>A compiler.</strong> The CLI reads the plan and writes native migrations for Rails, Django,
+Prisma, Drizzle, Kysely, Alembic and plain SQL. It also writes the dual-write code or the
+trigger, the backfill job and the check queries. The framework migrator applies the migrations. Its table stays the source
+of truth for DDL.</li>
+<li><strong>A ledger.</strong> Tables in the app database hold the phase, the jobs, the checks, the writers
+and the events of each migration.</li>
+<li><strong>A phase machine.</strong> A person moves a migration forward. Automation only moves it back to a
+safe state.</li>
+</ul>
+<p>Schema changes stay native migrations. Data changes are jobs in the ledger, and the backfill
+runner runs them. They do not run in <code>db:migrate</code> or <code>manage.py migrate</code>. A migration that
+mixes DDL and data fails CI, unless an annotation gives a reason.</p>
+<h4 id="md-migrate-plan-file">Plan file</h4>
+<pre><code># benchdog/migrate/2026_12_split_customer_name.plan.yaml
+id: split_customer_name
+spec: 1
+shape: same_table            # same_table | move_field | table_rewrite | cross_store
+adapter: { migrator: rails, store: postgres }
+source: { table: customers, columns: [name], key: id }
+target:
+  table: customers
+  columns:
+    - { name: first_name, type: text, nullable: true }
+    - { name: last_name,  type: text, nullable: true }
+transform:
+  forward: { hook: Customers::SplitName }      # or { columns: { first_name: &quot;lower(name)&quot; } }
+  reverse: { columns: { name: &quot;first_name || ' ' || last_name&quot; } }
+sync: { mode: app, bulkGuard: patch, triggerNet: false }   # mode: app | trigger
+backfill: { batch: 1000, runner: sidekiq, throttle: [replication_lag, lock_waits, observe_guard, fixed] }
+verify:
+  invariants: [&quot;first_name IS NOT NULL OR name IS NULL&quot;]
+  fullDiff: true
+  shadowReads: { ramp: [1, 10, 50, 100] }
+  mismatchBudget: { offline: 0 }
+flag: migrate.split_customer_name
+owner: team-billing
+deadline: 2027-02-01
+</code></pre>
+<ul>
+<li>The plan has no raw SQL operation. A transform is an expression from a closed grammar, or the
+name of a hook in the host code. The hook is the only escape.</li>
+<li>An expression can run in a trigger, in a one-statement backfill and in an invariant. A hook
+runs only in app code, so a plan with a hook cannot use trigger sync.</li>
+<li>The validator refuses a plan that the capability flags of its adapters do not allow.</li>
+<li>The mismatch budget, the soak time and the ramp are plan fields with safe defaults. No source
+gives an industry number.</li>
+</ul>
+<h4 id="md-migrate-adapters">Adapters</h4>
+<p>There are two kinds. Each one declares capability flags, because the targets are not the same.</p>
+<ul>
+<li><strong>Migrator adapter:</strong> <code>info</code>, <code>list</code>, <code>plan</code>, <code>apply</code>, <code>generate</code>, and the optional <code>revert</code>,
+<code>mark_applied</code> and <code>emit_sql</code>. It is a small shim in the host runtime that prints JSON.</li>
+<li><strong>Store adapter:</strong> <code>introspect</code>, <code>statistics</code>, <code>read_batch</code>, <code>write_batch</code>, <code>checkpoint</code>,
+<code>install_sync</code>, <code>throttle_signals</code>, <code>verify</code>, <code>contract</code>. PostgreSQL, MySQL, SQLite, Redis
+(source only) and Salesforce are store adapters.</li>
+<li><strong>Flags:</strong> <code>transactional_ddl</code>, <code>native_applied_ledger</code>, <code>emit_sql</code>, <code>phase_filter</code>,
+<code>trigger_sync</code>, <code>server_side_transform</code>, <code>partial_batch_success</code>, <code>throttle</code>,
+<code>in_place_type_change</code>, <code>soft_delete_window_days</code>, <code>write_side_effects</code>, <code>async_apply</code>.</li>
+</ul>
+<h4 id="md-migrate-phases">Phases</h4>
+<div class="table-wrap"><table>
+<thead><tr><th>Phase</th><th>Writes</th><th>Reads</th><th>Gate to enter</th><th>Way back</th></tr></thead>
+<tbody>
+<tr><td><code>planned</code></td><td>old</td><td>old</td><td>Schema valid, lint clean, shadow apply passed</td><td>Delete the plan</td></tr>
+<tr><td><code>expanded</code></td><td>old</td><td>old</td><td>The framework table shows the expand migration</td><td>Framework down migration</td></tr>
+<tr><td><code>dual_writing</code></td><td>old, then new</td><td>old</td><td>Each writer reports the dual-write build</td><td>Stop the sync, drop the new field</td></tr>
+<tr><td><code>backfilling</code></td><td>both</td><td>old</td><td>Dual-write is on for all writers</td><td>Pause or cancel the job</td></tr>
+<tr><td><code>backfilled</code></td><td>both</td><td>old</td><td>All jobs succeeded</td><td>Same</td></tr>
+<tr><td><code>verifying</code></td><td>both</td><td>old, shadow new</td><td>Backfill finalized: no rows remain</td><td>Same</td></tr>
+<tr><td><code>reads_ramping</code></td><td>both</td><td>new for the ramp</td><td>No offline mismatch; shadow mismatch at the noise floor</td><td>Flag back to old (automatic on a guard)</td></tr>
+<tr><td><code>cut_over</code></td><td>new, then old</td><td>new</td><td>Reads at 100%; approval by a second person</td><td>Flag back; old is current</td></tr>
+<tr><td><code>soaking</code></td><td>new, then old</td><td>new</td><td>Reverse check runs</td><td>Same</td></tr>
+<tr><td><code>cleanup_merged</code></td><td>new</td><td>new</td><td>Reference scan clean; approval; cleanup PR deployed</td><td>None without a restore</td></tr>
+<tr><td><code>contracted</code></td><td>new</td><td>new</td><td>Post-deploy drop applied, with the ledger guard</td><td>Backup only</td></tr>
+<tr><td><code>closed</code></td><td>new</td><td>new</td><td>Flag archived, scaffolding removed</td><td>None</td></tr>
+</tbody></table></div>
+<p>The second end state is <code>rolled_back</code>. Each migration also has a status: <code>active</code>,
+<code>paused</code> or <code>failed</code>. The status does not change what the app writes or reads. A migration
+that is not active cannot move forward.</p>
+<p>Automation can take a forward edge only when the edge does not change what the app reads or
+writes. These edges enter <code>backfilled</code>, <code>soaking</code>, <code>contracted</code> and <code>closed</code>. Automation
+can also take each edge back.</p>
+<ul>
+<li><strong>Write mode has no ramp.</strong> Dual-write is on for all writers before the backfill starts. Only
+the read path has a ramp.</li>
+<li><strong>The ledger owns the phase.</strong> The managed flag is a variant flag over the read modes (<code>old</code>,
+<code>shadow</code>, <code>new</code>). If the flag store is not available, the runtime reads old and writes both.</li>
+<li><strong>Cutover is manual.</strong> A person advances each phase. The rollout guards
+(<code>packages/core/src/guards.ts</code>) move reads back to old when the mismatch rate goes up.</li>
+<li><strong>Deploy phases.</strong> Expand migrations are pre-deploy. Contract migrations are post-deploy.
+Each contract migration starts with a guard that reads the ledger and fails in the wrong
+phase. This works on migrators that apply all pending files (Prisma, Drizzle).</li>
+</ul>
+<h4 id="md-migrate-ledger">Ledger</h4>
+<pre><code>benchdog_migrations           id, plan_hash, spec_version, shape, phase, phase_entered_at, sync_mode,
+                              flag_key, owner, deadline, finalized_by, blocked_by, last_audit_hash
+benchdog_migration_jobs       id, migration_id, kind, status, cursor, batch_size, rows_total, rows_done,
+                              attempts, throttle_reason, last_error, started_at, finished_at
+benchdog_migration_checks     id, migration_id, kind, rows_compared, mismatches, sample_keys, ran_at
+benchdog_migration_writers    migration_id, service, build, dual_write_ready, last_seen_at
+benchdog_migration_events     id, migration_id, from_phase, to_phase, actor, approval_id, reason, at
+benchdog_migration_tombstones migration_id, key, deleted_at
+</code></pre>
+<p>The ledger tables come as a generated native migration. The approval is for the plan hash, so
+the plan that a person reviewed is the plan that runs. v1 has one writer row for each app. The
+gate &quot;all writers ready&quot; is a query, so more services can join later.</p>
+<h4 id="md-migrate-mechanics">Mechanics</h4>
+<ul>
+<li><strong>Dual-write.</strong> The default is an ORM hook from the SDK, in the same transaction. A plan can
+select a database trigger. For writes that skip the hooks (<code>update_all</code>, <code>QuerySet.update</code>, raw
+SQL) there are four layers: a static scan, patches on the bulk APIs, an optional trigger, and
+the continuous check.</li>
+<li><strong>Backfill.</strong> Keyset batches, outside a long transaction, idempotent, with a checkpoint. Live
+writes always win over backfill writes. An explicit marker shows rows that are not migrated.
+Tombstones stop the return of deleted rows. The job does not import app models. The host job
+system runs it (Sidekiq, Celery, a Node queue), and a CLI loop is the fallback.</li>
+<li><strong>Throttle.</strong> Replication lag, database load and lock waits, an Observe guardrail, and a fixed
+batch and sleep.</li>
+<li><strong>Verify.</strong> A full-table diff, shadow reads on live traffic (with a noise floor from a
+control run), SQL invariants, and a mismatch counter on each write. The counter runs in the
+reverse direction after the cutover.</li>
+<li><strong>Rollback.</strong> After the cutover, the old field still gets writes. Reads can go back with no
+data loss until the cleanup deploy.</li>
+<li><strong>Cleanup.</strong> An agent skill removes the dual-write code and the old references, adds the
+ignore-column change and the guarded post-deploy drop, and opens a PR. A second small PR
+removes the ignore line and archives the flag. The skill does not merge its own PR.</li>
+<li><strong>Lint.</strong> The CLI runs strong_migrations, Squawk and django-migration-linter and gives one
+format for the findings. Benchdog has its own rules only for the expand and contract order.</li>
+</ul>
+<h4 id="md-migrate-llm">Explain and generate</h4>
+<ul>
+<li>The LLM explains a migration and proposes a plan. The compiler writes the migrations. The LLM
+does not write the SQL that runs.</li>
+<li>Delivery is a skill in <code>@benchdog-ts/skills</code> and an MCP server for the coding agent of the
+user. The tool holds no API key.</li>
+<li>The context is the schema and the statistics. Row data does not go to the model.</li>
+<li>The check of a proposed plan: JSON Schema, a check against the schema snapshot, compile,
+lint, then up, down and up on a throwaway database with fixture rows. The backfill runs two
+times to test that it is idempotent.</li>
+<li>The MCP tools are <code>inspect_schema</code>, <code>statistics</code>, <code>lint</code>, <code>explain</code>, <code>propose_plan</code>, <code>compile</code>
+and <code>shadow_apply</code>. The server holds no credential that can change a database that is not
+the shadow. Phase changes stay in the dashboard and the CLI.</li>
+<li>An explanation is a typed record for each statement: locks, rewrite, reversibility, data-loss
+risk, N-1 compatibility and findings. Each field says where it comes from: a trace, a lint
+rule or the model.</li>
+</ul>
+<h4 id="md-migrate-salesforce">Salesforce</h4>
+<p>Salesforce is a store adapter in three modes: a field migration in one org, a destination for
+app data, and a source for extraction.</p>
+<ul>
+<li>Schema: Metadata API deploys through the <code>sf</code> CLI (validate, then quick deploy). Deletes use a
+destructive manifest. Salesforce has no migration table, so the ledger holds the applied
+state. An in-org migration also keeps a marker record in the org, because a sandbox refresh
+makes an external ledger wrong.</li>
+<li>Dual-write: a before-save record-triggered Flow or an Apex trigger.</li>
+<li>Backfill and extraction: Bulk API 2.0. A batch can succeed in part, so the checkpoint is the
+job and its failed results. Sort by parent to prevent row-lock errors. The throttle signals
+are the API allocations that remain and the error mix.</li>
+<li>Destination: an External ID field holds the app key, and a Bulk upsert makes the load
+idempotent. Writes go through an outbox.</li>
+<li>Verify: extract the two fields and compare them off the platform.</li>
+<li>Contract: a field delete is a soft delete for 15 days.</li>
+<li>Auth: the JWT bearer flow with an External Client App. Sandboxes come first.</li>
+</ul>
+<p>The official Salesforce hosts were not readable during the research. Check each limit against
+the live page or the <code>/limits</code> endpoint of the org before the code uses it.</p>
+<h4 id="md-migrate-reuse">What Migrate uses from Benchdog</h4>
+<ul>
+<li>Flags: one managed flag for each migration controls the read ramp.</li>
+<li>Approvals: for the cutover and for the cleanup.</li>
+<li>Audit log: each phase change. <code>last_audit_hash</code> in the ledger ties the two.</li>
+<li>Rollout guards: the mismatch rate is the guarded metric.</li>
+<li>Observe: the mismatch counter, the backfill rate, the throttle reasons and the alerts.</li>
+<li>Authz: who can advance, pause, approve and roll back.</li>
+<li>Spec and vectors: <code>spec/MIGRATE_VERSION</code>, the plan schema, and vectors for transitions and
+behaviour. The TypeScript, Ruby and Python cores pass them.</li>
+<li>CLI: the compiler. <code>benchdog refs</code> also finds references to the old column.</li>
+<li>Dashboard: full control in v1 (advance, pause, approve, roll back).</li>
+</ul>
+<p>The compiler is in the TypeScript CLI only, with golden-file vectors for each framework. The
+three cores share the vectors for the logic that runs in the host. This is a reading of
+decision 5 that Joe must confirm. The Sidekiq and Celery packages carry the Authz principal
+today. They are not job runners, so the backfill runner is new code in each language.</p>
 <h3 id="md-target-layout">Target layout</h3>
 <pre><code>benchdog/
   spec/                      SPEC.md, schema/*.json, openapi.yaml, vectors/{eval,bucket,audit,admin-api}
@@ -655,10 +1177,14 @@ for SSE updates. The Ember, React, Vue and Svelte packages use the vanilla clien
     replay                   rrweb recorder, lazy-loaded (Observe)
     otel                     OTel SDK layer for the Node hosts and BullMQ (Observe)
     stats                    experiment statistics (Observe, server only)
+    migrate                  plan schema, phase machine, compiler, ledger store, runtime (Migrate)
+    migrate-mcp              MCP server: inspect, lint, explain, propose, compile, shadow apply (Migrate)
+    migrate-salesforce       Salesforce store adapter (Migrate)
   ruby/                      gems: benchdog, benchdog-rails, benchdog-sidekiq, benchdog-redis,
-                             benchdog-flipper, benchdog-otel (Observe)
+                             benchdog-flipper, benchdog-otel (Observe), benchdog-migrate (Migrate)
   python/                    packages: benchdog, benchdog-django, benchdog-fastapi, benchdog-flask,
-                             benchdog-celery, benchdog-redis, benchdog-waffle, benchdog-otel
+                             benchdog-celery, benchdog-redis, benchdog-waffle, benchdog-otel,
+                             benchdog-migrate (Migrate; Django and Alembic shims)
   collector/                 OTel Collector config, ClickHouse schema, docker compose (Observe)
   docs/site/                 marketing site (static, as the siblings)
   docs-app/                  the guide (Ember), with a live dashboard on an in-browser memory store
@@ -1136,6 +1662,30 @@ Each one declares its capabilities.</li>
 <code>BENCHDOG_OBSERVE_PLAN.md</code>. Changes to the flag spec and the admin
 API in these phases are additive under the 1.0 stability policy.</li>
 </ul>
+<h4 id="md-phases-m0-to-m9-benchdog-migrate">Phases M0 to M9: Benchdog Migrate</h4>
+<p>Each phase adds one axis to a core that works. Each one is one PR or a short stack.</p>
+<ul>
+<li><strong>M0: Spec.</strong> <code>spec/MIGRATE_VERSION</code>, the plan JSON Schema, the transition and behaviour
+vectors, the ledger schema, and the pure phase machine in the three cores. No I/O.</li>
+<li><strong>M1: Rails and PostgreSQL.</strong> A same-table change from start to end. It has app dual-write
+with patches on the bulk APIs, the Sidekiq runner and the CLI loop. It has SQL invariants, the
+managed flag, a manual cutover from the CLI, audit entries and a manual cleanup checklist.</li>
+<li><strong>M2: Django and Celery on PostgreSQL.</strong> The wrapped linters, the pre-deploy and post-deploy
+rule, the CI error for mixed DDL and data, and the ledger guard in contract migrations.</li>
+<li><strong>M3: Control.</strong> The dashboard with approvals and Authz, the Observe mismatch counter, shadow
+reads, the guard that moves reads back, and the lag, lock and load throttles.</li>
+<li><strong>M4: MySQL and SQLite.</strong> Trigger sync and the trigger safety net. The full-table diff.</li>
+<li><strong>M5: Node, Alembic and plain SQL.</strong> Drizzle and Kysely, then Prisma. A Node queue runner.</li>
+<li><strong>M6: More shapes.</strong> Move a field to another table. Rewrite a table. Tombstones.</li>
+<li><strong>M7: Skills and MCP.</strong> Explain, propose, the shadow-database check, and the cleanup skill
+with its two PRs. Explain can come earlier.</li>
+<li><strong>M8: Cross-store.</strong> Redis to a database, with an outbox.</li>
+<li><strong>M9: Salesforce.</strong> A scratch-org spike first. Then the in-org field migration, the
+destination and the extraction.</li>
+</ul>
+<p>Three spikes come first. Before M2: the MySQL and SQLite forms of the ledger guard. Before M5:
+the phase filter on Prisma 8 and Drizzle 1.0, and the Kysely migrator. Before M9: a test that a
+Salesforce validate job shows the live references to a field.</p>
 </section>
 
 <section id="future-work">
@@ -1255,6 +1805,42 @@ webhook.</li>
 <p>Also decided 2026-12-03: each part has a Harnessed harness, and each test uses <code>should</code>
 matchers. Each UI part has a Jig story. Each dashboard form follows the Formwright pattern of
 <code>apps/dashboard/app/templates/new-flag.gts</code>.</p>
+<h3 id="md-decisions-from-the-30-question-intake-2026-12-11">Decisions (from the 30-question intake, 2026-12-11)</h3>
+<p>These are for Benchdog Migrate: schema migrations, data migrations and stateful field
+migrations. The design is in Proposed design, and the phases are M0 to M9.</p>
+<ol>
+<li>Home: a new part of Benchdog, in this repo.</li>
+<li>App repo: a plan file, and generated native migrations and dual-write code.</li>
+<li>Migrators: Rails, Django, Node (Prisma, Drizzle, Kysely), Alembic and plain SQL (as Flyway).</li>
+<li>Databases: PostgreSQL, MySQL and SQLite.</li>
+<li>Core: a spec with vectors, and TypeScript, Ruby and Python cores.</li>
+<li>Migrator: Benchdog drives it. The framework table stays the source of truth for DDL.</li>
+<li>Plan format: declarative YAML or JSON, with a named hook into host code for transforms.</li>
+<li>Ledger: tables in the app database.</li>
+<li>Separation: data changes do not run in the migrate chain. They are jobs in the ledger.</li>
+<li>Deploy phases: pre-deploy and post-deploy, enforced.</li>
+<li>Mixed DDL and data: a CI error, with an annotated opt-out.</li>
+<li>Safety lint: wrap strong_migrations, Squawk and django-migration-linter.</li>
+<li>Dual-write: selected for each migration. An ORM hook is the default; a trigger is the option.</li>
+<li>Phase control: Benchdog flags.</li>
+<li>Shapes: same-table change, move to another table, table rewrite, cross-store.</li>
+<li>Backfill: the host job system, with a CLI loop as the fallback.</li>
+<li>Throttle: replication lag, load and lock waits, Observe guardrails, fixed batch and sleep.</li>
+<li>Verify: full-table diff, shadow reads, SQL invariants, a continuous mismatch counter.</li>
+<li>Cutover: always manual.</li>
+<li>Rollback: reverse dual-write after the cutover, until the cleanup.</li>
+<li>Cleanup: an agent skill writes the changes and opens the PR.</li>
+<li>Writes that skip the ORM: a static scan, runtime patches and an optional trigger.</li>
+<li>Writers: the protocol is for many services. v1 ships one app for each database.</li>
+<li>LLM role: explain, and propose a plan. A deterministic compiler writes the migrations.</li>
+<li>LLM delivery: an agent skill and an MCP server. No API key in the tool.</li>
+<li>LLM context: schema and statistics. No row data.</li>
+<li>Validation: JSON Schema, lint, and a run on a shadow database.</li>
+<li>Dashboard: full control in v1.</li>
+<li>Salesforce: in-org field migrations, a destination for app data, and extraction. Joe added
+Salesforce as a target on 2026-12-11.</li>
+<li>Next step: add Migrate to this plan.</li>
+</ol>
 </section>
 
 <section id="risks">
@@ -1276,6 +1862,27 @@ batches, and make it optional.</li>
 or wheel release.</li>
 <li><strong>Observe.</strong> TCF needs IAB CMP registration (Joe). The Collector needs a way to reload rules.
 See the risks in <code>BENCHDOG_OBSERVE_PLAN.md</code>.</li>
+<li><strong>Migrate: size.</strong> v1 has seven migrators, three databases, four shapes and three Salesforce
+modes. Phases M0 to M9 add one axis at a time. Publish a support matrix that marks each cell
+as tested, experimental or planned.</li>
+<li><strong>Migrate: framework internals.</strong> The shims use APIs that are not public in Rails and Django.
+Each shim needs tests for each framework version. Prisma 8 and Drizzle 1.0 are release
+candidates. The Kysely migrator has no research yet.</li>
+<li><strong>Migrate: lint gaps.</strong> The wrapped linters do not cover MySQL outside Rails, or SQLite.</li>
+<li><strong>Migrate: silent drift.</strong> A write path that skips the hooks, a backfill that overwrites
+newer data, and an old pod without the dual-write build all cause drift. The continuous
+check is the last defence.</li>
+<li><strong>Migrate: two authorities.</strong> The phase is in the ledger and the read ramp is in a flag. A
+difference must give &quot;read old, write both&quot;.</li>
+<li><strong>Migrate: writes that are not atomic.</strong> Cross-store and Salesforce writes need an outbox and
+a reconcile job.</li>
+<li><strong>Migrate: Salesforce evidence.</strong> The limits come from search extracts. The official pages
+were not readable. A backfill changes the modification stamp of each record, and each integration in the
+org sees it.</li>
+<li><strong>Migrate: cleanup by an agent.</strong> The PR removes code and drops a column. The ledger guard,
+the reference scan and a second approver are the controls.</li>
+<li><strong>Migrate: migrations that do not finish.</strong> The plan deadline and the stale-flag check raise
+an alert for a migration that stays in dual-write.</li>
 </ul>
 </section>
 
@@ -1312,7 +1919,19 @@ See the risks in <code>BENCHDOG_OBSERVE_PLAN.md</code>.</li>
 <tr><td class="num">2026-12-05</td><td>Joe Gaudet (agent)</td><td>Phase 10: the release kit (#100) publishes the gems and the Python packages with trusted publishing. This closes the open item.</td></tr>
 <tr><td class="num">2026-12-06</td><td>Joe Gaudet (agent)</td><td>Merged the Observe and Authz branch (#77): its edits to <code>BENCHDOG_PLAN.md</code> came to this page. These are the 30 Observe decisions (in Alternatives considered), the Observe packages in the layout, Phases 19 to 33, and the Observe risk. The Observe design is in <code>BENCHDOG_OBSERVE_PLAN.md</code>, and the Authz plan is in <code>AUTHZ_PLAN.md</code>.</td></tr>
 <tr><td class="num">2026-12-06</td><td>Joe Gaudet (agent)</td><td>Marketing site and guide: the landing page and the guide introduction show the four products. They are feature flags, experiments, Observe and Authz. Joe Gaudet asked for the change.</td></tr><tr><td class="num">2026-12-07</td><td>Joe Gaudet</td><td>The console workspace (Option A) gets its own PRD, <a href="../2026-12-07-console-workspace/index.html">2026-12-07-console-workspace</a>. FR-19 and FR-20 do not change.</td></tr>
-<tr><td class="num">2026-12-07</td><td>Joe Gaudet (agent)</td><td>Kiln Tracker WI-17: guarded rollouts. A metric store (memory and Kysely), <code>POST /metrics</code>, guards that halt a rollout or roll it back, <code>POST /cron/rollouts</code> and the Health page of the dashboard. The cron route writes <code>rollout.completed</code> after 24 hours at 100% with no halt.</td></tr></tbody>
+<tr><td class="num">2026-12-07</td><td>Joe Gaudet (agent)</td><td>Kiln Tracker WI-17: guarded rollouts. A metric store (memory and Kysely), <code>POST /metrics</code>, guards that halt a rollout or roll it back, <code>POST /cron/rollouts</code> and the Health page of the dashboard. The cron route writes <code>rollout.completed</code> after 24 hours at 100% with no halt.</td></tr>
+<tr><td class="num">2026-12-11</td><td>Joe Gaudet (agent)</td><td>Benchdog Migrate: a new part for schema, data and stateful field migrations, with Salesforce as a target. Added the design (Proposed design), the packages in the layout and Phases M0 to M9. Added the 30 decisions of the 2026-12-11 intake (in Alternatives considered) and the Migrate risks. Joe Gaudet asked for the change.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M0: <code>spec/MIGRATE_VERSION</code>, the schemas in <code>spec/schema/migrate</code>, the vectors in <code>spec/vectors/migrate</code> and the three cores. Change from the plan: <code>paused</code> and <code>failed</code> are a status beside the phase, not phases. The plan file uses camelCase field names, as the flag schema does.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M1: the plan compiler (<code>@benchdog-ts/migrate/compiler</code>), the <code>benchdog migrate init</code>, <code>compile</code> and <code>check</code> commands, and the Rails runtime of the <code>benchdog-migrate</code> gem for PostgreSQL. Decisions in the build: one compiler, in TypeScript, writes the SQL of each statement to <code>benchdog/migrate/&lt;id&gt;.lock.json</code>, and each runtime runs that file. The database evaluates each expression. The runtime keeps the read percent in the ledger. A flag store can replace it with the <code>variant</code> setting. A person attests the reference count, the flag archive and the scaffolding removal. The events have a hash chain.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M2: Django migrations from the compiler, the Django runtime (<code>benchdog_migrate.django</code>) with a Celery task, <code>benchdog migrate lint</code>, and the deploy phases (<code>benchdog:migrate:pre</code> and <code>post</code> for Rails, <code>benchdog_deploy</code> for Django). Decisions in the build: the lint rules read the text of a migration. Benchdog checks that strong_migrations or django-migration-linter is in the app, and does not write their rules again. The comment <code>benchdog:phase post</code> makes a migration post-deploy. The comment <code>benchdog:allow</code> permits a finding. Result of the spike on the ledger guard: the guard of Rails and Django is code of the runtime, so MySQL and SQLite need no SQL form of it. The plain SQL migrator of Phase M5 needs one.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M3: the admin API of Migrate (<code>/benchdog/api/migrate</code>, in the Rails engine and as Django URLs), the Migrations pages of the dashboard, the approval by a second person, the guard of the reads and the <code>load</code> signal. Decisions in the build: an approval has no table of its own. The events <code>request</code>, <code>withdraw</code> and <code>approve</code> in the ledger hold it. The person who asks cannot approve. The guard of the reads runs with the heartbeat. It moves the migration back to <code>verifying</code> when the shadow mismatch rate is above the policy, or when the Observe guard reports harm. The shadow counters start from zero at each entry to <code>verifying</code> and <code>reads_ramping</code>. The <code>on_shadow</code> callback sends the shadow counts to Benchdog Observe.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M4: sync triggers for PostgreSQL, MySQL and SQLite (<code>sync.mode: trigger</code> and <code>sync.triggerNet</code>), the Rails and Django runtimes on SQLite and MySQL, and the full-table diff with rows. Decisions in the build: the triggers do not read the phase. They keep the two sides equal in each direction, and a rule on stale values stops a loop and keeps the backfill safe. The reverse diff passes a row that the forward transform left as it is, because a lossy transform has no exact reverse. A rollback drops the triggers. Not tested here: MySQL has no server in the build container. The MySQL specs run when <code>BENCHDOG_TEST_MYSQL_URL</code> is set.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M6, first part: the shapes <code>move_field</code> and <code>table_rewrite</code> in the compiler (Rails and the SQL migrators) and in the Rails runtime, with tombstones. Decisions in the build: the statements of a plan with two tables have the same names and parameters as a same-table plan, so one runtime runs each shape. A row with the two sides gives each target column the name <code>bdm_new_&lt;column&gt;</code>, because the two tables can have equal column names. A <code>move_field</code> plan does not make target rows: a source row with no target row is not a part of the migration. A <code>table_rewrite</code> plan makes the target table with the key of the source table as a <code>bigint</code>. Its contract step drops the source table. A write of the backfill reads the source row in the same statement, so a deleted row does not come back. The ledger keeps a tombstone for each delete that the dual write sends to the other table. An invariant of a plan with two tables reads the new side only. Not in this part: sync triggers for two tables, Django, and a key that is not a <code>bigint</code>.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M5: the compiler writes migrations for the migrators <code>sql</code>, <code>prisma</code>, <code>drizzle</code>, <code>kysely</code> and <code>alembic</code>. New runtimes: <code>@benchdog-ts/migrate-node</code>, and <code>benchdog_migrate.sqlalchemy</code> in the Python package. Decisions in the build: the contract migration of a SQL migrator starts with a SQL form of the ledger guard. A contract migration in SQL cannot write a ledger event, so the tick of the runtime moves <code>cleanup_merged</code> to <code>contracted</code> when the old columns are gone. Trigger sync is the recommended mode for Node, because Node has no one callback for each write. With app sync the app calls <code>dualWrite</code> in the transaction of each write. The Python runtime has a shared layer, and the Django and SQLAlchemy layers use it. Not done: the spike of the phase filter on Prisma 8 and Drizzle 1.0. The Node runner of SQL files has its own phase filter. Not tested here: MySQL, a generated Prisma client and a real BullMQ worker.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M6, second part: the Node runtime runs <code>move_field</code> and <code>table_rewrite</code>, with <code>dualDelete</code> and tombstones. The Django and SQLAlchemy runtimes do not run a plan with two tables.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M7: the explainer (<code>explainStatement</code> and <code>explainMigration</code> in <code>@benchdog-ts/migrate/compiler</code>), the MCP server <code>@benchdog-ts/migrate-mcp</code> and the skills <code>benchdog-migrate</code> and <code>benchdog-migrate-cleanup</code>. Decisions in the build: a field of an explanation names its source: <code>rule</code>, <code>lint</code> or <code>trace</code>. There is no <code>model</code> source, because the server calls no model. A field is <code>unknown</code> when the statement does not give enough to decide. The locks and the rewrite of a MySQL schema change are <code>unknown</code>. No tool changes a phase or writes to the database of the app. The shadow check runs on PostgreSQL and SQLite. It does not run the reverse transform or the contract migration.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M8: the shape <code>cross_store</code>, from Redis hashes to a SQL table, in the compiler and in the Node runtime. Decisions in the build: only the SQL migrators take this shape. The expand migration makes the target table and an outbox table for each plan. A transform is a mapping of columns or a hook. The plan has no SQL invariants. After the cut over the app writes SQL and an outbox row in one transaction, and a relay writes Redis from the state of the SQL row. The entry to <code>cleanup_merged</code> needs an empty outbox. The command <code>purge-source</code> removes the Redis keys after the contract. No lock spans the two stores: the full diff is the last defence. Not tested here: MySQL and Redis Cluster.</td></tr>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Phase M9, a part: <code>@benchdog-ts/migrate-salesforce</code>, experimental. It has the JWT bearer flow, a Bulk API 2.0 client, the extraction to a SQL table, the destination with an outbox and an External ID upsert, the verify and the throttle signals. The spike on a scratch org did not run: the build had no org. No code ran against Salesforce. The tests use a fake server from the memory of the API, and the README lists each shape to check. The code has no Salesforce limit as a fact: it reads <code>/limits</code>. Not built: the field migration in one org (Metadata API deploys, the Flow or Apex dual write and the marker record). It waits for the spike.</td></tr></tbody>
   </table></div>
 </section>
 
@@ -1345,6 +1964,8 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
   const embed = query.get('kb') === '1' && window.parent !== window;
   if (embed) {
     root.setAttribute('data-sk-embed', '');
+    // The skillsaw viewer asks for On this page; a host with its own comment margin does not.
+    if (query.get('onpage') === '1') root.setAttribute('data-sk-onpage', '');
     setTheme(query.get('theme'));
   } else {
     try { const t = localStorage.getItem(KEY); if (t === 'light' || t === 'dark') root.dataset.theme = t; } catch (e) {}
@@ -1418,7 +2039,9 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     const before = pre ? '' : pseudoText(el, '::before');
     const after = pre ? '' : pseudoText(el, '::after');
     if (before) node.children.push({ tag: '#before', attrs: {}, children: [before] });
-    for (const c of el.childNodes) {
+    // A fold reads "Hide …" while it is open (folds()); the text keeps its closed label.
+    if (el.tagName === 'SUMMARY' && el.dataset.closed) node.children.push(el.dataset.closed);
+    else for (const c of el.childNodes) {
       if (c.nodeType === 3) node.children.push(c.data);
       else if (c.nodeType === 1) node.children.push(mdTree(c, pre));
     }
@@ -1612,10 +2235,240 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     pairs.forEach((p) => io.observe(p.h.parentElement));
   }
 
+
+  const KIND_EMOJI = { 'One-pager': '\u{1F4C4}', PRD: '\u{1F4CB}', ADR: '⚖️', Walkthrough: '\u{1F3AC}',
+    'Q/A steps': '✅', Note: '\u{1F5D2}️', 'Design review': '\u{1F5F3}️', 'Quality report': '\u{1F9EA}', Triage: '\u{1F9F9}' };
+
+  // "On this page": the sections of the page in a column on the right, with the section in view marked.
+  function onPage() {
+    const shell = document.querySelector('.shell');
+    const pairs = sectionLinks();
+    if (!shell || pairs.length < 3) return;
+    const nav = make('nav', 'sk-onpage');
+    nav.setAttribute('aria-label', 'On this page');
+    nav.dataset.md = 'skip';
+    nav.append(make('p', 'sk-onpage-title', 'On this page'));
+    const read = make('p', 'sk-progress');
+    const pct = make('span', 'sk-read');
+    const left = make('span', 'sk-left');
+    const meter = make('span', 'sk-meter');
+    read.append(pct, meter, left);
+    nav.append(read);
+    for (const { a, h } of pairs) {
+      const tile = getComputedStyle(h, '::before').content;
+      const emoji = tile && tile !== 'none' && tile !== 'normal' ? tile.replace(/^"|"$/g, '') : '';
+      if (emoji) a.prepend(make('span', 'sk-onpage-emoji', emoji));
+      nav.append(a);
+    }
+    const back = make('button', 'sk-onpage-top', '↑ Back to top');
+    back.type = 'button';
+    back.addEventListener('click', () => scrollTo({ top: 0 }));
+    nav.append(back);
+    shell.append(nav);
+    railSpy(pairs);
+    readProgress(pairs, { pct, left, meter });
+  }
+
+  // How much of the page the reader read: a bar under the top bar, the percent and the minutes left.
+  // A closed fold has no innerText, so its words count only when the reader opens it.
+  function readProgress(pairs, el) {
+    const bar = make('span', 'sk-readbar');
+    bar.setAttribute('aria-hidden', 'true');
+    (embed ? document.body : document.querySelector('.sk-top'))?.append(bar);
+    const sheet = document.querySelector('main.sheet');
+    let words = 0;
+    const count = () => { words = (sheet.innerText.match(/\S+/g) || []).length; };
+    const draw = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const f = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 1;
+      const p = Math.round(f * 100);
+      for (const x of [bar, el.meter]) x.style.setProperty('--read', String(Math.round(f * 1000) / 1000));
+      el.pct.textContent = p + '% read';
+      const min = Math.ceil((words * (1 - f)) / 230);
+      el.left.textContent = p === 100 ? 'all read' : 'about ' + Math.max(1, min) + ' min left';
+      const top = innerHeight * 0.1;
+      pairs.forEach((q) => q.a.classList.toggle('done', q.h.parentElement.getBoundingClientRect().bottom < top));
+    };
+    let queued = false;
+    const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
+    addEventListener('scroll', later, { passive: true });
+    addEventListener('resize', later);
+    sheet.addEventListener('toggle', () => { count(); later(); }, true);
+    count();
+    draw();
+  }
+
+  // The documents of the feature of this page, as a row of chips that a reader can collapse.
+  function featureBar() {
+    const top = document.querySelector('main.sheet > header');
+    if (!top || !navData || !navData.groups) return;
+    let project = null;
+    for (const g of navData.groups)
+      for (const p of g.projects) if (p.docs.some((d) => d.key === navData.here)) project = p;
+    if (!project || project.docs.length < 2) return;
+    const key = 'skillsaw-feature-bar';
+    const bar = make('nav', 'sk-feature');
+    bar.setAttribute('aria-label', 'The documents of this feature');
+    bar.dataset.md = 'skip';
+    const list = make('div', 'sk-feature-list');
+    list.id = 'sk-feature-list';
+    for (const d of project.docs) {
+      const a = make('a');
+      a.href = d.href;
+      const kind = make('span', 'sk-kind', KIND_EMOJI[d.label] || '\u{1F4C4}');
+      kind.setAttribute('role', 'img');
+      kind.setAttribute('aria-label', d.label);
+      // The chip names the kind; the title of the document is its tooltip.
+      a.title = d.title;
+      a.append(kind, make('span', 'sk-feature-kind', d.label));
+      if (d.status) {
+        const s = make('span');
+        s.dataset.status = d.state || '';
+        s.append(make('span', 'tag', d.status));
+        a.append(s);
+      }
+      if (d.key === navData.here) a.setAttribute('aria-current', 'page');
+      list.append(a);
+    }
+    const toggle = make('button', 'sk-feature-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls', list.id);
+    const set = (collapsed, save) => {
+      bar.dataset.collapsed = String(collapsed);
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.textContent = collapsed ? '\u{1F4DA} ' + project.docs.length + ' documents' : 'Hide';
+      if (save) try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch { /* no storage */ }
+    };
+    toggle.addEventListener('click', () => set(bar.dataset.collapsed !== 'true', true));
+    bar.append(list, toggle);
+    top.append(bar);
+    let collapsed = false;
+    try { collapsed = localStorage.getItem(key) === '1'; } catch { /* open */ }
+    set(collapsed, false);
+  }
+
+  // Airy (default) or Compact. Compact opens the folds; back to Airy closes only the folds that it opened.
+  // Each fold has one control. "Show …" reads "Hide …" while the fold is open ("Show more" reads
+  // "Show less"), and a row (an article with an h3 and a fold) also opens from its title. The
+  // listeners are on the document, so a fold that a kind script adds later works the same way.
+  function folds() {
+    const label = (d) => {
+      const s = d.querySelector(':scope > summary');
+      if (!s || s.children.length) return;
+      if (!s.dataset.closed) s.dataset.closed = s.textContent;
+      const shut = s.dataset.closed;
+      s.textContent = !d.open ? shut : shut === 'Show more' ? 'Show less' : shut.replace(/^Show\b/, 'Hide');
+    };
+    document.addEventListener('toggle', (e) => {
+      if (e.target.matches && e.target.matches('main.sheet details.more')) label(e.target);
+    }, true);
+    document.addEventListener('click', (e) => {
+      const h = e.target.closest && e.target.closest('main.sheet article > h3');
+      if (!h || e.target.closest('a, button, summary')) return;
+      const d = h.parentElement.querySelector(':scope > h3 + details.more');
+      if (d) d.open = !d.open;
+    });
+    for (const d of document.querySelectorAll('main.sheet details.more[open]')) label(d);
+  }
+
+  // The layout modes of the page: one group of icon buttons in the top bar. Each choice is on the
+  // root and in localStorage, so the next page (and each frame of the viewer) opens the same way.
+  const svg = (d) => '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const MODES = [
+    { attr: 'density', key: 'skillsaw-density', label: 'Density', opts: [
+      ['airy', 'Airy', svg('<path d="M3 3.5h10M3 8h10M3 12.5h10"/>')],
+      ['compact', 'Compact', svg('<path d="M3 3h10M3 6.3h10M3 9.7h10M3 13h10"/>')]] },
+    { attr: 'align', key: 'skillsaw-align', label: 'Align', def: 'center', opts: [
+      ['left', 'Align left', svg('<path d="M2 3h12M2 6.5h7M2 10h12M2 13.5h7"/>')],
+      ['center', 'Align center', svg('<path d="M2 3h12M4.5 6.5h7M2 10h12M4.5 13.5h7"/>')],
+      ['right', 'Align right', svg('<path d="M2 3h12M7 6.5h7M2 10h12M7 13.5h7"/>')]] },
+    { attr: 'width', key: 'skillsaw-width', label: 'Width', opts: [
+      ['fixed', 'Fixed width', svg('<rect x="4" y="2.5" width="8" height="11" rx="1"/><path d="M1.5 2v12M14.5 2v12"/>')],
+      ['full', 'Full bleed', svg('<path d="M1.5 2v12M14.5 2v12M4 8h8M6 5.8 3.8 8 6 10.2M10 5.8 12.2 8 10 10.2"/>')]] },
+  ];
+  const modeOf = (attr) => MODES.find((m) => m.attr === attr);
+  const storedMode = (m) => {
+    try { const v = localStorage.getItem(m.key); if (m.opts.some((o) => o[0] === v)) return v; } catch { /* the default */ }
+    return m.def || m.opts[0][0];
+  };
+  function applyMode(attr, v) {
+    const m = modeOf(attr);
+    if (!m || !m.opts.some((o) => o[0] === v)) return;
+    root.dataset[attr] = v;
+    for (const b of document.querySelectorAll('.sk-modes [data-attr="' + attr + '"] button')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+    if (attr === 'density') {
+      for (const f of document.querySelectorAll('main.sheet details.more')) {
+        if (v === 'compact' && !f.open) { f.open = true; f.dataset.skOpened = '1'; }
+        if (v === 'airy' && f.dataset.skOpened) { f.open = false; delete f.dataset.skOpened; }
+      }
+    }
+  }
+  function modes() {
+    for (const m of MODES) applyMode(m.attr, storedMode(m));
+    const tools = !embed && document.querySelector('body > .sk-top .sk-tools');
+    if (!tools) return;
+    const group = make('div', 'sk-modes');
+    group.setAttribute('role', 'toolbar');
+    group.setAttribute('aria-label', 'Page layout');
+    for (const m of MODES) {
+      const seg = make('div', 'sk-mode');
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', m.label);
+      seg.dataset.attr = m.attr;
+      for (const [v, label, icon] of m.opts) {
+        const b = make('button');
+        b.type = 'button';
+        b.dataset.v = v;
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        b.innerHTML = icon;
+        b.addEventListener('click', () => {
+          applyMode(m.attr, v);
+          try { localStorage.setItem(m.key, v); } catch { /* a viewer with no storage */ }
+          // The viewer of the knowledge base passes the choice to the page in its frame.
+          document.dispatchEvent(new CustomEvent('skillsaw:mode', { detail: { attr: m.attr, v } }));
+        });
+        seg.append(b);
+      }
+      group.append(seg);
+    }
+    tools.prepend(group);
+    for (const m of MODES) applyMode(m.attr, root.dataset[m.attr]);
+  }
+
+  // A screen picture (img.shot) opens large in a dialog. Escape closes it; the focus goes back.
+  function showcase() {
+    const shots = document.querySelectorAll('main.sheet img.shot');
+    if (!shots.length || typeof HTMLDialogElement === 'undefined') return;
+    const dlg = make('dialog', 'sk-showcase');
+    dlg.dataset.md = 'skip';
+    const big = make('img');
+    const say = make('p');
+    const close = make('button', '', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.append(close, big, say);
+    document.body.append(dlg);
+    let from = null;
+    dlg.addEventListener('close', () => from && from.focus());
+    for (const img of shots) {
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      img.setAttribute('aria-label', 'Open the picture large: ' + (img.alt || ''));
+      const open = () => { from = img; big.src = img.currentSrc || img.src; big.alt = img.alt; say.textContent = img.alt; dlg.showModal(); close.focus(); };
+      img.addEventListener('click', open);
+      img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    }
+  }
+
   function tree(nav, search) {
     const onKb = navData.here === 'tree';
     const pairs = onKb ? [] : sectionLinks();
     const list = make('ul', 'sk-tree');
+    // Each plan folds. Only the plan of the page is open, so the page is near the top of a long
+    // tree. A search shows the matches of a closed plan; an empty search closes the plan again.
+    const folds = [];
     for (const g of navData.groups) {
       const gi = make('li', 'sk-group');
       const head = make('div', 'sk-group-title', g.title);
@@ -1626,24 +2479,42 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
         pa.href = p.href;
         pi.dataset.text = p.title.toLowerCase();
         const docs = make('ul');
-        for (const d of p.docs) {
-          const di = make('li', 'sk-doc');
-          di.dataset.text = (d.label + ' ' + d.title).toLowerCase();
-          const da = make('a');
-          da.href = d.href;
-          da.append(make('b', '', d.label), document.createTextNode(d.title));
-          di.append(da);
-          if (d.key === navData.here) {
-            da.setAttribute('aria-current', 'page');
-            if (pairs.length) {
-              const secs = make('div', 'sk-sections');
-              pairs.forEach((x) => secs.append(x.a));
-              di.append(secs);
-            }
+        // Two subheads: the plans, then the walkthroughs and the Q/A steps. No section outline.
+        const WALK = ['Walkthrough', 'Q/A steps'];
+        for (const [name, of] of [
+          ['Plans', p.docs.filter((d) => !WALK.includes(d.label))],
+          ['Walkthroughs', p.docs.filter((d) => WALK.includes(d.label))],
+        ]) {
+          if (!of.length) continue;
+          docs.append(make('li', 'sk-subhead', name));
+          for (const d of of) {
+            const di = make('li', 'sk-doc');
+            di.dataset.text = (d.label + ' ' + d.title).toLowerCase();
+            const da = make('a');
+            da.href = d.href;
+            // The kind is an emoji before the title; its name stays for a screen reader.
+            const kind = make('span', 'sk-kind', KIND_EMOJI[d.label] || '\u{1F4C4}');
+            kind.setAttribute('aria-label', d.label);
+            kind.setAttribute('role', 'img');
+            da.append(kind, document.createTextNode(d.title));
+            di.append(da);
+            if (d.key === navData.here) da.setAttribute('aria-current', 'page');
+            docs.append(di);
           }
-          docs.append(di);
         }
-        pi.append(pa, docs);
+        const twist = make('button', 'sk-twist');
+        twist.type = 'button';
+        docs.id = 'sk-plan-' + (folds.length + 1);
+        twist.setAttribute('aria-controls', docs.id);
+        twist.setAttribute('aria-label', 'Pages of ' + p.title);
+        const set = (open) => {
+          docs.hidden = !open;
+          twist.setAttribute('aria-expanded', String(open));
+        };
+        set(p.docs.some((d) => d.key === navData.here));
+        twist.addEventListener('click', () => set(twist.getAttribute('aria-expanded') !== 'true'));
+        folds.push({ twist, docs });
+        pi.append(twist, pa, docs);
         projects.append(pi);
       }
       gi.append(head, projects);
@@ -1656,9 +2527,16 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     list.append(more);
     nav.append(list);
     railSpy(pairs);
+    // The rail scrolls, not the page: show the page when its row is under the fold of the rail.
+    const here = nav.querySelector('a[aria-current="page"]');
+    if (here) {
+      const below = here.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom;
+      if (below > 0) nav.scrollTop += below + nav.clientHeight / 3;
+    }
     if (!search) return;
     search.addEventListener('input', () => {
       const t = search.value.trim().toLowerCase();
+      for (const f of folds) f.docs.hidden = !t && f.twist.getAttribute('aria-expanded') !== 'true';
       for (const p of nav.querySelectorAll('li.sk-project')) {
         let any = false;
         for (const d of p.querySelectorAll('li.sk-doc')) {
@@ -1727,6 +2605,25 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     list.forEach((s) => io.observe(s));
   }
 
+  // Shows the part `go` (an element id, or '' for the top) that the viewer asks for.
+  function goTo(go) {
+    // The hash of the page follows the viewer, so a script that reads the hash (the panes of the
+    // knowledge base page) shows the part. The viewer knows of the change: no nav goes back.
+    if (decode(location.hash.slice(1)) !== go) {
+      history.replaceState(history.state, '', go ? '#' + encodeURIComponent(go) : location.pathname + location.search);
+      quiet = true;
+      dispatchEvent(new HashChangeEvent('hashchange'));
+      quiet = false;
+    }
+    const el = go && document.getElementById(go);
+    // Open each fold around the part. For a section, also open the first fold after its h2.
+    for (let f = el && el.closest('details'); f; f = f.parentElement.closest('details')) f.open = true;
+    const first = el && el.matches('section') && el.querySelector(':scope > h2 ~ details');
+    if (first) first.open = true;
+    if (el) el.scrollIntoView({ block: 'start' });
+    else if (!go) scrollTo(0, 0);
+  }
+
   function onMessage(e) {
     if (e.source !== parent || (!opaque && e.origin !== location.origin)) return;
     const d = e.data;
@@ -1735,21 +2632,8 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
       setTheme(d.theme);
       document.dispatchEvent(new CustomEvent('skillsaw:theme', { detail: isDark() ? 'dark' : 'light' }));
     }
-    if (typeof d.go === 'string') {
-      // The hash of the page follows the viewer, so a script that reads the hash (the panes of the
-      // knowledge base page) shows the part. The viewer knows of the change: no nav goes back.
-      if (decode(location.hash.slice(1)) !== d.go) {
-        history.replaceState(history.state, '', d.go ? '#' + encodeURIComponent(d.go) : location.pathname + location.search);
-        quiet = true;
-        dispatchEvent(new HashChangeEvent('hashchange'));
-        quiet = false;
-      }
-      const el = d.go && document.getElementById(d.go);
-      const fold = el && el.closest('details');
-      if (fold) fold.open = true;
-      if (el) el.scrollIntoView({ block: 'start' });
-      else if (!d.go) scrollTo(0, 0);
-    }
+    if (d.mode && typeof d.mode === 'object' && typeof d.mode.attr === 'string') applyMode(d.mode.attr, d.mode.v);
+    if (typeof d.go === 'string') goTo(d.go);
     if (d.share && typeof d.share === 'object' && window.SkillsawShare) window.SkillsawShare.render(d.share);
     if (d.markdown === true && mdView) {
       mdView.btn.click();
@@ -1797,12 +2681,23 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     Promise.race([fonts || Promise.resolve(), new Promise((r) => setTimeout(r, 800))]).then(() => setTimeout(send, 0));
   }
 
+  // A table can scroll on a narrow screen, so a keyboard must reach its wrap (WCAG 2.1.1).
+  const scrollRegions = () => {
+    for (const w of document.querySelectorAll('.table-wrap:not([tabindex])')) w.tabIndex = 0;
+  };
+
   // In embed mode the top bar is there but hidden: the viewer uses its Markdown view.
   const start = () => {
     const search = topBar();
     if (embed) embedMode();
     else contents(search);
     tabs();
+    featureBar();
+    onPage();
+    folds();
+    modes();
+    showcase();
+    scrollRegions();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
@@ -3008,8 +3903,19 @@ return { textOf, escapeText, dedent, toMarkdown };
   function buildWorkItems() {
     const items = [...document.querySelectorAll('article.work')];
     if (!items.length) return;
-    const title = (el) => [...el.querySelector('h3')?.childNodes || []].filter((n) => !(n.classList && n.classList.contains('work-id'))).map((n) => n.textContent).join('').trim();
+    // The title of a card: the h3 with no id chip, status pill or points (cardTitle in src/core/html.ts).
+    const title = (el) => [...el.querySelector('h3')?.childNodes || []].filter((n) => !(n.classList && (n.classList.contains('work-id') || n.classList.contains('pts') || n.hasAttribute('data-status')))).map((n) => n.textContent).join('').replace(/\s+/g, ' ').trim();
     const reqName = (r) => document.getElementById(r)?.querySelector('h3')?.textContent.replace(r, '').trim() || '';
+    // The estimate with its range (Kiln Tracker FR-5), and the words of a state category (FR-8).
+    // src/markdown/page.ts has the same two functions.
+    const estimateText = (el) => {
+      const { estimateMin: min, estimateMax: max } = el.dataset;
+      return `${el.dataset.estimate || '?'} pts${min && max ? ` (range ${min} to ${max})` : ''}`;
+    };
+    const stateText = (state) => {
+      const text = state.replace(/-/g, ' ');
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    };
     let points = 0;
     items.forEach((el) => {
       points += +el.dataset.estimate || 0;
@@ -3019,10 +3925,13 @@ return { textOf, escapeText, dedent, toMarkdown };
       const link = /^https:\/\//.test(issue)
         ? `<a href="${esc(issue)}">${esc(issue.split(/[?#]/)[0].split('/').filter(Boolean).pop() || 'Issue')}</a>`
         : '<span class="work-new">No issue yet</span>';
-      el.insertAdjacentHTML(
+      // A card with a fold gets its facts in the fold. A card with a status pill shows its state there.
+      (el.querySelector('.more-body') || el).insertAdjacentHTML(
         'beforeend',
         `<dl class="work-meta"><div><dt>Covers</dt><dd>${reqs}</dd></div><div><dt>Depends on</dt><dd>${deps}</dd></div>` +
-          `<div><dt>Estimate</dt><dd>${esc(el.dataset.estimate || '?')} pts</dd></div><div><dt>Team</dt><dd>${esc(el.dataset.team || '')}</dd></div>` +
+          `<div><dt>Estimate</dt><dd>${esc(estimateText(el))}</dd></div>` +
+          (el.dataset.state && !el.querySelector('[data-status]') ? `<div><dt>State</dt><dd>${esc(stateText(el.dataset.state))}</dd></div>` : '') +
+          `<div><dt>Team</dt><dd>${esc(el.dataset.team || '')}</dd></div>` +
           `<div><dt>Issue</dt><dd>${link}</dd></div></dl>`
       );
     });
@@ -3074,7 +3983,7 @@ return { textOf, escapeText, dedent, toMarkdown };
     const links = (ids) => ids.map((r) => `<a href="#${esc(r)}"><code>${esc(r)}</code></a>`).join(' ') || 'None';
     document.querySelectorAll('article.future').forEach((el) => {
       const kind = el.dataset.kind === 'spike' ? 'Spike' : 'Stretch goal';
-      el.insertAdjacentHTML(
+      (el.querySelector('.more-body') || el).insertAdjacentHTML(
         'beforeend',
         `<dl class="work-meta"><div><dt>Kind</dt><dd>${kind}</dd></div>` +
           (el.dataset.timebox ? `<div><dt>Time box</dt><dd>${esc(el.dataset.timebox)}</dd></div>` : '') +
@@ -3106,6 +4015,10 @@ return { textOf, escapeText, dedent, toMarkdown };
     });
     diagrams.forEach((d) => d.render());
     window.addEventListener('resize', () => diagrams.forEach((d) => !d.touched && d.fit()));
+    // A diagram in a closed fold has no width, so it fits again when its fold opens.
+    document.addEventListener('toggle', (e) => {
+      if (e.target.open) diagrams.forEach((d) => !d.touched && e.target.contains(d.fig) && d.fit());
+    }, true);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') diagrams.forEach((d) => d.fig.classList.contains('is-full') && d.toggleFull(false));
     });
@@ -3116,6 +4029,8 @@ return { textOf, escapeText, dedent, toMarkdown };
     };
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rerender);
     document.addEventListener('skillsaw:theme', rerender);
+    // Mermaid measures the labels with the web fonts, so it renders again when they arrive.
+    if (document.fonts) document.fonts.ready.then(rerender);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
@@ -3300,7 +4215,8 @@ return { textOf, escapeText, dedent, toMarkdown };
   });
 
   function place() {
-    const header = document.querySelector('main.sheet > header');
+    // A kind index keeps the Share button in the top bar, as the knowledge base does.
+    const header = document.querySelector('main.sheet:not(.sk-index) > header');
     if (header && !header.hidden && getComputedStyle(header).display !== 'none') {
       header.classList.add('sk-has-share');
       header.prepend(wrap);

@@ -8,6 +8,7 @@ import { MemoryApprovalStore, MemoryStore } from '@benchdog-ts/core'
 import type { Expression, Flag, GroupRegistry } from '@benchdog-ts/core'
 import type { ActorMatch, AudienceOptions, References } from '@benchdog-ts/admin-api'
 
+import { demoMigrations, migrateApi } from './demo-migrate.ts'
 import { seedObserve } from './demo-observe.ts'
 
 // Segments in staging. Rules and expression gates below use the first two.
@@ -342,5 +343,13 @@ export async function demoFetch(
     audience: AUDIENCE,
     basePath: new URL(base).pathname,
   })
-  return (url, init) => handle(new Request(url, init))
+  // Benchdog Migrate: four migrations in memory, beside the admin API.
+  const migrate = migrateApi({
+    migrations: demoMigrations(),
+    basePath: `${new URL(base).pathname}/migrate`,
+    user: () => 'you',
+    role: () => 'admin',
+  })
+  return async (url, init) =>
+    (await migrate(new Request(url, init))) ?? handle(new Request(url, init))
 }

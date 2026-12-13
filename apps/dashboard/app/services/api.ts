@@ -41,6 +41,7 @@ import type {
   TraceSummary,
 } from '@benchdog-ts/core'
 import type { IssueEvent, References } from '@benchdog-ts/admin-api'
+import type { MigrationActionInput, MigrationDetail, MigrationSummary } from '@benchdog-ts/migrate'
 import type { LogSearchFields, ReleaseCode } from '../code-links.ts'
 import type { TraceListQuery } from '../observe.ts'
 
@@ -187,6 +188,19 @@ export class ApiError extends Error {
   }
 }
 
+/** The phase machine of Benchdog Migrate refused an action (`409`, code `REFUSED`). */
+export class MigrationRefused extends ApiError {
+  constructor(
+    message: string,
+    /** The code of the phase machine, for example `gate_failed`. */
+    readonly refusal: string,
+    /** The closed gates of a `gate_failed`. */
+    readonly missing: string[],
+  ) {
+    super(409, 'REFUSED', message)
+  }
+}
+
 type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
 const DEMO = 'demo:memory'
@@ -299,12 +313,20 @@ export default class ApiService extends Service {
     const type = response.headers.get('content-type') ?? ''
     const data = type.includes('json') ? await response.json() : undefined
     if (!response.ok) {
-      const problem = (data ?? {}) as { code?: string; title?: string }
-      throw new ApiError(
-        response.status,
-        problem.code ?? 'ERROR',
-        problem.title ?? `Request failed (${response.status})`,
-      )
+      const problem = (data ?? {}) as {
+        code?: string
+        title?: string
+        refusal?: unknown
+        missing?: unknown
+      }
+      const title = problem.title ?? `Request failed (${response.status})`
+      if (response.status === 409 && typeof problem.refusal === 'string')
+        throw new MigrationRefused(
+          title,
+          problem.refusal,
+          Array.isArray(problem.missing) ? problem.missing.map(String) : [],
+        )
+      throw new ApiError(response.status, problem.code ?? 'ERROR', title)
     }
     return { data: data as T, etag: response.headers.get('etag'), status: response.status }
   }
@@ -527,6 +549,34 @@ export default class ApiService extends Service {
   }
   async verify(env: string) {
     return (await this.#call<ChainResult>('GET', `/environments/${env}/audit/verify`)).data
+  }
+
+  // ---- Migrate ----
+
+  /** The migrations, or `null` when the host has no Migrate runtime (`404`). */
+  async migrations(): Promise<MigrationSummary[] | null> {
+    try {
+      return (await this.#call<{ migrations: MigrationSummary[] }>('GET', '/migrate/migrations'))
+        .data.migrations
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null
+      throw e
+    }
+  }
+  async migration(id: string) {
+    return (
+      await this.#call<MigrationDetail>('GET', `/migrate/migrations/${encodeURIComponent(id)}`)
+    ).data
+  }
+  /** Does an action. A refusal of the phase machine throws `MigrationRefused`. */
+  async migrationAction(id: string, input: MigrationActionInput) {
+    return (
+      await this.#call<MigrationDetail>(
+        'POST',
+        `/migrate/migrations/${encodeURIComponent(id)}/actions`,
+        input,
+      )
+    ).data
   }
 
   // ---- Observe ----

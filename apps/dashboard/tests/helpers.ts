@@ -16,6 +16,8 @@ import { fillIn, triggerKeyEvent } from '@ember/test-helpers'
 import type { TestContext } from '@ember/test-helpers'
 import axe from 'axe-core'
 
+import { migrateApi } from 'benchdog-dashboard/demo-migrate'
+import type { DemoMigration } from 'benchdog-dashboard/demo-migrate'
 import type ApiService from 'benchdog-dashboard/services/api'
 
 export interface Backend {
@@ -54,6 +56,8 @@ export interface Backend {
   noMetrics?: boolean
   /** Set it before `visit` for a backend that does not have Authz. */
   noAuthz?: boolean
+  /** The migrations of Benchdog Migrate. Without them, the Migrate API gives 404. */
+  migrations?: DemoMigration[]
   seed(env: string, flag: Flag): Promise<void>
   seedSegment(env: string, name: string, expression: Expression): Promise<void>
 }
@@ -163,6 +167,17 @@ export function setupBackend(hooks: NestedHooks): () => Backend {
     const api = this.owner.lookup('service:api') as ApiService
     api.use(async (url, init) => {
       const path = new URL(url).pathname
+      // Benchdog Migrate: the API in memory, with the role of the user in `development`.
+      if (path.startsWith('/api/migrate/')) {
+        const migrate = migrateApi({
+          migrations: backend.migrations ?? [],
+          basePath: '/api/migrate',
+          user: () => backend.user.id,
+          role: () => backend.roles[backend.user.id]?.['development'] ?? null,
+        })
+        const answer = backend.migrations ? await migrate(new Request(url, init)) : null
+        return answer ?? new Response(null, { status: 404 })
+      }
       if (backend.noAudience && /\/(audience|actors|check)$/.test(path))
         return new Response(null, { status: 404 })
       if (backend.noMetrics && /\/(guards|metrics)$/.test(path))

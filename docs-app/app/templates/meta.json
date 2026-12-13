@@ -6,6 +6,7 @@
     "front-ends",
     "authz",
     "operations",
+    "migrate",
     "observe",
     "more"
   ]

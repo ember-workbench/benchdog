@@ -10,7 +10,7 @@ const hrefFor = (route: string) => `#/${route}`
 const groups = navGroups({
   observe: true,
   current: 'issues',
-  counts: { approvals: 3, issues: 12 },
+  counts: { approvals: 3, issues: 12, migrations: 0 },
   views: [{ label: 'Regressed', query: { state: 'regressed' }, count: 2 }],
 })
 

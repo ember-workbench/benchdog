@@ -1,0 +1,20 @@
+# The Django form of normalize_email on mysql, with sync triggers.
+id: django_mysql_normalize_email
+spec: 1
+shape: same_table
+adapter: { migrator: django, store: mysql }
+source: { table: accounts_user, columns: [email] }
+target:
+  table: accounts_user
+  columns:
+    - { name: email_normalized, type: string, nullable: false, limit: 320 }
+transform:
+  forward: { columns: { email_normalized: "lower(trim(email))" } }
+  reverse: { columns: { email: email_normalized } }
+sync: { mode: trigger }
+backfill: { batch: 500, runner: cli }
+verify:
+  invariants: ["email_normalized = lower(email_normalized)", "email_normalized NOT IN ('', 'n/a')"]
+  fullDiff: true
+flag: migrate.django_mysql_normalize_email
+owner: it's-a-team

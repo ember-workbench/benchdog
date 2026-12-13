@@ -1,0 +1,243 @@
+{
+  "spec": 1,
+  "id": "django_split_customer_name",
+  "planHash": "37d6a1e239840b497216a3509ee9674614ce3579f7d2094854f15530343889e4",
+  "shape": "same_table",
+  "migrator": "django",
+  "store": "postgres",
+  "source": {
+    "table": "shop_customer",
+    "key": "id",
+    "columns": [
+      "name"
+    ]
+  },
+  "target": {
+    "table": "shop_customer",
+    "key": "id",
+    "columns": [
+      "first_name",
+      "last_name"
+    ]
+  },
+  "forwardHook": "shop.transforms.split_name",
+  "reverseHook": null,
+  "sync": {
+    "mode": "app",
+    "bulkGuard": "patch",
+    "triggerNet": false
+  },
+  "backfill": {
+    "batch": 1000,
+    "minBatch": 100,
+    "maxBatch": 10000,
+    "targetBatchMs": 1000,
+    "sleepMs": 100,
+    "backoffMs": 5000,
+    "throttle": [
+      "replication_lag",
+      "lock_waits",
+      "observe_guard",
+      "fixed"
+    ],
+    "limits": {
+      "replicationLagMs": 5000,
+      "lockWaits": 0,
+      "load": 0.8,
+      "apiRemaining": 0.2
+    },
+    "runner": "celery"
+  },
+  "policy": {
+    "fullDiff": true,
+    "shadowReads": true,
+    "minSamples": 1000,
+    "offlineBudget": 0,
+    "shadowRate": 0,
+    "soakHours": 24
+  },
+  "ramp": [
+    1,
+    10,
+    50,
+    100
+  ],
+  "compare": {
+    "trim": true,
+    "emptyIsNull": true
+  },
+  "invariants": [
+    {
+      "name": "invariant1",
+      "expr": "first_name IS NOT NULL OR name IS NULL"
+    }
+  ],
+  "flag": "migrate.django_split_customer_name",
+  "owner": "team-billing",
+  "deadline": "2027-02-01",
+  "paramStyle": "format",
+  "statements": {
+    "rangeEndFirst": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"shop_customer\" ORDER BY \"id\" LIMIT %s) AS page",
+      "binds": [
+        "limit"
+      ]
+    },
+    "rangeEnd": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"shop_customer\" WHERE \"id\" > %s ORDER BY \"id\" LIMIT %s) AS page",
+      "binds": [
+        "lo",
+        "limit"
+      ]
+    },
+    "total": {
+      "sql": "SELECT count(*) AS n FROM \"shop_customer\"",
+      "binds": []
+    },
+    "remaining": {
+      "sql": "SELECT count(*) AS n FROM \"shop_customer\" WHERE \"id\" > %s",
+      "binds": [
+        "lo"
+      ]
+    },
+    "selectRangeFirst": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"shop_customer\" WHERE \"id\" <= %s ORDER BY \"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "lockRangeFirst": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"shop_customer\" WHERE \"id\" <= %s ORDER BY \"id\" FOR UPDATE",
+      "binds": [
+        "hi"
+      ]
+    },
+    "selectRange": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"shop_customer\" WHERE \"id\" > %s AND \"id\" <= %s ORDER BY \"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "lockRange": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"shop_customer\" WHERE \"id\" > %s AND \"id\" <= %s ORDER BY \"id\" FOR UPDATE",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "selectKey": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"shop_customer\" WHERE \"id\" = %s",
+      "binds": [
+        "key"
+      ]
+    },
+    "lockKey": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"shop_customer\" WHERE \"id\" = %s FOR UPDATE",
+      "binds": [
+        "key"
+      ]
+    },
+    "writeTarget": {
+      "sql": "UPDATE \"shop_customer\" SET \"first_name\" = %s, \"last_name\" = %s WHERE \"id\" = %s",
+      "binds": [
+        "first_name",
+        "last_name",
+        "key"
+      ]
+    },
+    "writeSource": {
+      "sql": "UPDATE \"shop_customer\" SET \"name\" = %s WHERE \"id\" = %s",
+      "binds": [
+        "name",
+        "key"
+      ]
+    },
+    "syncReverse": {
+      "sql": "UPDATE \"shop_customer\" SET \"name\" = trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))) WHERE \"id\" = %s",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillReverseFirst": {
+      "sql": "UPDATE \"shop_customer\" SET \"name\" = trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))) WHERE \"id\" <= %s",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseFirst": {
+      "sql": "SELECT count(*) AS n FROM \"shop_customer\" WHERE \"id\" <= %s AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", '')))))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseRowsFirst": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"shop_customer\" WHERE \"id\" <= %s AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))))) ORDER BY \"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseKeysFirst": {
+      "sql": "SELECT \"id\" AS k FROM \"shop_customer\" WHERE \"id\" <= %s AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))))) ORDER BY \"id\" LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillReverse": {
+      "sql": "UPDATE \"shop_customer\" SET \"name\" = trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))) WHERE \"id\" > %s AND \"id\" <= %s",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverse": {
+      "sql": "SELECT count(*) AS n FROM \"shop_customer\" WHERE \"id\" > %s AND \"id\" <= %s AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", '')))))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseRows": {
+      "sql": "SELECT \"id\", \"name\", \"first_name\", \"last_name\" FROM \"shop_customer\" WHERE \"id\" > %s AND \"id\" <= %s AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))))) ORDER BY \"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseKeys": {
+      "sql": "SELECT \"id\" AS k FROM \"shop_customer\" WHERE \"id\" > %s AND \"id\" <= %s AND ((\"name\" IS DISTINCT FROM trim(((coalesce(\"first_name\", '') || ' ') || coalesce(\"last_name\", ''))))) ORDER BY \"id\" LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "invariant1": {
+      "sql": "SELECT count(*) AS n FROM \"shop_customer\" WHERE NOT ((\"first_name\" IS NOT NULL) OR (\"name\" IS NULL))",
+      "binds": []
+    },
+    "invariant1Keys": {
+      "sql": "SELECT \"id\" AS k FROM \"shop_customer\" WHERE NOT ((\"first_name\" IS NOT NULL) OR (\"name\" IS NULL)) ORDER BY \"id\" LIMIT 20",
+      "binds": []
+    }
+  },
+  "triggers": null,
+  "migrations": {
+    "expand": {
+      "version": "0002",
+      "name": "0002_benchdog_django_split_customer_name_expand",
+      "file": "shop/migrations/0002_benchdog_django_split_customer_name_expand.py"
+    },
+    "contract": {
+      "version": "0003",
+      "name": "0003_benchdog_django_split_customer_name_contract",
+      "file": "shop/migrations/0003_benchdog_django_split_customer_name_contract.py"
+    }
+  },
+  "host": {
+    "app": "shop",
+    "appDir": "shop",
+    "model": "shop.Customer",
+    "expandAfter": "0001_initial",
+    "contractAfter": "0001_initial"
+  }
+}

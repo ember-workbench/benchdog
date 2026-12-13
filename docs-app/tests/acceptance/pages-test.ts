@@ -45,6 +45,7 @@ module('Acceptance | guide pages', function (hooks) {
         'Front Ends',
         'Authz',
         'Operations',
+        'Migrate',
         'Observe',
         'More',
       ])

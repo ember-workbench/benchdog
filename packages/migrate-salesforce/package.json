@@ -1,0 +1,54 @@
+{
+  "name": "@benchdog-ts/migrate-salesforce",
+  "version": "0.7.0",
+  "description": "Experimental: the Salesforce data path of Benchdog Migrate. Bulk API 2.0 extract, an outbox with Bulk upsert, and an off-platform compare.",
+  "keywords": [
+    "migrations",
+    "salesforce",
+    "bulk-api",
+    "backfill",
+    "outbox",
+    "zero-downtime"
+  ],
+  "license": "MIT",
+  "author": "Joe Gaudet joe@joegaudet.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joegaudet/benchdog.git",
+    "directory": "packages/migrate-salesforce"
+  },
+  "homepage": "https://ember-workbench.dev/benchdog/",
+  "bugs": "https://github.com/joegaudet/benchdog/issues",
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@benchdog-ts/migrate-node": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1"
+  }
+}
