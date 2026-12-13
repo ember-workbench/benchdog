@@ -34,7 +34,7 @@ base. Do not write a new plan, spec or ADR in Markdown.
   reports those sections. The section numbers of the spec (for example "SPEC section 5.3" in
   the code) are the same.
 
-Pushes to `joegaudet/benchdog` use the `joegaudet` token over HTTPS (the SSH key belongs to
+Pushes to `ember-workbench/benchdog` use the `joegaudet` token over HTTPS (the SSH key belongs to
 another account):
 
 ```bash

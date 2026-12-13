@@ -8,8 +8,8 @@ const WorkbenchFooter = <template>
 <li><a href="https://ember-workbench.dev/benchdog/">Home</a></li>
 <li><a href="https://ember-workbench.dev/benchdog/guide/">Guide</a></li>
 <li><a href="https://ember-workbench.dev/benchdog/stories/">Stories</a></li>
-<li><a href="https://github.com/joegaudet/benchdog">GitHub</a></li>
-<li><a href="https://github.com/joegaudet/benchdog/blob/main/CONTRIBUTING.md">Contributing</a></li>
+<li><a href="https://github.com/ember-workbench/benchdog">GitHub</a></li>
+<li><a href="https://github.com/ember-workbench/benchdog/blob/main/CONTRIBUTING.md">Contributing</a></li>
 </ul>
 </div>
 <div class="wb-family">

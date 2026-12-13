@@ -12,11 +12,11 @@
   "author": "Joe Gaudet joe@joegaudet.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joegaudet/benchdog.git",
+    "url": "git+https://github.com/ember-workbench/benchdog.git",
     "directory": "packages/authz-casbin"
   },
   "homepage": "https://ember-workbench.dev/benchdog/",
-  "bugs": "https://github.com/joegaudet/benchdog/issues",
+  "bugs": "https://github.com/ember-workbench/benchdog/issues",
   "type": "module",
   "types": "./dist/index.d.ts",
   "exports": {

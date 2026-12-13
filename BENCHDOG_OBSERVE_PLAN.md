@@ -53,7 +53,7 @@ allowlist, sampling and retention, alert rule, alert channel, source-map release
 ### Grids
 
 Each grid in the dashboard is a Lattice grid (`@ember-lattice/ember` 1.0, from
-[joegaudet/ember-lattice](https://github.com/joegaudet/ember-lattice); guide at
+[ember-workbench/ember-lattice](https://github.com/ember-workbench/ember-lattice); guide at
 <https://ember-workbench.dev/ember-lattice/guide/>). A plain `<table>` is not used for data.
 
 - Use the Lattice theme with the Joinery tokens, so the grids match the dashboard.
@@ -643,7 +643,7 @@ session does this phase. Branch `feature/joe/observe-31b-lattice`, stacked on
 - The trace waterfall stays a waterfall if Lattice has no fit for it. Record the reason here.
 - The existing acceptance tests keep their meaning. Change their harness calls to the Lattice
   harness, not their expectations, unless a column order changes on purpose.
-- Read the Lattice guide and the source in `joegaudet/ember-lattice` (the `ember`, `ui`,
+- Read the Lattice guide and the source in `ember-workbench/ember-lattice` (the `ember`, `ui`,
   `virtual`, `theme` and `test-support` packages) before you write code. Do not guess the API.
 - Add the Lattice packages to `apps/dashboard/package.json` and `packages/dashboard` if it
   builds the app. Report the bundle change in the PR.
@@ -1267,7 +1267,7 @@ machine, so all context is in the repo. The Phase 20 research is in
 **Before the launch (local, one time)**
 
 1. Push `feature/joe/observe-spec` (PR #35). The Observe stack starts on it.
-2. In the cloud environment for `joegaudet/benchdog`, give push access to the repo.
+2. In the cloud environment for `ember-workbench/benchdog`, give push access to the repo.
 3. Make sure that the cloud image has Node 22.12+, pnpm, Ruby 3.3+, Python 3.11+ and Docker (for
    ClickHouse and the OTel Collector). If Docker is not there, the session runs the container
    tests only in GitHub Actions and says so in each PR.
@@ -1311,7 +1311,7 @@ machine, so all context is in the repo. The Phase 20 research is in
 
 **Launch brief** (paste into the remote session)
 
-> In `joegaudet/benchdog`, check out `feature/joe/observe-spec`. Read `CLAUDE.md`,
+> In `ember-workbench/benchdog`, check out `feature/joe/observe-spec`. Read `CLAUDE.md`,
 > `CONTRIBUTING.md`, `docs/prd/2026-12-01-benchdog-plan/index.html`, `BENCHDOG_OBSERVE_PLAN.md` and
 > `BENCHDOG_OBSERVE_RESEARCH.md`. Do Phases 20 to 31 of `BENCHDOG_OBSERVE_PLAN.md` in order, with
 > no check-ins. Follow its "Rules for the remote session". Each phase is one stacked draft PR.
@@ -1319,7 +1319,7 @@ machine, so all context is in the repo. The Phase 20 research is in
 
 **Launch brief for Phase 31c** (paste into the remote session)
 
-> In `joegaudet/benchdog`, check out `docs/joe/replay-inspector-prd`. Read `CLAUDE.md`,
+> In `ember-workbench/benchdog`, check out `docs/joe/replay-inspector-prd`. Read `CLAUDE.md`,
 > `CONTRIBUTING.md`, `BENCHDOG_OBSERVE_PLAN.md` (Phase 31c and "Rules for the remote session") and
 > the PRD `docs/prd/2026-12-04-replay-inspector/index.html`. Do the work items WI-1 to WI-11 of the
 > PRD in the order of Phase 31c, with no check-ins. Each work item is one stacked draft PR. When

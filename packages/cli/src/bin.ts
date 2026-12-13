@@ -72,7 +72,7 @@ const HELP = `benchdog: the Benchdog command line
       railyard deploy <spec.json>. The ClickHouse password is $CLICKHOUSE_PASSWORD, or a new
       random one. The spec has the password: do not commit it. --domain is a custom domain for
       the Collector. Railway builds the Collector from the default branch of --repo (default
-      joegaudet/benchdog). ClickHouse is private, on clickhouse.railway.internal; with
+      ember-workbench/benchdog). ClickHouse is private, on clickhouse.railway.internal; with
       --public-clickhouse its HTTP interface also gets a public domain. The other flags are the
       flags of collector-config.
 
@@ -274,7 +274,7 @@ function deploy(argv: string[]) {
       project: { type: 'string' },
       environment: { type: 'string' },
       domain: { type: 'string' },
-      repo: { type: 'string', default: 'joegaudet/benchdog' },
+      repo: { type: 'string', default: 'ember-workbench/benchdog' },
       'public-clickhouse': { type: 'boolean' },
     },
   })

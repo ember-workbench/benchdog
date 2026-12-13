@@ -11,7 +11,7 @@ Firebase). Decisions come from an existing policy engine (Casbin, Cerbos, OPA, O
 gives one contract, adapters for each target, a grant store, the dashboard, the audit log and the
 conformance vectors.
 
-- Repo: `joegaudet/benchdog`, in the same monorepo as the flags. Authz packages are siblings of
+- Repo: `ember-workbench/benchdog`, in the same monorepo as the flags. Authz packages are siblings of
   the flag packages. They are not flags (decision 6).
 - Base plan: [the plan page](docs/prd/2026-12-01-benchdog-plan/index.html). The baselines, repo template, release tools and
   site rules in that plan apply here too.
@@ -400,7 +400,7 @@ so all context must be in the repo.
 **Before the launch (local, one time)**
 
 1. Push this plan on `feature/joe/authz-plan` and open it as a draft PR.
-2. In the cloud environment for `joegaudet/benchdog`, give push access to the repo, and add the
+2. In the cloud environment for `ember-workbench/benchdog`, give push access to the repo, and add the
    optional live-test secrets: `BENCHDOG_LIVE_AUTH0_DOMAIN`, `_CLIENT_ID`, `_CLIENT_SECRET`, and
    the same for Clerk and WorkOS. With no secrets, the live tests skip and CI still passes.
 3. Make sure that the cloud image has Node 22.12+, pnpm 11, Ruby 3.3+, Python 3.11+ and Docker
@@ -423,7 +423,7 @@ so all context must be in the repo.
 
 **Launch brief** (paste into the remote session)
 
-> In `joegaudet/benchdog`, check out `feature/joe/authz-plan`. Read `CLAUDE.md`,
+> In `ember-workbench/benchdog`, check out `feature/joe/authz-plan`. Read `CLAUDE.md`,
 > `CONTRIBUTING.md`, `docs/prd/2026-12-01-benchdog-plan/index.html` and `AUTHZ_PLAN.md`. Do phases A0 to A14 of
 > `AUTHZ_PLAN.md` in order, with no check-ins. Follow its "Rules for the remote session". Each
 > phase is one stacked draft PR. When all phases are done, reply with the PR list and the release
@@ -450,7 +450,7 @@ so all context must be in the repo.
 
 - A0 (2026-12-03): the work ran on Joe's machine, not in a cloud session. Docker was there, so
   the container tests ran in the session. The session could not push: the active GitHub
-  account (`joegaudet-casefleet`) has no write access to `joegaudet/benchdog`, and the session
+  account (`joegaudet-casefleet`) has no write access to `ember-workbench/benchdog`, and the session
   did not get permission to use the `joegaudet` token. The phase branches stayed local.
 - A0: the admin API contract suite has 38 tests, not 23 (a run against the two Ruby hosts gives
   76). The A8 rule stays: all of them pass with no change.
