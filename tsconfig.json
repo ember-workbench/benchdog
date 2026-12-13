@@ -92,6 +92,9 @@
       "path": "./packages/express"
     },
     {
+      "path": "./packages/migrate"
+    },
+    {
       "path": "./packages/cli"
     },
     {
@@ -123,9 +126,6 @@
     },
     {
       "path": "./packages/skills"
-    },
-    {
-      "path": "./packages/migrate"
     },
     {
       "path": "./packages/migrate-node"
