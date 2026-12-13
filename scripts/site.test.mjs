@@ -274,11 +274,12 @@ test('the nav links the server packages, and their section starts with the Works
   assert.ok(rack < servers.indexOf('<table'), 'the rack comes before the table of the parts')
 })
 
-// Benchdog is four products: flags, experiments, Observe (APM) and Authz (RBAC, ABAC and user
-// management). The page says so from the first screen.
-const PRODUCTS = ['flags', 'experiments', 'observe', 'authz']
+// Benchdog is five products: flags, experiments, Observe (APM), Authz (RBAC, ABAC and user
+// management) and Migrate (data migrations). The first screen names the first four. Migrate
+// is in development: it has a nav link, a card and a section.
+const PRODUCTS = ['flags', 'experiments', 'observe', 'authz', 'migrate']
 
-test('the description, the hero and the nav name the four products', () => {
+test('the description, the hero and the nav name the products', () => {
   const html = read('index.html')
   const description = html.match(/<meta\s+name="description"\s+content="([^"]+)"/)?.[1] ?? ''
   for (const word of [/flags/i, /experiments/i, /APM/, /RBAC/, /ABAC/, /user management/i])
@@ -300,13 +301,14 @@ test('an overview links each product to its section and to its guide', () => {
     'the overview comes before the products',
   )
   const cards = overview.match(/<article class="product[^"]*"/g) ?? []
-  assert.equal(cards.length, 4)
+  assert.equal(cards.length, 5)
   for (const product of PRODUCTS) assert.match(overview, new RegExp(`href="#${product}-title"`))
   for (const guide of [
     'guide/concepts/flags.md',
     'guide/observe/experiments.md',
     'guide/observe/overview.md',
     'guide/authz/concepts.md',
+    'guide/migrate/overview.md',
   ])
     assert.match(overview, new RegExp(`href="${guide}"`))
 })
@@ -319,7 +321,7 @@ test('the products come in order, each with a section, and all of them before th
   assert.deepEqual(
     [...at].sort((a, b) => a - b),
     at,
-    'flags, experiments, Observe, then Authz',
+    'flags, experiments, Observe, Authz, then Migrate',
   )
   assert.ok(at.at(-1) < html.indexOf('id="demo-title"'), 'the products come before the demo')
 })

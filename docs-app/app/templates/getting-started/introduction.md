@@ -1,6 +1,6 @@
 # Introduction
 
-Benchdog is one platform for Ember, Rails, Django and Node apps. It has four parts:
+Benchdog is one platform for Ember, Rails, Django and Node apps. It has five parts:
 
 - **Feature flags.** Turn a feature on for one actor, a group, a segment or a percentage of
   users. See [Flags](/concepts/flags.md).
@@ -11,8 +11,10 @@ Benchdog is one platform for Ember, Rails, Django and Node apps. It has four par
   span, log line and stack frame links to its line of code. See [Code links](/observe/code-links.md).
 - **Authz.** RBAC, ABAC and user management for the resources and the users of your app. See
   [Authz concepts](/authz/concepts.md).
+- **Migrate.** Change a field that has live data, in phases, with no downtime and with a way
+  back. It is in development. See [Migrate](/migrate/overview.md).
 
-One dashboard controls the four parts. Flag, role and grant changes go in audit logs with a hash
+One dashboard controls the five parts. Flag, role and grant changes go in audit logs with a hash
 chain.
 
 This guide covers the TypeScript packages, the Ember addon, the Rails engine and the Django app. It

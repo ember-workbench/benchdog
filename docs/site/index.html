@@ -61,6 +61,7 @@
           <li class="wide-only"><a href="#experiments-title">Experiments</a></li>
           <li><a href="#observe-title">Observe</a></li>
           <li><a href="#authz-title">Authz</a></li>
+          <li class="wide-only"><a href="#migrate-title">Migrate</a></li>
           <li class="wide-only"><a href="#demo-title">Demo</a></li>
           <li class="wide-only"><a href="#servers">Servers</a></li>
           <li class="wide-only"><a href="stories/">Stories</a></li>
@@ -175,17 +176,17 @@
       <section class="container products" aria-labelledby="products-title">
         <p class="eyebrow">What is in Benchdog</p>
         <h2 id="products-title">
-          Four tools that share one dashboard<a
+          Five tools that share one dashboard<a
             class="section-link"
             href="#products-title"
-            aria-label="Link to “Four tools that share one dashboard”"
+            aria-label="Link to “Five tools that share one dashboard”"
             >#</a
           >
         </h2>
         <p class="lede">
-          A product team often needs a flag service, an experiment tool, an APM and an authorization
-          service. Benchdog gives you all four. They share one dashboard and one set of host
-          adapters, and they know about each other.
+          A product team often needs a flag service, an experiment tool, an APM, an authorization
+          service and a safe way to change live data. Benchdog gives you all five. They share one
+          dashboard and one set of host adapters, and they know about each other.
         </p>
         <div class="product-grid">
           <article class="product flags">
@@ -244,6 +245,20 @@
               <li>Invite, block and remove users</li>
             </ul>
             <a class="more" href="guide/authz/concepts.md">Authz guide</a>
+          </article>
+          <article class="product migrate">
+            <p class="product-tag">Migrate: in development</p>
+            <h3><a href="#migrate-title">Change a field that has live data</a></h3>
+            <p>
+              Add the new field, write to the two fields, copy the old rows, compare, move the
+              reads, then remove the old field. A ledger holds the phase of each step.
+            </p>
+            <ul>
+              <li>Rails, Django, Prisma, Drizzle, Kysely, Alembic or SQL files</li>
+              <li>Gates, and a second person for the cut over and the cleanup</li>
+              <li>A way back with no data loss, until the cleanup</li>
+            </ul>
+            <a class="more" href="guide/migrate/overview.md">Migrate guide</a>
           </article>
         </div>
       </section>
@@ -1043,7 +1058,14 @@
 
       <section class="container product-section" aria-labelledby="migrate-title">
         <p class="eyebrow migrate">Benchdog Migrate: in development</p>
-        <h2 id="migrate-title">Migrate: change a field that has live data</h2>
+        <h2 id="migrate-title">
+          Migrate: change a field that has live data<a
+            class="section-link"
+            href="#migrate-title"
+            aria-label="Link to “Migrate: change a field that has live data”"
+            >#</a
+          >
+        </h2>
         <p class="lede">
           A plan names the old side, the new side and the transform between them. Benchdog writes
           the migrations for your migrator. A ledger in your database holds the phase, and a gate

@@ -1120,6 +1120,10 @@ main > section {
   --c: var(--c-authz);
 }
 
+.product.migrate {
+  --c: var(--c-migrate);
+}
+
 .product-tag,
 .step-tag {
   margin-bottom: 0.35rem;
