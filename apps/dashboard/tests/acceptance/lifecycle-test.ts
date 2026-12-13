@@ -51,7 +51,7 @@ module('Acceptance | lifecycle', function (hooks) {
     await click('[data-test-fw-submit]')
     await visit('/approvals')
     assert.dom('[data-test-approve]').doesNotExist()
-    assert.dom('[data-test-approval]').includesText('Another person must decide')
+    assert.dom('[data-test-approval-own]').hasText('You cannot approve your own change.')
   })
 
   test('the flag list shows the last use and marks stale flags', async function (assert) {

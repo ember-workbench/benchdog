@@ -47,7 +47,7 @@ export const story = {
   play: async ({ env }: PlayContext<DataGridHarness>) => {
     const grid = DataGridHarness.named(env, 'Replays', [], 'treegrid')
     await grid.rowCount().should.equal(2)
-    await grid.column('signals').should.eql(['1 error · 1 rage click', ''])
+    await grid.column('signals').should.eql(['1 error 1 rage click', ''])
     await grid.cell(0, 'play').toggleGroup()
     await grid.rowCount().should.equal(5)
   },

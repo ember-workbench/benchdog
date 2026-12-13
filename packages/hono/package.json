@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/hono",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Benchdog for Hono: the admin API on Node, Bun, Deno, Cloudflare Workers and Vercel Edge.",
   "keywords": [
     "feature-flags",

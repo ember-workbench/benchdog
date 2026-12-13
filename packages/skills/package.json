@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/skills",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Installs the Benchdog agent skill into the .claude/ directory of a repo.",
   "keywords": [
     "feature-flags",

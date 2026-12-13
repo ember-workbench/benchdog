@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/ember",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Benchdog feature flags in Ember: a tracked service, helpers, a <Flag> component, route guards, test helpers and a dev toolbar.",
   "keywords": [
     "ember-addon",

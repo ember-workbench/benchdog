@@ -1,5 +1,27 @@
 # @benchdog-ts/cli
 
+## 0.8.0
+
+### Minor Changes
+
+- 01af7c6: Add `benchdog deploy railway`: it prints a Railyard spec for ClickHouse and the OTel Collector on
+  Railway. Add `benchdog migrate --url`: it applies the Observe schema and the retention over the
+  ClickHouse HTTP interface, or prints them with `--sql` for `clickhouse-client` in a private network.
+  ClickHouse is private by default (`--public-clickhouse` adds a public domain), and `--repo` sets
+  the repository of the Collector. The guide has a new page, "Deploy on Railway".
+
+### Patch Changes
+
+- Updated dependencies [8e73103]
+- Updated dependencies [1922838]
+- Updated dependencies [4b1d738]
+- Updated dependencies [7e11daf]
+- Updated dependencies [cebeb9a]
+- Updated dependencies [9ceea7c]
+- Updated dependencies [fc87774]
+  - @benchdog-ts/core@0.8.0
+  - @benchdog-ts/observe@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

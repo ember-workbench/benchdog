@@ -127,6 +127,11 @@ export type ObserveConfigChange =
   | { kind: 'alertState'; rule: string; active: string[]; fired: string[] }
   /** Not a change of the config: the audit entry of a GDPR or CCPA delete. */
   | { kind: 'subjectDeleted'; subject: string }
+  /**
+   * Not a change of the config: the audit entry of a GDPR or CCPA export (DEC-8 of the console
+   * API data PRD).
+   */
+  | { kind: 'subjectExported'; subject: string }
 
 /** One audit entry of the Observe config. */
 export interface ObserveAuditEntry {
@@ -144,6 +149,7 @@ export interface ObserveAuditEntry {
     | 'observe.alert.channel'
     | 'observe.alert.fired'
     | 'observe.subject.delete'
+    | 'observe.subject.export'
   actor: { id: string; name?: string }
   source: AuditSource
   reason?: string
@@ -237,6 +243,7 @@ export function observeAuditEntry(
     alertChannel: 'observe.alert.channel',
     alertState: 'observe.alert.fired',
     subjectDeleted: 'observe.subject.delete',
+    subjectExported: 'observe.subject.export',
   } as const
   return {
     seq,

@@ -1,4 +1,11 @@
-import { createTracker, fingerprint, inApp, otlpAttributes, redact } from '@benchdog-ts/core'
+import {
+  browserAttributes,
+  createTracker,
+  fingerprint,
+  inApp,
+  otlpAttributes,
+  redact,
+} from '@benchdog-ts/core'
 import type { EventRecord, EventsFile, IssueFrame, ObserveRules, Tracker } from '@benchdog-ts/core'
 import type { Consent } from '@benchdog-ts/client'
 
@@ -568,6 +575,8 @@ export function createRum(options: RumOptions): Rum {
           'benchdog.breadcrumbs': JSON.stringify(crumbs),
           'url.path': win.location?.pathname ?? '',
           ...(replayId ? { 'benchdog.replay.id': replayId } : {}),
+          // The browser name and major version only, not the raw user agent (OBSERVE.md 8.4).
+          ...browserAttributes(win.navigator?.userAgent ?? ''),
         },
         { severityText: 'ERROR', severityNumber: 17, ...trace },
       ),

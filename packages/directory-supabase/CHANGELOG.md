@@ -1,5 +1,11 @@
 # @benchdog-ts/directory-supabase
 
+## 0.8.0
+
+### Patch Changes
+
+- @benchdog-ts/authz@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

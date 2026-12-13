@@ -191,14 +191,14 @@ module('Acceptance | flag page', function (hooks) {
   test('has a switch for enabled and for on for everyone', async function (assert) {
     await backend().seed('development', { key: 'a' })
     await visit('/flags/a')
-    assert.dom(field('enabled', '[role="switch"]')).hasAria('checked', 'true')
+    assert.dom('[data-test-header-enabled]').hasAria('checked', 'true')
     assert.dom(field('everyone', '[role="switch"]')).hasAria('checked', 'false')
     assert
       .dom('[data-test-fw-field="everyone"]')
       .includesText('the audience and the rollout below do not apply')
 
     await click(field('everyone', '[role="switch"]'))
-    await click(field('enabled', '[role="switch"]'))
+    await click('[data-test-header-enabled]')
     await save()
     assert.deepEqual((await backend().store.load('development')).flags.a, {
       key: 'a',
@@ -298,7 +298,7 @@ module('Acceptance | flag page', function (hooks) {
     assert.deepEqual(tokens(), ['user 1'], 'a chip has no remove button')
     assert.dom(INPUT).isDisabled()
     assert.dom('[data-test-group="staff"] [role="checkbox"]').isDisabled()
-    assert.dom(field('enabled', '[role="switch"]')).isDisabled()
+    assert.dom('[data-test-header-enabled]').isDisabled()
     assert.dom(field('percentageOfActors')).isDisabled()
     assert.dom('[data-test-discard]').doesNotExist()
     assert.dom('[data-test-check]').exists('a viewer can check an actor')

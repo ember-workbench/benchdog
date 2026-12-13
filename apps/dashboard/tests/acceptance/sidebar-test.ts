@@ -66,10 +66,11 @@ module('Acceptance | sidebar', function (hooks) {
   setupApplicationTest(hooks)
   const backend = setupBackend(hooks)
 
-  test('the sidebar has four groups by job, and the environment and the user at its foot', async function (assert) {
+  test('the sidebar has four groups by job, the environment at its top and the user at its foot', async function (assert) {
     await visit('/')
     await shell().groups().should.eql(ALL_GROUPS)
-    await shell().foot().should.eql(['environment', 'user'])
+    await shell().top().should.eql(['environment', 'search'])
+    await shell().foot().should.eql(['user'])
     await shell().view().should.equal('expanded')
     await auditA11y(assert)
   })
@@ -172,44 +173,46 @@ module('Acceptance | sidebar', function (hooks) {
     await shell().badges().should.eql([])
   })
 
-  test('the Tab key goes through the group labels, the links and the trigger, expanded and as a rail', async function (assert) {
+  test('the Tab key goes through the trigger, the environment, the search, the group labels and the links, expanded and as a rail', async function (assert) {
     await visit('/')
     // RELEASE has the current page, so its label is disabled: it is not in the path.
-    await shell()
-      .tabOrder()
-      .should.eql([
-        'Benchdog',
-        'Sidebar',
-        'Flags',
-        'Segments',
-        'Audience',
-        'Approvals',
-        'Health',
-        'PRODUCT',
-        'Events',
-        'Experiments',
-        'OBSERVE',
-        'Issues',
-        'Replays',
-        'Traces',
-        'Code',
-        'Logs',
-        'Alerts',
-        'TRUST',
-        'Privacy',
-        'Consent',
-        'Data requests',
-        'Audit log',
-        'Access',
-        'Environment',
-      ])
+    await shell().tabOrder().should.eql([
+      'Benchdog',
+      'Sidebar',
+      'Environment',
+      'Go to or run…',
+      'Flags',
+      // The saved views of the current page (FR-10 of the console workspace PRD).
+      'Rolling out 0',
+      'Stale 0',
+      'Segments',
+      'Audience',
+      'Approvals',
+      'Health',
+      'PRODUCT',
+      'Events',
+      'Experiments',
+      'OBSERVE',
+      'Issues',
+      'Replays',
+      'Traces',
+      'Code',
+      'Logs',
+      'Alerts',
+      'TRUST',
+      'Privacy',
+      'Consent',
+      'Data requests',
+      'Audit log',
+      'Access',
+    ])
     await auditA11y(assert)
     // The rail hides the group labels: the path has only the icons.
     await shell().toggleSidebar()
     const links = ALL_GROUPS.flatMap(g => g.split(': ')[1]!.split(', '))
     await shell()
       .tabOrder()
-      .should.eql(['Benchdog', 'Sidebar', ...links, 'Environment'])
+      .should.eql(['Benchdog', 'Sidebar', 'Environment', 'Go to or run…', ...links])
     await auditA11y(assert)
   })
 })

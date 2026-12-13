@@ -2,7 +2,8 @@
 
 An approval is a dict with ``id``, ``environment``, ``state`` (``pending``, ``approved``,
 ``rejected`` or ``applied``), ``requestedBy``, ``requestedAt``, ``reason``, ``decidedBy``, an
-optional ``decisionReason``, and the ``change`` that waits for a second person.
+optional ``decisionReason``, an optional ``decidedAt`` (the time of the decision), and the
+``change`` that waits for a second person.
 """
 
 import copy

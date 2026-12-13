@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/authz-elements",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Embeddable Benchdog Authz components for the admin area of a host app: a member list and a role picker (React; Ember in @benchdog-ts/ember/authz).",
   "keywords": [
     "authorization",

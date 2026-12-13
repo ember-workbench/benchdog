@@ -1,0 +1,55 @@
+{
+  "description": "The browser of an error record (OBSERVE.md section 8.4). Each case gives the user agent of the page and the attributes that browserAttributes adds to the error record. Only the TypeScript core runs this file: only the browser SDK reads a user agent.",
+  "cases": [
+    {
+      "name": "Safari 18.1 on macOS gives the major version only",
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+      "expect": { "user_agent.name": "Safari", "user_agent.version": "18" }
+    },
+    {
+      "name": "Safari on iOS",
+      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1",
+      "expect": { "user_agent.name": "Safari", "user_agent.version": "17" }
+    },
+    {
+      "name": "Chrome on Windows",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "expect": { "user_agent.name": "Chrome", "user_agent.version": "131" }
+    },
+    {
+      "name": "Chrome on iOS is Chrome",
+      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
+      "expect": { "user_agent.name": "Chrome", "user_agent.version": "131" }
+    },
+    {
+      "name": "Edge is Edge, not Chrome",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.70",
+      "expect": { "user_agent.name": "Edge", "user_agent.version": "131" }
+    },
+    {
+      "name": "Opera is Opera, not Chrome",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 OPR/115.0.0.0",
+      "expect": { "user_agent.name": "Opera", "user_agent.version": "115" }
+    },
+    {
+      "name": "Firefox on Linux",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+      "expect": { "user_agent.name": "Firefox", "user_agent.version": "133" }
+    },
+    {
+      "name": "Firefox on iOS is Firefox",
+      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15",
+      "expect": { "user_agent.name": "Firefox", "user_agent.version": "133" }
+    },
+    {
+      "name": "an unknown browser gives no attribute",
+      "userAgent": "curl/8.5.0",
+      "expect": {}
+    },
+    {
+      "name": "an empty user agent gives no attribute",
+      "userAgent": "",
+      "expect": {}
+    }
+  ]
+}

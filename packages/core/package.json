@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/core",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Feature flags for any JavaScript runtime: gates, rollouts, variants and audit.",
   "keywords": [
     "feature-flags",

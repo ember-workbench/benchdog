@@ -257,7 +257,12 @@ function payHandler(): void {
 }
 
 let rum: RumHarness | undefined
+/** Give `navigator.userAgent` of jsdom a value until the end of the test. */
+const useUserAgent = (userAgent: string) =>
+  Object.defineProperty(window.navigator, 'userAgent', { configurable: true, value: userAgent })
+
 afterEach(() => {
+  Reflect.deleteProperty(window.navigator, 'userAgent')
   rum?.rum.stop()
   rum = undefined
   document.body.innerHTML = ''
@@ -329,6 +334,17 @@ describe('createRum', () => {
         'error exception.type=TypeError exception.message=No user [REDACTED] benchdog.breadcrumbs=["click [data-test-pay]"]',
       ])
     await rum.fingerprint().should.match(/^[0-9a-f]{64}$/)
+  })
+
+  it('gives an error the name and major version of the browser, and no raw user agent (DEC-6)', async () => {
+    useUserAgent(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+    )
+    rum = RumHarness.start()
+    await rum.throwError('boom')
+    await rum
+      .logList(['user_agent.name', 'user_agent.version', 'user_agent.original'], 'error')
+      .should.eql(['error user_agent.name=Safari user_agent.version=18 user_agent.original=-'])
   })
 
   it('reports the web vitals when the page hides', async () => {

@@ -6,8 +6,13 @@ import {
   FRAMES_ATTRIBUTE,
   MAX_CODE_FILES,
   MAX_CODE_LINES,
+  MAX_EVENT_USER_NAMES,
+  MAX_EXPOSURE_FLAGS,
+  MAX_ISSUE_BROWSERS,
+  MAX_ISSUE_HOUR_ISSUES,
   REPLAY_ID_ATTRIBUTE,
   codeOrigin,
+  hasTraceHours,
   deviceName,
   recordCode,
 } from '@benchdog-ts/core'
@@ -17,8 +22,11 @@ import type {
   CodeOrigin,
   CodeQuery,
   TraceFacets,
+  TraceHour,
   EventCount,
   EventCountQuery,
+  EventUsers,
+  ExposureCount,
   LogQuery,
   LogRecord,
   ObserveStore,
@@ -39,8 +47,11 @@ import type {
   ReplaySummary,
   TraceQuery,
   TraceSummary,
+  BrowserCount,
+  IssueBrowserQuery,
   IssueEventQuery,
   IssueGroup,
+  IssueHour,
   SourceMap,
   SourceMapRelease,
   SourceMapStore,
@@ -211,6 +222,51 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
     )
   }
 
+  async eventUsers(environment: string, range: TimeRange): Promise<EventUsers[]> {
+    const names = new Map<string, { events: number; ids: Set<string> }>()
+    for (const { environment: env, nanos, record } of this.logRecords) {
+      if (env !== environment || !record.eventName || !inRange(nanos, range)) continue
+      const name = names.get(record.eventName) ?? { events: 0, ids: new Set<string>() }
+      names.set(record.eventName, name)
+      name.events += 1
+      const id = record.attributes['user.id'] || record.attributes['benchdog.anonymous_id']
+      if (id) name.ids.add(id)
+    }
+    // The names with the most events, then by name (as the ClickHouse store).
+    return [...names]
+      .sort(([a, x], [b, y]) => y.events - x.events || (a < b ? -1 : 1))
+      .slice(0, MAX_EVENT_USER_NAMES)
+      .map(([name, { ids }]) => ({ name, users: ids.size || null }))
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+  }
+
+  async exposureCounts(environment: string, range: TimeRange): Promise<ExposureCount[]> {
+    const counts = new Map<string, ExposureCount>()
+    const totals = new Map<string, number>()
+    for (const { environment: env, nanos, record } of this.logRecords) {
+      const flag = record.attributes['feature_flag.key']
+      if (env !== environment || record.eventName !== EXPOSURE_EVENT || !flag) continue
+      if (!inRange(nanos, range)) continue
+      const ms = Number(nanos / 1_000_000n)
+      const bucket = (ms - (ms % HOUR)) / 1000
+      const key = `${flag}\n${bucket}`
+      const count = counts.get(key) ?? { flag, bucket, count: 0 }
+      count.count += 1
+      counts.set(key, count)
+      totals.set(flag, (totals.get(flag) ?? 0) + 1)
+    }
+    // The flags with the most exposures, then by key (as the ClickHouse store).
+    const kept = new Set(
+      [...totals]
+        .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))
+        .slice(0, MAX_EXPOSURE_FLAGS)
+        .map(([flag]) => flag),
+    )
+    return [...counts.values()]
+      .filter(c => kept.has(c.flag))
+      .sort((a, b) => (a.flag === b.flag ? a.bucket - b.bucket : a.flag < b.flag ? -1 : 1))
+  }
+
   async rejectCounts(environment: string, range: TimeRange): Promise<RejectCount[]> {
     const counts = new Map<string, RejectCount>()
     for (const { environment: env, nanos, record } of this.rejects) {
@@ -365,6 +421,7 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
 
   async issues(environment: string, range: TimeRange): Promise<IssueGroup[]> {
     const groups = new Map<string, IssueGroup>()
+    const ids = new Map<string, Set<string>>()
     for (const { record } of this.errors(environment, range)) {
       const print = record.attributes[FINGERPRINT_ATTRIBUTE]!
       const group = groups.get(print) ?? {
@@ -375,7 +432,13 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
         firstSeen: record.timestamp,
         lastSeen: record.timestamp,
         releases: [],
+        users: null,
       }
+      const users = ids.get(print) ?? new Set<string>()
+      ids.set(print, users)
+      const id = record.attributes['user.id'] || record.attributes['benchdog.anonymous_id']
+      if (id) users.add(id)
+      group.users = users.size || null
       group.type = record.attributes['exception.type'] ?? ''
       group.message = record.attributes['exception.message'] ?? ''
       group.count += 1
@@ -393,6 +456,50 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
       groups.set(print, group)
     }
     return [...groups.values()].sort((a, b) => (a.lastSeen > b.lastSeen ? -1 : 1))
+  }
+
+  async issueHours(environment: string, range: TimeRange): Promise<IssueHour[]> {
+    const hours = new Map<string, IssueHour>()
+    const newest = new Map<string, bigint>()
+    for (const { nanos, record } of this.errors(environment, range)) {
+      const fingerprint = record.attributes[FINGERPRINT_ATTRIBUTE]!
+      const ms = Number(nanos / 1_000_000n)
+      const bucket = (ms - (ms % HOUR)) / 1000
+      const hour = hours.get(`${fingerprint}\n${bucket}`) ?? { fingerprint, bucket, count: 0 }
+      hour.count += 1
+      hours.set(`${fingerprint}\n${bucket}`, hour)
+      if (nanos > (newest.get(fingerprint) ?? -1n)) newest.set(fingerprint, nanos)
+    }
+    // The issues with the newest record, as the ClickHouse store.
+    const kept = new Set(
+      [...newest]
+        .sort(([a, x], [b, y]) => (x === y ? (a < b ? -1 : 1) : x > y ? -1 : 1))
+        .slice(0, MAX_ISSUE_HOUR_ISSUES)
+        .map(([fingerprint]) => fingerprint),
+    )
+    return [...hours.values()]
+      .filter(h => kept.has(h.fingerprint))
+      .sort((a, b) =>
+        a.fingerprint === b.fingerprint
+          ? a.bucket - b.bucket
+          : a.fingerprint < b.fingerprint
+            ? -1
+            : 1,
+      )
+  }
+
+  async issueBrowsers(environment: string, query: IssueBrowserQuery): Promise<BrowserCount[]> {
+    const counts = new Map<string, number>()
+    for (const { record } of this.errors(environment, query)) {
+      const a = record.attributes
+      if (a[FINGERPRINT_ATTRIBUTE] !== query.fingerprint || !a['user_agent.name']) continue
+      const browser = `${a['user_agent.name']} ${a['user_agent.version'] ?? ''}`.trim()
+      counts.set(browser, (counts.get(browser) ?? 0) + 1)
+    }
+    return [...counts]
+      .map(([browser, count]) => ({ browser, count }))
+      .sort((a, b) => b.count - a.count || (a.browser < b.browser ? -1 : 1))
+      .slice(0, MAX_ISSUE_BROWSERS)
   }
 
   async issueEvents(environment: string, query: IssueEventQuery): Promise<LogRecord[]> {
@@ -495,9 +602,20 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
       p50Ms: 0,
       p95Ms: 0,
       p99Ms: 0,
+      hours: [],
     }
     const durations: number[] = []
+    const hours = new Map<number, TraceHour>()
     for (const rows of this.matchedTraces(environment, query).values()) {
+      // The hour of the first span of the trace (DEC-4 of the console API data PRD).
+      const ms = Number(
+        rows.reduce((min, row) => (row.nanos < min ? row.nanos : min), rows[0]!.nanos) / 1_000_000n,
+      )
+      const bucket = (ms - (ms % HOUR)) / 1000
+      const hour = hours.get(bucket) ?? { bucket, traces: 0, errors: 0 }
+      hours.set(bucket, hour)
+      hour.traces += 1
+      if (rows.some(row => row.record.statusCode === 'Error')) hour.errors += 1
       const add = (map: Record<string, number>, keys: string[]) => {
         for (const key of new Set(keys)) map[key] = (map[key] ?? 0) + 1
       }
@@ -518,6 +636,7 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
     facets.p50Ms = nearestRank(durations, 0.5) ?? 0
     facets.p95Ms = nearestRank(durations, 0.95) ?? 0
     facets.p99Ms = nearestRank(durations, 0.99) ?? 0
+    if (hasTraceHours(query)) facets.hours = [...hours.values()].sort((a, b) => a.bucket - b.bucket)
     return facets
   }
 

@@ -11,6 +11,7 @@ import {
 import type { EnvConfig, Selector } from '@harnessed-ts/core'
 import { GridHarness } from '@ember-lattice/test-support'
 import { click, currentURL, settled, visit, waitUntil } from '@ember/test-helpers'
+import { ListInspectorHarness } from './inspector.ts'
 
 // The dashboard uses `data-test-*` attributes, as Formwright does (`data-test-fw-error`).
 configure({ testIdAttribute: 'data-test-*' })
@@ -78,6 +79,46 @@ export class RedactRulesHarness extends ComponentHarness {
 host(role('group', { name: 'Redaction rules' }))(RedactRulesHarness)
 
 /**
+ * The redaction rules of the Privacy page: a list of read-only rows, and the fields of the
+ * selected rule in the inspector (the console workspace PRD, WI-6). It has the API of
+ * `RedactRulesHarness`. `set` and `remove` select the rule first.
+ */
+export class PrivacyRulesHarness extends ComponentHarness {
+  /** Each rule as `<id> <matcher> <value> <action>`. */
+  async rules(): Promise<string[]> {
+    return (await this.elementBy(testId('redact-rule')).texts()).map(t =>
+      squash(t).replace(/^\d+ /, ''),
+    )
+  }
+
+  async add(): Promise<void> {
+    await this.elementBy(role('button', { name: 'Add a rule' })).click()
+  }
+
+  private async select(n: number): Promise<void> {
+    await click(`[data-test-redact-rule="${n}"] a`)
+  }
+
+  /** Selects rule `n` (from 1) and sets its fields in the inspector. */
+  async set(n: number, values: RuleRowValues): Promise<void> {
+    await this.select(n)
+    if (values.id !== undefined) await this.elementBy(label(`Id of rule ${n}`)).fill(values.id)
+    if (values.kind !== undefined)
+      await this.elementBy(label(`Matcher of rule ${n}`)).selectOption(values.kind)
+    if (values.value !== undefined)
+      await this.elementBy(label(`Value of rule ${n}`)).fill(values.value)
+    if (values.action !== undefined)
+      await this.elementBy(label(`Action of rule ${n}`)).selectOption(values.action)
+  }
+
+  async remove(n: number): Promise<void> {
+    await this.select(n)
+    await this.elementBy(role('button', { name: `Remove rule ${n}` })).click()
+  }
+}
+host(testId('privacy'))(PrivacyRulesHarness)
+
+/**
  * A Lattice grid of the dashboard (`<DataGrid>`). It reads through `GridHarness` of
  * `@ember-lattice/test-support`, so a test reads the grid as a user does: by the ARIA roles.
  */
@@ -143,17 +184,57 @@ abstract class GridHostHarness extends ComponentHarness {
 
 /** `<EventsSummary>`: a region named "Event summary", with a table of events and of rejects. */
 export class EventsSummaryHarness extends GridHostHarness {
-  /** Each event as `<name> <count> <schema>`. No grid (the empty state) gives `[]`. */
+  /** Each event as `<name> <count> <users> <schema>`, with no users with no Users column. No grid (the empty state) gives `[]`. */
   async events(): Promise<string[]> {
     return this.gridRows('Events')
+  }
+
+  /** The accessible name of each 7-day sparkline, in row order. */
+  async sparklines(): Promise<string[]> {
+    return this.elementBy(testId('sparkline')).map(
+      async s => (await s.attribute('aria-label')) ?? '',
+    )
   }
 
   /** Each rejected event as `<name> <reason> <count>`. */
   async rejects(): Promise<string[]> {
     return this.gridRows('Rejected events')
   }
+
+  /** The text of each Users cell, in row order. `[]` when the grid has no Users column. */
+  async users(): Promise<string[]> {
+    if ((await this.elementBy(role('grid', { name: 'Events' })).count()) === 0) return []
+    const grid = this.grid('Events')
+    return (await grid.columnIds()).includes('users') ? grid.column('users') : []
+  }
+
+  /** The title of each Users cell with no count (—), in row order. */
+  async unknownUsers(): Promise<string[]> {
+    return this.elementBy(testId('event-users-unknown')).map(
+      async s => (await s.attribute('title')) ?? '',
+    )
+  }
+
+  /** Clicks the event `name`: it shows in the inspector (the console workspace PRD, FR-1). */
+  async select(name: string): Promise<void> {
+    await this.elementBy(role('link', { name })).click()
+  }
 }
 host(role('region', { name: 'Event summary' }))(EventsSummaryHarness)
+
+/** `<ExperimentList>`: a region named "Experiments", with a table of experiments. */
+export class ExperimentListHarness extends GridHostHarness {
+  /** Each experiment as `<key> <flag> <primary metric> <lift so far> <status>`. */
+  async rows(): Promise<string[]> {
+    return this.grid('Experiments').rowTexts()
+  }
+
+  /** Clicks the experiment `key`: it shows in the inspector (the console workspace PRD, FR-1). */
+  async select(key: string): Promise<void> {
+    await this.elementBy(role('link', { name: key })).click()
+  }
+}
+host(role('region', { name: 'Experiments' }))(ExperimentListHarness)
 
 /** `<GuardHealth>`: the guards of the rollouts and their state (Kiln Tracker WI-17). */
 export class GuardHealthHarness extends GridHostHarness {
@@ -186,6 +267,14 @@ host(role('region', { name: 'Set the code links' }))(ReleaseCodeFormHarness)
 /** The form that uploads a source map (the Releases page). */
 export class SourceMapFormHarness extends RegionFormHarness {
   protected readonly button = 'Upload the source map'
+
+  /** The form is in the inspector (console WI-4): "Upload a source map" opens it first. */
+  async fill(fieldLabel: string, value: string): Promise<void> {
+    if (!document.querySelector('[data-test-source-map-form]')) {
+      await click('[data-test-upload-source-map]')
+    }
+    await super.fill(fieldLabel, value)
+  }
 }
 host(role('region', { name: 'Upload a source map' }))(SourceMapFormHarness)
 
@@ -225,11 +314,20 @@ export class DashboardPageHarness extends GridHostHarness {
   }
 
   async fill(fieldLabel: string, value: string): Promise<void> {
-    await this.elementBy(label(fieldLabel)).fill(value)
+    const field = this.elementBy(label(fieldLabel))
+    // A form in the inspector can have a field with the name of a grid of the list ("Channels").
+    const box =
+      (await field.count()) > 1 ? this.elementBy(role('textbox', { name: fieldLabel })) : field
+    await box.fill(value)
   }
 
   async select(fieldLabel: string, value: string): Promise<void> {
     await this.elementBy(label(fieldLabel)).selectOption(value)
+  }
+
+  /** The value of the field with this label. */
+  async valueOf(fieldLabel: string): Promise<string> {
+    return this.elementBy(label(fieldLabel)).inputValue()
   }
 
   /** The text of an element with a `data-test-<id>` attribute, or `''`. */
@@ -246,8 +344,9 @@ export class DashboardPageHarness extends GridHostHarness {
     return (await this.elementBy(testId(value)).count()) > 0
   }
 
-  rules(): RedactRulesHarness {
-    return this.childHarness(RedactRulesHarness)
+  /** The redaction rules of the Privacy page. */
+  rules(): PrivacyRulesHarness {
+    return this.childHarness(PrivacyRulesHarness)
   }
 
   /** The form "Upload a source map" of the Releases page. */
@@ -270,6 +369,10 @@ export class DashboardPageHarness extends GridHostHarness {
 
   results(): ExperimentResultsHarness {
     return this.childHarness(ExperimentResultsHarness)
+  }
+
+  experiments(): ExperimentListHarness {
+    return this.childHarness(ExperimentListHarness)
   }
 
   waterfall(): TraceWaterfallHarness {
@@ -334,6 +437,23 @@ export class DashboardPageHarness extends GridHostHarness {
     return this.childHarness(IssueEventHarness)
   }
 
+  /** The text of each cell of the column `id` of a grid. `[]` when the grid has no such column. */
+  async columnOf(name: string, id: string): Promise<string[]> {
+    if ((await this.elementBy(role('grid', { name })).count()) === 0) return []
+    const grid = this.grid(name)
+    return (await grid.columnIds()).includes(id) ? grid.column(id) : []
+  }
+
+  /** The `title` of each element with the test id, in document order. */
+  async titlesOf(id: string): Promise<string[]> {
+    return this.elementBy(testId(id)).map(async e => (await e.attribute('title')) ?? '')
+  }
+
+  /** The `aria-label` of each element with the test id, in document order. */
+  async labelsOf(id: string): Promise<string[]> {
+    return this.elementBy(testId(id)).map(async e => (await e.attribute('aria-label')) ?? '')
+  }
+
   /** Each row of a grid with an accessible name, with ISO times as `<time>`. */
   async tableRows(name: string): Promise<string[]> {
     const tree = (await this.elementBy(role('treegrid', { name })).count()) > 0
@@ -343,8 +463,17 @@ export class DashboardPageHarness extends GridHostHarness {
     )
   }
 
+  /**
+   * Clicks a link. A link in a list selects its row (the console workspace PRD, FR-1): then this
+   * opens the full page from the inspector, as the link did before.
+   */
   async follow(linkText: string | RegExp): Promise<void> {
     await this.elementBy(role('link', { name: linkText })).click()
+    if (!/[?&]sel=/.test(currentURL())) return
+    const open = [...document.querySelectorAll<HTMLElement>('[data-jn-inspector-pane] a')].find(a =>
+      /^(Open the .+ page|Open as page ↵)$/.test(squash(a.textContent ?? '')),
+    )
+    if (open) await click(open)
   }
 
   async check(fieldLabel: string, on: boolean): Promise<void> {
@@ -425,17 +554,46 @@ export class ExperimentResultsHarness extends GridHostHarness {
 }
 host(role('region', { name: 'Experiment results' }))(ExperimentResultsHarness)
 
+/** `<ExperimentSummary>`: a region named "Experiment summary", with the cards and the effect rows. */
+export class ExperimentSummaryHarness extends ComponentHarness {
+  /** The text of the card `id` (`exposures` or `sample-ratio`), such as `Exposures 2380`. */
+  async card(id: 'exposures' | 'sample-ratio'): Promise<string> {
+    return squash(await this.elementBy(testId(id)).text())
+  }
+
+  /** The heading of the effect rows, with the interval level. */
+  async heading(): Promise<string> {
+    return squash(await this.elementBy(role('heading', { level: 3 })).text())
+  }
+
+  /** Each effect row: `<metric> <role> <effect> [OK|Harmful]`. */
+  async lifts(): Promise<string[]> {
+    return this.elementBy(role('listitem')).map(async i => squash(await i.text()))
+  }
+}
+host(role('region', { name: 'Experiment summary' }))(ExperimentSummaryHarness)
+
 /** `<IssueList>`: a region named "Issues", with a table of issues. */
 export class IssueListHarness extends GridHostHarness {
-  /** Each issue row as its text, with the time of the last event as `<time>`. */
+  /**
+   * Each issue row as its text, with the age of the last event (`2 min`) as `<time>`. The users
+   * cell is in it; the 24 h sparkline has no text.
+   */
   async rows(): Promise<string[]> {
     return (await this.grid('Issues').rowTexts()).map(row =>
-      row.replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, '<time>'),
+      row.replace(/\b(now|\d+ (min|h|d|w))\b/, '<time>'),
     )
   }
 
-  async open(type: string): Promise<void> {
+  /** Clicks the issue with the error type `type`: it shows in the inspector (FR-1 of the console PRD). */
+  async select(type: string): Promise<void> {
     await this.elementBy(role('link', { name: new RegExp(`^${type} `) })).click()
+  }
+
+  /** Selects the issue, then opens its full page from the inspector. */
+  async open(type: string): Promise<void> {
+    await this.select(type)
+    await new ListInspectorHarness(this._env).clickInPane('Open the issue page')
   }
 }
 host(role('region', { name: 'Issues' }))(IssueListHarness)
@@ -444,6 +602,7 @@ host(role('region', { name: 'Issues' }))(IssueListHarness)
 export class IssueEventHarness extends GridHostHarness {
   /** The lines of the stack text: the "Raw" mode of the stack view (FR-16). */
   async stack(): Promise<string[]> {
+    await this.section('Stack')
     if (!document.querySelector('[data-test-stack-raw]')) {
       const raw = [
         ...document.querySelectorAll<HTMLElement>('[data-test-stack-modes] button'),
@@ -455,22 +614,39 @@ export class IssueEventHarness extends GridHostHarness {
     return (document.querySelector('[data-test-stack-raw]')?.textContent ?? '').split('\n')
   }
 
+  /**
+   * Opens the tab of a section of the event, on the issue page (console WI-11). In a Jig story
+   * the event has no tabs, and all the sections show.
+   */
+  private async section(name: string): Promise<void> {
+    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+      t => t.textContent?.trim() === name,
+    )
+    if (!tab || tab.getAttribute('aria-selected') === 'true') return
+    // The harness click: the tabs select on the pointer events, which `tab.click()` does not send.
+    await new ListInspectorHarness(this._env).selectTab(name)
+  }
+
   async breadcrumbs(): Promise<string[]> {
+    await this.section('Breadcrumbs')
     const items = this.elementBy(role('listitem'))
     return (await items.count()) ? items.texts() : []
   }
 
   /** Each span of the trace as its row text. */
   async spans(): Promise<string[]> {
+    await this.section('Trace')
     return this.gridRows('Trace')
   }
 
   /** Each log of the trace as its row text, with no time. */
   async logs(): Promise<string[]> {
+    await this.section('Trace')
     return (await this.gridRows('Logs')).map(r => r.replace(/^\d{2}:\d{2}:\d{2}\.\d{3} /, ''))
   }
 
   async hasNoTrace(): Promise<boolean> {
+    await this.section('Trace')
     return (await this.elementBy(testId('no-trace')).count()) > 0
   }
 }
@@ -479,7 +655,7 @@ host(role('article', { name: 'Error event' }))(IssueEventHarness)
 /** `<TraceWaterfall>`: a region named "Trace waterfall", with one list item for each span. */
 export class TraceWaterfallHarness extends ComponentHarness {
   /**
-   * The trace page opens the flame graph first (DEC-1 of the code links PRD). When the page shows
+   * The trace page opens the waterfall first (DEC-1 of the code links PRD). When the page shows
    * another view, this switches it to the waterfall, as a user does.
    */
   async #show(): Promise<void> {
@@ -1136,6 +1312,20 @@ export class TracePanelHarness extends ComponentHarness {
   async traceId(): Promise<string> {
     const id = this.elementBy(testId('trace-panel-id'))
     return (await id.count()) ? (await id.text()).trim() : ''
+  }
+
+  /** The layout width of the panel in CSS pixels (the test root is scaled, the layout is not). */
+  async width(): Promise<number> {
+    return document.querySelector<HTMLElement>('[data-test-trace-panel]')?.offsetWidth ?? 0
+  }
+
+  /** The number of lines of the heading "Trace": 1 when it has the width of its text. */
+  async headingLines(): Promise<number> {
+    const heading = document.querySelector<HTMLElement>('[data-test-trace-panel] h2')
+    if (!heading) throw new Error('No heading in the trace panel')
+    const style = getComputedStyle(heading)
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+    return Math.round((heading.offsetHeight - padding) / parseFloat(style.lineHeight))
   }
 
   /** The note of the panel when it has no trace, or `''`. */

@@ -1,5 +1,41 @@
 # @benchdog-ts/core
 
+## 0.8.0
+
+### Minor Changes
+
+- 8e73103: `GET /observe/events?users=true` adds `users`: the distinct identities of each event name, or
+  `null` for a name with no identity. The range must then be 7 days or less. `ObserveStore` gets
+  `eventUsers`: a host with its own store must add it. The Events page shows a Users column.
+- 1922838: `GET /observe/exposures` gives the exposures (`feature_flag.evaluation` events) of each flag by
+  hour, for a range of 7 days or less. `ObserveStore` gets `exposureCounts`: a host with its own
+  store must add it. The Flags page shows "Exposures 24 h", and the flag inspector and the flag page
+  get a Usage tab with a chart by hour and a marker for each change. With no Observe store, the
+  page has no column and no tab.
+- 4b1d738: OBSERVE.md 0.7: the RUM SDK adds `user_agent.name` and `user_agent.version` (the browser name and
+  major version, from the new `browserAttributes`) to each error record. It sends no raw user agent.
+  `ObserveStore` gets `issueBrowsers`: a host with its own store must add it.
+  `GET /observe/issues/:fingerprint` gives `browsers` on the issue (the 10 browsers with the most
+  records) and `browser` on each event. The issue page shows a Browser column and the browser
+  shares. A record from before 0.7 shows —.
+- 7e11daf: `IssueGroup` gets `users`: the distinct identities of the error records, or `null` when no record
+  has one. `ObserveStore` gets `issueHours`: a host with its own store must add both.
+  `GET /observe/issues?hours=24` adds the error records of each issue by hour, and each event of
+  `GET /observe/issues/:fingerprint` gets `userId`. The Issues page shows a Users column and an
+  "Events · 24 h" sparkline, and the issue page shows the users and the user of each event.
+- cebeb9a: `GET /observe/subjects/:subject` writes an `observe.subject.export` entry to the Observe audit log,
+  with the optional `reason`. `GET /observe/config/audit` gives the `observe.subject.*` entries to
+  the admin role only: a viewer and an editor no longer get the deletion entries. The Data requests
+  page lists each export and deletion, and the export form gets a Reason field.
+- 9ceea7c: `TraceFacets` gets `hours`: the traces of the search by hour, with the traces that have an error
+  span. It is empty for a range of more than 7 days. A host with its own `ObserveStore` must add it.
+  The Traces page shows a chart by hour above the duration histogram for the 24 h and 7 d ranges.
+- fc87774: Approval history. `Approval` gets an optional `decidedAt`, and a decision sets it.
+  `GET /environments/:env/approvals` takes `state` (`pending`, `applied`, `rejected` or `decided`).
+  A decided state gives the newest 200 decisions first. Any other value gives 422. The dashboard
+  Approvals page gets the Approved and Rejected chips. A host with its own `ApprovalStore` must keep
+  `decidedAt`.
+
 ## 0.7.0
 
 No changes in this release.

@@ -51,10 +51,20 @@
     },
     {
       "id": "trace-flame",
-      "title": "Open the trace as a flame graph",
+      "title": "Open the trace and switch to the flame graph",
       "actions": [
         {
           "goto": "#/traces/7bf92f3577b34da6a3ce929d0e0e4736"
+        },
+        {
+          "waitFor": {
+            "css": "[data-test-trace-views]"
+          }
+        },
+        {
+          "click": {
+            "css": "[data-test-trace-views] [data-test-option=\"flame\"]"
+          }
         },
         {
           "waitFor": {
@@ -63,7 +73,7 @@
         }
       ],
       "highlight": {
-        "css": ".bd-trace-main"
+        "css": ".bd-trace-view"
       },
       "after": [
         {
@@ -77,9 +87,9 @@
           }
         }
       ],
-      "expected": "The trace page shows 16 spans in 6 services. The flame graph has one row for each depth, in the colour of each service. The error spans have red stripes.",
+      "expected": "The trace page shows 16 spans in 6 services. The waterfall opens first. After the click on Flame graph, the flame graph has one row for each depth, in the colour of each service. The error spans have red stripes.",
       "expectedAfter": "The span PaymentService.charge is selected, and the span panel shows it.",
-      "help": "Open the trace. The flame graph shows where the time goes. Select a bar to see its span."
+      "help": "Open the trace. It opens on the waterfall. Select Flame graph in the View switch to see where the time goes. Select a bar to see its span."
     },
     {
       "id": "span-origin",
@@ -186,9 +196,14 @@
         }
       ],
       "highlight": {
-        "css": ".bd-traces-layout"
+        "css": ".bd-list-inspector-content"
       },
       "after": [
+        {
+          "click": {
+            "css": "[data-test-facets-toggle]"
+          }
+        },
         {
           "click": {
             "css": "[data-test-facet][data-value=\"Error\"] input"
@@ -200,9 +215,9 @@
           }
         }
       ],
-      "expected": "The traces list has one search field, the range buttons, the facets with counts, the duration histogram with p50, p95 and p99, and the grid with the time by service.",
+      "expected": "The traces list has one search field, the range buttons and the Facets menu. It also has the duration histogram with p50, p95 and p99, and the grid with the time by service.",
       "expectedAfter": "The search field has status:error. The grid, the histogram and the facets show the error traces only.",
-      "help": "Check a facet, or type fields in the search: service:, status:error, duration:, release:. A drag on the histogram sets the duration."
+      "help": "Open Facets and check a facet, or type fields in the search: service:, status:error, duration:, release:. A drag on the histogram sets the duration."
     }
   ]
 }

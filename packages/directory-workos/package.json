@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/directory-workos",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "WorkOS directory for Benchdog Authz: User Management actions, and a Directory Sync webhook that updates the grants.",
   "keywords": [
     "authorization",

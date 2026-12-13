@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/directory-supabase",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Supabase directory for Benchdog Authz: list, invite, ban and remove users, and set app_metadata roles, through the Supabase Auth admin API.",
   "keywords": [
     "authorization",

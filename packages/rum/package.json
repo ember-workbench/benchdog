@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/rum",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "The Benchdog Observe browser core: errors, web vitals, fetch and XHR spans, interaction spans, breadcrumbs and typed events, over OTLP, within 15 kB gzip.",
   "keywords": [
     "benchdog",

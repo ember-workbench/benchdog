@@ -1,5 +1,6 @@
 import {
   FINGERPRINT_ATTRIBUTE,
+  MAX_ISSUE_HOUR_ISSUES,
   captureErrors,
   checkPattern,
   MemoryApprovalStore,
@@ -28,6 +29,7 @@ import type {
   ReleaseCodeRecord,
   Actor,
   Approval,
+  ApprovalState,
   ApprovalStore,
   UsageStore,
   AuditAction,
@@ -51,6 +53,7 @@ import type {
   AlertRule,
   IssueState,
   IssueStatus,
+  HourCount,
   LogRecord,
   ObserveConfig,
   Metric,
@@ -345,6 +348,14 @@ const problem = (p: Problem) =>
 
 const invalid = (message: string) => new Problem(422, 'INVALID', message)
 
+/** The `state` of `GET /environments/:env/approvals`, and the stored states of each. */
+const APPROVAL_STATES = new Map<string, ApprovalState[]>([
+  ['pending', ['pending']],
+  ['applied', ['applied']],
+  ['rejected', ['rejected']],
+  ['decided', ['applied', 'rejected']],
+])
+
 const readReason = (value: unknown): string => {
   if (typeof value !== 'string' || value.trim() === '' || value.length > 1000) {
     throw invalid('A reason (1 to 1000 characters) is required')
@@ -437,6 +448,18 @@ function readRange(url: URL): { from: string; to: string } {
   return { from: new Date(start).toISOString(), to: new Date(end).toISOString() }
 }
 
+/** The longest range of a distinct count or an hour aggregate (NFR-2 of the console API data PRD). */
+const MAX_AGGREGATE_RANGE_MS = 7 * 86_400_000
+
+/** `from` and `to` of an aggregate route: 7 days or less, else 422. */
+function readAggregateRange(url: URL): { from: string; to: string } {
+  const range = readRange(url)
+  if (Date.parse(range.to) - Date.parse(range.from) > MAX_AGGREGATE_RANGE_MS) {
+    throw invalid('The time range must be 7 days or less')
+  }
+  return range
+}
+
 /** The most bytes of events that `GET /observe/replays/:id` gives (NFR-1 of the replay PRD). */
 const MAX_REPLAY_BYTES = 20 * 1024 * 1024
 
@@ -499,6 +522,13 @@ export interface IssueEvent {
   breadcrumbs: string[]
   /** The session replay of the error (`benchdog.replay.id`), or `''`. */
   replayId: string
+  /** `user.id` of the record, or `''` (FR-5 of the console API data PRD). */
+  userId: string
+  /**
+   * `user_agent.name` and `user_agent.version` of the record, for example `Safari 18`, or `''`
+   * (FR-6 of the console API data PRD, OBSERVE.md section 8.4).
+   */
+  browser: string
   /** The 5 lines of original code at the first mapped frame of the stack, or `null`. */
   code: CodeContext | null
   /**
@@ -544,6 +574,32 @@ const readBreadcrumbs = (text: string | undefined): string[] => {
 const ISSUE_DAYS = 14
 
 /** The `from` and `to` of an issue route. Default: the last {@link ISSUE_DAYS} days. */
+/**
+ * The error records of each issue in the 24 hours before `to` (FR-5 of the console API data PRD).
+ * The function gives the 24 hour buckets of an issue, oldest first, with 0 for an hour with no
+ * record. It gives `null` for an issue that the store did not count: the store counts at most
+ * {@link MAX_ISSUE_HOUR_ISSUES} issues.
+ */
+async function issueDay(observe: ObserveStore, env: string, to: string) {
+  const last = Math.floor((Date.parse(to) - 1) / 3_600_000) * 3600
+  const first = last - 23 * 3600
+  const rows = await observe.issueHours(env, { from: new Date(first * 1000).toISOString(), to })
+  const byIssue = new Map<string, Map<number, number>>()
+  for (const r of rows) {
+    const hours = byIssue.get(r.fingerprint) ?? new Map<number, number>()
+    byIssue.set(r.fingerprint, hours.set(r.bucket, r.count))
+  }
+  const full = byIssue.size >= MAX_ISSUE_HOUR_ISSUES
+  return (fingerprint: string): HourCount[] | null => {
+    const hours = byIssue.get(fingerprint)
+    if (!hours && full) return null
+    return Array.from({ length: 24 }, (_, i) => {
+      const bucket = first + i * 3600
+      return { bucket, count: hours?.get(bucket) ?? 0 }
+    })
+  }
+}
+
 function issueRange(url: URL): { from: string; to: string } {
   if (url.searchParams.has('from') || url.searchParams.has('to')) return readRange(url)
   const to = Date.now()
@@ -879,6 +935,10 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
       stack: mapped,
       breadcrumbs: readBreadcrumbs(a['benchdog.breadcrumbs']),
       replayId: a['benchdog.replay.id'] ?? '',
+      userId: a['user.id'] ?? '',
+      browser: a['user_agent.name']
+        ? `${a['user_agent.name']} ${a['user_agent.version'] ?? ''}`.trim()
+        : '',
       code,
       frames,
       releaseCode: codeOfRelease(stored, record.serviceName, record.resource),
@@ -1044,14 +1104,15 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
   const auditInput = (
     request: Request,
     user: User,
-    reason: string,
+    reason: string | undefined,
     action?: AuditAction,
   ): AuditInput => {
     const source = request.headers.get('x-benchdog-source') as AuditSource | null
     return {
       actor: { id: user.id, ...(user.name ? { name: user.name } : {}) },
       source: source && SOURCES.has(source) ? source : 'api',
-      reason,
+      // Only an export can have no reason (DEC-8 of the console API data PRD).
+      ...(reason === undefined ? {} : { reason }),
       ...(action ? { action } : {}),
     }
   }
@@ -1433,11 +1494,24 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
     [
       'GET',
       /^\/environments\/([^/]+)\/approvals$/,
-      async (request, [name]) => {
+      async (request, [name], url) => {
         const user = await signedIn(request)
         const env = environment(name!)
         await need(user, env, 'viewer', 'flag.read')
-        return json({ approvals: await approvals.list(env, 'pending') })
+        const state = url.searchParams.get('state') ?? 'pending'
+        const states = APPROVAL_STATES.get(state)
+        if (!states) throw invalid('"state" must be pending, applied, rejected or decided')
+        const found = (await approvals.list(env)).filter(a => states.includes(a.state))
+        // The decided requests: newest decision first, at most 200 (console API data PRD, FR-7).
+        const list =
+          state === 'pending'
+            ? found
+            : found
+                .sort((a, b) =>
+                  (b.decidedAt ?? b.requestedAt).localeCompare(a.decidedAt ?? a.requestedAt),
+                )
+                .slice(0, 200)
+        return json({ approvals: list.map(a => ({ ...a, decidedAt: a.decidedAt ?? null })) })
       },
     ],
     [
@@ -1457,6 +1531,7 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
           state: decision === 'approve' ? 'approved' : 'rejected',
           decidedBy: user.id,
           decisionReason: reason,
+          decidedAt: new Date().toISOString(),
         })
         if (!decided) throw new Problem(409, 'CONFLICT', `The request is already ${approval.state}`)
         if (decision === 'reject') return json(decided)
@@ -1669,7 +1744,18 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
         const privacy = privacyStore()
         const env = queryEnvironment(url)
         await need(user, env, 'admin', 'observe.admin')
-        return json(await privacy.exportSubject(env, subject!), 200, {
+        // The console API data PRD, DEC-8 (WI-7): an export writes an audit entry. The reason is
+        // optional, so the callers of today work. A retry writes a second entry.
+        const reason = url.searchParams.has('reason')
+          ? readReason(url.searchParams.get('reason'))
+          : undefined
+        const found = await privacy.exportSubject(env, subject!)
+        await options.observeConfig?.write(
+          env,
+          { kind: 'subjectExported', subject: subject! },
+          auditInput(request, user, reason),
+        )
+        return json(found, 200, {
           'content-disposition': `attachment; filename="benchdog-subject.json"`,
         })
       },
@@ -1810,14 +1896,23 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
         if (state !== null && ![...ISSUE_STATES, 'regressed'].includes(state)) {
           throw invalid('"state" must be open, resolved, ignored or regressed')
         }
-        const [groups, statuses] = await Promise.all([
-          observe.issues(env, issueRange(url)),
+        const hours = url.searchParams.get('hours')
+        if (hours !== null && hours !== '24') throw invalid('"hours" must be 24')
+        const range = issueRange(url)
+        const [groups, statuses, counts] = await Promise.all([
+          observe.issues(env, range),
           issueStatuses(env),
+          hours === null ? null : issueDay(observe, env, range.to),
         ])
         const issues = groups
           .map(g => {
             const status = statuses.get(g.fingerprint)
-            return { ...g, state: issueState(g, status), status: status ?? null }
+            return {
+              ...g,
+              state: issueState(g, status),
+              status: status ?? null,
+              ...(counts ? { hours: counts(g.fingerprint) } : {}),
+            }
           })
           .filter(i => state === null || i.state === state)
         return json({ issues })
@@ -1835,16 +1930,21 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
         }
         const group = (await observe.issues(env, range)).find(g => g.fingerprint === fingerprint)
         if (!group) throw new Problem(404, 'NOT_FOUND', `No issue "${fingerprint}" in ${env}`)
-        const status = (await issueStatuses(env)).get(fingerprint!)
-        const records = await observe.issueEvents(env, {
-          ...range,
-          fingerprint: fingerprint!,
-          limit,
-        })
+        const [statuses, records, browsers] = await Promise.all([
+          issueStatuses(env),
+          observe.issueEvents(env, { ...range, fingerprint: fingerprint!, limit }),
+          observe.issueBrowsers(env, { ...range, fingerprint: fingerprint! }),
+        ])
+        const status = statuses.get(fingerprint!)
         const stored = await releaseCodes(env)
         const maps = sourceMapsOf(env)
         return json({
-          issue: { ...group, state: issueState(group, status), status: status ?? null },
+          issue: {
+            ...group,
+            state: issueState(group, status),
+            status: status ?? null,
+            browsers,
+          },
           events: await Promise.all(records.map(r => issueEvent(observe, env, r, stored, maps))),
           codeHosts: options.codeHosts ?? {},
         })
@@ -2156,8 +2256,20 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
       /^\/observe\/config\/audit$/,
       async (request, _params, url) => {
         const env = queryEnvironment(url)
-        const { config } = await observeConfig(request, env, 'viewer')
-        return json({ entries: await config.auditLog(env) })
+        const { config, user } = await observeConfig(request, env, 'viewer')
+        const entries = await config.auditLog(env)
+        // The console API data PRD, FR-8 (WI-7): the entries of the data requests hold the id of
+        // a person, so they are for the admin role only (NFR-3).
+        const admin = await need(user, env, 'admin', 'observe.admin').then(
+          () => true,
+          (error: unknown) => {
+            if (error instanceof Problem && error.status === 403) return false
+            throw error
+          },
+        )
+        return json({
+          entries: admin ? entries : entries.filter(e => !e.action.startsWith('observe.subject.')),
+        })
       },
     ],
     [
@@ -2200,18 +2312,43 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
       /^\/observe\/events$/,
       async (request, _params, url) => {
         const { observe, env } = await observeQuery(request, url)
-        const range = readRange(url)
+        // With users=true, the distinct count needs a range of 7 days or less (NFR-2, FR-3).
+        const users = url.searchParams.get('users') === 'true'
+        const range = users ? readAggregateRange(url) : readRange(url)
         const interval = url.searchParams.get('interval') ?? 'day'
         if (interval !== 'hour' && interval !== 'day')
           throw invalid('"interval" must be hour or day')
         const name = url.searchParams.get('name')
-        return json({
-          counts: await observe.eventCounts(env, {
-            ...range,
-            interval,
-            ...(name ? { name } : {}),
-          }),
+        const counts = await observe.eventCounts(env, {
+          ...range,
+          interval,
+          ...(name ? { name } : {}),
         })
+        if (!users) return json({ counts })
+        // The console API data PRD, FR-3 (WI-2): `null` for a name with no identity.
+        const byName: Record<string, number | null> = {}
+        for (const u of await observe.eventUsers(env, range)) byName[u.name] = u.users
+        return json({ counts, users: byName })
+      },
+    ],
+    // The console API data PRD, FR-1 and FR-2 (WI-1): the exposures of each flag by hour.
+    [
+      'GET',
+      /^\/observe\/exposures$/,
+      async (request, _params, url) => {
+        const { observe, env } = await observeQuery(request, url)
+        const range = readAggregateRange(url)
+        const rows = await observe.exposureCounts(env, range)
+        const flag = url.searchParams.get('flag')
+        const flags: Record<string, { total: number; hours: HourCount[] }> = {}
+        for (const { flag: key, bucket, count } of rows) {
+          if (flag !== null && key !== flag) continue
+          const entry = (flags[key] ??= { total: 0, hours: [] })
+          entry.total += count
+          entry.hours.push({ bucket, count })
+        }
+        // `any` is for the environment, not the flag: with no exposure at all, the page shows —.
+        return json({ any: rows.length > 0, flags })
       },
     ],
     [

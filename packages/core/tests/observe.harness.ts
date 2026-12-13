@@ -7,6 +7,7 @@ import type { EnvConfig, Selector } from '@harnessed-ts/core'
 
 import {
   OBSERVE_VERSION,
+  browserAttributes,
   captureErrors,
   codeOrigin,
   contextWindow,
@@ -97,6 +98,11 @@ export class ObserveCoreHarness extends ComponentHarness {
 
   async version(): Promise<string> {
     return OBSERVE_VERSION
+  }
+
+  /** The browser attributes of an error record (OBSERVE.md section 8.4). */
+  async browserAttributes(userAgent: string): Promise<Record<string, string>> {
+    return browserAttributes(userAgent)
   }
 
   async validateEvent(

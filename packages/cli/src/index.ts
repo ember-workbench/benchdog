@@ -85,3 +85,5 @@ export type {
   MigrateLintOptions,
   MigrateResult,
 } from './migrate.js'
+export { RAILWAY_CLICKHOUSE_HOST, railwaySpec } from './railway.js'
+export type { RailwaySpecOptions } from './railway.js'

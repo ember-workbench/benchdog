@@ -28,6 +28,19 @@ export interface NavItem {
   countLabel: string
   /** The `data-test-nav-<id>` of the link. */
   id: string
+  /** The saved views under the link (FR-10 of the console workspace PRD). Only the current page has them. */
+  views: NavView[]
+}
+
+/**
+ * A saved view: a link to the list of a page with a filter in its query parameters, and the count
+ * of the rows that the filter keeps. A view shows only when the dashboard can count its rows
+ * (NFR-5 of the console workspace PRD).
+ */
+export interface NavView {
+  label: string
+  query: Record<string, string>
+  count: number
 }
 
 /** A group of the sidebar. */
@@ -141,7 +154,7 @@ const GROUPS: { id: string; label: string; pages: Page[] }[] = [
       { route: 'subjects', label: 'Data requests', icon: PERSON, observe: true },
       { route: 'audit', label: 'Audit log', icon: 'M5 2.5h7l3.5 3.5v11.5H5zM8 9h5M8 12h5M8 15h3' },
       {
-        route: 'access.roles',
+        route: 'access.users',
         label: 'Access',
         icon: 'M5.5 9h9a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 16v-5.5A1.5 1.5 0 0 1 5.5 9ZM7 9V6.5a3 3 0 0 1 6 0V9',
         authz: true,
@@ -183,12 +196,15 @@ export function navGroups({
   migrate = false,
   current,
   counts,
+  views = [],
 }: {
   observe: boolean
   authz?: boolean
   migrate?: boolean
   current: string
   counts: NavCounts
+  /** The saved views of the current page. */
+  views?: NavView[]
 }): NavGroup[] {
   const section = sectionOf(current)
   return GROUPS.map(group => {
@@ -198,16 +214,42 @@ export function navGroups({
       )
       .map(page => {
         const count = page.count ? counts[page.count.of] : 0
+        const active = sectionOf(page.route) === section
         return {
           route: page.route,
           label: page.label,
           icon: page.icon,
-          active: sectionOf(page.route) === section,
+          active,
           count,
           countLabel: page.count && count > 0 ? `${count} ${page.count.noun}` : '',
           id: page.id ?? (page.route === 'index' ? 'flags' : page.route),
+          // Only the list itself: the views are filters of its list, not of a page under it.
+          views: active && page.route === current ? views : [],
         }
       })
     return { id: group.id, label: group.label, current: items.some(i => i.active), items }
   }).filter(group => group.items.length > 0)
+}
+
+/**
+ * The line of the live banner of a protected environment on each page, from its board. A page
+ * whose saves do not go to Approvals in the build (NFR-5) gets the line of the read-only boards.
+ */
+const PROTECTED_LINES: Record<string, string> = {
+  index: 'Protected. Changes go to Approvals first.',
+  flag: 'Protected. A save makes a change request in Approvals.',
+  'new-flag': 'Protected. A save makes a change request in Approvals.',
+  segments: 'Protected. A save makes a change request in Approvals.',
+  approvals: 'Protected. Changes here wait for a second person.',
+}
+
+/**
+ * The line of the live banner (FR-10 of the console workspace PRD) on the page of `route`: a
+ * protected environment sends the changes of flags and segments to Approvals; another live
+ * environment changes at once.
+ */
+export function liveLine(isProtected: boolean, route = 'index'): string {
+  return isProtected
+    ? (PROTECTED_LINES[route] ?? 'Protected environment.')
+    : 'Live. Changes reach users at once.'
 }

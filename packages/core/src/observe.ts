@@ -4,7 +4,7 @@ import { canonicalJson } from './audit.js'
  * The version of `spec/OBSERVE_VERSION` that this package follows. The Ruby and Python cores
  * have the same constant, and each test suite checks it against that file.
  */
-export const OBSERVE_VERSION = '0.6'
+export const OBSERVE_VERSION = '0.7'
 
 // UTF-16 code unit order, as for the keys of canonical JSON.
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

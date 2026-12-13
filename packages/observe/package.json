@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/observe",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "The Benchdog Observe ingest base: the ClickHouse schema and store, a memory store, and the OTel Collector config compiler.",
   "keywords": [
     "benchdog",

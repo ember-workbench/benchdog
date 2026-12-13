@@ -96,6 +96,15 @@ body{margin:0;background:var(--paper);color:var(--text);font:400 16px/1.5 var(--
 .sk-group-title{font:600 12px/1.6 var(--font-mono);color:var(--muted);padding:2px var(--space-3)}
 .toc .sk-tree a{display:block;padding:4px var(--space-3);font-size:14px;overflow-wrap:anywhere}
 .toc .sk-tree a.sk-project-link{font-weight:600}
+/* each plan folds: the twist is in the left padding of the plan row (base.js) */
+.toc .sk-project{position:relative}
+.toc .sk-project>a.sk-project-link{padding-left:24px}
+.sk-twist{all:unset;box-sizing:border-box;position:absolute;left:1px;top:3px;width:22px;height:24px;display:grid;place-items:center;color:var(--muted);cursor:pointer;border-radius:var(--radius-sm)}
+.sk-twist:hover{color:var(--ink);background:var(--accent-soft)}
+.sk-twist:focus-visible{box-shadow:var(--focus-ring)}
+.sk-twist::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.sk-twist[aria-expanded="true"]::before{transform:rotate(45deg)}
+@media (prefers-reduced-motion:reduce){.sk-twist::before{transition:none}}
 .sk-project>ul{margin:2px 0 var(--space-2) var(--space-3);padding-left:var(--space-2);border-left:1px solid var(--line)}
 .toc .sk-doc>a{font-size:13px;color:var(--muted)}
 .sk-doc b{font:500 11px/1.4 var(--font-mono);color:var(--accent-ink);margin-right:6px}
@@ -535,7 +544,7 @@ a.chip:hover{background:var(--line-strong)}
 .kb-row[data-kind="triage"]>h3::before{content:"\1F9F9"}
 </style><!-- /skillsaw:style -->
   </head>
-  <body class="kb"><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"tree","kb":"#","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html","status":"Building","state":"building"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html","status":"Shipped","state":"shipped"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html","status":"Draft","state":"draft"}]},{"title":"Distributed Traces and Code Links","href":"#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html","status":"Draft","state":"draft"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"tree","title":"Benchdog knowledge base","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/index.html"}]}</script><!-- /skillsaw:crumbs -->
+  <body class="kb"><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"tree","kb":"#","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html","status":"Building","state":"building"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html","status":"Shipped","state":"shipped"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html","status":"Draft","state":"draft"}]},{"title":"Distributed Traces and Code Links","href":"#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html","status":"Draft","state":"draft"}]}]},{"title":"Dashboard","projects":[{"title":"Console workspace","href":"#p-prd-2026-12-07-console-workspace","docs":[{"key":"prd/2026-12-07-console-workspace","label":"PRD","title":"Console workspace","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html","status":"Approved","state":"approved"},{"key":"prd/2026-12-09-console-api-data","label":"PRD","title":"Console API data","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html","status":"Draft","state":"draft"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"tree","title":"Benchdog knowledge base","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/index.html"}]}</script><!-- /skillsaw:crumbs -->
     <!-- `skillsaw tree build` writes this page from the pages and tree.json. Do not edit it: edit tree.json, then build. -->
     <div class="shell">
       <nav class="toc" aria-label="Pages"></nav>
@@ -543,7 +552,7 @@ a.chip:hover{background:var(--line-strong)}
         <!-- For the readers of the index: the title, the summary and the meta of the page. -->
         <header hidden>
           <h1>Benchdog knowledge base</h1>
-          <p class="lead">6 pages in 2 groups.</p>
+          <p class="lead">8 pages in 3 groups.</p>
           <dl class="meta">
             <div>
               <dt>Status</dt>
@@ -582,12 +591,22 @@ a.chip:hover{background:var(--line-strong)}
 <section class="kb-pane" id="p-prd-2026-12-05-trace-code-links" aria-labelledby="p-prd-2026-12-05-trace-code-links-h">
 <p class="kb-path">Observe</p>
 <h2 id="p-prd-2026-12-05-trace-code-links-h">Distributed Traces and Code Links</h2>
-<p class="kb-tags"><span data-status="shipped"><span class="tag">Shipped</span></span><span>Joe Gaudet</span><span>Changed 2026-12-07</span></p>
+<p class="kb-tags"><span data-status="shipped"><span class="tag">Shipped</span></span><span>Joe Gaudet</span><span>Changed 2026-12-09</span></p>
 <p class="kb-lead">The trace page becomes a distributed trace view in the style of Datadog: a flame graph, a waterfall and a span list in service colours, with a span panel.</p>
 <div class="kb-row" data-kind="one-pager"><h3>Release one-pagers</h3><p class="kb-none">None yet</p></div>
-<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a> <span data-status="shipped"><span class="tag">Shipped</span></span><p>19 FRs · 6 NFRs · 15 work items · 5 future-work items · changed 2026-12-07.</p></li></ul></div>
+<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a> <span data-status="shipped"><span class="tag">Shipped</span></span><p>19 FRs · 6 NFRs · 15 work items · 5 future-work items · changed 2026-12-09.</p></li></ul></div>
 <div class="kb-row" data-kind="adr"><h3>Architecture decision records</h3><p class="kb-none">None yet</p></div>
 <div class="kb-row" data-kind="walkthrough"><h3>Walkthroughs</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html">Distributed traces and code links</a> <span data-status="draft"><span class="tag">Draft</span></span><p>This walkthrough starts at a browser error. 9 steps · QA script and help guide · changed 2026-12-05.</p></li></ul></div>
+</section>
+<section class="kb-pane" id="p-prd-2026-12-07-console-workspace" aria-labelledby="p-prd-2026-12-07-console-workspace-h">
+<p class="kb-path">Dashboard</p>
+<h2 id="p-prd-2026-12-07-console-workspace-h">Console workspace</h2>
+<p class="kb-tags"><span data-status="approved"><span class="tag">Approved</span></span><span>Joe Gaudet</span><span>Changed 2026-12-08</span></p>
+<p class="kb-lead">Each dashboard page becomes a list in the centre and an inspector at the right.</p>
+<div class="kb-row" data-kind="one-pager"><h3>Release one-pagers</h3><p class="kb-none">None yet</p></div>
+<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a> <span data-status="approved"><span class="tag">Approved</span></span><p>13 FRs · 5 NFRs · 14 work items · 5 future-work items · changed 2026-12-08.</p></li><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a> <span data-status="draft"><span class="tag">Draft</span></span><p>The admin API gets the data that the console boards need. 8 FRs · 4 NFRs · 7 work items · changed 2026-12-12.</p></li></ul></div>
+<div class="kb-row" data-kind="adr"><h3>Architecture decision records</h3><p class="kb-none">None yet</p></div>
+<div class="kb-row" data-kind="walkthrough"><h3>Walkthroughs</h3><p class="kb-none">None yet</p></div>
 </section>
         <section class="kb-pane" id="whats-new" aria-labelledby="whats-new-h">
           <h2 id="whats-new-h">What's new</h2>
@@ -614,11 +633,28 @@ a.chip:hover{background:var(--line-strong)}
 <tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M7: the explainer (explainStatement and explainMigration in @benchdog-ts/migrate/compiler), the MCP server @benchdog-ts/migrate-mcp and the skills benchdog-migrate and benchdog-migrate-cleanup. Decisions in the build: a field of an explanation names its source: rule, lint or trace. There is no model source, because the server calls no model. A field is unknown when the statement does not give enough to decide. The locks and the rewrite of a MySQL schema change are unknown. No tool changes a phase or writes to the database of the app. The shadow check runs on PostgreSQL and SQLite. It does not run the reverse transform or the contract migration.</td></tr>
 <tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M8: the shape cross_store, from Redis hashes to a SQL table, in the compiler and in the Node runtime. Decisions in the build: only the SQL migrators take this shape. The expand migration makes the target table and an outbox table for each plan. A transform is a mapping of columns or a hook. The plan has no SQL invariants. After the cut over the app writes SQL and an outbox row in one transaction, and a relay writes Redis from the state of the SQL row. The entry to cleanup_merged needs an empty outbox. The command purge-source removes the Redis keys after the contract. No lock spans the two stores: the full diff is the last defence. Not tested here: MySQL and Redis Cluster.</td></tr>
 <tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M9, a part: @benchdog-ts/migrate-salesforce, experimental. It has the JWT bearer flow, a Bulk API 2.0 client, the extraction to a SQL table, the destination with an outbox and an External ID upsert, the verify and the throttle signals. The spike on a scratch org did not run: the build had no org. No code ran against Salesforce. The tests use a fake server from the memory of the API, and the README lists each shape to check. The code has no Salesforce limit as a fact: it reads /limits. Not built: the field migration in one org (Metadata API deploys, the Flow or Apex dual write and the marker record). It waits for the spike.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>Joe approved DEC-6 (OBSERVE.md 0.7) on 2026-12-12. WI-5 is done. The RUM SDK adds the browser name and major version to each error record. The issue page shows the Browser column and the browser shares. The browser adds 214 bytes gzip to the RUM core, under its own allowance of 250 bytes.</td></tr>
 <tr><td>2026-12-11</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Benchdog Migrate: a new part for schema, data and stateful field migrations, with Salesforce as a target. Added the design (Proposed design), the packages in the layout and Phases M0 to M9. Added the 30 decisions of the 2026-12-11 intake (in Alternatives considered) and the Migrate risks. Joe Gaudet asked for the change.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-1: the work ships as two stacks on feature/joe/console-polish, not as seven stacked PRs on feature/joe/console-integration. WI-5 waits for DEC-6.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-2: the Users column is in events-summary.gts, and the route of the Events page asks for it.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-3: the contract data has 2 traces in one hour, so the contract test checks 2 and the acceptance test checks 4. The 24 h and 7 d ranges of Traces are whole hours. The 1 h range has no chart.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-4: spec/openapi.yaml had no issue routes; WI-4 adds them. An issue outside the 500 that the store counts gets hours: null, not a false 0.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-6: the routes set decidedAt, and the stores keep it. The demo has one rejected request, decided through the store.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-7: the ClickHouse config store and the new route of Data requests change too.</td></tr>
+<tr><td>2026-12-09</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>The summary, the goals, the trace page, FR-2 and FR-3 now give the waterfall as the default view (DEC-1).</td></tr>
+<tr><td>2026-12-09</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>DEC-1 approved: Joe approved the waterfall as the first view on 2026-12-09.</td></tr>
+<tr><td>2026-12-09</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>First draft, from FW-3 to FW-5 of the console PRD.</td></tr>
+<tr><td>2026-12-09</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>Added 10 data items from the WI PR notes. The export reason stays optional (DEC-8). WI-7 changes the assertions of the deletion test. DEC-6 adds a user-agent vector.</td></tr>
+<tr><td>2026-12-08</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>DEC-1 changed: the waterfall is the first view, and the flame graph is the second. The Option A board of the trace page shows the waterfall first (console workspace PRD, WI-12, PR #142).</td></tr>
+<tr><td>2026-12-08</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a></td><td>Joe Gaudet</td><td>WI-8: the three tools of FR-9. The CSV export is in WI-14, and the data-request history waits for FW-5. The FR-9 preview shows the mask text of core, [REDACTED].</td></tr>
+<tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet</td><td>The console workspace (Option A) gets its own PRD, 2026-12-07-console-workspace. FR-19 and FR-20 do not change.</td></tr>
 <tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Kiln Tracker WI-17: guarded rollouts. A metric store (memory and Kysely), POST /metrics, guards that halt a rollout or roll it back, POST /cron/rollouts and the Health page of the dashboard. The cron route writes rollout.completed after 24 hours at 100% with no halt.</td></tr>
 <tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a></td><td>Joe Gaudet (agent)</td><td>Kiln Tracker WI-29: section 8 has the actions rollout.step, rollout.halted and rollout.completed. No result changes, so spec/VERSION stays 1. vectors/audit.json has a rollout.step entry.</td></tr>
 <tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>Shipped: all PRs of Phase 31b and 31c (#78 to #98) are merged into main. The site and the demo show the Replay Inspector.</td></tr>
 <tr><td>2026-12-07</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>Shipped: all PRs of Phase 31d (#102 to #120) are merged into main. The site and the guide show the trace page, the code links and the Code page.</td></tr>
+<tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a></td><td>Joe Gaudet</td><td>First draft, from the Option A canvas.</td></tr>
+<tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a></td><td>Joe Gaudet</td><td>NFR-3: the example is the Issues page. A log keeps its request for the span name.</td></tr>
+<tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a></td><td>Joe Gaudet</td><td>The build did not match the canvas. Added FR-10…FR-13, NFR-4, NFR-5, WI-9…WI-14 and FW-3…FW-5; the banner non-goal now changes only the look.</td></tr>
 <tr><td>2026-12-06</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Merged the Observe and Authz branch (#77): its edits to BENCHDOG_PLAN.md came to this page. These are the 30 Observe decisions (in Alternatives considered), the Observe packages in the layout, Phases 19 to 33, and the Observe risk. The Observe design is in BENCHDOG_OBSERVE_PLAN.md, and the Authz plan is in AUTHZ_PLAN.md.</td></tr>
 <tr><td>2026-12-06</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Marketing site and guide: the landing page and the guide introduction show the four products. They are feature flags, experiments, Observe and Authz. Joe Gaudet asked for the change.</td></tr>
 <tr><td>2026-12-06</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a></td><td>Joe Gaudet (agent)</td><td>Merged the Observe and Authz branch (#77): its edits to spec/SPEC.md came to this page. Section 11 (Authz) is in Security and permissions. Section 9 has the rules field, and section 10 names the Observe vectors. spec/OBSERVE.md is the Observe spec.</td></tr>
@@ -636,28 +672,11 @@ a.chip:hover{background:var(--line-strong)}
 <tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-7 in review: PR #111. Schema 007 has an n-gram index on CodeFile as well as the bloom filter, for the suffix match. The code of one file is 521 ms at p95 at 50 million spans; the list of all files is 1.5 s (a shortcut: to the rollup of DEC-7). Issue events use releaseCode, because release is the release name.</td></tr>
 <tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-6 in review: PR #110. The handler frame is captured when the handler starts its first child span: the capture listener of the RUM core runs before the handler. The RUM core gets a page load span, and the replay gets the document request.</td></tr>
 <tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-5 in review: PR #109. The Django hook is in the wheel (extra [django]), because benchdog-django has no OpenTelemetry. The OTel minimum is 1.45.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-4 in review: PR #108. Ruby 3.3 gives only the method name as the function (3.4 gives Class#method). The ActionPack instrumentation, not Rails, makes the server span. No Sidekiq hook: jobs use run_job.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-3 in review: PR #107. The http instrumentation starts the server span before the route handler, so tracedRoute(handler) gives the origin of framework routes. Exceptions become issues at the span end, so the instrumentation exceptions count too.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-2 in review: PR #106. The code metadata of a release is in the audited Observe config, not in a new ReleaseStore and bd_releases table: that store already has the audit and both backends. The vcs.* resource attributes join it in the trace route. Path maps are from=to lines, as the --path-map of the CLI.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-1 in review: PR #105. The new rules are OBSERVE.md section 11, not section 9: section 9 is the list of vector files, and the code quotes the section numbers. A host of observe.codeHosts has a kind (github, gitlab or bitbucket), so a self-hosted GitLab gets the GitLab link form.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>L-2 in review: PR #104. Each grid uses the template form; no grid has generated columns, so none keeps the engine form. The tone of a replay row is now on the row element.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>L-1 in review: PR #103. Lattice 1.1.0 is less than one day old, so pnpm-workspace.yaml excludes its packages from the release age check, as it did for 1.0.0.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>First draft, with research on Datadog APM (trace view, Code Origin, Source Code Integration), Sentry (code mappings, stack trace linking, trace view), LogRocket (backend links), the OTel code and VCS conventions and W3C Server Timing. The design kit (_design/chrome.html, dashboard-used.css) was built again from the WI-17 demo; the Replay Inspector mock-ups keep the old chrome, because they record that design.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html">Distributed traces and code links</a></td><td>Joe Gaudet</td><td>Made the first draft.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Converted from BENCHDOG_PLAN.md to this page. The text is the text of the Markdown file.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Status Building: the packages are at version 0.4.0 (packages/core/package.json), and the last phase (Phase 18, 0.x to 1.0) is not done. The Markdown file has no status line.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a></td><td>Joe Gaudet (agent)</td><td>Converted from spec/SPEC.md to this page. The text is the text of the Markdown file.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a></td><td>Joe Gaudet (agent)</td><td>Status Shipped: spec/VERSION is 1, and the TypeScript, Ruby and Python cores that follow it are on npm, RubyGems and PyPI (README.md). The Markdown file has no status line.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>Added FR-20 (the sidebar in groups by job, the icon rail, collapsible groups and count badges) and WI-17. Joe chose the design. A new issue is an open issue with no status.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-16 in review: PR #96. The demo mouse moves in the second before each click and input, not across the inactive time. The walkthrough has its screenshots again.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-15 in review: PR #95. The trace page did select the span; the demo trace did not have the span of the Stripe row. The demo now has it.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-14 in review: PR #94. Open trace opens the trace beside the replay; Open full page opens the trace page, so the FR-16 criteria go through the panel.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-13 in review: PR #93. DataGrid takes a fill option, so the grids of the inspector fill their panel.</td></tr>
               </tbody>
             </table>
           </div>
         </section>
-        <p class="foot">Built by skillsaw from 6 pages and tree.json.</p>
+        <p class="foot">Built by skillsaw from 8 pages and tree.json.</p>
       </main>
     </div>
     <!-- skillsaw:script --><script>
@@ -1187,6 +1206,9 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     const onKb = navData.here === 'tree';
     const pairs = onKb ? [] : sectionLinks();
     const list = make('ul', 'sk-tree');
+    // Each plan folds. Only the plan of the page is open, so the page is near the top of a long
+    // tree. A search shows the matches of a closed plan; an empty search closes the plan again.
+    const folds = [];
     for (const g of navData.groups) {
       const gi = make('li', 'sk-group');
       const head = make('div', 'sk-group-title', g.title);
@@ -1220,7 +1242,19 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
             docs.append(di);
           }
         }
-        pi.append(pa, docs);
+        const twist = make('button', 'sk-twist');
+        twist.type = 'button';
+        docs.id = 'sk-plan-' + (folds.length + 1);
+        twist.setAttribute('aria-controls', docs.id);
+        twist.setAttribute('aria-label', 'Pages of ' + p.title);
+        const set = (open) => {
+          docs.hidden = !open;
+          twist.setAttribute('aria-expanded', String(open));
+        };
+        set(p.docs.some((d) => d.key === navData.here));
+        twist.addEventListener('click', () => set(twist.getAttribute('aria-expanded') !== 'true'));
+        folds.push({ twist, docs });
+        pi.append(twist, pa, docs);
         projects.append(pi);
       }
       gi.append(head, projects);
@@ -1233,9 +1267,16 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     list.append(more);
     nav.append(list);
     railSpy(pairs);
+    // The rail scrolls, not the page: show the page when its row is under the fold of the rail.
+    const here = nav.querySelector('a[aria-current="page"]');
+    if (here) {
+      const below = here.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom;
+      if (below > 0) nav.scrollTop += below + nav.clientHeight / 3;
+    }
     if (!search) return;
     search.addEventListener('input', () => {
       const t = search.value.trim().toLowerCase();
+      for (const f of folds) f.docs.hidden = !t && f.twist.getAttribute('aria-expanded') !== 'true';
       for (const p of nav.querySelectorAll('li.sk-project')) {
         let any = false;
         for (const d of p.querySelectorAll('li.sk-doc')) {

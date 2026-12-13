@@ -462,6 +462,33 @@
   margin-right: 1rem;
 }
 
+/* The "#" link of a section heading, to share it. It shows on hover or focus. */
+.section-link {
+  margin-inline-start: 0.4rem;
+  color: var(--pico-muted-color);
+  font-weight: 400;
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+h2:hover > .section-link,
+.section-link:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .section-link {
+    opacity: 0.6;
+  }
+}
+
+/* A jump to a section link stops below the sticky bar. Pixels, because Pico makes rem larger
+   on a wide screen. */
+html {
+  scroll-padding-top: 72px;
+}
+
 /* The bar is dark in both themes, so it is one piece with the hero. It is the bar of the
    skillsaw site: the same colour, line, height and type on each Workbench site. */
 body .site-nav {

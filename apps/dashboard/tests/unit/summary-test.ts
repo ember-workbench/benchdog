@@ -1,7 +1,7 @@
 import { module, test } from 'qunit'
 
 import { fromExpression } from 'benchdog-dashboard/expression-model'
-import { inWords, whoGetsIt } from 'benchdog-dashboard/summary'
+import { inFlagChip, inWords, servingNow, shortRules, whoGetsIt } from 'benchdog-dashboard/summary'
 
 module('Unit | summary', function () {
   test('says who gets a flag, one line for each gate', function (assert) {
@@ -76,6 +76,71 @@ module('Unit | summary', function () {
     assert.strictEqual(
       words({ Equal: [{ Number: { Property: 'n' } }, 1] }),
       'a JSON expression matches.',
+    )
+  })
+
+  test('puts a flag in the chips of the Flags page', function (assert) {
+    const chips = (flag: Parameters<typeof inFlagChip>[1], stale = false) =>
+      (['rolling', 'on', 'off', 'stale'] as const).filter(chip =>
+        inFlagChip(chip, flag, { lastEvaluatedAt: null, lastVariation: null, count: 0, stale }),
+      )
+    assert.deepEqual(chips({ key: 'a', gates: { percentageOfActors: 50 } }), ['rolling'])
+    assert.deepEqual(chips({ key: 'a', gates: { percentageOfActors: 100 } }), ['on'])
+    assert.deepEqual(chips({ key: 'a', gates: { boolean: true } }), ['on'])
+    assert.deepEqual(chips({ key: 'a', enabled: false, gates: { percentageOfTime: 5 } }), ['off'])
+    assert.deepEqual(chips({ key: 'a' }, true), ['off', 'stale'])
+    assert.deepEqual(chips({ key: 'a', gates: { actors: ['user:1'] } }), [])
+  })
+
+  // WI-10 of the console workspace PRD: the rollout bar and "Serving now" come from the flag only.
+  test('gives the share of each variation for the actors that no gate or rule names', function (assert) {
+    const shares = (flag: Parameters<typeof servingNow>[0]) =>
+      servingNow(flag).map(s => `${s.variation} ${s.weight} ${s.tone}`)
+    assert.deepEqual(shares({ key: 'a' }), ['off 100 off'])
+    assert.deepEqual(shares({ key: 'a', enabled: false, gates: { boolean: true } }), [
+      'off 100 off',
+    ])
+    assert.deepEqual(shares({ key: 'a', gates: { boolean: true } }), ['on 100 on'])
+    assert.deepEqual(shares({ key: 'a', gates: { percentageOfActors: 25 } }), [
+      'on 25 on',
+      'off 75 off',
+    ])
+    assert.deepEqual(
+      shares({
+        key: 'a',
+        offVariation: 'classic',
+        fallthrough: {
+          rollout: [
+            { variation: 'classic', weight: 50 },
+            { variation: 'simple', weight: 30 },
+            { variation: 'bold', weight: 20 },
+          ],
+        },
+      }),
+      ['classic 50 off', 'simple 30 on', 'bold 20 alt'],
+    )
+    assert.deepEqual(shares({ key: 'a', fallthrough: { variation: 'blue' } }), ['blue 100 on'])
+  })
+
+  test('writes the gate, the rules and the fallthrough as short lines', function (assert) {
+    assert.deepEqual(shortRules({ key: 'a' }), [])
+    assert.deepEqual(
+      shortRules({
+        key: 'a',
+        gates: { expression: { Segment: 'beta' } },
+        rules: [{ id: 'r', expression: { Segment: 'staff' }, serve: { variation: 'on' } }],
+        fallthrough: {
+          rollout: [
+            { variation: 'on', weight: 50 },
+            { variation: 'off', weight: 50 },
+          ],
+        },
+      }),
+      [
+        'gate: the actor is in beta',
+        'if the actor is in staff → on',
+        'else rollout on 50%, off 50%',
+      ],
     )
   })
 })

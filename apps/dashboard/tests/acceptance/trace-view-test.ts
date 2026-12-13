@@ -110,8 +110,8 @@ module('Acceptance | trace view', function (hooks) {
   })
 
   // WI-9: the flame graph (FR-2, FR-6, NFR-3).
-  test('the flame graph is the default view: 7 rows and 15 bars (FR-2)', async function (assert) {
-    await visit(`/traces/${DEMO_TRACE_ID}`)
+  test('the flame graph: 7 rows and 15 bars (FR-2)', async function (assert) {
+    await visit(`/traces/${DEMO_TRACE_ID}?view=flame`)
     await view().viewName().should.equal('Flame graph')
     const flame = view().flame()
     await flame.rowCount().should.equal(7)
@@ -122,7 +122,7 @@ module('Acceptance | trace view', function (hooks) {
   })
 
   test('a double click zooms to a span, and the URL keeps the zoom; Escape resets (FR-2)', async function (assert) {
-    await visit(`/traces/${DEMO_TRACE_ID}`)
+    await visit(`/traces/${DEMO_TRACE_ID}?view=flame`)
     await view().flame().zoomTo('PaymentService.charge')
     await view().flame().axis().should.equal('135 ms – 860 ms')
     assert.ok(currentURL().includes('from=135') && currentURL().includes('to=860'), currentURL())
@@ -131,14 +131,14 @@ module('Acceptance | trace view', function (hooks) {
   })
 
   test('a click selects a span and opens the span panel (FR-2)', async function (assert) {
-    await visit(`/traces/${DEMO_TRACE_ID}`)
+    await visit(`/traces/${DEMO_TRACE_ID}?view=flame`)
     await view().flame().click('PaymentService.charge')
     await view().panel().name().should.equal('PaymentService.charge')
     assert.ok(currentURL().includes(`span=${CHARGE}`), currentURL())
   })
 
   test('find a span: service:shop-recs keeps 3 bars, and the others dim (FR-6)', async function () {
-    await visit(`/traces/${DEMO_TRACE_ID}`)
+    await visit(`/traces/${DEMO_TRACE_ID}?view=flame`)
     await view().find('service:shop-recs')
     await view().matchCount().should.equal('3 of 15 spans')
     await view().flame().undimmed().should.eql(['GET /recs', 'redis GET', 'SELECT similar_items'])
@@ -150,7 +150,7 @@ module('Acceptance | trace view', function (hooks) {
   })
 
   test('errors only dims the spans that are not errors and not their ancestors (FR-6)', async function () {
-    await visit(`/traces/${DEMO_TRACE_ID}`)
+    await visit(`/traces/${DEMO_TRACE_ID}?view=flame`)
     await view().errorsOnly()
     await view()
       .flame()
@@ -165,7 +165,7 @@ module('Acceptance | trace view', function (hooks) {
   })
 
   test('the keys move through the tree, and each bar has a name (FR-6, NFR-3)', async function () {
-    await visit(`/traces/${DEMO_TRACE_ID}`)
+    await visit(`/traces/${DEMO_TRACE_ID}?view=flame`)
     const flame = view().flame()
     await flame.focus('POST /orders', 'shop-api')
     await flame.press('ArrowDown')

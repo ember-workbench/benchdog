@@ -3,6 +3,10 @@
 module Benchdog
   # The routes for the audit log, approvals, usage and the cron.
   class AdminApi
+    # The stored states for each value of "state" (console API data PRD, FR-7).
+    APPROVAL_STATES = { "pending" => ["pending"], "applied" => ["applied"], "rejected" => ["rejected"],
+                        "decided" => %w[applied rejected] }.freeze
+
     private
 
     def audit(request, name)
@@ -49,7 +53,12 @@ module Benchdog
 
     def approvals(request, name)
       _, env = authorize(request, name, "viewer")
-      json({ "approvals" => @approvals.list(env, "pending") })
+      state = request.query.fetch("state", "pending")
+      states = APPROVAL_STATES[state] or raise invalid("\"state\" must be pending, applied, rejected or decided")
+      found = @approvals.list(env).select { |a| states.include?(a["state"]) }
+      # The decided requests: newest decision first, at most 200.
+      found = found.sort_by { |a| a["decidedAt"] || a["requestedAt"] }.reverse.first(200) unless state == "pending"
+      json({ "approvals" => found.map { |a| { "decidedAt" => nil }.merge(a) } })
     end
 
     def decide(request, name, id, decision)
@@ -61,7 +70,8 @@ module Benchdog
       end
 
       decided = @approvals.decide(env, id, { "state" => decision == "approve" ? "approved" : "rejected",
-                                             "decidedBy" => user["id"], "decisionReason" => reason })
+                                             "decidedBy" => user["id"], "decisionReason" => reason,
+                                             "decidedAt" => Time.now.utc.iso8601(3) })
       raise Problem.new(409, "CONFLICT", "The request is already #{approval['state']}") unless decided
       return json(decided) if decision == "reject"
 

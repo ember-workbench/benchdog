@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/fastify",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Benchdog for Fastify: the admin API as a plugin.",
   "keywords": [
     "feature-flags",

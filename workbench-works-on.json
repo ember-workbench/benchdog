@@ -1,0 +1,341 @@
+{
+  "tool": "benchdog",
+  "name": "Benchdog",
+  "repo": "https://github.com/joegaudet/benchdog",
+  "branch": "main",
+  "accent": [
+    "#15803d",
+    "#4ade80"
+  ],
+  "shelves": [
+    {
+      "label": "Server frameworks",
+      "entries": [
+        {
+          "host": "rails",
+          "package": "benchdog-rails",
+          "registry": "rubygems",
+          "version": "0.1.0",
+          "path": "ruby/benchdog-rails",
+          "install": "bundle add benchdog-rails",
+          "note": "Serves the admin API and the dashboard as a Rails engine, and keeps the flags in ActiveRecord.",
+          "guide": "guide/servers/rails.md"
+        },
+        {
+          "host": "django",
+          "package": "benchdog-django",
+          "registry": "pypi",
+          "version": "0.1.0",
+          "path": "python/benchdog-django",
+          "install": "pip install benchdog-django",
+          "note": "Keeps the flags in the Django ORM, and serves the admin API and the dashboard.",
+          "guide": "guide/servers/django.md"
+        },
+        {
+          "host": "fastapi",
+          "package": "benchdog-fastapi",
+          "registry": "pypi",
+          "version": null,
+          "path": "python/benchdog-fastapi",
+          "install": "pip install benchdog-fastapi",
+          "note": "Gives FastAPI dependencies for the principal of a request, for an Authz check and for scope.",
+          "guide": "guide/authz/python.md"
+        },
+        {
+          "host": "flask",
+          "package": "benchdog-flask",
+          "registry": "pypi",
+          "version": "0.1.0",
+          "path": "python/benchdog-flask",
+          "install": "pip install benchdog-flask",
+          "note": "Gives a Flask extension and view decorators for Authz checks.",
+          "guide": "guide/authz/python.md"
+        },
+        {
+          "host": "express",
+          "package": "@benchdog-ts/express",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/express",
+          "install": "pnpm add @benchdog-ts/core @benchdog-ts/express",
+          "note": "Serves the admin API of the dashboard in an Express app, with Authz checks for your routes.",
+          "guide": "guide/servers/express.md"
+        },
+        {
+          "host": "fastify",
+          "package": "@benchdog-ts/fastify",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/fastify",
+          "install": "pnpm add @benchdog-ts/core @benchdog-ts/fastify",
+          "note": "Registers the admin API as a Fastify plugin, with Authz checks for your routes.",
+          "guide": "guide/servers/fastify.md"
+        },
+        {
+          "host": "hono",
+          "package": "@benchdog-ts/hono",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/hono",
+          "install": "pnpm add @benchdog-ts/core @benchdog-ts/hono",
+          "note": "Serves the admin API from Hono on Node, Bun, Deno and edge runtimes, with Authz checks.",
+          "guide": "guide/servers/hono.md"
+        },
+        {
+          "host": "nestjs",
+          "package": "@benchdog-ts/nestjs",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/nestjs",
+          "install": "pnpm add @benchdog-ts/core @benchdog-ts/nestjs",
+          "note": "Mounts the admin API on a Nest app, and AuthzGuard checks each route.",
+          "guide": "guide/servers/nestjs.md"
+        },
+        {
+          "host": "nextjs",
+          "package": "@benchdog-ts/next",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/next",
+          "install": "pnpm add @benchdog-ts/core @benchdog-ts/next",
+          "note": "Gives the route handlers of the admin API, and Authz checks for your own route handlers.",
+          "guide": "guide/servers/next.md"
+        },
+        {
+          "host": "remix",
+          "package": "@benchdog-ts/remix",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/remix",
+          "install": "pnpm add @benchdog-ts/core @benchdog-ts/remix",
+          "note": "Gives a loader and an action for the admin API, and Authz checks for Remix and React Router.",
+          "guide": "guide/servers/remix.md"
+        }
+      ]
+    },
+    {
+      "label": "Job runners",
+      "entries": [
+        {
+          "host": "sidekiq",
+          "package": "benchdog-sidekiq",
+          "registry": "rubygems",
+          "version": "0.1.0",
+          "path": "ruby/benchdog-sidekiq",
+          "install": "bundle add benchdog-sidekiq",
+          "note": "Sends the principal with each Sidekiq job, and checks it before the job runs.",
+          "guide": "guide/authz/rails.md"
+        },
+        {
+          "host": "celery",
+          "package": "benchdog-celery",
+          "registry": "pypi",
+          "version": "0.1.0",
+          "path": "python/benchdog-celery",
+          "install": "pip install benchdog-celery",
+          "note": "Sends the principal with each Celery task, and restores it in the worker before the task runs.",
+          "guide": "guide/authz/python.md"
+        }
+      ]
+    },
+    {
+      "label": "Stores",
+      "entries": [
+        {
+          "host": "prisma",
+          "package": "@benchdog-ts/prisma",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/prisma",
+          "install": "pnpm add @benchdog-ts/core @benchdog-ts/prisma",
+          "note": "Keeps the flags, the segments and the audit log in PostgreSQL, MySQL or SQLite through Prisma.",
+          "guide": "guide/servers/prisma.md"
+        },
+        {
+          "host": "kysely",
+          "package": "@benchdog-ts/kysely",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/kysely",
+          "install": "pnpm add @benchdog-ts/kysely kysely pg",
+          "note": "Keeps the flags in PostgreSQL through Kysely, and runs on Neon, Supabase and other poolers.",
+          "guide": "guide/servers/kysely.md"
+        },
+        {
+          "host": "drizzle",
+          "package": "@benchdog-ts/authz-drizzle",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/authz-drizzle",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/authz-drizzle",
+          "note": "Keeps the Authz grants, roles and audit chain in PostgreSQL, MySQL or SQLite through Drizzle.",
+          "guide": "guide/authz/stores.md"
+        },
+        {
+          "host": "redis",
+          "package": "@benchdog-ts/redis",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/redis",
+          "install": "pnpm add @benchdog-ts/redis ioredis",
+          "note": "Shares one cache of the flag set between processes, and sends each change on pub/sub.",
+          "guide": "guide/servers/redis.md"
+        }
+      ]
+    },
+    {
+      "label": "Identity providers",
+      "entries": [
+        {
+          "host": "oidc",
+          "package": "@benchdog-ts/identity-oidc",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/identity-oidc",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/identity-oidc",
+          "note": "Makes an Authz principal from the bearer token of any OIDC issuer.",
+          "guide": "guide/authz/identity.md"
+        },
+        {
+          "host": "auth0",
+          "package": "@benchdog-ts/identity-auth0",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/identity-auth0",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/identity-auth0",
+          "note": "Makes an Authz principal from an Auth0 token, with the organization as the tenant.",
+          "guide": "guide/authz/identity.md"
+        },
+        {
+          "host": "clerk",
+          "package": "@benchdog-ts/identity-clerk",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/identity-clerk",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/identity-clerk",
+          "note": "Makes an Authz principal from a Clerk session, with the organization and its role.",
+          "guide": "guide/authz/identity.md"
+        },
+        {
+          "host": "workos",
+          "package": "@benchdog-ts/identity-workos",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/identity-workos",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/identity-workos",
+          "note": "Makes an Authz principal from a WorkOS AuthKit session, with the organization and its roles.",
+          "guide": "guide/authz/identity.md"
+        },
+        {
+          "host": "supabase",
+          "package": "@benchdog-ts/identity-supabase",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/identity-supabase",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/identity-supabase",
+          "note": "Makes an Authz principal from Supabase Auth claims, with the tenant and roles from app_metadata.",
+          "guide": "guide/authz/identity.md"
+        },
+        {
+          "host": "firebase",
+          "package": "@benchdog-ts/identity-firebase",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/identity-firebase",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/identity-firebase",
+          "note": "Makes an Authz principal from a Firebase ID token, with the roles from a custom claim.",
+          "guide": "guide/authz/identity.md"
+        }
+      ]
+    },
+    {
+      "label": "Policy engines",
+      "entries": [
+        {
+          "host": "casbin",
+          "package": "@benchdog-ts/authz-casbin",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/authz-casbin",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/authz-casbin",
+          "note": "Makes the Authz decisions in process with Casbin, so you need no policy server.",
+          "guide": "guide/authz/engines.md"
+        },
+        {
+          "host": "opa",
+          "package": "@benchdog-ts/authz-opa",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/authz-opa",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/authz-opa",
+          "note": "Writes your policy as a Rego module for OPA, and makes query plans with partial evaluation.",
+          "guide": "guide/authz/engines.md"
+        },
+        {
+          "host": "cerbos",
+          "package": "@benchdog-ts/authz-cerbos",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/authz-cerbos",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/authz-cerbos",
+          "note": "Writes the Cerbos resource policies from your policy, and makes query plans with PlanResources.",
+          "guide": "guide/authz/engines.md"
+        },
+        {
+          "host": "openfga",
+          "package": "@benchdog-ts/authz-openfga",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/authz-openfga",
+          "install": "pnpm add @benchdog-ts/authz @benchdog-ts/authz-openfga",
+          "note": "Writes the OpenFGA model and tuples from your policy, and sends the roles as contextual tuples.",
+          "guide": "guide/authz/engines.md"
+        }
+      ]
+    },
+    {
+      "label": "Telemetry and flags",
+      "entries": [
+        {
+          "host": "otel",
+          "package": "@benchdog-ts/otel",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/otel",
+          "install": "pnpm add @benchdog-ts/core @benchdog-ts/otel",
+          "note": "Adds the Benchdog resource, redaction and flag checks to the OpenTelemetry SDK for Node.",
+          "guide": "guide/observe/backends.md"
+        },
+        {
+          "host": "openfeature",
+          "package": "@benchdog-ts/openfeature",
+          "registry": "npm",
+          "version": "0.7.0",
+          "path": "packages/openfeature",
+          "install": "pnpm add @benchdog-ts/openfeature @openfeature/server-sdk",
+          "note": "Gives OpenFeature providers that evaluate Benchdog flags on the server and in the browser.",
+          "guide": "guide/front-ends/openfeature.md"
+        },
+        {
+          "host": "flipper",
+          "package": "benchdog-flipper",
+          "registry": "rubygems",
+          "version": "0.1.0",
+          "path": "ruby/benchdog-flipper",
+          "install": "bundle add benchdog-flipper",
+          "note": "Reads and writes Flipper data as a Benchdog store, and serves the Flipper HTTP API.",
+          "guide": "guide/more/from-flipper.md"
+        }
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "type": "html",
+      "root": "docs/site",
+      "pages": [
+        "index.html"
+      ]
+    }
+  ]
+}

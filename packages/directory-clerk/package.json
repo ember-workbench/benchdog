@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/directory-clerk",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Clerk directory for Benchdog Authz: list, invite, ban and remove users, and set organization roles, through the Clerk Backend API.",
   "keywords": [
     "authorization",

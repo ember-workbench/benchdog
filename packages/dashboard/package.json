@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/dashboard",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "The Benchdog control dashboard: a static Ember app that every Benchdog host mounts.",
   "keywords": [
     "feature-flags",

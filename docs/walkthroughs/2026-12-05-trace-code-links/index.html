@@ -4,14 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Distributed traces and code links</title>
-<!-- skillsaw:style --><link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InQiPgogIDx0aXRsZSBpZD0idCI+QmVuY2hkb2c8L3RpdGxlPgogIDxzdHlsZT4KICAgIC5hIHsgc3RvcC1jb2xvcjogIzIyYzU1ZTsgfQogICAgLmIgeyBzdG9wLWNvbG9yOiAjMTQ1MzJkOyB9CiAgICAuZCB7IGNvbG9yOiAjMDUyZTE2OyB9CiAgICBAbWVkaWEgKHByZWZlcnMtY29sb3Itc2NoZW1lOiBkYXJrKSB7CiAgICAgIC5hIHsgc3RvcC1jb2xvcjogIzRhZGU4MDsgfQogICAgICAuYiB7IHN0b3AtY29sb3I6ICMxNTgwM2Q7IH0KICAgICAgLmQgeyBjb2xvcjogIzA3MzkxYzsgfQogICAgfQogIDwvc3R5bGU+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3AgY2xhc3M9ImEiIG9mZnNldD0iMCIvPgogICAgICA8c3RvcCBjbGFzcz0iYiIgb2Zmc2V0PSIxIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPHJhZGlhbEdyYWRpZW50IGlkPSJoIiBjeD0iMTYiIGN5PSI0IiByPSI1NCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iMC4yNiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iciIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iMC42NSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjAuNCIgc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIwIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMC42IiBzdG9wLWNvbG9yPSIjMDAwIiBzdG9wLW9wYWNpdHk9IjAiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDAwIiBzdG9wLW9wYWNpdHk9IjAuMzQiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImYiIHgxPSIwIiB5MT0iMTIiIHgyPSIwIiB5Mj0iNTIiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZmIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2RjZmNlNyIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ibyIgeDE9IjAiIHkxPSIxMiIgeDI9IjAiIHkyPSI1MiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZGU2OGEiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZjU5ZTBiIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGZpbHRlciBpZD0icyIgeD0iLTIwJSIgeT0iLTIwJSIgd2lkdGg9IjE0MCUiIGhlaWdodD0iMTUwJSI+CiAgICAgIDxmZURyb3BTaGFkb3cgZHg9IjAiIGR5PSIxLjgiIHN0ZERldmlhdGlvbj0iMS41IiBmbG9vZC1jb2xvcj0iIzAwMCIgZmxvb2Qtb3BhY2l0eT0iMC4zIi8+CiAgICA8L2ZpbHRlcj4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9InVybCgjZykiLz4KICA8cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNoKSIvPgogIDxyZWN0IHg9IjAuNzUiIHk9IjAuNzUiIHdpZHRoPSI2Mi41IiBoZWlnaHQ9IjYyLjUiIHJ4PSIxMy4yNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3IpIiBzdHJva2Utd2lkdGg9IjEuNSIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xLjUgLTEuNzUpIj4KICAgIDxnIGZpbHRlcj0idXJsKCNzKSI+CiAgICAgIDxnIGNsYXNzPSJkIiBvcGFjaXR5PSIwLjg4Ij48ZyBpZD0iZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuMjEgMC4yNSkiPgogICAgICA8cmVjdCB4PSIxNiIgeT0iMjIiIHdpZHRoPSI1LjUiIGhlaWdodD0iMjMuNSIgcng9IjEuMyIgZmlsbD0iY3VycmVudENvbG9yIi8+CiAgICAgIDxyZWN0IHg9IjQyLjUiIHk9IjIyIiB3aWR0aD0iNS41IiBoZWlnaHQ9IjIzLjUiIHJ4PSIxLjMiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvZz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMC40MyAwLjUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuNjQgMC43NSkiLz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMC44NiAxKSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjA3IDEuMjUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuMjkgMS41KSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjUgMS43NSkiLz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS43MSAyKSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjkzIDIuMjUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIuMTQgMi41KSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyLjM2IDIuNzUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIuNTcgMykiLz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMi43OSAzLjI1KSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgzIDMuNSkiLz48ZyBpZD0iZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuMjEgMC4yNSkiPgogICAgICA8cGF0aCBkPSJNMTIgMzJoM3YxMy41aC0zYTIuNSAyLjUgMCAwIDEtMi41LTIuNXYtOC41YTIuNSAyLjUgMCAwIDEgMi41LTIuNVpNMjIuNSAzMmgxOXYxMy41aC0xOVpNNDkgMzJoM2EyLjUgMi41IDAgMCAxIDIuNSAyLjV2OC41YTIuNSAyLjUgMCAwIDEtMi41IDIuNWgtM1oiIGZpbGw9ImN1cnJlbnRDb2xvciIvPgogICAgICA8cmVjdCB4PSIyMi41IiB5PSIyNC41IiB3aWR0aD0iMTkiIGhlaWdodD0iNi41IiByeD0iMS41IiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L2c+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuNDMgMC41KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLjY0IDAuNzUpIi8+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuODYgMSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS4wNyAxLjI1KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjI5IDEuNSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS41IDEuNzUpIi8+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuNzEgMikiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS45MyAyLjI1KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyLjE0IDIuNSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMi4zNiAyLjc1KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyLjU3IDMpIi8+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIuNzkgMy4yNSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMyAzLjUpIi8+PC9nPgogICAgICA8cmVjdCB4PSIxNiIgeT0iMjIiIHdpZHRoPSI1LjUiIGhlaWdodD0iMjMuNSIgcng9IjEuMyIgZmlsbD0idXJsKCNvKSIvPgogICAgICA8cmVjdCB4PSI0Mi41IiB5PSIyMiIgd2lkdGg9IjUuNSIgaGVpZ2h0PSIyMy41IiByeD0iMS4zIiBmaWxsPSJ1cmwoI28pIi8+CiAgICAgIDxwYXRoIGQ9Ik0xMiAzMmgzdjEzLjVoLTNhMi41IDIuNSAwIDAgMS0yLjUtMi41di04LjVhMi41IDIuNSAwIDAgMSAyLjUtMi41Wk0yMi41IDMyaDE5djEzLjVoLTE5Wk00OSAzMmgzYTIuNSAyLjUgMCAwIDEgMi41IDIuNXY4LjVhMi41IDIuNSAwIDAgMS0yLjUgMi41aC0zWiIgZmlsbD0idXJsKCNmKSIvPgogICAgICA8cmVjdCB4PSIyMi41IiB5PSIyNC41IiB3aWR0aD0iMTkiIGhlaWdodD0iNi41IiByeD0iMS41IiBmaWxsPSJ1cmwoI2YpIi8+CiAgICA8L2c+CiAgICA8cGF0aCBjbGFzcz0iZCIgZD0iTTI1LjUgMzZoMTNNMjcgMzloMTBNMjUgNDJoMTRNMjUuNSAyNy44aDEzIiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLW9wYWNpdHk9IjAuMjYiIHN0cm9rZS13aWR0aD0iMC44IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMTcuNCAyNC4yaDIuN000My45IDI0LjJoMi43IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIwLjciIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPC9nPgo8L3N2Zz4="><style>
+<!-- skillsaw:style --><link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InQiPgogIDx0aXRsZSBpZD0idCI+QmVuY2hkb2c8L3RpdGxlPgogIDxzdHlsZT4KICAgIC5hIHsgc3RvcC1jb2xvcjogIzIyYzU1ZTsgfQogICAgLmIgeyBzdG9wLWNvbG9yOiAjMTQ1MzJkOyB9CiAgICAuZCB7IGNvbG9yOiAjMDUyZTE2OyB9CiAgICBAbWVkaWEgKHByZWZlcnMtY29sb3Itc2NoZW1lOiBkYXJrKSB7CiAgICAgIC5hIHsgc3RvcC1jb2xvcjogIzRhZGU4MDsgfQogICAgICAuYiB7IHN0b3AtY29sb3I6ICMxNTgwM2Q7IH0KICAgICAgLmQgeyBjb2xvcjogIzA3MzkxYzsgfQogICAgfQogIDwvc3R5bGU+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3AgY2xhc3M9ImEiIG9mZnNldD0iMCIvPgogICAgICA8c3RvcCBjbGFzcz0iYiIgb2Zmc2V0PSIxIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPHJhZGlhbEdyYWRpZW50IGlkPSJoIiBjeD0iMTYiIGN5PSI0IiByPSI1NCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iMC4yNiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iciIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmYiIHN0b3Atb3BhY2l0eT0iMC42NSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjAuNCIgc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIwIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMC42IiBzdG9wLWNvbG9yPSIjMDAwIiBzdG9wLW9wYWNpdHk9IjAiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDAwIiBzdG9wLW9wYWNpdHk9IjAuMzQiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImYiIHgxPSIwIiB5MT0iMTIiIHgyPSIwIiB5Mj0iNTIiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZmIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2RjZmNlNyIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ibyIgeDE9IjAiIHkxPSIxMiIgeDI9IjAiIHkyPSI1MiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZGU2OGEiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZjU5ZTBiIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGZpbHRlciBpZD0icyIgeD0iLTIwJSIgeT0iLTIwJSIgd2lkdGg9IjE0MCUiIGhlaWdodD0iMTUwJSI+CiAgICAgIDxmZURyb3BTaGFkb3cgZHg9IjAiIGR5PSIxLjgiIHN0ZERldmlhdGlvbj0iMS41IiBmbG9vZC1jb2xvcj0iIzAwMCIgZmxvb2Qtb3BhY2l0eT0iMC4zIi8+CiAgICA8L2ZpbHRlcj4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9InVybCgjZykiLz4KICA8cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0idXJsKCNoKSIvPgogIDxyZWN0IHg9IjAuNzUiIHk9IjAuNzUiIHdpZHRoPSI2Mi41IiBoZWlnaHQ9IjYyLjUiIHJ4PSIxMy4yNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3IpIiBzdHJva2Utd2lkdGg9IjEuNSIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xLjUgLTEuNzUpIj4KICAgIDxnIGZpbHRlcj0idXJsKCNzKSI+CiAgICAgIDxnIGNsYXNzPSJkIiBvcGFjaXR5PSIwLjg4Ij48ZyBpZD0iZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuMjEgMC4yNSkiPgogICAgICA8cmVjdCB4PSIxNiIgeT0iMjIiIHdpZHRoPSI1LjUiIGhlaWdodD0iMjMuNSIgcng9IjEuMyIgZmlsbD0iY3VycmVudENvbG9yIi8+CiAgICAgIDxyZWN0IHg9IjQyLjUiIHk9IjIyIiB3aWR0aD0iNS41IiBoZWlnaHQ9IjIzLjUiIHJ4PSIxLjMiIGZpbGw9ImN1cnJlbnRDb2xvciIvPjwvZz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMC40MyAwLjUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuNjQgMC43NSkiLz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMC44NiAxKSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjA3IDEuMjUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuMjkgMS41KSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjUgMS43NSkiLz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS43MSAyKSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjkzIDIuMjUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIuMTQgMi41KSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyLjM2IDIuNzUpIi8+PHVzZSBocmVmPSIjZTAiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIuNTcgMykiLz48dXNlIGhyZWY9IiNlMCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMi43OSAzLjI1KSIvPjx1c2UgaHJlZj0iI2UwIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgzIDMuNSkiLz48ZyBpZD0iZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuMjEgMC4yNSkiPgogICAgICA8cGF0aCBkPSJNMTIgMzJoM3YxMy41aC0zYTIuNSAyLjUgMCAwIDEtMi41LTIuNXYtOC41YTIuNSAyLjUgMCAwIDEgMi41LTIuNVpNMjIuNSAzMmgxOXYxMy41aC0xOVpNNDkgMzJoM2EyLjUgMi41IDAgMCAxIDIuNSAyLjV2OC41YTIuNSAyLjUgMCAwIDEtMi41IDIuNWgtM1oiIGZpbGw9ImN1cnJlbnRDb2xvciIvPgogICAgICA8cmVjdCB4PSIyMi41IiB5PSIyNC41IiB3aWR0aD0iMTkiIGhlaWdodD0iNi41IiByeD0iMS41IiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L2c+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuNDMgMC41KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLjY0IDAuNzUpIi8+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuODYgMSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS4wNyAxLjI1KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjI5IDEuNSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS41IDEuNzUpIi8+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEuNzEgMikiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMS45MyAyLjI1KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyLjE0IDIuNSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMi4zNiAyLjc1KSIvPjx1c2UgaHJlZj0iI2UxIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyLjU3IDMpIi8+PHVzZSBocmVmPSIjZTEiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIuNzkgMy4yNSkiLz48dXNlIGhyZWY9IiNlMSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMyAzLjUpIi8+PC9nPgogICAgICA8cmVjdCB4PSIxNiIgeT0iMjIiIHdpZHRoPSI1LjUiIGhlaWdodD0iMjMuNSIgcng9IjEuMyIgZmlsbD0idXJsKCNvKSIvPgogICAgICA8cmVjdCB4PSI0Mi41IiB5PSIyMiIgd2lkdGg9IjUuNSIgaGVpZ2h0PSIyMy41IiByeD0iMS4zIiBmaWxsPSJ1cmwoI28pIi8+CiAgICAgIDxwYXRoIGQ9Ik0xMiAzMmgzdjEzLjVoLTNhMi41IDIuNSAwIDAgMS0yLjUtMi41di04LjVhMi41IDIuNSAwIDAgMSAyLjUtMi41Wk0yMi41IDMyaDE5djEzLjVoLTE5Wk00OSAzMmgzYTIuNSAyLjUgMCAwIDEgMi41IDIuNXY4LjVhMi41IDIuNSAwIDAgMS0yLjUgMi41aC0zWiIgZmlsbD0idXJsKCNmKSIvPgogICAgICA8cmVjdCB4PSIyMi41IiB5PSIyNC41IiB3aWR0aD0iMTkiIGhlaWdodD0iNi41IiByeD0iMS41IiBmaWxsPSJ1cmwoI2YpIi8+CiAgICA8L2c+CiAgICA8cGF0aCBjbGFzcz0iZCIgZD0iTTI1LjUgMzZoMTNNMjcgMzloMTBNMjUgNDJoMTRNMjUuNSAyNy44aDEzIiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLW9wYWNpdHk9IjAuMjYiIHN0cm9rZS13aWR0aD0iMC44IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMTcuNCAyNC4yaDIuN000My45IDI0LjJoMi43IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS1vcGFjaXR5PSIwLjciIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPC9nPgo8L3N2Zz4="><script>
+// skillsaw embed mark. `skillsaw <kind> build` puts this script in the style block of each document
+// page, in the head, so it runs before the body. In a frame of the knowledge base viewer (?kb=1), it
+// marks the page as embedded and sets the theme of the viewer, so the first paint has both.
+// base.js does the rest of embed mode.
+(() => {
+  const query = new URLSearchParams(location.search);
+  if (query.get('kb') !== '1' || window.parent === window) return;
+  const root = document.documentElement;
+  root.setAttribute('data-sk-embed', '');
+  const theme = query.get('theme');
+  if (theme === 'dark' || theme === 'light') root.dataset.theme = theme;
+})();
+</script><style>
 :root{--accent:#15803d;--font-sans:-apple-system, "Segoe UI", system-ui, sans-serif;--font-serif:"Iowan Old Style", Georgia, serif;--font-mono:ui-monospace, "SF Mono", Menlo, monospace}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--accent:color-mix(in oklab, #15803d 62%, #fff)}}
-:root[data-theme="dark"]{--accent:color-mix(in oklab, #15803d 62%, #fff)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--accent:#4ade80}}
+:root[data-theme="dark"]{--accent:#4ade80}
 /* skillsaw base styles. `skillsaw <kind> build` inlines this file into each artifact, after the
    livery variables (--accent and the three font stacks). Each tint comes from --accent, so one
    colour themes the page. Layout: a paper canvas, one document sheet, a sticky contents rail. */
 :root{
+  --sk-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --paper:#f4f3f0;--surface:#ffffff;--surface-2:#faf9f7;--line:#eceae6;--line-strong:#dcdad5;
   --muted:#5b5b5b;--text:#2e2e2e;--ink:#181818;
   --accent-soft:color-mix(in oklab,var(--accent) 12%,var(--surface));
@@ -45,9 +59,9 @@ html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;background:var(--paper);color:var(--text);font:400 16px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
 
-.shell{max-width:1180px;margin:0 auto;padding-block:var(--space-10);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--space-8);align-items:start}
+.shell{max-width:1240px;margin:0 auto;padding-block:var(--space-8);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:240px minmax(0,1fr);gap:var(--space-8);align-items:start}
 .shell.single{grid-template-columns:minmax(0,1fr)}
-.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--space-6));display:flex;flex-direction:column;gap:var(--space-1);max-height:calc(100vh - var(--space-12));overflow-y:auto}
+.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 72px);display:flex;flex-direction:column;gap:var(--space-1);max-height:calc(100vh - 96px);overflow-y:auto}
 @media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr);padding-block:var(--space-4)}.toc{display:none}}
 .toc .overline{margin-bottom:var(--space-2)}
 .toc a{font-size:14px;color:var(--text);text-decoration:none;padding:6px var(--space-3);border-radius:var(--radius-sm)}
@@ -61,14 +75,44 @@ body{margin:0;background:var(--paper);color:var(--text);font:400 16px/1.5 var(--
 .sheet section>*{max-width:740px}
 .sheet section>.wide,.sheet section>figure,.sheet section>.table-wrap,.sheet section>.grid,.sheet section>.tabs,.sheet section>.tab-panel{max-width:none}
 
-/* brand bar: the livery logo and the light / dark toggle */
-.brand{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-8);padding-bottom:var(--space-4);border-bottom:1px solid var(--line)}
-.brand-logo{display:inline-flex;align-items:center;gap:var(--space-3);color:var(--ink);min-width:0}
+/* top bar: the livery logo, the crumbs, the search and the light / dark toggle (base.js) */
+.sk-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:var(--space-4);padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--surface);border-bottom:1px solid var(--line)}
+.sk-tools{display:flex;align-items:center;gap:var(--space-3);margin-left:auto}
+.sk-tools input{width:min(220px,40vw);height:32px;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--paper,var(--surface));color:var(--ink);font:inherit;font-size:14px}
+/* a phone: the buttons go on a second row, so the breadcrumb keeps the width of the bar */
+@media (max-width:640px){.sk-tools input{display:none}.sk-top{flex-wrap:wrap;row-gap:var(--space-2)}.sk-id{flex:1 1 0}.sk-tools{flex:1 0 100%;justify-content:flex-end}}
+.brand-logo{display:inline-flex;align-items:center;flex:0 0 auto;text-decoration:none}
 .brand-mark{display:inline-flex}
-.brand-mark svg,.brand-mark img{height:28px;width:auto;display:block}
-.brand-name{font-weight:700;font-size:16px;letter-spacing:-.01em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.theme-toggle{font:500 13px/1 var(--font-sans);color:var(--text);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-pill);padding:7px 12px;cursor:pointer;white-space:nowrap}
-.theme-toggle:hover{border-color:var(--accent-line);color:var(--accent-strong)}
+.brand-mark svg,.brand-mark img{height:36px;width:auto;display:block}
+.sk-id{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;min-height:36px}
+.sk-wordmark{font-weight:700;font-size:20px;line-height:1.15;letter-spacing:-.02em;color:var(--ink);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk-wordmark:hover{color:var(--accent-strong)}
+.sk-top .sk-crumbs{max-width:none;margin:0;padding:0;min-width:0;font-size:13px}
+.brand-name{font-weight:700;font-size:16px;letter-spacing:-.01em;color:var(--ink);white-space:nowrap}
+/* the tree of pages in nav.toc (base.js) */
+.sk-tree,.sk-tree ul{list-style:none;margin:0;padding:0}
+.sk-group{margin:0 0 var(--space-4)}
+.sk-group-title{font:600 12px/1.6 var(--font-mono);color:var(--muted);padding:2px var(--space-3)}
+.toc .sk-tree a{display:block;padding:4px var(--space-3);font-size:14px;overflow-wrap:anywhere}
+.toc .sk-tree a.sk-project-link{font-weight:600}
+.sk-project>ul{margin:2px 0 var(--space-2) var(--space-3);padding-left:var(--space-2);border-left:1px solid var(--line)}
+.toc .sk-doc>a{font-size:13px;color:var(--muted)}
+.sk-doc b{font:500 11px/1.4 var(--font-mono);color:var(--accent-ink);margin-right:6px}
+.toc .sk-tree a[aria-current]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.toc .sk-subhead{font-size:12px;color:var(--muted);padding:6px var(--space-3) 2px;list-style:none}
+.sk-sections{margin:2px 0 var(--space-2) var(--space-3);border-left:1px solid var(--line)}
+.toc .sk-sections a{font-size:13px;padding:3px var(--space-3)}
+.theme-toggle,.md-toggle,.md-actions button{font:500 13px/1 var(--font-sans);color:var(--text);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-pill);padding:7px 12px;cursor:pointer;white-space:nowrap}
+.theme-toggle:hover,.md-toggle:hover,.md-actions button:hover{border-color:var(--accent-line);color:var(--accent-strong)}
+.md-toggle[aria-expanded="true"]{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-ink)}
+
+/* Markdown of the page: closed until the reader opens it with the button in the top bar */
+.md-panel{margin:0 0 var(--space-8);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--surface-2);overflow:hidden}
+.md-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2) var(--space-4);padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line)}
+.md-bar p{margin:0;font-size:13px;color:var(--muted)}
+.md-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.md-said{font-size:13px;color:var(--muted)}
+.md-text{margin:0;border:0;border-radius:0;background:none;max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 
 .overline{font:500 12px/1.5 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 h1{font-size:32px;line-height:1.25;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin:var(--space-2) 0 var(--space-3);text-wrap:balance}
@@ -153,7 +197,293 @@ figure{margin:var(--space-6) 0}
 figcaption{font-size:13px;color:var(--muted);margin-top:var(--space-2)}
 img{max-width:100%;height:auto}
 .clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-@media print{.toc,.theme-toggle,.tabs{display:none}.shell{display:block;padding:0}.sheet{border:0;box-shadow:none;padding:0}body{background:#fff}}
+/* The share control (share.js): the Share button of the header, its panel and the link buttons. */
+.sk-has-share{position:relative;padding-right:112px}
+.sk-share{position:absolute;top:0;right:0;z-index:15}
+.sk-share.in-bar{position:relative}
+.sk-share-btn{font:500 13px/1 var(--font-sans);color:#fff;background:var(--accent-strong);border:1px solid var(--accent-strong);border-radius:var(--radius-pill);padding:7px 14px;cursor:pointer;white-space:nowrap}
+.sk-share-btn::before{content:"\2197\00a0"}
+.sk-share-btn:hover{background:var(--accent-ink);border-color:var(--accent-ink)}
+.sk-share-btn:focus-visible,.sk-share-panel button:focus-visible,.sk-part-link:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.sk-share-panel{position:absolute;right:0;top:calc(100% + 8px);width:min(420px,calc(100vw - 32px));padding:var(--space-4);background:var(--surface);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--radius-md);box-shadow:var(--shadow-pop);font:400 14px/1.4 var(--font-sans);text-align:left;letter-spacing:normal;text-transform:none}
+.sk-share-title{margin:0 0 var(--space-2);font-weight:600;color:var(--ink)}
+.sk-share-label{display:block;margin-top:var(--space-3);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.sk-share-who{margin:2px 0 var(--space-1);font-size:12px;color:var(--muted)}
+.sk-share-row{display:flex;gap:var(--space-2)}
+.sk-share-panel input{flex:1;min-width:0;width:100%;font:12.5px/1.4 var(--font-mono);padding:6px 8px;color:var(--text);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:var(--radius-sm)}
+.sk-share-panel button{font:500 13px/1 var(--font-sans);color:var(--text);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:6px 10px;cursor:pointer}
+.sk-share-panel button:hover{border-color:var(--accent-line);color:var(--accent-strong)}
+.sk-share-md{display:block;width:100%;margin-top:var(--space-3)}
+.sk-share-mdtext{margin-top:var(--space-2)}
+.sk-share-none,.sk-share-claude{margin:var(--space-2) 0 0;color:var(--muted)}
+.sk-share-said{margin:var(--space-2) 0 0;min-height:1.2em;font-size:13px;color:var(--accent-ink)}
+.sk-part-link{display:inline-flex;align-items:center;justify-content:center;width:1.4em;height:1.4em;margin-left:.35em;vertical-align:middle;font:500 .7em/1 var(--font-sans);color:var(--accent-strong);text-decoration:none;border-radius:var(--radius-sm);opacity:0;transition:opacity .15s}
+.sk-part-link::before{content:"#"}
+:is(h2,h3,summary):hover>.sk-part-link,.sk-part-link:focus-visible{opacity:1}
+.sk-part-link:hover{background:var(--accent-soft)}
+@media (hover:none){.sk-part-link{opacity:.6}}
+.sk-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;max-width:min(560px,calc(100vw - 32px));padding:10px 14px;background:var(--ink);color:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-pop);font:400 14px/1.4 var(--font-sans);opacity:0;pointer-events:none;transition:opacity .15s}
+.sk-toast.on{opacity:1;pointer-events:auto}
+.sk-toast-field{display:block;width:100%;margin-top:var(--space-2);font:12.5px/1.4 var(--font-mono);padding:6px 8px;border:0;border-radius:var(--radius-sm)}
+@media (max-width:640px){.sk-has-share{padding-right:0}.sk-has-share .sk-share{position:relative;display:flex;justify-content:flex-end;margin-bottom:var(--space-2)}}
+/* embed mode: a page in a frame of the knowledge base viewer (base.js, embed-head.js) */
+[data-sk-embed] .sk-top,[data-sk-embed] nav.toc{display:none!important}
+[data-sk-embed] .shell{grid-template-columns:minmax(0,1fr);max-width:1080px}
+@media print{.toc,.sk-top,.md-panel,.tabs,.sk-share,.sk-part-link,.sk-toast{display:none}.shell{display:block;padding:0}.sheet{border:0;box-shadow:none;padding:0}body{background:#fff}}
+
+/* ===== The house style, 2026-12: a white page, a grey rail, a serif body and emoji tiles. =====
+   Colour: the accent is for links and controls only; the status colours are for status pills
+   and results only. Density: Airy (default) or Compact (data-density on :root, base.js). */
+:root{
+  --paper:#ffffff;--rail:#f7f7f5;--surface:#ffffff;--surface-2:#f7f7f5;--tile:#f0efec;
+  --line:#ebeae7;--line-strong:#d9d8d4;--muted:#5b5a56;--text:#2f2e2b;--ink:#191917;
+  --fs:17px;--lh:1.7;--sp:1;--measure:60ch;--wide:860px;--motion:150ms;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#191919;--rail:#1f1f1f;--surface:#191919;--surface-2:#222222;--tile:#2b2b2a;
+  --line:#2c2c2c;--line-strong:#3b3b3a;--muted:#a3a29e;--text:#d9d8d4;--ink:#f1f0ec}}
+:root[data-theme="dark"]{
+  --paper:#191919;--rail:#1f1f1f;--surface:#191919;--surface-2:#222222;--tile:#2b2b2a;
+  --line:#2c2c2c;--line-strong:#3b3b3a;--muted:#a3a29e;--text:#d9d8d4;--ink:#f1f0ec}
+:root[data-density="compact"]{--fs:15px;--lh:1.55;--sp:.6;--measure:68ch}
+@media (prefers-reduced-motion:reduce){:root{--motion:0ms}}
+
+body{background:var(--paper)}
+.shell{max-width:none;margin:0;padding:0;gap:0;grid-template-columns:272px minmax(0,1fr)}
+.toc{top:57px;height:calc(100vh - 57px);max-height:none;background:var(--rail);border-right:1px solid var(--line);padding:var(--space-6) var(--space-3)}
+.sk-top{background:var(--paper)}
+.sheet{background:none;border:0;border-radius:0;box-shadow:none;padding:calc(56px*var(--sp)) clamp(16px,5vw,72px) 96px;max-width:calc(var(--wide) + 144px)}
+@media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
+@media (max-width:640px){.sheet{padding:var(--space-6) var(--space-4)}}
+.sheet{margin-inline:auto;width:100%}
+:root[data-align="left"] .sheet{margin-left:0}
+:root[data-align="right"] .sheet{margin-right:0}
+:root[data-width="full"]{--wide:100%}
+:root[data-width="full"] .sheet{max-width:none}
+.sheet section>*{max-width:var(--measure)}
+.sheet section>.wide,.sheet section>figure,.sheet section>.table-wrap,.sheet section>.grid,.sheet section>.tabs,.sheet section>.tab-panel,.sheet section>.stage{max-width:var(--wide)}
+
+/* type: Inter for headings and controls, the serif for reading */
+.sheet{font-size:var(--fs);line-height:var(--lh)}
+.sheet p,.sheet li,.sheet dd,.sheet .lead{font-family:var(--font-serif)}
+.sheet svg p,.sheet svg li,.sheet .mermaid p{font-family:var(--font-sans);margin:0;line-height:1.3}
+.sheet p,.sheet li{margin-bottom:calc(var(--space-4)*var(--sp))}
+.overline{text-transform:none;letter-spacing:0;font-size:14px}
+.sheet h1{font-size:calc(38px - 4px*(1 - var(--sp)));letter-spacing:-.02em;margin:var(--space-2) 0 var(--space-3)}
+.sheet .lead{font-size:calc(var(--fs) + 3px);line-height:1.55;color:var(--ink)}
+.sheet h3{font-size:18px}
+
+/* each section h2 gets one emoji in a soft tile, from this map; no emoji is typed in an h2 */
+.sheet section[id]>h2{display:flex;align-items:center;gap:12px;border-top:0;padding-top:0;margin-top:calc(64px*var(--sp));font-size:24px}
+.sheet section[id]>h2:not([data-state])::before{content:var(--tile-emoji,"\1F4C4");flex:0 0 auto;width:36px;height:36px;border-radius:10px;background:var(--tile);display:grid;place-items:center;font-size:18px;line-height:1}
+#tldr{--tile-emoji:"\1F4A1"}#change,#summary{--tile-emoji:"\1F9ED"}#examples,#screens,#ui{--tile-emoji:"\1F5BC\FE0F"}
+#how{--tile-emoji:"\2699\FE0F"}#release,#rollout{--tile-emoji:"\1F680"}#risks{--tile-emoji:"\26A0\FE0F"}
+#codebase{--tile-emoji:"\1F5C2\FE0F"}#interface{--tile-emoji:"\1F9E9"}#migrations{--tile-emoji:"\1F5C4\FE0F"}#infrastructure{--tile-emoji:"\1F3D7\FE0F"}
+#interview{--tile-emoji:"\1F399\FE0F"}#changelog{--tile-emoji:"\1F4DD"}#glossary{--tile-emoji:"\1F4D6"}#problem,#context{--tile-emoji:"\1F3AF"}
+#goals{--tile-emoji:"\1F3C1"}#customers{--tile-emoji:"\1F465"}#stakeholders{--tile-emoji:"\1F91D"}#users{--tile-emoji:"\1F464"}
+#current-state{--tile-emoji:"\1F4CD"}#proposed{--tile-emoji:"\2728"}#requirements{--tile-emoji:"\2705"}#data-api{--tile-emoji:"\1F50C"}
+#security{--tile-emoji:"\1F512"}#compliance{--tile-emoji:"\1F4DC"}#observability{--tile-emoji:"\1F4C8"}#work-items{--tile-emoji:"\1F9F1"}
+#future-work{--tile-emoji:"\1F52D"}#alternatives,#options{--tile-emoji:"\1F500"}#open-questions{--tile-emoji:"\2753"}
+#drivers{--tile-emoji:"\1F9F2"}#decision{--tile-emoji:"\2696\FE0F"}#consequences{--tile-emoji:"\1F30A"}#confirmation{--tile-emoji:"\2714\FE0F"}
+#before{--tile-emoji:"\1F9F0"}#not-in-video{--tile-emoji:"\270B"}#run{--tile-emoji:"\1F3A5"}#place-hold{--tile-emoji:"\1F4D5"}#check-in{--tile-emoji:"\1F4E5"}#expiry{--tile-emoji:"\23F0"}#safety{--tile-emoji:"\1F6E1\FE0F"}#steps,#tour{--tile-emoji:"\1F3AC"}#checks{--tile-emoji:"\2705"}#coverage{--tile-emoji:"\1F5FA\FE0F"}#tests{--tile-emoji:"\1F9EA"}#results{--tile-emoji:"\1F4CA"}
+
+/* the shared top: the kind, the title, the TL;DR, then status, owner and date in one quiet row */
+.sheet>header .meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-6);border-top:0;padding:0;margin:var(--space-4) 0 0}
+.sheet>header .meta div{display:flex;align-items:baseline;gap:6px}
+.sheet>header .meta dt{text-transform:none;letter-spacing:0;font-size:13px;font-weight:400;color:var(--muted)}
+.sheet>header .meta dd{margin:0;font-family:var(--font-sans);font-size:14px}
+.sheet>header .meta div:not(:has(>dd[data-meta="status"],>dd[data-meta="owner"],>dd[data-meta="date"],>dd[data-meta="updated"])){display:none}
+.sheet>header .meta div:has(>dd[data-meta="status"])>dt{display:none}
+
+/* status: an emoji pill */
+.tag{font-family:var(--font-sans);font-size:12.5px;font-weight:500;padding:2px 10px 2px 8px;background:var(--surface-2);color:var(--text)}
+.tag::before{content:"\270F\FE0F";margin-right:5px}
+[data-status="in-review"] .tag::before,[data-status="proposed"] .tag::before,[data-status="open"] .tag::before{content:"\1F7E1"}
+[data-status="approved"] .tag::before{content:"\1F44D"}
+[data-status="building"] .tag::before{content:"\1F6E0\FE0F"}
+[data-status="planned"] .tag::before{content:"\23F3"}
+[data-status="shipped"] .tag::before,[data-status="accepted"] .tag::before,[data-status="current"] .tag::before{content:"\2705"}
+[data-status="superseded"] .tag::before,[data-status="rejected"] .tag::before,[data-status="deprecated"] .tag::before{content:"\26D4"}
+[data-status="approved"] .tag{background:var(--ok-bg);color:var(--ok)}
+[data-status="pass"] .tag::before{content:"\2705"}[data-status="fail"] .tag::before,[data-status="missing"] .tag::before{content:"\274C"}
+[data-status="suggested"] .tag{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong)}[data-status="suggested"] .tag::before{content:"\1F4A1"}
+[data-status="notrun"] .tag,[data-status="skip"] .tag,[data-status="manual"] .tag{color:var(--muted)}
+[data-status="notrun"] .tag::before,[data-status="skip"] .tag::before{content:"\23F8\FE0F"}[data-status="manual"] .tag::before{content:"\270B"}
+[data-status="custom"] .tag::before{content:"\1F527"}[data-status="missing"] .tag{background:var(--bad-bg);color:var(--bad)}
+
+/* tests: a test block with its pill, its file, its harnesses, the Shiki code and the failure */
+.sk-run{margin-left:auto}
+.sk-test{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--surface)}
+.sk-test[data-status="suggested"]{border-style:dashed;background:transparent}
+.sheet .sk-test-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 6px;font:400 13px/1.5 var(--font-sans)}
+.sk-test-head .sk-run{margin-left:0}
+.sk-test-head code{font:500 12.5px/1.5 var(--font-mono)}
+.sk-test-head .ms{color:var(--muted);margin-left:auto}
+.sheet .sk-harness{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font:400 12.5px/1.6 var(--font-sans);color:var(--muted)}
+.hchip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:0 8px;font:500 12px/1.8 var(--font-mono);color:var(--text);background:var(--surface-2)}
+.hchip small{font:400 11.5px/1.8 var(--font-sans);color:var(--muted)}
+.hchip.custom{border-color:var(--accent)}.hchip.suggested{border-style:dashed;background:transparent}
+.sheet .sk-fail{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--bad-bg);color:var(--bad);font:500 12.5px/1.5 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.sheet pre.shiki{margin:0;padding:10px 0;border-radius:8px;overflow-x:auto;background:var(--surface-2)!important;font:400 12.5px/1.6 var(--font-mono);border:1px solid var(--line)}
+pre.shiki code{display:block;min-width:max-content;background:none;padding:0;font:inherit}
+pre.shiki .line{display:inline-block;min-width:100%;box-sizing:border-box;padding:0 12px 0 14px;border-left:3px solid transparent}
+pre.shiki .line.sk-should{border-left-color:var(--ok);background:var(--ok-bg)}
+:root{--shiki-foreground:#24292e;--shiki-background:transparent;--shiki-token-constant:#005cc5;--shiki-token-string:#032f62;--shiki-token-comment:#6a737d;--shiki-token-keyword:#d73a49;--shiki-token-parameter:#e36209;--shiki-token-function:#6f42c1;--shiki-token-string-expression:#032f62;--shiki-token-punctuation:#24292e;--shiki-token-link:#032f62}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--shiki-foreground:#e1e4e8;--shiki-token-constant:#79b8ff;--shiki-token-string:#9ecbff;--shiki-token-comment:#8b949e;--shiki-token-keyword:#f97583;--shiki-token-parameter:#ffab70;--shiki-token-function:#b392f0;--shiki-token-string-expression:#9ecbff;--shiki-token-punctuation:#e1e4e8;--shiki-token-link:#9ecbff}}
+:root[data-theme="dark"]{--shiki-foreground:#e1e4e8;--shiki-token-constant:#79b8ff;--shiki-token-string:#9ecbff;--shiki-token-comment:#8b949e;--shiki-token-keyword:#f97583;--shiki-token-parameter:#ffab70;--shiki-token-function:#b392f0;--shiki-token-string-expression:#9ecbff;--shiki-token-punctuation:#e1e4e8;--shiki-token-link:#9ecbff}
+.sheet .sk-test-tabs{margin:0 0 6px;gap:4px}
+.sk-test-tabs button{font-size:12.5px;padding:2px 10px}
+.sk-test-def{margin:0 0 8px}
+.sheet .sk-unmatched{margin:4px 0 0;font:400 13px/1.6 var(--font-mono);color:var(--bad)}
+@media print{.sk-test .tab-panel[hidden]{display:block!important}.sk-test-tabs{display:none}}
+.sheet .run-line{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font:400 14px/1.6 var(--font-sans);color:var(--muted)}
+.run-line code{font:500 12.5px var(--font-mono)}
+
+/* callouts: an emoji block with a soft fill */
+.callout{position:relative;border:0;border-radius:10px;background:var(--surface-2);padding:var(--space-3) var(--space-4) var(--space-3) 46px}
+.callout::before{content:"\1F4A1";position:absolute;left:16px;top:var(--space-3);font-size:17px;line-height:var(--lh)}
+.callout.warn{background:var(--warn-bg)}.callout.warn::before{content:"\26A0\FE0F"}
+.callout.bad{background:var(--bad-bg)}.callout.bad::before{content:"\26D4"}
+.callout.ok{background:var(--ok-bg)}.callout.ok::before{content:"\2705"}
+
+/* tables: a box with grid lines */
+.table-wrap{border-radius:10px}
+.sheet table{font-size:calc(var(--fs) - 2px)}
+.sheet th{background:var(--surface-2);text-transform:none;letter-spacing:0}
+.sheet th,.sheet td{border-right:1px solid var(--line)}
+.sheet th:last-child,.sheet td:last-child{border-right:0}
+
+/* a kind index: the page frame, and one row for each page, as on the knowledge base */
+.sk-index>header .filter{margin-top:var(--space-4);width:min(100%,320px)}
+.idx-rows{list-style:none;margin:var(--space-6) 0 0;padding:0;max-width:var(--wide)}
+.idx-row{padding:var(--space-4) 0;border-top:1px solid var(--line)}
+.idx-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3)}
+.idx-head>a{font:600 17px/1.4 var(--font-sans);color:var(--ink);text-decoration:none}
+.idx-head>a:hover{color:var(--accent-strong);text-decoration:underline}
+.idx-sum{margin:var(--space-1) 0 0;max-width:var(--measure)}
+.sheet .idx-meta{margin:var(--space-1) 0 0;font:400 13px/1.5 var(--font-sans);color:var(--muted)}
+.idx-empty{padding:var(--space-8) 0;color:var(--muted)}
+.sk-index .foot{margin-top:var(--space-8);font:400 13px/1.5 var(--font-sans);color:var(--muted)}
+/* folds: a "Show more" link under the one-line summary; the details stays after the h2 */
+.sheet details.more{margin:calc(var(--space-2)*var(--sp)) 0 var(--space-4)}
+.sheet details.more>summary{display:inline-flex;align-items:center;gap:6px;list-style:none;cursor:pointer;font:500 15px/1.5 var(--font-sans);color:var(--accent-strong);border-radius:var(--radius-sm)}
+.sheet details.more>summary::-webkit-details-marker{display:none}
+.sheet details.more>summary::after,.sheet details.endpoint>summary::before{content:"";flex:0 0 auto;width:16px;height:16px;background:currentColor;-webkit-mask:var(--sk-chevron) center/16px no-repeat;mask:var(--sk-chevron) center/16px no-repeat;transition:transform var(--motion)}
+.sheet details.more[open]>summary,.sheet details.more>summary:hover{color:var(--ink)}
+.sheet details.more[open]>summary::after,.sheet details.endpoint[open]>summary::before{transform:rotate(180deg)}
+/* a row (an article with an h3 and a fold): the chevron alone at the end, and the title opens it */
+.sheet article:has(>h3+details.more)>h3{cursor:pointer}
+.sheet article>h3+details.more>summary{font-size:0;gap:0;padding:5px;border-radius:999px;color:var(--muted)}
+.sheet article>h3+details.more>summary:hover,.sheet article>h3+details.more[open]>summary{background:var(--surface-2);color:var(--ink);text-decoration:none}
+.sheet details.more>summary:hover{text-decoration:underline}
+.sheet details.more[open]>:not(summary){animation:sk-in var(--motion) ease-out}
+.sheet details.more>.more-body{padding-top:var(--space-3)}
+/* a section fold: a soft pill opens an inset that is carved into the page (paper is darker than surface in both themes) */
+.sheet details.more:not(h3+*)>summary{gap:var(--space-2);padding:6px var(--space-3) 6px var(--space-4);border-radius:var(--radius-pill);background:color-mix(in oklab,var(--accent) 9%,var(--surface));color:var(--accent-strong);font:500 14px/20px var(--font-sans);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--accent) 16%,var(--surface));transition:background-color var(--motion),color var(--motion),box-shadow var(--motion)}
+.sheet details.more:not(h3+*)>summary::after{width:14px;height:14px;-webkit-mask-size:14px;mask-size:14px;opacity:.8}
+.sheet details.more:not(h3+*)>summary:hover,.sheet details.more:not(h3+*)[open]>summary{text-decoration:none;background:color-mix(in oklab,var(--accent) 16%,var(--surface));color:var(--ink)}
+.sheet details.more:not(h3+*)>summary:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.sheet details.more:not(h3+*)>.more-body{margin:var(--space-3) 0 0;padding:var(--space-4);border-radius:var(--radius-md);background:var(--paper);box-shadow:inset 0 2px 4px color-mix(in oklab,black 9%,transparent),inset 0 0 0 1px color-mix(in oklab,black 7%,transparent)}
+.sheet details.more:not(h3+*)>.more-body>:first-child{margin-top:0}
+.sheet details.more:not(h3+*)>.more-body>:last-child{margin-bottom:0}
+@keyframes sk-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+
+/* the tree: an emoji, then the title; the subheads Plans and Walkthroughs */
+.sk-doc .sk-kind{margin-right:7px;font-size:14px}
+.sk-group-title{font:600 12px/1.6 var(--font-sans)}
+.toc .sk-subhead{font:500 12px/1.4 var(--font-sans);color:var(--muted);padding:10px var(--space-3) 4px}
+.toc .sk-tree a{border-radius:6px}
+.toc .sk-tree a[aria-current]{background:var(--tile);color:var(--ink)}
+
+/* "On this page": a column on the right on a wide screen (base.js) */
+.shell:has(>.sk-onpage){grid-template-columns:272px minmax(0,1fr) 240px}
+.sk-onpage{position:sticky;top:57px;align-self:start;max-height:calc(100vh - 57px);overflow-y:auto;padding:calc(56px*var(--sp)) var(--space-4) var(--space-6) 0;display:flex;flex-direction:column;gap:2px}
+.sk-onpage-title{font:600 12.5px/1.4 var(--font-sans);color:var(--muted);margin:0 0 var(--space-2);padding:0 var(--space-2)}
+.sk-onpage a{display:flex;gap:8px;align-items:baseline;font:400 13.5px/1.4 var(--font-sans);color:var(--muted);text-decoration:none;padding:5px var(--space-2) 5px calc(var(--space-2) + 2px);border-left:2px solid var(--line);transition:color var(--motion),border-color var(--motion),background var(--motion)}
+.sk-onpage a:hover{background:var(--surface-2);color:var(--ink)}
+.sk-onpage a.done{border-left-color:var(--accent);color:var(--text)}
+.sk-onpage a.done::after{content:"✓";margin-left:auto;padding-left:6px;color:var(--accent);font-size:12px}
+.sk-onpage a.on{border-left:4px solid var(--accent);padding-left:var(--space-2);color:var(--ink);font-weight:600}
+.sk-onpage a.on::after{content:none}
+.sk-progress{display:grid;gap:4px;margin:0 0 var(--space-3);padding:0 var(--space-2);font:500 12.5px/1.4 var(--font-sans);color:var(--muted)}
+.sk-read{color:var(--ink);font-weight:600}
+.sk-meter{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.sk-meter::before{content:"";display:block;height:100%;background:var(--accent);transform:scaleX(var(--read,0));transform-origin:left;transition:transform var(--motion)}
+.sk-onpage-top{align-self:start;margin-top:var(--space-3);padding:5px var(--space-2);border:0;background:none;font:400 12.5px/1.4 var(--font-sans);color:var(--muted);cursor:pointer;border-radius:6px}
+.sk-onpage-top:hover{background:var(--surface-2);color:var(--ink)}
+.sk-readbar{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);transform:scaleX(var(--read,0));transform-origin:left;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.sk-meter::before{transition:none}}
+.sk-onpage-emoji{flex:0 0 auto;font-size:13px}
+@media (max-width:1099px){.sk-onpage{display:none}.shell:has(>.sk-onpage){grid-template-columns:272px minmax(0,1fr)}}
+@media (max-width:900px){.shell:has(>.sk-onpage){grid-template-columns:minmax(0,1fr)}}
+[data-sk-embed]:not([data-sk-onpage]) .sk-onpage,[data-sk-embed]:not([data-sk-onpage]) .sk-readbar{display:none}
+[data-sk-embed]:not([data-sk-onpage]) .shell:has(>.sk-onpage){grid-template-columns:minmax(0,1fr)}
+[data-sk-embed][data-sk-onpage] .shell:has(>.sk-onpage){max-width:none;grid-template-columns:minmax(0,1fr) 240px}
+@media (max-width:1099px){[data-sk-embed][data-sk-onpage] .shell:has(>.sk-onpage){grid-template-columns:minmax(0,1fr)}}
+[data-sk-embed] .sk-onpage{top:0;max-height:100vh}
+body>.sk-readbar{position:fixed;top:0;bottom:auto;z-index:30}
+@media print{.sk-onpage,.sk-readbar{display:none}}
+
+/* a callout right under the shared top (the ADR decision, Before you start) */
+.sheet>.callout{max-width:var(--wide);margin:var(--space-8) 0 0}
+
+/* the TL;DR of the shared top: one sentence beside one picture, on each kind that has a picture */
+.tldr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--space-6);align-items:center;max-width:var(--wide)!important;margin:var(--space-6) 0 0}
+.tldr p{font-size:calc(var(--fs) + 3px);line-height:1.5;color:var(--ink);margin:0}
+@media (max-width:760px){.tldr{grid-template-columns:minmax(0,1fr)}}
+/* a small mono chip: a requirement id, a work item id */
+.chip{display:inline-block;font:500 12px/1.6 var(--font-mono);padding:0 6px;border-radius:var(--radius-sm);background:var(--tile);color:var(--ink);text-decoration:none;white-space:nowrap}
+a.chip:hover{background:var(--line-strong)}
+
+/* the feature toolbar: the documents of this feature, under the shared top (base.js) */
+.sk-feature{display:flex;align-items:center;gap:8px;margin:var(--space-6) 0 0;max-width:var(--wide)}
+.sk-feature-list{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.sk-feature[data-collapsed="true"] .sk-feature-list{display:none}
+.sk-feature a{display:inline-flex;align-items:center;gap:6px;font:500 14px/1 var(--font-sans);padding:7px 11px;border-radius:99px;border:1px solid var(--line-strong);background:var(--paper);color:var(--ink);text-decoration:none;transition:border-color var(--motion),background var(--motion)}
+.sk-feature a:hover{border-color:var(--accent);background:var(--surface-2)}
+.sk-feature a[aria-current="page"]{background:var(--tile);border-color:var(--tile)}
+.sk-feature a .tag{font-size:11.5px;padding:1px 7px 1px 5px}
+.sk-feature .sk-kind{font-size:14px}
+.sk-feature-toggle{flex:0 0 auto;font:500 13px/1 var(--font-sans);border:0;background:none;color:var(--muted);padding:7px 8px;border-radius:6px;cursor:pointer}
+.sk-feature-toggle:hover{background:var(--surface-2);color:var(--ink)}
+.sk-feature[data-collapsed="true"] .sk-feature-toggle{border:1px solid var(--line-strong);border-radius:99px;color:var(--ink);padding:7px 11px}
+@media print{.sk-feature{display:none}}
+
+/* the density switch, in the shared top of each page (base.js) */
+.sk-modes{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.sk-mode{display:inline-flex;gap:1px}
+.sk-mode+.sk-mode{margin-left:3px;padding-left:4px;border-left:1px solid var(--line)}
+.sk-modes button{display:inline-grid;place-items:center;width:30px;height:26px;border:0;border-radius:999px;background:none;color:var(--muted);cursor:pointer;transition:background var(--motion),color var(--motion)}
+.sk-modes button:hover{color:var(--ink);background:var(--surface-2)}
+.sk-modes button[aria-pressed="true"]{background:var(--tile);color:var(--ink)}
+.sk-modes button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+:root[data-width="full"] .sk-mode[data-attr="align"]{opacity:.45;pointer-events:none}
+@media (max-width:900px){.sk-mode[data-attr="align"],.sk-mode[data-attr="width"]{display:none}}
+[data-sk-embed][data-sk-onpage] main.sheet>header .sk-share{display:none}
+.sk-density{display:inline-flex;gap:2px;padding:3px;border-radius:8px;background:var(--surface-2);margin-top:var(--space-4)}
+.sk-density button{font:500 13px/1 var(--font-sans);border:0;background:none;color:var(--text);padding:7px 12px;border-radius:6px;cursor:pointer;transition:background var(--motion)}
+.sk-density button[aria-pressed="true"]{background:var(--paper);color:var(--ink);box-shadow:var(--shadow-subtle)}
+:root[data-density="compact"] .sheet img.shot{max-width:min(100%,520px)}
+
+/* the showcase: a picture opens large (base.js) */
+.sheet img.shot{cursor:zoom-in;border-radius:10px;border:1px solid var(--line)}
+.sk-showcase{border:0;padding:0;background:none;max-width:96vw;max-height:94vh}
+.sk-showcase::backdrop{background:rgba(10,10,10,.72)}
+.sk-showcase[open]{animation:sk-in var(--motion) ease-out}
+.sk-showcase img{display:block;max-width:96vw;max-height:88vh;border-radius:10px}
+.sk-showcase p{margin:8px 0 0;color:#f1f0ec;font:400 14px/1.4 var(--font-sans);text-align:center}
+.sk-showcase button{position:absolute;top:8px;right:8px;font:600 13px/1 var(--font-sans);padding:8px 10px;border-radius:8px;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+
+@media print{
+  .toc,.sk-modes,.sk-top,.sk-readbar{display:none!important}
+  .shell{display:block}
+  .sheet{padding:0;max-width:none}
+  :root{--fs:11.5px;--lh:1.45;--sp:.5}
+  .sheet details.more:not([open]){display:none}
+  .sheet h1{font-size:22px;margin:2px 0 6px}
+  .sheet .lead{font-size:13px}
+  .sheet th,.sheet td{padding:3px 8px}
+}
 
 /* Styles of a walkthrough page. `skillsaw walkthrough build` inlines this file after base.css.
    It uses the tokens of base.css only. */
@@ -226,9 +556,61 @@ img{max-width:100%;height:auto}
   .wt-shot{cursor:auto}
   .wt-result label:not(:has(input:checked)){opacity:.45}
 }
+
+/* ---------- the tour: a tab for each flow, one step at a time ---------- */
+#not-in-video{--tile-emoji:"\270B"}
+.wt-switches{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-3);margin:var(--space-4) 0 var(--space-2)}
+.wt-switches .tabs{margin:0}
+.wt-audience{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:8px;background:var(--surface-2)}
+.wt-audience>span{padding:0 var(--space-2);font:400 13px/1 var(--font-sans);color:var(--muted)}
+.wt-audience button{font:500 13px/1 var(--font-sans);border:0;background:none;color:var(--text);padding:7px 12px;border-radius:6px;cursor:pointer;transition:background var(--motion)}
+.wt-audience button[aria-pressed="true"]{background:var(--paper);color:var(--ink);box-shadow:var(--shadow-subtle)}
+.wt-audience button:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.wt-flow-title{display:none}
+.wt-flow-say{margin:var(--space-3) 0;color:var(--muted)}
+.wt-stage{border-radius:10px}
+.wt-stage:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.wt-tsteps{list-style:none;margin:0;padding:0}
+.wt-tstep{margin:0 0 var(--space-6)}
+.wt-live .wt-tstep:not(.wt-on){display:none}
+.wt-live .wt-tstep{margin:0;animation:sk-in var(--motion) ease-out}
+.wt-pos{margin:0;font:500 13px/1.4 var(--font-sans)!important;color:var(--muted)}
+.wt-tstep h4.wt-title{margin:2px 0 var(--space-2);font:600 19px/1.35 var(--font-sans);color:var(--ink)}
+.wt-tstep>*{max-width:var(--measure)}
+.wt-tstep>img.shot,.wt-tstep>.wt-missing{display:block;max-width:100%;width:100%;height:auto;margin-top:var(--space-3)}
+.wt-say p{margin:0 0 var(--space-2)}
+.wt-aud{display:none}
+.wt-tour[data-aud="review"] .wt-say[data-aud="users"],.wt-tour[data-aud="users"] .wt-say[data-aud="review"]{display:none}
+.wt-nav{display:flex;justify-content:space-between;gap:var(--space-3);margin-top:var(--space-4)}
+.wt-nav button{font:500 14px/1 var(--font-sans);padding:9px 16px;border-radius:8px;border:1px solid var(--line-strong);background:var(--paper);color:var(--accent-strong);cursor:pointer;transition:background var(--motion)}
+.wt-nav button[data-wt="next"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.wt-nav button:hover:not(:disabled){background:var(--surface-2)}
+.wt-nav button[data-wt="next"]:hover:not(:disabled){background:var(--accent-strong)}
+.wt-nav button:disabled{opacity:.4;cursor:default}
+.wt-nav button:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.wt-nav button[data-wt="back"]::before{content:"\2190  "}
+.wt-nav button[data-wt="next"]::after{content:"  \2192"}
+/* The TL;DR: the sentence beside the first screen, as on the one-pager. */
+.tldr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--space-6);align-items:center;max-width:var(--wide)!important;margin:var(--space-6) 0 0}
+.tldr p{font-size:calc(var(--fs) + 3px);line-height:1.5;color:var(--ink);margin:0}
+@media (max-width:760px){.tldr{grid-template-columns:minmax(0,1fr)}}
+.sheet>.callout{max-width:var(--measure);margin-top:calc(var(--space-8)*var(--sp))}
+:root[data-density="compact"] .wt-tstep>img.shot{max-width:min(100%,620px)}
+@media print{
+  .wt-switches,.wt-nav{display:none!important}
+  .wt-tour .tab-panel.wt-flow[hidden]{display:block!important}
+  .wt-flow-title{display:block;margin:10px 0 4px;font-size:14px}
+  .wt-live .wt-tstep{display:block!important;animation:none;margin:0 0 8px;break-inside:avoid}
+  .wt-tstep>img.shot{max-width:55%!important}
+}
+.wt-tstep{scroll-margin-top:96px}
+.wt-flow-say{max-width:var(--measure)}
+@media (max-width:640px){.wt-switches .tabs button{padding-left:8px;padding-right:8px}}
+/* Print: the steps are a list of text. A lazy picture of a hidden step does not load before print. */
+@media print{.wt-tstep>img.shot{display:none!important}.wt-tstep h4.wt-title{font-size:13px;margin:0}.wt-flow-title{font-size:15px!important}}
 </style><!-- /skillsaw:style -->
 </head>
-<body><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li><li><a href="https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#group-observe">Observe</a></li><li><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></li><li><span aria-current="page">Distributed traces and code links</span></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"walkthrough/2026-12-05-trace-code-links","kb":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html","status":"Building","state":"building"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html","status":"Shipped","state":"shipped"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html","status":"Draft","state":"draft"}]},{"title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"#","status":"Draft","state":"draft"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"walkthrough/2026-12-05-trace-code-links","title":"Distributed traces and code links","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html"}]}</script><!-- /skillsaw:crumbs -->
+<body><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li><li><a href="https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#group-observe">Observe</a></li><li><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></li><li><span aria-current="page">Distributed traces and code links</span></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"walkthrough/2026-12-05-trace-code-links","kb":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html","status":"Building","state":"building"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html","status":"Shipped","state":"shipped"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html","status":"Draft","state":"draft"}]},{"title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"#","status":"Draft","state":"draft"}]}]},{"title":"Dashboard","projects":[{"title":"Console workspace","href":"https://claude.ai/artifact/An8H3j5as3ZmjhyLeRNtWC#p-prd-2026-12-07-console-workspace","docs":[{"key":"prd/2026-12-07-console-workspace","label":"PRD","title":"Console workspace","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html","status":"Approved","state":"approved"},{"key":"prd/2026-12-09-console-api-data","label":"PRD","title":"Console API data","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html","status":"Draft","state":"draft"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"walkthrough/2026-12-05-trace-code-links","title":"Distributed traces and code links","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html"}]}</script><!-- /skillsaw:crumbs -->
 <div class="shell">
 <nav class="toc" aria-label="Contents"></nav>
 <main class="sheet">
@@ -305,12 +687,12 @@ img{max-width:100%;height:auto}
 </div>
 </article>
 <article class="wt-step" id="test-trace-flame" data-step="trace-flame">
-<h3><span class="id">4</span><span class="wt-title">Open the trace as a flame graph</span></h3>
+<h3><span class="id">4</span><span class="wt-title">Open the trace and switch to the flame graph</span></h3>
 <h4>Do this</h4>
-<ol><li>Go to <code>http://localhost:8791/demo/#/traces/7bf92f3577b34da6a3ce929d0e0e4736</code>.</li><li>Make sure that the element <code>[data-test-flame-bar][data-id=&quot;7a00000000000005&quot;]</code> shows.</li></ol>
+<ol><li>Go to <code>http://localhost:8791/demo/#/traces/7bf92f3577b34da6a3ce929d0e0e4736</code>.</li><li>Make sure that the element <code>[data-test-trace-views]</code> shows.</li><li>Click the element <code>[data-test-trace-views] [data-test-option=&quot;flame&quot;]</code>.</li><li>Make sure that the element <code>[data-test-flame-bar][data-id=&quot;7a00000000000005&quot;]</code> shows.</li></ol>
 <h4>You see</h4>
-<div class="wt-expected"><p>The trace page shows 16 spans in 6 services. The flame graph has one row for each depth, in the colour of each service. The error spans have red stripes.</p></div>
-<figure class="wt-figure"><button type="button" class="wt-shot" aria-label="Make the screenshot of step 4: Open the trace as a flame graph larger"><picture><img src="shots/04-trace-flame.png" alt="Screenshot of step 4: Open the trace as a flame graph" loading="lazy"></picture></button></figure>
+<div class="wt-expected"><p>The trace page shows 16 spans in 6 services. The waterfall opens first. After the click on Flame graph, the flame graph has one row for each depth, in the colour of each service. The error spans have red stripes.</p></div>
+<figure class="wt-figure"><button type="button" class="wt-shot" aria-label="Make the screenshot of step 4: Open the trace and switch to the flame graph larger"><picture><img src="shots/04-trace-flame.png" alt="Screenshot of step 4: Open the trace and switch to the flame graph" loading="lazy"></picture></button></figure>
 <h4>Then</h4>
 <ol><li>Click the element <code>[data-test-flame-bar][data-id=&quot;7a00000000000005&quot;]</code>.</li><li>Make sure that the element <code>[data-test-span-origin]</code> shows.</li></ol>
 <div class="wt-expected-after"><p>The span PaymentService.charge is selected, and the span panel shows it.</p></div>
@@ -375,10 +757,10 @@ img{max-width:100%;height:auto}
 <h4>Do this</h4>
 <ol><li>Go to <code>http://localhost:8791/demo/#/traces</code>.</li><li>Make sure that the element <code>[data-test-histogram]</code> shows.</li></ol>
 <h4>You see</h4>
-<div class="wt-expected"><p>The traces list has one search field, the range buttons, the facets with counts, the duration histogram with p50, p95 and p99, and the grid with the time by service.</p></div>
+<div class="wt-expected"><p>The traces list has one search field, the range buttons and the Facets menu. It also has the duration histogram with p50, p95 and p99, and the grid with the time by service.</p></div>
 <figure class="wt-figure"><button type="button" class="wt-shot" aria-label="Make the screenshot of step 9: Filter the traces list larger"><picture><img src="shots/09-traces-list.png" alt="Screenshot of step 9: Filter the traces list" loading="lazy"></picture></button></figure>
 <h4>Then</h4>
-<ol><li>Click the element <code>[data-test-facet][data-value=&quot;Error&quot;] input</code>.</li><li>Make sure that the element <code>[data-test-facet][data-value=&quot;Error&quot;] input:checked</code> shows.</li></ol>
+<ol><li>Click the element <code>[data-test-facets-toggle]</code>.</li><li>Click the element <code>[data-test-facet][data-value=&quot;Error&quot;] input</code>.</li><li>Make sure that the element <code>[data-test-facet][data-value=&quot;Error&quot;] input:checked</code> shows.</li></ol>
 <div class="wt-expected-after"><p>The search field has status:error. The grid, the histogram and the facets show the error traces only.</p></div>
 <div class="wt-result" role="group" aria-label="Result of step 9">
 <label><input type="radio" name="r-traces-list" value="pass"> Pass</label><label><input type="radio" name="r-traces-list" value="fail"> Fail</label><label><input type="radio" name="r-traces-list" value="blocked"> Blocked</label>
@@ -403,9 +785,9 @@ img{max-width:100%;height:auto}
 <figure class="wt-figure"><button type="button" class="wt-shot" aria-label="Make the screenshot of step 3: Open the backend line on GitHub larger"><picture><img src="shots/03-github-link.png" alt="Screenshot of step 3: Open the backend line on GitHub" loading="lazy"></picture></button></figure>
 </article>
 <article class="wt-step" id="help-trace-flame" data-step="trace-flame">
-<h3><span class="id">4</span><span class="wt-title">Open the trace as a flame graph</span></h3>
-<p>Open the trace. The flame graph shows where the time goes. Select a bar to see its span.</p>
-<figure class="wt-figure"><button type="button" class="wt-shot" aria-label="Make the screenshot of step 4: Open the trace as a flame graph larger"><picture><img src="shots/04-trace-flame.png" alt="Screenshot of step 4: Open the trace as a flame graph" loading="lazy"></picture></button></figure>
+<h3><span class="id">4</span><span class="wt-title">Open the trace and switch to the flame graph</span></h3>
+<p>Open the trace. It opens on the waterfall. Select Flame graph in the View switch to see where the time goes. Select a bar to see its span.</p>
+<figure class="wt-figure"><button type="button" class="wt-shot" aria-label="Make the screenshot of step 4: Open the trace and switch to the flame graph larger"><picture><img src="shots/04-trace-flame.png" alt="Screenshot of step 4: Open the trace and switch to the flame graph" loading="lazy"></picture></button></figure>
 </article>
 <article class="wt-step" id="help-span-origin" data-step="span-origin">
 <h3><span class="id">5</span><span class="wt-title">Read the code origin of the span</span></h3>
@@ -429,7 +811,7 @@ img{max-width:100%;height:auto}
 </article>
 <article class="wt-step" id="help-traces-list" data-step="traces-list">
 <h3><span class="id">9</span><span class="wt-title">Filter the traces list</span></h3>
-<p>Check a facet, or type fields in the search: service:, status:error, duration:, release:. A drag on the histogram sets the duration.</p>
+<p>Open Facets and check a facet, or type fields in the search: service:, status:error, duration:, release:. A drag on the histogram sets the duration.</p>
 <figure class="wt-figure"><button type="button" class="wt-shot" aria-label="Make the screenshot of step 9: Filter the traces list larger"><picture><img src="shots/09-traces-list.png" alt="Screenshot of step 9: Filter the traces list" loading="lazy"></picture></button></figure>
 </article>
 </div>
@@ -467,7 +849,9 @@ img{max-width:100%;height:auto}
 window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-labelledby=\"t\">\n  \u003ctitle id=\"t\">Benchdog\u003c/title>\n  \u003cstyle>\n    .a { stop-color: #22c55e; }\n    .b { stop-color: #14532d; }\n    .d { color: #052e16; }\n    @media (prefers-color-scheme: dark) {\n      .a { stop-color: #4ade80; }\n      .b { stop-color: #15803d; }\n      .d { color: #07391c; }\n    }\n  \u003c/style>\n  \u003cdefs>\n    \u003clinearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      \u003cstop class=\"a\" offset=\"0\"/>\n      \u003cstop class=\"b\" offset=\"1\"/>\n    \u003c/linearGradient>\n    \u003cradialGradient id=\"h\" cx=\"16\" cy=\"4\" r=\"54\" gradientUnits=\"userSpaceOnUse\">\n      \u003cstop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0.26\"/>\n      \u003cstop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/>\n    \u003c/radialGradient>\n    \u003clinearGradient id=\"r\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n      \u003cstop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0.65\"/>\n      \u003cstop offset=\"0.4\" stop-color=\"#fff\" stop-opacity=\"0\"/>\n      \u003cstop offset=\"0.6\" stop-color=\"#000\" stop-opacity=\"0\"/>\n      \u003cstop offset=\"1\" stop-color=\"#000\" stop-opacity=\"0.34\"/>\n    \u003c/linearGradient>\n    \u003clinearGradient id=\"f\" x1=\"0\" y1=\"12\" x2=\"0\" y2=\"52\" gradientUnits=\"userSpaceOnUse\">\n      \u003cstop offset=\"0\" stop-color=\"#fff\"/>\n      \u003cstop offset=\"1\" stop-color=\"#dcfce7\"/>\n    \u003c/linearGradient>\n    \u003clinearGradient id=\"o\" x1=\"0\" y1=\"12\" x2=\"0\" y2=\"52\" gradientUnits=\"userSpaceOnUse\">\n      \u003cstop offset=\"0\" stop-color=\"#fde68a\"/>\n      \u003cstop offset=\"1\" stop-color=\"#f59e0b\"/>\n    \u003c/linearGradient>\n    \u003cfilter id=\"s\" x=\"-20%\" y=\"-20%\" width=\"140%\" height=\"150%\">\n      \u003cfeDropShadow dx=\"0\" dy=\"1.8\" stdDeviation=\"1.5\" flood-color=\"#000\" flood-opacity=\"0.3\"/>\n    \u003c/filter>\n  \u003c/defs>\n  \u003crect width=\"64\" height=\"64\" rx=\"14\" fill=\"url(#g)\"/>\n  \u003crect width=\"64\" height=\"64\" rx=\"14\" fill=\"url(#h)\"/>\n  \u003crect x=\"0.75\" y=\"0.75\" width=\"62.5\" height=\"62.5\" rx=\"13.25\" fill=\"none\" stroke=\"url(#r)\" stroke-width=\"1.5\"/>\n  \u003cg transform=\"translate(-1.5 -1.75)\">\n    \u003cg filter=\"url(#s)\">\n      \u003cg class=\"d\" opacity=\"0.88\">\u003cg id=\"e0\" transform=\"translate(0.21 0.25)\">\n      \u003crect x=\"16\" y=\"22\" width=\"5.5\" height=\"23.5\" rx=\"1.3\" fill=\"currentColor\"/>\n      \u003crect x=\"42.5\" y=\"22\" width=\"5.5\" height=\"23.5\" rx=\"1.3\" fill=\"currentColor\"/>\u003c/g>\u003cuse href=\"#e0\" transform=\"translate(0.43 0.5)\"/>\u003cuse href=\"#e0\" transform=\"translate(0.64 0.75)\"/>\u003cuse href=\"#e0\" transform=\"translate(0.86 1)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.07 1.25)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.29 1.5)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.5 1.75)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.71 2)\"/>\u003cuse href=\"#e0\" transform=\"translate(1.93 2.25)\"/>\u003cuse href=\"#e0\" transform=\"translate(2.14 2.5)\"/>\u003cuse href=\"#e0\" transform=\"translate(2.36 2.75)\"/>\u003cuse href=\"#e0\" transform=\"translate(2.57 3)\"/>\u003cuse href=\"#e0\" transform=\"translate(2.79 3.25)\"/>\u003cuse href=\"#e0\" transform=\"translate(3 3.5)\"/>\u003cg id=\"e1\" transform=\"translate(0.21 0.25)\">\n      \u003cpath d=\"M12 32h3v13.5h-3a2.5 2.5 0 0 1-2.5-2.5v-8.5a2.5 2.5 0 0 1 2.5-2.5ZM22.5 32h19v13.5h-19ZM49 32h3a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-3Z\" fill=\"currentColor\"/>\n      \u003crect x=\"22.5\" y=\"24.5\" width=\"19\" height=\"6.5\" rx=\"1.5\" fill=\"currentColor\"/>\u003c/g>\u003cuse href=\"#e1\" transform=\"translate(0.43 0.5)\"/>\u003cuse href=\"#e1\" transform=\"translate(0.64 0.75)\"/>\u003cuse href=\"#e1\" transform=\"translate(0.86 1)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.07 1.25)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.29 1.5)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.5 1.75)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.71 2)\"/>\u003cuse href=\"#e1\" transform=\"translate(1.93 2.25)\"/>\u003cuse href=\"#e1\" transform=\"translate(2.14 2.5)\"/>\u003cuse href=\"#e1\" transform=\"translate(2.36 2.75)\"/>\u003cuse href=\"#e1\" transform=\"translate(2.57 3)\"/>\u003cuse href=\"#e1\" transform=\"translate(2.79 3.25)\"/>\u003cuse href=\"#e1\" transform=\"translate(3 3.5)\"/>\u003c/g>\n      \u003crect x=\"16\" y=\"22\" width=\"5.5\" height=\"23.5\" rx=\"1.3\" fill=\"url(#o)\"/>\n      \u003crect x=\"42.5\" y=\"22\" width=\"5.5\" height=\"23.5\" rx=\"1.3\" fill=\"url(#o)\"/>\n      \u003cpath d=\"M12 32h3v13.5h-3a2.5 2.5 0 0 1-2.5-2.5v-8.5a2.5 2.5 0 0 1 2.5-2.5ZM22.5 32h19v13.5h-19ZM49 32h3a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-3Z\" fill=\"url(#f)\"/>\n      \u003crect x=\"22.5\" y=\"24.5\" width=\"19\" height=\"6.5\" rx=\"1.5\" fill=\"url(#f)\"/>\n    \u003c/g>\n    \u003cpath class=\"d\" d=\"M25.5 36h13M27 39h10M25 42h14M25.5 27.8h13\" fill=\"none\" stroke=\"currentColor\" stroke-opacity=\"0.26\" stroke-width=\"0.8\" stroke-linecap=\"round\"/>\u003cpath d=\"M17.4 24.2h2.7M43.9 24.2h2.7\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\"0.7\" stroke-width=\"1\" stroke-linecap=\"round\"/>\n  \u003c/g>\n\u003c/svg>\u003c/span>\u003cspan class=\"brand-name\">Benchdog\u003c/span>","name":"Benchdog"}</script>
 <script>
 // skillsaw base runtime. `skillsaw <kind> build` inlines this file into each artifact.
-// It adds the brand bar, the light / dark toggle, the contents rail and the tabs.
+// It adds the top bar (logo, crumbs, search, the Markdown button, light / dark toggle), the
+// Markdown of the page, the tree or contents rail and the tabs. In a frame of the knowledge base
+// viewer (?kb=1), embed mode hides the top bar and the contents, and talks to the viewer.
 // Data comes from window.SKILLSAW = { brand: "<html of the logo>", name: "<project name>" }.
 (() => {
   const root = document.documentElement;
@@ -476,7 +860,25 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
   // ---------- theme ----------
   const KEY = 'skillsaw-theme';
   const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  try { const t = localStorage.getItem(KEY); if (t === 'light' || t === 'dark') root.dataset.theme = t; } catch (e) {}
+  const setTheme = (t) => {
+    if (t === 'dark' || t === 'light') root.dataset.theme = t;
+    else delete root.dataset.theme;
+  };
+  // Embed mode: the page is in a frame of the knowledge base viewer. embed-head.js marks it in the
+  // head. The viewer owns the theme, so a stored theme does not apply.
+  const query = new URLSearchParams(location.search);
+  const embed = query.get('kb') === '1' && window.parent !== window;
+  if (embed) {
+    root.setAttribute('data-sk-embed', '');
+    // The skillsaw viewer asks for On this page; a host with its own comment margin does not.
+    if (query.get('onpage') === '1') root.setAttribute('data-sk-onpage', '');
+    setTheme(query.get('theme'));
+  } else {
+    try { const t = localStorage.getItem(KEY); if (t === 'light' || t === 'dark') root.dataset.theme = t; } catch (e) {}
+  }
+  // A message to the viewer. An opaque origin (a sandbox, a file) cannot name itself as the target.
+  const opaque = location.origin === 'null' || location.protocol === 'file:';
+  const tell = (msg) => parent.postMessage(Object.assign({ skillsawKb: 1 }, msg), opaque ? '*' : location.origin);
 
   function themeButton() {
     const btn = document.createElement('button');
@@ -498,44 +900,551 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     return btn;
   }
 
-  // ---------- brand bar ----------
-  function brandBar() {
-    const sheet = document.querySelector('main.sheet');
-    if (!sheet || sheet.querySelector(':scope > .brand')) return;
-    const bar = document.createElement('div');
-    bar.className = 'brand';
-    const logo = document.createElement('span');
-    logo.className = 'brand-logo';
-    logo.innerHTML = data.brand || ''; // built by the CLI from the livery; the logo SVG is sanitised there
-    bar.append(logo, themeButton());
-    sheet.prepend(bar);
+  // ---------- Markdown ----------
+  // The page as Markdown, for an LLM. markdown.js (window.SkillsawMarkdown) turns a plain tree into
+  // the text; this part makes the tree from the live page, so the text has what a script drew.
+  // A kind script gives its own Markdown for an element, for example a view that shows one step:
+  //   SKILLSAW.markdownFor('#app', (el) => '## Steps\n\n…')
+  const own = [];
+  data.markdownFor = (selector, fn) => own.push({ selector, fn });
+
+  // The text of a ::before or ::after: only quoted strings, not counter() or attr().
+  function pseudoText(el, which) {
+    const v = getComputedStyle(el, which).content;
+    if (!v || v === 'none' || v === 'normal') return '';
+    return [...v.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1')).join('');
   }
 
-  // ---------- contents rail ----------
-  function contents() {
-    const nav = document.querySelector('nav.toc');
-    if (!nav || nav.children.length) return;
-    const heads = [...document.querySelectorAll('main.sheet section[id] > h2')];
-    if (!heads.length) return;
-    const over = document.createElement('div');
-    over.className = 'overline';
-    over.textContent = 'Contents';
-    nav.append(over);
-    const links = heads.map((h) => {
-      const a = document.createElement('a');
-      a.href = '#' + h.parentElement.id;
-      a.textContent = h.textContent;
-      nav.append(a);
-      return a;
+  function mdTree(el, inPre) {
+    const node = { tag: el.localName, attrs: {}, children: [] };
+    for (const a of el.attributes) node.attrs[a.name] = a.value;
+    if (node.attrs['data-md'] === 'skip') return node;
+    for (const o of own) {
+      if (!el.matches(o.selector)) continue;
+      try {
+        return { tag: '#md', attrs: {}, children: [String(o.fn(el) || '')] };
+      } catch (e) {
+        console.error('skillsaw: the Markdown of ' + o.selector + ' failed', e);
+      }
+    }
+    // A chart or a rendered diagram: only its label. A diagram keeps its Mermaid source elsewhere.
+    if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+      const title = el.querySelector(':scope > title');
+      if (!node.attrs['aria-label'] && title) node.attrs['aria-label'] = title.textContent;
+      return node;
+    }
+    const style = getComputedStyle(el);
+    if (style.display !== 'none') node.attrs['#display'] = style.display;
+    // An inline badge with a side margin, such as the id of a requirement, has no space in the HTML.
+    if (/^inline/.test(style.display)) {
+      const left = parseFloat(style.marginLeft) > 0;
+      const right = parseFloat(style.marginRight) > 0;
+      if (left || right) node.attrs['#space'] = left && right ? 'both' : left ? 'before' : 'after';
+    }
+    const pre = inPre || node.tag === 'pre';
+    const before = pre ? '' : pseudoText(el, '::before');
+    const after = pre ? '' : pseudoText(el, '::after');
+    if (before) node.children.push({ tag: '#before', attrs: {}, children: [before] });
+    // A fold reads "Hide …" while it is open (folds()); the text keeps its closed label.
+    if (el.tagName === 'SUMMARY' && el.dataset.closed) node.children.push(el.dataset.closed);
+    else for (const c of el.childNodes) {
+      if (c.nodeType === 3) node.children.push(c.data);
+      else if (c.nodeType === 1) node.children.push(mdTree(c, pre));
+    }
+    if (after) node.children.push({ tag: '#after', attrs: {}, children: [after] });
+    return node;
+  }
+
+  function pageMarkdown(sheet) {
+    return window.SkillsawMarkdown ? window.SkillsawMarkdown.toMarkdown(mdTree(sheet, false)) : '';
+  }
+
+  // The file name: the folder of an index.html, else the name of the file, else the title.
+  function mdName() {
+    const clean = (text) => text.replace(/\.html?$/i, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '');
+    let parts = [];
+    try { parts = decodeURIComponent(location.pathname).split('/').filter(Boolean); } catch (e) {}
+    let name = parts.pop() || '';
+    // A path with no HTML file, such as a published page, has no useful name: the title is used.
+    if (/^index(\.inline)?\.html?$/i.test(name)) name = parts.pop() || '';
+    else if (!/\.html?$/i.test(name)) name = '';
+    return (clean(name) || clean(document.title).toLowerCase() || 'page') + '.md';
+  }
+
+  function markdownView(sheet) {
+    if (!window.SkillsawMarkdown) return null;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'md-toggle';
+    btn.textContent = 'Markdown';
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'skillsaw-markdown');
+    const panel = document.createElement('div');
+    panel.className = 'md-panel';
+    panel.id = 'skillsaw-markdown';
+    panel.dataset.md = 'skip';
+    panel.hidden = true;
+    panel.innerHTML =
+      '<div class="md-bar"><p>The text of this page as Markdown, for an LLM. Each diagram is its Mermaid source.</p>' +
+      '<span class="md-actions"><button type="button" data-act="copy">Copy</button>' +
+      '<button type="button" data-act="save">Download .md</button>' +
+      '<span class="md-said" role="status"></span></span></div>' +
+      '<pre class="md-text" tabindex="0" aria-label="Markdown of this page"><code></code></pre>';
+    const code = panel.querySelector('code');
+    const said = panel.querySelector('.md-said');
+    // The page can change after it loads (a diagram state, a filter), so each use makes the text again.
+    const fresh = () => (code.textContent = pageMarkdown(sheet));
+    let quiet = 0;
+    const say = (text) => {
+      said.textContent = text;
+      clearTimeout(quiet);
+      quiet = setTimeout(() => (said.textContent = ''), 4000);
+    };
+    btn.addEventListener('click', () => {
+      const open = panel.hidden;
+      if (open) fresh();
+      panel.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
     });
-    if (!('IntersectionObserver' in window)) return;
+    panel.querySelector('[data-act="copy"]').addEventListener('click', async () => {
+      const text = fresh();
+      try {
+        await navigator.clipboard.writeText(text);
+        say('Copied.');
+      } catch (e) {
+        // No clipboard access (an old browser, or a frame with no permission): select the text.
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        say('Press Ctrl+C or ⌘C to copy the selected text.');
+      }
+    });
+    // On claude.ai a page cannot start a download: the viewer saves the file for the page with the
+    // `downloads` capability, which the page has when it is published with it. In a viewer with no
+    // capability, the button is hidden: Copy still works.
+    const save = panel.querySelector('[data-act="save"]');
+    const viewer = () => !!(window.claude && typeof window.claude.use === 'function');
+    let downloads; // undefined: not asked; null: the viewer cannot save; else the capability
+    const ask = () => {
+      if (!viewer() || downloads !== undefined) return;
+      downloads = null;
+      save.hidden = true;
+      Promise.resolve(window.claude.use('downloads')).then((d) => {
+        downloads = d || null;
+        save.hidden = !downloads;
+      }, () => {});
+    };
+    // In the viewer, the viewer saves the file and says the result: the page asks for nothing.
+    if (!embed) {
+      ask();
+      btn.addEventListener('click', ask);
+    }
+    save.addEventListener('click', () => {
+      if (embed) return tell({ type: 'save', filename: mdName(), data: fresh() });
+      if (downloads) {
+        downloads.save({ filename: mdName(), data: fresh() }).then(
+          () => say('Saved.'),
+          (e) => say(e && e.code === 'declined' ? 'Not saved.' : 'This view cannot save the file. Use Copy.'),
+        );
+        return;
+      }
+      if (viewer()) return say('This view cannot save the file. Use Copy.');
+      const url = URL.createObjectURL(new Blob([fresh()], { type: 'text/markdown' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = mdName();
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    return { btn, panel, say };
+  }
+
+  let mdView = null; // { btn, panel, say } of the Markdown view, for embed mode
+
+  // ---------- the frame: one top bar and the tree of pages ----------
+  // `tree build` writes the crumbs and the tree (script.sk-nav) into each page. With them, the
+  // top bar has the logo, the crumbs, a search of the tree and the theme button, and nav.toc has
+  // the tree with the sections of this page under it. With no tree, nav.toc lists the sections.
+  const navData = (() => {
+    const el = document.querySelector('script.sk-nav');
+    try { return el ? JSON.parse(el.textContent) : null; } catch (e) { return null; }
+  })();
+  const make = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  };
+
+  function topBar() {
+    if (document.querySelector('.sk-top')) return null;
+    const bar = make('header', 'sk-top');
+    // data.brand is built by the CLI from the livery; the logo SVG is sanitised there.
+    const brand = document.createElement('template');
+    brand.innerHTML = data.brand || '';
+    const mark = brand.content.querySelector('.brand-mark');
+    const home = (cls) => {
+      const el = make(navData ? 'a' : 'span', cls);
+      if (navData) el.href = navData.kb;
+      return el;
+    };
+    if (mark) {
+      const logo = home('brand-logo');
+      logo.append(mark);
+      if (navData) logo.setAttribute('aria-label', (data.name || 'Knowledge base') + ': knowledge base');
+      bar.append(logo);
+    }
+    // The wordmark, with the crumbs on a line under it. With no crumbs, it is centred on the mark.
+    const id = make('div', 'sk-id');
+    if (data.name) id.append(Object.assign(home('sk-wordmark'), { textContent: data.name }));
+    const crumbs = document.querySelector('nav.sk-crumbs');
+    if (crumbs && crumbs.querySelector('li')) id.append(crumbs);
+    else if (crumbs) crumbs.remove();
+    if (id.children.length) bar.append(id);
+    const tools = make('div', 'sk-tools');
+    let search = null;
+    if (navData) {
+      search = make('input');
+      search.type = 'search';
+      search.placeholder = 'Search pages';
+      search.setAttribute('aria-label', 'Search pages');
+      tools.append(search);
+    }
+    // The Markdown view of main.sheet: its button is in the top bar, its panel at the top of the sheet.
+    const sheet = document.querySelector('main.sheet');
+    const md = sheet ? markdownView(sheet) : null;
+    mdView = md;
+    if (md) tools.append(md.btn);
+    tools.append(themeButton());
+    bar.append(tools);
+    document.body.prepend(bar);
+    if (md) sheet.prepend(md.panel);
+    return search;
+  }
+
+  function sectionLinks() {
+    const heads = [...document.querySelectorAll('main.sheet section[id] > h2')];
+    return heads.map((h) => { const a = make('a', '', h.textContent); a.href = '#' + h.parentElement.id; return { a, h }; });
+  }
+
+  function railSpy(pairs) {
+    if (!pairs.length || !('IntersectionObserver' in window)) return;
     const seen = new Set();
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
-      const first = heads.findIndex((h) => seen.has(h.parentElement));
-      links.forEach((a, i) => a.classList.toggle('on', i === first));
+      const first = pairs.findIndex((p) => seen.has(p.h.parentElement));
+      pairs.forEach((p, i) => p.a.classList.toggle('on', i === first));
     }, { rootMargin: '-10% 0px -60% 0px' });
-    heads.forEach((h) => io.observe(h.parentElement));
+    pairs.forEach((p) => io.observe(p.h.parentElement));
+  }
+
+
+  const KIND_EMOJI = { 'One-pager': '\u{1F4C4}', PRD: '\u{1F4CB}', ADR: '⚖️', Walkthrough: '\u{1F3AC}',
+    'Q/A steps': '✅', Note: '\u{1F5D2}️', 'Design review': '\u{1F5F3}️', 'Quality report': '\u{1F9EA}', Triage: '\u{1F9F9}' };
+
+  // "On this page": the sections of the page in a column on the right, with the section in view marked.
+  function onPage() {
+    const shell = document.querySelector('.shell');
+    const pairs = sectionLinks();
+    if (!shell || pairs.length < 3) return;
+    const nav = make('nav', 'sk-onpage');
+    nav.setAttribute('aria-label', 'On this page');
+    nav.dataset.md = 'skip';
+    nav.append(make('p', 'sk-onpage-title', 'On this page'));
+    const read = make('p', 'sk-progress');
+    const pct = make('span', 'sk-read');
+    const left = make('span', 'sk-left');
+    const meter = make('span', 'sk-meter');
+    read.append(pct, meter, left);
+    nav.append(read);
+    for (const { a, h } of pairs) {
+      const tile = getComputedStyle(h, '::before').content;
+      const emoji = tile && tile !== 'none' && tile !== 'normal' ? tile.replace(/^"|"$/g, '') : '';
+      if (emoji) a.prepend(make('span', 'sk-onpage-emoji', emoji));
+      nav.append(a);
+    }
+    const back = make('button', 'sk-onpage-top', '↑ Back to top');
+    back.type = 'button';
+    back.addEventListener('click', () => scrollTo({ top: 0 }));
+    nav.append(back);
+    shell.append(nav);
+    railSpy(pairs);
+    readProgress(pairs, { pct, left, meter });
+  }
+
+  // How much of the page the reader read: a bar under the top bar, the percent and the minutes left.
+  // A closed fold has no innerText, so its words count only when the reader opens it.
+  function readProgress(pairs, el) {
+    const bar = make('span', 'sk-readbar');
+    bar.setAttribute('aria-hidden', 'true');
+    (embed ? document.body : document.querySelector('.sk-top'))?.append(bar);
+    const sheet = document.querySelector('main.sheet');
+    let words = 0;
+    const count = () => { words = (sheet.innerText.match(/\S+/g) || []).length; };
+    const draw = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const f = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 1;
+      const p = Math.round(f * 100);
+      for (const x of [bar, el.meter]) x.style.setProperty('--read', String(Math.round(f * 1000) / 1000));
+      el.pct.textContent = p + '% read';
+      const min = Math.ceil((words * (1 - f)) / 230);
+      el.left.textContent = p === 100 ? 'all read' : 'about ' + Math.max(1, min) + ' min left';
+      const top = innerHeight * 0.1;
+      pairs.forEach((q) => q.a.classList.toggle('done', q.h.parentElement.getBoundingClientRect().bottom < top));
+    };
+    let queued = false;
+    const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
+    addEventListener('scroll', later, { passive: true });
+    addEventListener('resize', later);
+    sheet.addEventListener('toggle', () => { count(); later(); }, true);
+    count();
+    draw();
+  }
+
+  // The documents of the feature of this page, as a row of chips that a reader can collapse.
+  function featureBar() {
+    const top = document.querySelector('main.sheet > header');
+    if (!top || !navData || !navData.groups) return;
+    let project = null;
+    for (const g of navData.groups)
+      for (const p of g.projects) if (p.docs.some((d) => d.key === navData.here)) project = p;
+    if (!project || project.docs.length < 2) return;
+    const key = 'skillsaw-feature-bar';
+    const bar = make('nav', 'sk-feature');
+    bar.setAttribute('aria-label', 'The documents of this feature');
+    bar.dataset.md = 'skip';
+    const list = make('div', 'sk-feature-list');
+    list.id = 'sk-feature-list';
+    for (const d of project.docs) {
+      const a = make('a');
+      a.href = d.href;
+      const kind = make('span', 'sk-kind', KIND_EMOJI[d.label] || '\u{1F4C4}');
+      kind.setAttribute('role', 'img');
+      kind.setAttribute('aria-label', d.label);
+      // The chip names the kind; the title of the document is its tooltip.
+      a.title = d.title;
+      a.append(kind, make('span', 'sk-feature-kind', d.label));
+      if (d.status) {
+        const s = make('span');
+        s.dataset.status = d.state || '';
+        s.append(make('span', 'tag', d.status));
+        a.append(s);
+      }
+      if (d.key === navData.here) a.setAttribute('aria-current', 'page');
+      list.append(a);
+    }
+    const toggle = make('button', 'sk-feature-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls', list.id);
+    const set = (collapsed, save) => {
+      bar.dataset.collapsed = String(collapsed);
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.textContent = collapsed ? '\u{1F4DA} ' + project.docs.length + ' documents' : 'Hide';
+      if (save) try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch { /* no storage */ }
+    };
+    toggle.addEventListener('click', () => set(bar.dataset.collapsed !== 'true', true));
+    bar.append(list, toggle);
+    top.append(bar);
+    let collapsed = false;
+    try { collapsed = localStorage.getItem(key) === '1'; } catch { /* open */ }
+    set(collapsed, false);
+  }
+
+  // Airy (default) or Compact. Compact opens the folds; back to Airy closes only the folds that it opened.
+  // Each fold has one control. "Show …" reads "Hide …" while the fold is open ("Show more" reads
+  // "Show less"), and a row (an article with an h3 and a fold) also opens from its title. The
+  // listeners are on the document, so a fold that a kind script adds later works the same way.
+  function folds() {
+    const label = (d) => {
+      const s = d.querySelector(':scope > summary');
+      if (!s || s.children.length) return;
+      if (!s.dataset.closed) s.dataset.closed = s.textContent;
+      const shut = s.dataset.closed;
+      s.textContent = !d.open ? shut : shut === 'Show more' ? 'Show less' : shut.replace(/^Show\b/, 'Hide');
+    };
+    document.addEventListener('toggle', (e) => {
+      if (e.target.matches && e.target.matches('main.sheet details.more')) label(e.target);
+    }, true);
+    document.addEventListener('click', (e) => {
+      const h = e.target.closest && e.target.closest('main.sheet article > h3');
+      if (!h || e.target.closest('a, button, summary')) return;
+      const d = h.parentElement.querySelector(':scope > h3 + details.more');
+      if (d) d.open = !d.open;
+    });
+    for (const d of document.querySelectorAll('main.sheet details.more[open]')) label(d);
+  }
+
+  // The layout modes of the page: one group of icon buttons in the top bar. Each choice is on the
+  // root and in localStorage, so the next page (and each frame of the viewer) opens the same way.
+  const svg = (d) => '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const MODES = [
+    { attr: 'density', key: 'skillsaw-density', label: 'Density', opts: [
+      ['airy', 'Airy', svg('<path d="M3 3.5h10M3 8h10M3 12.5h10"/>')],
+      ['compact', 'Compact', svg('<path d="M3 3h10M3 6.3h10M3 9.7h10M3 13h10"/>')]] },
+    { attr: 'align', key: 'skillsaw-align', label: 'Align', def: 'center', opts: [
+      ['left', 'Align left', svg('<path d="M2 3h12M2 6.5h7M2 10h12M2 13.5h7"/>')],
+      ['center', 'Align center', svg('<path d="M2 3h12M4.5 6.5h7M2 10h12M4.5 13.5h7"/>')],
+      ['right', 'Align right', svg('<path d="M2 3h12M7 6.5h7M2 10h12M7 13.5h7"/>')]] },
+    { attr: 'width', key: 'skillsaw-width', label: 'Width', opts: [
+      ['fixed', 'Fixed width', svg('<rect x="4" y="2.5" width="8" height="11" rx="1"/><path d="M1.5 2v12M14.5 2v12"/>')],
+      ['full', 'Full bleed', svg('<path d="M1.5 2v12M14.5 2v12M4 8h8M6 5.8 3.8 8 6 10.2M10 5.8 12.2 8 10 10.2"/>')]] },
+  ];
+  const modeOf = (attr) => MODES.find((m) => m.attr === attr);
+  const storedMode = (m) => {
+    try { const v = localStorage.getItem(m.key); if (m.opts.some((o) => o[0] === v)) return v; } catch { /* the default */ }
+    return m.def || m.opts[0][0];
+  };
+  function applyMode(attr, v) {
+    const m = modeOf(attr);
+    if (!m || !m.opts.some((o) => o[0] === v)) return;
+    root.dataset[attr] = v;
+    for (const b of document.querySelectorAll('.sk-modes [data-attr="' + attr + '"] button')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+    if (attr === 'density') {
+      for (const f of document.querySelectorAll('main.sheet details.more')) {
+        if (v === 'compact' && !f.open) { f.open = true; f.dataset.skOpened = '1'; }
+        if (v === 'airy' && f.dataset.skOpened) { f.open = false; delete f.dataset.skOpened; }
+      }
+    }
+  }
+  function modes() {
+    for (const m of MODES) applyMode(m.attr, storedMode(m));
+    const tools = !embed && document.querySelector('body > .sk-top .sk-tools');
+    if (!tools) return;
+    const group = make('div', 'sk-modes');
+    group.setAttribute('role', 'toolbar');
+    group.setAttribute('aria-label', 'Page layout');
+    for (const m of MODES) {
+      const seg = make('div', 'sk-mode');
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', m.label);
+      seg.dataset.attr = m.attr;
+      for (const [v, label, icon] of m.opts) {
+        const b = make('button');
+        b.type = 'button';
+        b.dataset.v = v;
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        b.innerHTML = icon;
+        b.addEventListener('click', () => {
+          applyMode(m.attr, v);
+          try { localStorage.setItem(m.key, v); } catch { /* a viewer with no storage */ }
+          // The viewer of the knowledge base passes the choice to the page in its frame.
+          document.dispatchEvent(new CustomEvent('skillsaw:mode', { detail: { attr: m.attr, v } }));
+        });
+        seg.append(b);
+      }
+      group.append(seg);
+    }
+    tools.prepend(group);
+    for (const m of MODES) applyMode(m.attr, root.dataset[m.attr]);
+  }
+
+  // A screen picture (img.shot) opens large in a dialog. Escape closes it; the focus goes back.
+  function showcase() {
+    const shots = document.querySelectorAll('main.sheet img.shot');
+    if (!shots.length || typeof HTMLDialogElement === 'undefined') return;
+    const dlg = make('dialog', 'sk-showcase');
+    dlg.dataset.md = 'skip';
+    const big = make('img');
+    const say = make('p');
+    const close = make('button', '', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.append(close, big, say);
+    document.body.append(dlg);
+    let from = null;
+    dlg.addEventListener('close', () => from && from.focus());
+    for (const img of shots) {
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      img.setAttribute('aria-label', 'Open the picture large: ' + (img.alt || ''));
+      const open = () => { from = img; big.src = img.currentSrc || img.src; big.alt = img.alt; say.textContent = img.alt; dlg.showModal(); close.focus(); };
+      img.addEventListener('click', open);
+      img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    }
+  }
+
+  function tree(nav, search) {
+    const onKb = navData.here === 'tree';
+    const pairs = onKb ? [] : sectionLinks();
+    const list = make('ul', 'sk-tree');
+    for (const g of navData.groups) {
+      const gi = make('li', 'sk-group');
+      const head = make('div', 'sk-group-title', g.title);
+      const projects = make('ul');
+      for (const p of g.projects) {
+        const pi = make('li', 'sk-project');
+        const pa = make('a', 'sk-project-link', p.title);
+        pa.href = p.href;
+        pi.dataset.text = p.title.toLowerCase();
+        const docs = make('ul');
+        // Two subheads: the plans, then the walkthroughs and the Q/A steps. No section outline.
+        const WALK = ['Walkthrough', 'Q/A steps'];
+        for (const [name, of] of [
+          ['Plans', p.docs.filter((d) => !WALK.includes(d.label))],
+          ['Walkthroughs', p.docs.filter((d) => WALK.includes(d.label))],
+        ]) {
+          if (!of.length) continue;
+          docs.append(make('li', 'sk-subhead', name));
+          for (const d of of) {
+            const di = make('li', 'sk-doc');
+            di.dataset.text = (d.label + ' ' + d.title).toLowerCase();
+            const da = make('a');
+            da.href = d.href;
+            // The kind is an emoji before the title; its name stays for a screen reader.
+            const kind = make('span', 'sk-kind', KIND_EMOJI[d.label] || '\u{1F4C4}');
+            kind.setAttribute('aria-label', d.label);
+            kind.setAttribute('role', 'img');
+            da.append(kind, document.createTextNode(d.title));
+            di.append(da);
+            if (d.key === navData.here) da.setAttribute('aria-current', 'page');
+            docs.append(di);
+          }
+        }
+        pi.append(pa, docs);
+        projects.append(pi);
+      }
+      gi.append(head, projects);
+      list.append(gi);
+    }
+    const more = make('li', 'sk-group');
+    const feed = make('a', 'sk-project-link', "What's new");
+    feed.href = (onKb ? '' : navData.kb) + '#whats-new';
+    more.append(feed);
+    list.append(more);
+    nav.append(list);
+    railSpy(pairs);
+    if (!search) return;
+    search.addEventListener('input', () => {
+      const t = search.value.trim().toLowerCase();
+      for (const p of nav.querySelectorAll('li.sk-project')) {
+        let any = false;
+        for (const d of p.querySelectorAll('li.sk-doc')) {
+          d.hidden = Boolean(t) && !d.dataset.text.includes(t) && !p.dataset.text.includes(t);
+          if (!d.hidden) any = true;
+        }
+        p.hidden = Boolean(t) && !any && !p.dataset.text.includes(t);
+      }
+      for (const g of nav.querySelectorAll('li.sk-group')) {
+        const ps = g.querySelectorAll('li.sk-project');
+        if (ps.length) g.hidden = ![...ps].some((p) => !p.hidden);
+      }
+    });
+  }
+
+  function contents(search) {
+    const nav = document.querySelector('nav.toc');
+    if (!nav || nav.children.length) return;
+    if (navData) return tree(nav, search);
+    const pairs = sectionLinks();
+    if (!pairs.length) return;
+    nav.append(make('div', 'overline', 'Contents'));
+    pairs.forEach((p) => nav.append(p.a));
+    railSpy(pairs);
   }
 
   // ---------- tabs ----------
@@ -557,9 +1466,636 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     });
   }
 
-  const start = () => { brandBar(); contents(); tabs(); };
+  // ---------- embed mode: the page side of the knowledge base viewer ----------
+  // Each message has skillsawKb: 1. To the viewer: ready, nav, at, open, md and save. From the
+  // viewer: theme, go, share, markdown and said. A message counts only when it comes from the
+  // parent window, and from the origin of the page when that origin is not opaque.
+  const decode = (text) => { try { return decodeURIComponent(text); } catch (e) { return text; } };
+  const heads = () => [...document.querySelectorAll('main.sheet section[id] > h2')];
+  let quiet = false; // true while the page changes its hash for the viewer
+
+  // The section in view, for the tree of the viewer.
+  function spy() {
+    const list = heads().map((h) => h.parentElement);
+    if (!list.length || !('IntersectionObserver' in window)) return;
+    const seen = new Set();
+    let last = '';
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
+      const first = list.find((s) => seen.has(s));
+      const id = first ? first.id : last;
+      if (id !== last) tell({ type: 'at', id: (last = id) });
+    }, { rootMargin: '-10% 0px -60% 0px' });
+    list.forEach((s) => io.observe(s));
+  }
+
+  // Shows the part `go` (an element id, or '' for the top) that the viewer asks for.
+  function goTo(go) {
+    // The hash of the page follows the viewer, so a script that reads the hash (the panes of the
+    // knowledge base page) shows the part. The viewer knows of the change: no nav goes back.
+    if (decode(location.hash.slice(1)) !== go) {
+      history.replaceState(history.state, '', go ? '#' + encodeURIComponent(go) : location.pathname + location.search);
+      quiet = true;
+      dispatchEvent(new HashChangeEvent('hashchange'));
+      quiet = false;
+    }
+    const el = go && document.getElementById(go);
+    // Open each fold around the part. For a section, also open the first fold after its h2.
+    for (let f = el && el.closest('details'); f; f = f.parentElement.closest('details')) f.open = true;
+    const first = el && el.matches('section') && el.querySelector(':scope > h2 ~ details');
+    if (first) first.open = true;
+    if (el) el.scrollIntoView({ block: 'start' });
+    else if (!go) scrollTo(0, 0);
+  }
+
+  function onMessage(e) {
+    if (e.source !== parent || (!opaque && e.origin !== location.origin)) return;
+    const d = e.data;
+    if (!d || typeof d !== 'object' || d.skillsawKb !== 1) return;
+    if (d.theme === '' || d.theme === 'dark' || d.theme === 'light') {
+      setTheme(d.theme);
+      document.dispatchEvent(new CustomEvent('skillsaw:theme', { detail: isDark() ? 'dark' : 'light' }));
+    }
+    if (d.mode && typeof d.mode === 'object' && typeof d.mode.attr === 'string') applyMode(d.mode.attr, d.mode.v);
+    if (typeof d.go === 'string') goTo(d.go);
+    if (d.share && typeof d.share === 'object' && window.SkillsawShare) window.SkillsawShare.render(d.share);
+    if (d.markdown === true && mdView) {
+      mdView.btn.click();
+      const open = mdView.btn.getAttribute('aria-expanded') === 'true';
+      tell({ type: 'md', open });
+      if (open) scrollTo(0, 0);
+    }
+    if (typeof d.said === 'string' && mdView) mdView.say(d.said);
+  }
+
+  // A link to another page goes to the viewer, which swaps the page. A link to another site opens
+  // in a new tab from the viewer: a page cannot leave the frame. A link to a part of this page also
+  // goes to the viewer: the viewer adds the history entry and sends go, so Back takes one press.
+  function onClick(e) {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.hasAttribute('download')) return;
+    let url;
+    try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+    if (/^https?:$/.test(url.protocol) && url.origin !== location.origin) {
+      e.preventDefault();
+      tell({ type: 'open', href: url.href });
+      return;
+    }
+    if (url.protocol !== location.protocol) return;
+    if (url.pathname === location.pathname && a.classList.contains('sk-part-link')) return; // share.js
+    if (url.pathname !== location.pathname && !/(\.html?|\/)$/i.test(url.pathname)) return; // a file, such as an image
+    e.preventDefault();
+    tell({ type: 'nav', path: decode(url.pathname), part: decode(url.hash.slice(1)) });
+  }
+
+  function embedMode() {
+    addEventListener('message', onMessage);
+    document.addEventListener('click', onClick, true);
+    addEventListener('hashchange', () => {
+      if (!quiet) tell({ type: 'nav', path: decode(location.pathname), part: decode(location.hash.slice(1)) });
+    });
+    // Ready when the fonts are in, so the viewer can show the page at once with no reflow.
+    const send = () => {
+      tell({ type: 'ready', path: decode(location.pathname), part: decode(location.hash.slice(1)),
+        title: document.title, sections: heads().map((h) => ({ id: h.parentElement.id, text: h.textContent.trim() })) });
+      spy();
+    };
+    const fonts = document.fonts && document.fonts.ready;
+    Promise.race([fonts || Promise.resolve(), new Promise((r) => setTimeout(r, 800))]).then(() => setTimeout(send, 0));
+  }
+
+  // A table can scroll on a narrow screen, so a keyboard must reach its wrap (WCAG 2.1.1).
+  const scrollRegions = () => {
+    for (const w of document.querySelectorAll('.table-wrap:not([tabindex])')) w.tabIndex = 0;
+  };
+
+  // In embed mode the top bar is there but hidden: the viewer uses its Markdown view.
+  const start = () => {
+    const search = topBar();
+    if (embed) embedMode();
+    else contents(search);
+    tabs();
+    featureBar();
+    onPage();
+    folds();
+    modes();
+    showcase();
+    scrollRegions();
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
+})();
+</script>
+<script>
+// Generated from src/markdown/core.ts by scripts/markdown-core.mjs. Do not edit.
+window.SkillsawMarkdown = (() => {
+const tagSet = (list) => new Set(list.split(' '));
+const BLOCK = tagSet('address article aside blockquote details div dl fieldset figcaption figure footer form header hgroup hr main nav ol p pre section summary table ul h1 h2 h3 h4 h5 h6 #md');
+const STRUCTURE = tagSet('dl figure hr ol pre table ul h1 h2 h3 h4 h5 h6 #md');
+const SKIP = tagSet('canvas dialog head input link meta noscript option select source style template textarea title track');
+const BLOCK_DISPLAY = /^(block|flex|grid|list-item|table|flow-root)$/;
+const BOX_DISPLAY = /(^|-)(flex|grid)$/;
+const PHRASING = tagSet('a abbr b cite code data del dfn em i img ins kbd mark q s samp small span strong sub sup svg time u var');
+const BR = '\u2028';
+const FORM_CONTROL = tagSet('input select textarea');
+const PSEUDO = tagSet('#before #after');
+const OWN_LINE = /^(?:[-*+] |\d+\. |#|```|~~~|\||>)/;
+const elements = (n) => n.children.filter((c) => typeof c !== 'string');
+function descendants(n) {
+return elements(n).flatMap(c => [c, ...descendants(c)]);
+}
+const classes = (n) => (n.attrs.class ?? '').split(/\s+/).filter(Boolean);
+const hasClass = (n, cls) => classes(n).includes(cls);
+function textOf(n) {
+return typeof n === 'string' ? n : n.children.map(textOf).join('');
+}
+const isMermaid = (n) => n.tag === 'script' && n.attrs.type === 'text/x-mermaid';
+function skipped(n) {
+if (SKIP.has(n.tag) || n.attrs['data-md'] === 'skip' || n.attrs['aria-hidden'] === 'true')
+return true;
+if (n.attrs.hidden !== undefined && !hasClass(n, 'tab-panel'))
+return true;
+if (n.tag === 'script')
+return !isMermaid(n);
+if (n.tag === 'nav' && hasClass(n, 'toc'))
+return true;
+if (n.tag === 'label')
+return descendants(n).some(d => FORM_CONTROL.has(d.tag));
+if (n.tag === 'button')
+return !descendants(n).some(d => d.tag === 'img');
+return false;
+}
+function isBlock(n) {
+if (STRUCTURE.has(n.tag) || isMermaid(n))
+return true;
+const display = n.attrs['#display'];
+if (display)
+return BLOCK_DISPLAY.test(display);
+return BLOCK.has(n.tag);
+}
+function escapeText(text) {
+return text
+.replace(/[\\`*]/g, '\\$&')
+.replace(/(^|[^\p{L}\p{N}])_|_(?=[^\p{L}\p{N}]|$)/gu, (m) => m.replace('_', '\\_'))
+.replace(/<(?=[a-zA-Z/!?])/g, '\\<');
+}
+function escapeStart(line) {
+return line
+.replace(/^(\s*)(#{1,6}(?=\s|$)|>|[-+*](?=\s|$))/, '$1\\$2')
+.replace(/^(\s*\d+)([.)])(?=\s|$)/, '$1\\$2');
+}
+const collapse = (text) => text.replace(/[ \t\n\r\f]+/g, ' ');
+function fenceFor(text, min) {
+const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(m => m[0].length));
+return '`'.repeat(Math.max(min, longest + 1));
+}
+function codeSpan(text) {
+const body = collapse(text).trim();
+if (!body)
+return '';
+const fence = fenceFor(body, 1);
+const pad = body.startsWith('`') || body.endsWith('`') ? ' ' : '';
+return `${fence}${pad}${body}${pad}${fence}`;
+}
+function wrap(mark, text) {
+const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
+return m[2] ? `${m[1]}${mark}${m[2]}${mark}${m[3]}` : text;
+}
+const target = (href) => /[\s()<>]/.test(href) ? `<${href.replace(/[<>]/g, encodeURIComponent)}>` : href;
+function pseudo(n) {
+const text = textOf(n).trim();
+if (!text || text.endsWith(':') || !/[\p{L}\p{N}+\-−~·]/u.test(text))
+return '';
+const shown = /\p{L}/u.test(text) ? `[${escapeText(text)}]` : escapeText(text);
+return n.tag === '#before' ? `${shown} ` : ` ${shown}`;
+}
+function image(n) {
+const alt = collapse(n.attrs.alt ?? '')
+.trim()
+.replace(/[[\]]/g, '\\$&');
+const src = n.attrs.src ?? '';
+if (!src)
+return alt ? `[Image: ${alt}]` : '';
+if (src.startsWith('data:'))
+return `[Image: ${alt || 'no description'}]`;
+return `![${alt}](${target(src)})`;
+}
+function media(n, name) {
+const src = n.attrs.src || elements(n).find(c => c.tag === 'source')?.attrs.src || '';
+const title = collapse(n.attrs.title ?? n.attrs['aria-label'] ?? '').trim();
+const label = title ? `${name}: ${escapeText(title)}` : name;
+return src && !src.startsWith('data:') ? `[${label}](${target(src)})` : `[${label}]`;
+}
+function svgText(n) {
+const label = collapse(n.attrs['aria-label'] ?? textOf(elements(n).find(c => c.tag === 'title') ?? '')).trim();
+return label ? `[Graphic: ${escapeText(label)}]` : '';
+}
+function link(n, ctx) {
+const href = (n.attrs.href ?? '').trim();
+const dead = !href || /^javascript:/i.test(href);
+const text = n.children
+.filter(c => dead || typeof c === 'string' || !PSEUDO.has(c.tag))
+.map(c => inline(c, ctx))
+.join(BOX_DISPLAY.test(n.attrs['#display'] ?? '') ? ' ' : '')
+.trim();
+if (dead)
+return text;
+if (!text)
+return `<${href}>`;
+if (text === escapeText(href))
+return `<${href}>`;
+return `[${text}](${target(href)})`;
+}
+function inlineChildren(n, ctx) {
+const gap = BOX_DISPLAY.test(n.attrs['#display'] ?? '') ? ' ' : '';
+return n.children.map(c => inline(c, ctx)).join(gap);
+}
+function inline(n, ctx) {
+if (typeof n === 'string')
+return escapeText(collapse(n));
+if (skipped(n))
+return '';
+const text = inlineBody(n, ctx);
+const space = n.attrs['#space'] ?? '';
+const before = space === 'before' || space === 'both' ? ' ' : '';
+const after = space === 'after' || space === 'both' ? ' ' : '';
+return text ? before + text + after : text;
+}
+function inlineBody(n, ctx) {
+switch (n.tag) {
+case '#before':
+case '#after':
+return pseudo(n);
+case '#md':
+return textOf(n);
+case 'br':
+return BR;
+case 'wbr':
+return '';
+case 'img':
+return image(n);
+case 'iframe':
+return media(n, 'Embedded page');
+case 'video':
+return media(n, 'Video');
+case 'audio':
+return media(n, 'Audio');
+case 'svg':
+return svgText(n);
+case 'code':
+case 'kbd':
+case 'samp':
+return codeSpan(textOf(n));
+case 'strong':
+case 'b':
+return wrap('**', inlineChildren(n, ctx));
+case 'em':
+case 'i':
+case 'cite':
+return wrap('*', inlineChildren(n, ctx));
+case 'del':
+case 's':
+return wrap('~~', inlineChildren(n, ctx));
+case 'a':
+return link(n, ctx);
+}
+return inlineChildren(n, ctx);
+}
+function flat(text) {
+return text.split(BR).join(' ').replace(/ {2,}/g, ' ').trim();
+}
+function paragraph(text) {
+return text
+.split(BR)
+.map(line => escapeStart(line.replace(/ {2,}/g, ' ').trim()))
+.filter(Boolean)
+.join('  \n');
+}
+function blocks(n, ctx) {
+const out = [];
+const gap = BOX_DISPLAY.test(n.attrs['#display'] ?? '') ? ' ' : '';
+let run = '';
+const flush = () => {
+const p = paragraph(run);
+if (p)
+out.push(p);
+run = '';
+};
+for (const c of n.children) {
+if (typeof c !== 'string' && !skipped(c) && isBlock(c) && !(gap && PHRASING.has(c.tag))) {
+flush();
+out.push(...block(c, ctx));
+}
+else
+run += (run && gap) + inline(c, ctx);
+}
+flush();
+return out;
+}
+function indentAfterFirst(text, pad) {
+return text
+.split('\n')
+.map((line, i) => (i === 0 || line === '' ? line : pad + line))
+.join('\n');
+}
+function item(marker, body) {
+if (!body.length)
+return marker.trimEnd();
+return marker + indentAfterFirst(body.join('\n\n'), ' '.repeat(marker.length));
+}
+function list(n, ctx) {
+const ordered = n.tag === 'ol';
+const start = Number.parseInt(n.attrs.start ?? '1', 10);
+let k = Number.isFinite(start) ? start : 1;
+return elements(n)
+.filter(c => !skipped(c) && !PSEUDO.has(c.tag))
+.map(c => item(ordered ? `${k++}. ` : '- ', c.tag === 'li' ? blocks(c, ctx) : block(c, ctx)))
+.join('\n');
+}
+function definitions(n, ctx) {
+const items = [];
+let term = '';
+let open = false;
+const visit = (parent) => {
+for (const c of elements(parent)) {
+if (skipped(c))
+continue;
+if (c.tag === 'div')
+visit(c);
+else if (c.tag === 'dt') {
+if (open)
+items.push(item('- ', [`**${term}**`]));
+term = flat(inlineChildren(c, ctx)).replace(/:$/, '');
+open = !!term;
+}
+else if (c.tag === 'dd') {
+const body = blocks(c, ctx);
+const head = term ? `**${term}:**` : '';
+const parts = head && body[0] && OWN_LINE.test(body[0])
+? [head, ...body]
+: [[head, body[0] ?? ''].filter(Boolean).join(' '), ...body.slice(1)];
+if (parts[0])
+items.push(item('- ', parts));
+open = false;
+}
+}
+};
+visit(n);
+if (open)
+items.push(item('- ', [`**${term}**`]));
+return items.join('\n');
+}
+function cell(n, ctx) {
+return blocks(n, ctx)
+.join('\n')
+.split('\n')
+.map(s => s.trim())
+.filter(Boolean)
+.join('<br>')
+.replace(/\|/g, '\\|');
+}
+function tableRows(n) {
+const rows = [];
+const visit = (parent, head) => {
+for (const c of elements(parent)) {
+if (c.tag === 'tr')
+rows.push({ row: c, head });
+else if (c.tag === 'thead')
+visit(c, true);
+else if (c.tag === 'tbody' || c.tag === 'tfoot')
+visit(c, false);
+}
+};
+visit(n, false);
+return rows;
+}
+function table(n, ctx) {
+const rows = tableRows(n).map(({ row, head }) => {
+const cells = [];
+for (const c of elements(row).filter(c => c.tag === 'td' || c.tag === 'th')) {
+cells.push(cell(c, ctx));
+const span = Number.parseInt(c.attrs.colspan ?? '1', 10);
+for (let i = 1; i < span && i < 50; i++)
+cells.push('');
+}
+return { cells, head: head || elements(row).every(c => c.tag === 'th') };
+});
+if (!rows.length)
+return [];
+const width = Math.max(1, ...rows.map(r => r.cells.length));
+const line = (cells) => `| ${[...cells, ...Array(width - cells.length).fill('')].join(' | ')} |`;
+const [first, ...rest] = rows[0].head ? rows : [{ cells: [], head: true }, ...rows];
+const caption = elements(n).find(c => c.tag === 'caption');
+const out = [
+line(first.cells),
+`|${' --- |'.repeat(width)}`,
+...rest.map(r => line(r.cells)),
+].join('\n');
+return caption ? [paragraph(`**${flat(inlineChildren(caption, ctx))}**`), out] : [out];
+}
+function dedent(text) {
+const lines = text.replace(/\r\n?/g, '\n').split('\n');
+while (lines.length && !lines[0].trim())
+lines.shift();
+while (lines.length && !lines.at(-1).trim())
+lines.pop();
+const indent = Math.min(...lines.filter(l => l.trim()).map(l => /^[ \t]*/.exec(l)[0].length));
+return lines.map(l => l.slice(Number.isFinite(indent) ? indent : 0).trimEnd()).join('\n');
+}
+function fence(lang, code) {
+const f = fenceFor(code, 3);
+return `${f}${lang}\n${code}\n${f}`;
+}
+function preText(n) {
+const ADD = '\u0001';
+const DEL = '\u0002';
+let diff = false;
+const walk = (c) => {
+if (typeof c === 'string')
+return c;
+if (PSEUDO.has(c.tag) || skipped(c))
+return '';
+if (c.tag === 'br')
+return '\n';
+let text = c.children.map(walk).join('');
+if (c.tag === 'ins' || c.tag === 'del') {
+diff = true;
+const mark = c.tag === 'ins' ? ADD : DEL;
+text = text
+.split('\n')
+.map(l => (l ? mark + l : l))
+.join('\n');
+}
+if (BLOCK_DISPLAY.test(c.attrs['#display'] ?? '') && !text.endsWith('\n'))
+text += '\n';
+return text;
+};
+const raw = n.children.map(walk).join('').replace(/^\n/, '').replace(/\s+$/, '');
+if (!diff)
+return { text: raw, diff };
+const lines = raw.split('\n').map(line => {
+const mark = line.includes(ADD) ? '+' : line.includes(DEL) ? '-' : ' ';
+return mark + line.replace(/[\u0001\u0002]/g, '');
+});
+return { text: lines.join('\n'), diff };
+}
+function codeBlock(n) {
+const code = elements(n).find(c => c.tag === 'code');
+const lang = /(?:^|\s)lang(?:uage)?-(\S+)/.exec(`${code?.attrs.class ?? ''} ${n.attrs.class ?? ''}`)?.[1];
+const { text, diff } = preText(n);
+return text.trim() ? fence(diff ? 'diff' : (lang ?? ''), text) : '';
+}
+const STATE_NAMES = { current: 'Current', proposed: 'Proposed' };
+const stateName = (state) => STATE_NAMES[state] ?? state.charAt(0).toUpperCase() + state.slice(1);
+function words(value) {
+if (typeof value === 'string')
+return value.trim();
+if (Array.isArray(value))
+return value.filter(v => typeof v === 'string').join(', ');
+return '';
+}
+function details(fig) {
+const script = descendants(fig).find(d => d.tag === 'script' && hasClass(d, 'uml-details'));
+if (!script)
+return '';
+let value;
+try {
+value = JSON.parse(textOf(script));
+}
+catch {
+return '';
+}
+if (typeof value !== 'object' || value === null || Array.isArray(value))
+return '';
+const items = Object.entries(value).map(([key, raw]) => {
+const d = (typeof raw === 'object' && raw !== null ? raw : {});
+const title = words(d.title);
+const name = title && title !== key ? `**${escapeText(title)}** (\`${key}\`)` : `**${escapeText(key)}**`;
+const summary = words(d.summary);
+const body = words(d.body)
+.split(/\n{2,}/)
+.map(p => paragraph(escapeText(p).replace(/\n/g, BR)))
+.filter(Boolean);
+const facts = [
+['Why', words(d.why)],
+['Requirements', words(d.reqs)],
+['Paths', words(d.paths)],
+]
+.filter(([, v]) => v)
+.map(([k, v]) => `${k}: ${k === 'Paths' ? v.split(', ').map(codeSpan).join(', ') : escapeText(v)}`);
+return item('- ', [summary ? `${name}: ${escapeText(summary)}` : name, ...body, ...facts]);
+});
+return items.length ? `Elements of the diagram:\n\n${items.join('\n')}` : '';
+}
+function umlFigure(fig) {
+const out = [];
+const title = collapse(fig.attrs['data-title'] ?? '').trim();
+if (title)
+out.push(`**Diagram: ${escapeText(title)}**`);
+const sources = descendants(fig).filter(isMermaid);
+for (const s of sources) {
+const state = s.attrs['data-state'] || 'current';
+if (sources.length > 1)
+out.push(`*${stateName(state)}:*`);
+out.push(fence('mermaid', dedent(textOf(s))));
+}
+const text = hasClass(fig, 'work-graph') ? '' : details(fig);
+if (text)
+out.push(text);
+return out;
+}
+function figure(n, ctx) {
+if (hasClass(n, 'uml'))
+return umlFigure(n);
+return blocks(n, ctx);
+}
+const quote = (parts) => {
+const text = parts.join('\n\n');
+return text
+? [
+text
+.split('\n')
+.map(l => (l ? `> ${l}` : '>'))
+.join('\n'),
+]
+: [];
+};
+function tabLabels(n, ctx) {
+const group = n.attrs['data-group'] ?? '';
+for (const b of descendants(n).filter(d => d.attrs['data-tab'] !== undefined))
+ctx.tabs.set(`${group}\u0000${b.attrs['data-tab']}`, flat(inlineChildren(b, ctx)));
+}
+function block(n, ctx) {
+const heading = /^h([1-6])$/.exec(n.tag);
+if (heading) {
+const text = flat(inlineChildren(n, ctx));
+if (!text)
+return [];
+ctx.level = Number(heading[1]);
+return [`${'#'.repeat(ctx.level)} ${text}`];
+}
+switch (n.tag) {
+case '#md':
+return [textOf(n).trim()].filter(Boolean);
+case 'script':
+return [fence('mermaid', dedent(textOf(n)))];
+case 'p':
+return [paragraph(inlineChildren(n, ctx))].filter(Boolean);
+case 'ul':
+case 'ol':
+return [list(n, ctx)].filter(Boolean);
+case 'dl':
+return [definitions(n, ctx)].filter(Boolean);
+case 'table':
+return table(n, ctx);
+case 'pre':
+return [codeBlock(n)].filter(Boolean);
+case 'hr':
+return ['---'];
+case 'blockquote':
+return quote(blocks(n, ctx));
+case 'figure':
+return figure(n, ctx);
+case 'summary': {
+const text = flat(inlineChildren(n, ctx));
+return text ? [paragraph(`**${text}**`)] : [];
+}
+case 'header': {
+const parts = blocks(n, ctx);
+const title = parts.findIndex(p => p.startsWith('# '));
+return title > 0 ? [parts[title], ...parts.filter((_, i) => i !== title)] : parts;
+}
+case 'a':
+case 'img':
+case 'iframe':
+case 'video':
+case 'audio':
+case 'svg':
+return [paragraph(inline(n, ctx))].filter(Boolean);
+}
+if (hasClass(n, 'tabs')) {
+tabLabels(n, ctx);
+return [];
+}
+if (hasClass(n, 'callout'))
+return quote(blocks(n, ctx));
+if (hasClass(n, 'tab-panel')) {
+const label = ctx.tabs.get(`${n.attrs['data-group'] ?? ''}\u0000${n.attrs['data-tab'] ?? ''}`);
+const level = Math.min(ctx.level + 1, 6);
+const body = blocks(n, ctx);
+return label ? [`${'#'.repeat(level)} ${label}`, ...body] : body;
+}
+if (!BLOCK.has(n.tag) && !elements(n).some(c => !skipped(c) && isBlock(c)))
+return [paragraph(inline(n, ctx))].filter(Boolean);
+return blocks(n, ctx);
+}
+function toMarkdown(root) {
+const ctx = { level: 1, tabs: new Map() };
+const text = (isBlock(root) ? block(root, ctx) : [paragraph(inline(root, ctx))]).join('\n\n');
+return `${text.replace(/\n{3,}/g, '\n\n').trim()}\n`;
+}
+return { textOf, escapeText, dedent, toMarkdown };
 })();
 </script>
 <script>
@@ -722,6 +2258,317 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
 
   part('tester').value = state.tester;
   show();
+})();
+
+// ---------- the tour ----------
+// One flow for each tab, and one step at a time in a flow. The other steps and the text of the
+// other audience hide with a class, never with `hidden`: the Markdown view and the print keep them.
+// A hash or a `go` to a step id shows that step and its flow. Back, Next and the arrow keys do not
+// change the hash, because in a frame each hash change goes to the viewer.
+(() => {
+  const tour = document.querySelector('.wt-tour');
+  if (!tour) return;
+  tour.classList.add('wt-live');
+  const tabs = [...tour.querySelectorAll('.tabs[data-group="flow"] button[data-tab]')];
+  const panels = [...tour.querySelectorAll('.wt-flow')];
+  const steps = (panel) => [...panel.querySelectorAll('.wt-tstep')];
+
+  const showFlow = (name) => {
+    tabs.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    panels.forEach((p) => { p.hidden = p.dataset.tab !== name; });
+  };
+  const show = (panel, at) => {
+    const list = steps(panel);
+    at = Math.max(0, Math.min(at, list.length - 1));
+    list.forEach((s, i) => s.classList.toggle('wt-on', i === at));
+    panel.querySelector('[data-wt="back"]').disabled = at === 0;
+    panel.querySelector('[data-wt="next"]').disabled = at === list.length - 1;
+  };
+  const current = (panel) => steps(panel).findIndex((s) => s.classList.contains('wt-on'));
+  panels.forEach((p) => show(p, 0));
+
+  tour.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const panel = b.closest('.wt-flow');
+    if (b.dataset.wt === 'back') show(panel, current(panel) - 1);
+    else if (b.dataset.wt === 'next') show(panel, current(panel) + 1);
+    else if (b.dataset.aud) {
+      tour.dataset.aud = b.dataset.aud;
+      tour.querySelectorAll('button[data-aud]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    } else if (b.dataset.tab && tabs.includes(b)) showFlow(b.dataset.tab);
+  });
+  tour.addEventListener('keydown', (e) => {
+    const panel = e.target.closest && e.target.closest('.wt-flow');
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!panel || !d || e.target.matches('input, textarea, select')) return;
+    e.preventDefault();
+    show(panel, current(panel) + d);
+  });
+
+  // The step of the hash: its flow tab, then the step. It is synchronous, so a `go` can scroll to it.
+  const fromHash = () => {
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) {}
+    const step = id && document.getElementById(id);
+    if (!step || !step.classList.contains('wt-tstep') || !tour.contains(step)) return;
+    const panel = step.closest('.wt-flow');
+    showFlow(panel.dataset.tab);
+    show(panel, steps(panel).indexOf(step));
+  };
+  addEventListener('hashchange', fromHash);
+  showFlow((tabs[0] || {}).dataset ? tabs[0].dataset.tab : '');
+  fromHash();
+  // base.js selects the first tab when the page is ready: after it, show the tab of the hash again.
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      fromHash();
+      const step = document.getElementById(decodeURIComponent(location.hash.slice(1) || '-'));
+      if (step && step.classList.contains('wt-tstep')) step.scrollIntoView({ block: 'start' });
+    });
+  }
+})();
+</script>
+<script>
+// skillsaw share control. `skillsaw <kind> build` inlines this file into each document page, after
+// the scripts of the kind. It adds a Share button to the header of the page (or to the top bar of a
+// page with no header), and a link button to each section and each card with an id.
+// The links come from script.sk-share, which `tree build` writes: { key, title, publicBase, links }.
+// The knowledge base viewer gives a page in its frame other links with SkillsawShare.render(data).
+(() => {
+  const make = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  };
+
+  // The browser copy of withPart in src/share/links.ts: keep the two the same.
+  const withPart = (url, part) => {
+    if (!part) return url;
+    const at = url.indexOf('#');
+    if (at === -1) return url + '#' + part;
+    return at === url.length - 1 ? url + part : url + '--' + part;
+  };
+  const hostOf = (url) => {
+    try { return new URL(url).hostname; } catch (e) { return ''; }
+  };
+  const NAMES = { team: 'Team link', public: 'Public link' };
+  const WHO = {
+    team: 'For the people who can open the artifact on claude.ai.',
+    public: 'For anyone with the link.',
+  };
+  const PRESS = 'Press Ctrl+C or ⌘C to copy the selected link.';
+
+  const read = () => {
+    const el = document.querySelector('script.sk-share');
+    try { return el ? JSON.parse(el.textContent) : null; } catch (e) { return null; }
+  };
+  let data = read() || { title: document.title, links: [] };
+
+  // The link of the place where the reader is comes first: the public link on the public site.
+  const links = () => {
+    const all = (data.links || []).filter((l) => l && /^https?:\/\//.test(l.url));
+    const onPublic = data.publicBase && location.href.startsWith(data.publicBase + '/');
+    return onPublic ? all.filter((l) => l.kind === 'public').concat(all.filter((l) => l.kind !== 'public')) : all;
+  };
+
+  async function copy(text, field) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      // No clipboard access (an old browser, or a frame with no permission): select the text.
+      if (field) {
+        field.hidden = false;
+        field.value = text;
+        field.focus();
+        field.select();
+      }
+      return false;
+    }
+  }
+
+  // ---------- the toast of a link button ----------
+  let toastEl = null;
+  let quiet = 0;
+  function toast(text, link) {
+    if (!toastEl) {
+      toastEl = make('div', 'sk-toast');
+      toastEl.setAttribute('role', 'status');
+      toastEl.dataset.md = 'skip';
+      document.body.append(toastEl);
+    }
+    toastEl.textContent = text;
+    clearTimeout(quiet);
+    if (link) {
+      const field = make('input', 'sk-toast-field');
+      field.readOnly = true;
+      field.setAttribute('aria-label', 'Link');
+      toastEl.append(field);
+      field.value = link;
+      field.focus();
+      field.select();
+    } else quiet = setTimeout(() => (toastEl.textContent = ''), 3000);
+    toastEl.classList.toggle('on', true);
+    if (!link) setTimeout(() => toastEl.classList.toggle('on', Boolean(toastEl.textContent)), 3100);
+  }
+
+  // ---------- the Share button and its panel ----------
+  const wrap = make('div', 'sk-share');
+  wrap.dataset.md = 'skip';
+  const btn = make('button', 'sk-share-btn', 'Share');
+  btn.type = 'button';
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', 'sk-share-panel');
+  const panel = make('div', 'sk-share-panel');
+  panel.id = 'sk-share-panel';
+  panel.hidden = true;
+  panel.setAttribute('role', 'group');
+  panel.setAttribute('aria-label', 'Share this page');
+  wrap.append(btn, panel);
+
+  let said;
+  let mdField;
+  function fill() {
+    panel.textContent = '';
+    const list = links();
+    panel.append(make('p', 'sk-share-title', 'Share “' + (data.title || document.title) + '”'));
+    list.forEach((l, i) => {
+      const id = 'sk-share-' + i;
+      const label = make('label', 'sk-share-label', NAMES[l.kind] + ' · ' + hostOf(l.url));
+      label.htmlFor = id;
+      const row = make('div', 'sk-share-row');
+      const field = make('input');
+      field.id = id;
+      field.readOnly = true;
+      field.value = l.url;
+      const go = make('button', '', 'Copy');
+      go.type = 'button';
+      go.dataset.copy = String(i);
+      go.setAttribute('aria-label', 'Copy the ' + NAMES[l.kind].toLowerCase());
+      row.append(field, go);
+      panel.append(label, make('p', 'sk-share-who', WHO[l.kind]), row);
+    });
+    // A page alone on claude.ai cannot know its own claude.ai link: the menu of claude.ai has it.
+    const inClaude = !!(window.claude && typeof window.claude.use === 'function');
+    if (inClaude && !list.some((l) => l.kind === 'team'))
+      panel.append(make('p', 'sk-share-claude',
+        'Team link: use Copy link in the claude.ai menu. It keeps the part of the page that you see.'));
+    if (!list.length && !inClaude)
+      panel.append(make('p', 'sk-share-none',
+        'This page has no link yet. Publish it to claude.ai, or set tracker.pagesUrl in the config of skillsaw.'));
+    const md = make('button', 'sk-share-md', 'Copy as Markdown link');
+    md.type = 'button';
+    md.hidden = !list.length;
+    mdField = make('input', 'sk-share-mdtext');
+    mdField.readOnly = true;
+    mdField.hidden = true;
+    mdField.setAttribute('aria-label', 'Markdown link');
+    said = make('p', 'sk-share-said');
+    said.setAttribute('role', 'status');
+    panel.append(md, mdField, said);
+  }
+
+  const say = (text) => {
+    said.textContent = text;
+  };
+  const markdownLink = (url) => '[' + String(data.title || document.title).replace(/([[\]])/g, '\\$1') + '](' + url + ')';
+
+  function show(open) {
+    if (open) fill();
+    panel.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const first = panel.querySelector('[data-copy], .sk-share-none');
+      if (first && first.localName === 'button') first.focus();
+    }
+  }
+  btn.addEventListener('click', () => show(panel.hidden));
+  panel.addEventListener('click', async (e) => {
+    const go = e.target.closest('[data-copy]');
+    const list = links();
+    if (go) {
+      const l = list[Number(go.dataset.copy)];
+      if (!l) return;
+      const field = panel.querySelector('#sk-share-' + go.dataset.copy);
+      say((await copy(l.url, field)) ? NAMES[l.kind] + ' copied.' : PRESS);
+    } else if (e.target.closest('.sk-share-md') && list[0]) {
+      say((await copy(markdownLink(list[0].url), mdField)) ? 'Markdown link copied.' : PRESS);
+    }
+  });
+  wrap.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || panel.hidden) return;
+    show(false);
+    btn.focus();
+  });
+  document.addEventListener('click', (e) => {
+    if (!panel.hidden && !wrap.contains(e.target)) show(false);
+  });
+
+  function place() {
+    // A kind index keeps the Share button in the top bar, as the knowledge base does.
+    const header = document.querySelector('main.sheet:not(.sk-index) > header');
+    if (header && !header.hidden && getComputedStyle(header).display !== 'none') {
+      header.classList.add('sk-has-share');
+      header.prepend(wrap);
+      return;
+    }
+    const tools = document.querySelector('.sk-top .sk-tools');
+    wrap.classList.add('in-bar');
+    if (tools) tools.prepend(wrap);
+    else (document.querySelector('main.sheet') || document.body).prepend(wrap);
+  }
+
+  // ---------- the link button of each section and card ----------
+  const nameOf = (h) => [...h.childNodes].map((n) => n.textContent.trim()).filter(Boolean).join(' ');
+  function partLinks() {
+    const sheet = document.querySelector('main.sheet');
+    if (!sheet) return;
+    const heads = sheet.querySelectorAll('section[id] > h2, article[id] > h3, details[id] > summary');
+    for (const h of heads) {
+      if (h.querySelector(':scope > .sk-part-link')) continue;
+      const id = h.parentElement.id;
+      const a = make('a', 'sk-part-link');
+      a.href = '#' + id;
+      a.dataset.md = 'skip';
+      a.setAttribute('aria-label', 'Copy the link to ' + (nameOf(h) || id));
+      h.append(a);
+    }
+    sheet.addEventListener('click', async (e) => {
+      const a = e.target.closest && e.target.closest('a.sk-part-link');
+      if (!a) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const id = a.getAttribute('href').slice(1);
+      const first = links()[0];
+      const name = nameOf(a.parentElement) || id;
+      const copied = first ? copy(withPart(first.url, id)) : Promise.resolve(null);
+      // In the viewer, replace: the viewer adds the history entry when it hears of the hashchange.
+      const inViewer = document.documentElement.hasAttribute('data-sk-embed');
+      if (location.hash !== '#' + id) inViewer ? location.replace('#' + id) : (location.hash = id);
+      const ok = await copied;
+      if (ok === null) toast('This page has no link yet. Open Share to see why.');
+      else if (ok) toast('The link to ' + name + ' is copied.');
+      else toast(PRESS + ' ', withPart(first.url, id));
+    });
+  }
+
+  // The viewer (or a test) gives the page its links again.
+  window.SkillsawShare = {
+    withPart,
+    render(next) {
+      if (next) data = next;
+      if (!panel.hidden) fill();
+    },
+  };
+
+  const start = () => {
+    place();
+    partLinks();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();
 </script><!-- /skillsaw:script -->
 </body>

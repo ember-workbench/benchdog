@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/directory-firebase",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Firebase directory for Benchdog Authz: list, create, disable and remove users, and set custom claim roles, through firebase-admin.",
   "keywords": [
     "authorization",

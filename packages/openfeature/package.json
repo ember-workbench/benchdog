@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/openfeature",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "OpenFeature providers for Benchdog: a server provider and a web provider.",
   "keywords": [
     "feature-flags",

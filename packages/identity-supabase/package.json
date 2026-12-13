@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/identity-supabase",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Supabase identity for Benchdog Authz: the Supabase Auth claim mapper (app_metadata roles and tenant, amr, aal) and readers for supabase-js.",
   "keywords": [
     "authorization",

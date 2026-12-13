@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/identity-workos",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "WorkOS identity for Benchdog Authz: the AuthKit access token mapper (organization, roles, permissions) and a reader for AuthKit sessions.",
   "keywords": [
     "authorization",

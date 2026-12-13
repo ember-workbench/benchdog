@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/vue",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Benchdog for Vue: a plugin and composables that update when a flag changes.",
   "keywords": [
     "feature-flags",

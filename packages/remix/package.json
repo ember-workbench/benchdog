@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/remix",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Benchdog for Remix and React Router: a loader and an action for the admin API.",
   "keywords": [
     "feature-flags",

@@ -169,11 +169,11 @@ a.jn-button-variant-outline {
 }
 
 /*
- * The shell (FR-19): the Joinery AppShell, fullscreen, with the sidebar the full height (`alt`).
- * Only Main scrolls. The live banner is the shell header.
+ * The shell (FR-19): the Joinery AppShell, fullscreen. Only Main scrolls. The live banner is the
+ * shell header: a solid bar across the sidebar and the page (FR-10 of the console workspace PRD).
  */
 .bd-shell {
-  --app-shell-header-height: 1.75rem;
+  --app-shell-header-height: 2rem;
 }
 
 /*
@@ -182,7 +182,7 @@ a.jn-button-variant-outline {
  * region has the bar with the brand and the trigger.
  */
 .bd-sidebar-provider {
-  --sidebar-width: 15rem;
+  --sidebar-width: 14.5rem;
   --sidebar-width-icon: 3.25rem;
 }
 
@@ -195,18 +195,23 @@ a.jn-button-variant-outline {
 }
 
 .bd-sidebar-head {
-  flex-direction: row;
+  gap: 0.25rem;
+  padding: 0.75rem 0.625rem 0.25rem;
+}
+
+.bd-sidebar-brand-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem 0.5rem 0.5rem 0.75rem;
+  padding: 0.25rem 0 0.5rem 0.375rem;
 }
 
 .bd-brand {
   display: flex;
-  gap: 0.625rem;
+  gap: 0.5rem;
   align-items: center;
   min-width: 0;
-  font-size: 1rem;
+  font-size: 0.9375rem;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--foreground);
@@ -225,10 +230,15 @@ a.jn-button-variant-outline {
 }
 
 .bd-nav {
-  gap: 0.25rem;
+  gap: 0;
+}
+
+.bd-nav .jn-sidebar-group {
+  padding-block: 0.125rem;
 }
 
 .bd-nav-label {
+  height: 1.5rem;
   justify-content: space-between;
   width: 100%;
   border: 0;
@@ -270,10 +280,12 @@ a.jn-button-variant-outline {
 }
 
 .bd-nav .jn-sidebar-menu {
-  gap: 0.125rem;
+  gap: 1px;
 }
 
+/* Each link is 28 px high, so the whole nav shows at 1440 x 900 with the banner (FR-10). */
 .bd-nav .jn-sidebar-menu-button {
+  height: 1.75rem;
   color: var(--muted-foreground);
   font-weight: 500;
   text-decoration: none;
@@ -308,11 +320,13 @@ a.jn-button-variant-outline {
  * between them, so the top is set here.
  */
 .bd-nav-count {
-  top: 0.375rem;
-  background: color-mix(in srgb, var(--bd-green) 14%, transparent);
-  color: var(--bd-green-text);
+  top: 0.25rem;
+  min-width: 1.25rem;
+  background: var(--bd-amber);
+  color: var(--bd-amber-foreground);
   border-radius: 999px;
-  font-weight: 600;
+  font-size: 0.6875rem;
+  font-weight: 700;
 }
 
 [data-collapsible='icon'] .bd-nav [data-count]::after {
@@ -329,18 +343,21 @@ a.jn-button-variant-outline {
 
 .bd-sidebar-foot {
   gap: 0.75rem;
-  padding: 1rem 0.5rem 1.25rem;
+  padding: 0.625rem 0.5rem 0.75rem;
   border-top: 1px solid var(--border);
 }
 
 /* The rail: the brand over the trigger, no group labels, and only the dot of the environment. */
-[data-collapsible='icon'] .bd-sidebar-head {
+[data-collapsible='icon'] .bd-sidebar-head,
+[data-collapsible='icon'] .bd-sidebar-brand-row {
   flex-direction: column;
-  padding-inline: 0.5rem;
+  align-items: center;
+  padding-inline: 0.25rem;
 }
 
 [data-collapsible='icon'] .bd-brand-name,
-[data-collapsible='icon'] .bd-env-label,
+[data-collapsible='icon'] .bd-command-text,
+[data-collapsible='icon'] .bd-sidebar-head .bd-kbd,
 [data-collapsible='icon'] .bd-user-id,
 [data-collapsible='icon'] .bd-user .jn-badge {
   position: absolute;
@@ -358,6 +375,12 @@ a.jn-button-variant-outline {
 [data-collapsible='icon'] .bd-sidebar-foot {
   align-items: center;
   padding-inline: 0.25rem;
+}
+
+[data-collapsible='icon'] .bd-command-field {
+  justify-content: center;
+  width: 2.25rem;
+  padding: 0;
 }
 
 [data-collapsible='icon'] .bd-env,
@@ -395,20 +418,20 @@ a.jn-button-variant-outline {
 }
 
 .bd-env {
-  display: grid;
-  gap: 0.375rem;
-  padding: 0 0.5rem;
+  display: block;
 }
 
+/* The name of the select, for assistive technology: the dot and the name show the environment. */
 .bd-env-label {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-/* The environment pill: a native select with a dot and a chevron. */
+/* The environment (FR-10): a native select with a dot and its key, E, as the board's button. */
 .bd-env-select {
   --bd-env-color: var(--bd-green);
   position: relative;
@@ -433,28 +456,28 @@ a.jn-button-variant-outline {
 }
 
 .bd-env-select::after {
-  right: 0.75rem;
-  width: 0.375rem;
-  height: 0.375rem;
-  margin-top: -0.3rem;
-  border-right: 1.5px solid var(--muted-foreground);
-  border-bottom: 1.5px solid var(--muted-foreground);
-  transform: rotate(45deg);
+  display: none;
+}
+
+.bd-env-select .bd-kbd {
+  position: absolute;
+  top: 50%;
+  right: 0.625rem;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .bd-env-select select {
   width: 100%;
-  padding: 0.4375rem 2rem 0.4375rem 1.625rem;
+  min-height: 2.25rem;
+  padding: 0.4375rem 2.25rem 0.4375rem 1.625rem;
   border: 1px solid var(--input);
-  border-radius: 999px;
+  border-radius: 0.5rem;
   background: var(--background);
   color: var(--foreground);
   font: inherit;
-  font-weight: 500;
-  text-transform: capitalize;
   appearance: none;
   cursor: pointer;
-  box-shadow: var(--bd-shadow);
 }
 
 .bd-env-select select:focus-visible {
@@ -467,10 +490,57 @@ a.jn-button-variant-outline {
   --bd-env-color: var(--bd-live);
 }
 
-[data-live] .bd-env-select select {
-  border-color: color-mix(in srgb, var(--bd-live) 55%, transparent);
-  background: var(--bd-live-soft);
-  color: var(--bd-live);
+/* The command field (FR-10): opens the command menu, as ⌘K does. */
+.bd-command-field {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.4375rem 0.625rem;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  background: var(--background);
+  color: var(--muted-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bd-command-field:hover {
+  color: var(--foreground);
+}
+
+.bd-command-text {
+  flex: 1;
+}
+
+.bd-command-field .bd-nav-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bd-kbd[data-key]::after {
+  content: attr(data-key);
+}
+
+/* A key, as the boards show it. */
+.bd-kbd {
+  padding: 0 0.3125rem;
+  border: 1px solid var(--input);
+  border-bottom-width: 2px;
+  border-radius: 0.25rem;
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-family: var(--bd-mono);
+  font-size: 0.6875rem;
+  line-height: 1.4;
 }
 
 .bd-user {
@@ -506,23 +576,30 @@ a.jn-button-variant-outline {
   text-transform: capitalize;
 }
 
-/* The content column. Production gets a band, like a test-mode band. */
+/* The content column. A live environment gets the banner: a solid bar across the shell. */
 .bd-content {
   min-width: 0;
 }
 
 .bd-live-banner {
-  justify-content: center;
-  padding-inline: 1rem;
-  border-bottom: 2px solid var(--bd-live);
-  /* Opaque: the content scrolls under the banner. */
-  background: linear-gradient(var(--bd-live-soft), var(--bd-live-soft)), var(--background);
-  color: var(--bd-live);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-align: center;
-  text-transform: uppercase;
+  gap: 0.75rem;
+  padding-inline: 1.25rem;
+  background: var(--bd-live);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.dark .bd-live-banner {
+  color: #1c0d02;
+}
+
+.bd-live-line {
+  overflow: hidden;
+  font-weight: 450;
+  text-overflow: ellipsis;
 }
 
 .bd-main {
@@ -1946,8 +2023,8 @@ h3.bd-eyebrow {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
     grid-template-areas:
-      'sidebar'
       'header'
+      'sidebar'
       'main';
   }
 
@@ -4034,6 +4111,2324 @@ h3.bd-eyebrow {
   margin-top: 0.75rem;
   border-top: 1px solid var(--border);
   font-size: 0.875rem;
+}
+
+/*
+ * The list and its inspector (the console workspace PRD, FR-1): the list takes the padding of a
+ * page, and the pane runs the full height at the right edge of Main. Main still scrolls; the pane
+ * stays in view.
+ */
+.bd-main:has(> .bd-list-inspector) {
+  max-width: none;
+  padding: 0;
+}
+
+.bd-list-inspector {
+  min-height: 100%;
+  align-items: flex-start;
+}
+
+/*
+ * The list fills the width between the sidebar and the inspector (FR-10): the toolbar, the query
+ * bar, the list and the key footer run from edge to edge, and the key footer stays at the bottom.
+ */
+.bd-list-inspector-content {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.bd-list-inspector-content > .bd-card {
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.bd-list-inspector-pane[data-jn-inspector-pane='inline'] {
+  position: sticky;
+  top: 0;
+  max-height: 100dvh;
+  overflow: auto;
+}
+
+/* A filter of links, such as the issue states: as the buttons of a segmented control. */
+.bd-segmented a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 0.75rem;
+  border-radius: calc(var(--radius) - 2px);
+  color: var(--muted-foreground);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.bd-segmented a.active {
+  background: var(--bd-pressed);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: var(--bd-shadow);
+}
+
+/* The row in the inspector: the cells paint over the row, so they take the tint and the edge. */
+.bd-grid .lt-row[data-tone='selected'] > [role='gridcell'] {
+  background: color-mix(in srgb, var(--primary) 6%, var(--background));
+}
+
+.bd-grid .lt-row[data-tone='selected'] > [role='gridcell']:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.bd-list-inspector-pane[data-jn-inspector-pane='inline'] {
+  min-height: 100dvh;
+  background: var(--background);
+}
+
+.bd-list-inspector-pane[data-jn-inspector-pane='inline'] {
+  border-inline-start: 1px solid var(--border);
+}
+
+/* Console WI-4: the issue page, Releases and Replays in the inspector. */
+/* The pane is the card: the event in it has no second border or padding. */
+.bd-list-inspector-pane .bd-issue-event {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.bd-inspector-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+/* Console WI-6: the trust pages (Audit log, Access, Privacy) as a list and an inspector. */
+tr[data-selected] > *,
+.bd-redact-summary[data-selected] {
+  background: color-mix(in srgb, var(--primary) 6%, var(--background));
+}
+
+tr[data-selected] > :first-child,
+.bd-redact-summary[data-selected] {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.bd-redact-summary {
+  display: grid;
+  grid-template-columns: 2rem minmax(6rem, 1fr) 6rem minmax(6rem, 2fr) 4rem;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.5rem 0;
+}
+
+.bd-redact-fields {
+  display: grid;
+  gap: 0.5rem;
+}
+
+/* ---- The shell and the inspector of the canvas (WI-9 of the console workspace PRD) ---- */
+
+/* The saved views under the link of the current page (FR-10). */
+.bd-nav-views {
+  margin: 0;
+  padding: 0 0 0.125rem;
+  border: 0;
+}
+
+.bd-nav-views .jn-sidebar-menu-sub-button {
+  height: 1.625rem;
+  justify-content: space-between;
+  padding-left: 2.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.bd-nav-views .jn-sidebar-menu-sub-button:hover {
+  color: var(--foreground);
+}
+
+.bd-nav-view-count {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A page with the toolbar: Main has no padding and no side margins, as on the boards. */
+.bd-main:has(.bd-page-toolbar) {
+  max-width: none;
+  padding: 0 0 3rem;
+}
+
+.bd-main:has(> .bd-list-inspector) {
+  box-sizing: border-box;
+  height: 100%;
+  padding-bottom: 0;
+}
+
+/* The content after the bars of a page, other than a list with an inspector, keeps a gutter. */
+.bd-main:has(> .bd-page-toolbar)
+  > :not(.bd-page-toolbar, .bd-query-bar, .bd-key-hints, .bd-list-inspector) {
+  margin-inline: 1.25rem;
+}
+
+/* The list after the query bar runs from edge to edge, as on the boards. */
+.bd-main > .bd-query-bar + .bd-card {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.bd-main > .bd-page-toolbar + :not(.bd-query-bar),
+.bd-main > .bd-query-bar + :not(.bd-card) {
+  margin-top: 1.25rem;
+}
+
+/* The one-line header of a page (FR-10): the title, the sub text, and the actions at the right. */
+.bd-page-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.625rem;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0.625rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+
+h1.bd-page-toolbar-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.5;
+}
+
+.bd-page-toolbar-sub {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.bd-page-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* The query bar (FR-12): the query field and the chips. */
+.bd-query-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.625rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+
+.bd-query-input {
+  flex: 1 1 13.75rem;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-family: var(--bd-mono);
+  font-size: 0.78125rem;
+}
+
+.bd-query-input:focus-visible {
+  outline: none;
+  border-color: var(--bd-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bd-green) 30%, transparent);
+}
+
+.bd-chip {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.78125rem;
+  cursor: pointer;
+}
+
+.bd-chip[aria-pressed='true'] {
+  border-color: var(--bd-green);
+  background: color-mix(in srgb, var(--bd-green) 10%, var(--background));
+  color: var(--bd-green-text);
+  font-weight: 600;
+}
+
+/* The footer with the keys of the page (FR-10): at the bottom of the list, in view. */
+.bd-key-hints {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: center;
+  min-height: 2.5rem;
+  margin-top: auto;
+  padding: 0.5rem 1.25rem;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.bd-list-empty {
+  padding: 1.25rem;
+}
+
+/* A relative time (FR-13): the full time is in its title. */
+.bd-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The inspector header (FR-11): the badge, the title, the icons, the actions and the tabs. */
+.bd-inspector-tabset {
+  display: contents;
+}
+
+.bd-inspector-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding: 0.875rem 1.125rem 0;
+}
+
+.bd-inspector-header:not(:has(.bd-inspector-tabs)) {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.bd-inspector-title-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.bd-inspector-title {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.bd-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.bd-inspector-tabs {
+  margin-inline: -0.375rem;
+}
+
+.bd-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.bd-icon-button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.bd-icon-button .bd-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* The state badge of the header: a tint and a dot, as the pills of the boards. */
+.bd-inspector-title-row .bd-pill {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  padding: 0.0625rem 0.5rem;
+  border: 0;
+  background: color-mix(in srgb, var(--bd-green) 12%, var(--background));
+  font-size: 0.75rem;
+}
+
+.bd-inspector-title-row .bd-pill[data-tone='off'] {
+  background: var(--muted);
+}
+
+.bd-inspector-title-row .bd-pill::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* A link in the actions of a bar: an outline button, as on the boards. */
+.bd-page-toolbar-actions .bd-button-link,
+.bd-inspector-actions .bd-button-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  background: var(--background);
+  color: var(--bd-green-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.bd-inspector-tabs [role='tab'] {
+  font-weight: 600;
+}
+
+/* Console WI-2: the RELEASE pages (Flags, New flag, Segments, Audience, Approvals) in the inspector. */
+.bd-selectable-row {
+  cursor: pointer;
+}
+
+.bd-selectable-row[data-selected] {
+  background: color-mix(in srgb, var(--primary) 6%, var(--background));
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.bd-who-lines,
+.bd-actor-ids {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.bd-actor-ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+/* WI-10: RELEASE pages to the boards */
+
+/* A list in the inspector layout runs from edge to edge, as on the boards. */
+.bd-list-inspector-content > .bd-card:not(.bd-empty-state) {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* A state pill of the boards: a tint and a dot. */
+.bd-dot-pill {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  padding: 0.0625rem 0.5rem;
+  border: 0;
+  background: color-mix(in srgb, var(--bd-green) 6%, var(--background));
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.bd-dot-pill::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.bd-dot-pill[data-tone='partial'] {
+  background: color-mix(in srgb, var(--bd-blue) 6%, var(--background));
+  color: var(--bd-blue-text);
+}
+
+.bd-dot-pill[data-tone='off'] {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.bd-dot-pill[data-tone='warn'] {
+  background: color-mix(in srgb, var(--bd-amber) 6%, var(--background));
+  color: var(--bd-amber-text);
+}
+
+.bd-dot-pill + .bd-dot-pill {
+  margin-inline-start: 0.25rem;
+}
+
+/* The rollout bar: the share of each variation. The off variation has no fill. */
+.bd-rollout-bar {
+  display: flex;
+  width: 7.5rem;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.bd-rollout-part[data-tone='on'] {
+  background: var(--bd-green);
+}
+
+.bd-rollout-part[data-tone='alt'] {
+  background: var(--bd-blue);
+}
+
+.bd-serving .bd-rollout-bar {
+  width: 100%;
+  height: 0.5rem;
+}
+
+.bd-rollout-legend {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.bd-flag-table td {
+  white-space: nowrap;
+}
+
+/* The pending change in the flag inspector: an amber call-out with Approve. */
+.bd-callout {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--bd-amber);
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--bd-amber) 6%, var(--background));
+  font-size: 0.8125rem;
+}
+
+.bd-callout p {
+  margin: 0;
+}
+
+.bd-callout-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+
+.bd-callout .bd-actions {
+  margin: 0;
+}
+
+.bd-eyebrow-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.bd-eyebrow-row a {
+  text-decoration: underline;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.bd-short-rules {
+  margin: 0 0 1rem;
+  padding: 0.625rem 0.75rem;
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.bd-inspector-body > section {
+  margin-bottom: 1rem;
+}
+
+/* The history of a flag or a segment in the inspector. */
+.bd-change-history {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.bd-change-history li {
+  display: grid;
+  gap: 0.125rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--bd-green);
+}
+
+/* Approvals: the diff of a change, as on the A-R5 board. */
+.bd-diff {
+  margin: 0 0 1rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+}
+
+.bd-diff div {
+  padding: 0.125rem 0.75rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.bd-diff [data-sign='-'] {
+  background: color-mix(in srgb, var(--destructive) 6%, var(--background));
+}
+
+.bd-diff [data-sign='+'] {
+  background: color-mix(in srgb, var(--bd-green) 6%, var(--background));
+}
+
+.bd-inspector-sub {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.bd-inspector-body .bd-reason {
+  width: 100%;
+  min-height: 4.5rem;
+}
+
+.bd-row-link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Segments: the grid of a fieldset made its column as wide as its content, past the pane. */
+.bd-list-inspector-pane .bd-fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Audience: the tabs in the toolbar, one table at a time (A-R4 board). */
+.bd-page-tabs {
+  margin-inline-start: 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.bd-page-tabs button[aria-selected='true'] {
+  background: var(--bd-pressed);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: var(--bd-shadow);
+}
+
+.bd-audience-panel > .bd-card {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* New flag: the actions row and the help box of the A-R2 board. */
+.bd-new-flag-form .bd-actions {
+  align-items: center;
+}
+
+.bd-push-end {
+  margin-inline-start: auto;
+}
+
+.bd-help-box {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.bd-help-box p {
+  margin: 0;
+}
+
+/* The flag page: the header bar, the board tabs and the cards of the A-R1 board. */
+.bd-flag-header {
+  gap: 0.5rem 0.75rem;
+}
+
+.bd-breadcrumb {
+  display: flex;
+  gap: 0.375rem;
+  align-items: baseline;
+  font-size: 0.875rem;
+}
+
+.bd-breadcrumb a {
+  color: var(--muted-foreground);
+}
+
+.bd-breadcrumb h1 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.bd-flag-header-end {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.bd-header-switch {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.875rem;
+}
+
+a.bd-dot-pill {
+  text-decoration: none;
+}
+
+.bd-main > .bd-flag-tabs {
+  margin-bottom: 1rem;
+}
+
+.bd-flag-about {
+  margin: 0 0 1rem;
+  color: var(--muted-foreground);
+}
+
+.bd-rule-toggle button {
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.bd-variation-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(8rem, 2fr) auto auto auto;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.bd-fieldset-plain {
+  margin: 0;
+  border: 0;
+}
+
+.bd-off-variation {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.bd-grow {
+  flex: 1;
+  min-width: 10rem;
+}
+
+.bd-steps {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  list-style: none;
+}
+
+.bd-steps li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bd-step-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+/* A long state wraps in its cell, so Changed and Tags stay in view beside the inspector. */
+.bd-flag-table td.bd-flag-state {
+  min-width: 9rem;
+  white-space: normal;
+}
+
+.bd-flag-state .bd-dot-pill {
+  white-space: normal;
+}
+
+/* Segments: the editor in the pane has no box of its own, as on the A-R3 board. */
+.bd-list-inspector-pane .bd-segment-editor > .bd-fieldset {
+  padding: 0;
+  border: 0;
+}
+
+.bd-list-inspector-pane .bd-segment-editor .bd-card-head {
+  padding-inline: 0;
+}
+
+.bd-focus-shows:focus-visible {
+  position: static;
+  width: auto;
+  height: auto;
+  margin-inline-start: 0.5rem;
+  clip-path: none;
+}
+
+.bd-flag-table .bd-rollout-bar {
+  width: 5rem;
+}
+
+/* Console WI-3: the Events and Experiments inspectors. */
+.bd-inspector-heading {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+
+/* WI-13: PRODUCT pages to the boards (A-P1-Events, A-P2-Experiments) */
+
+/* A badge with a dot and a 6% tint, as the status pills of the boards. */
+.bd-status-badge {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bd-green) 6%, var(--background));
+  color: var(--bd-green-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bd-status-badge::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.bd-status-badge[data-tone='off'] {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.bd-status-badge[data-tone='info'],
+.bd-inspector-title-row .bd-pill[data-tone='info'] {
+  background: color-mix(in srgb, var(--bd-blue) 6%, var(--background));
+  color: var(--bd-blue-text);
+}
+
+.bd-status-badge[data-tone='warn'] {
+  background: color-mix(in srgb, var(--bd-amber) 6%, var(--background));
+  color: var(--bd-amber-text);
+}
+
+.bd-status-badge[data-tone='error'] {
+  background: color-mix(in srgb, var(--destructive) 6%, var(--background));
+  color: var(--destructive);
+}
+
+/* The 7-day line of an event and the day bars of the inspector. */
+.bd-sparkline {
+  width: 6rem;
+  height: 1.25rem;
+  overflow: visible;
+}
+
+.bd-sparkline polyline {
+  fill: none;
+  stroke: var(--bd-blue);
+  stroke-width: 1.5;
+}
+
+.bd-day-bars {
+  display: block;
+  width: 100%;
+  height: 3.5rem;
+}
+
+.bd-day-bars rect {
+  fill: var(--bd-blue);
+}
+
+.bd-event-properties dd {
+  color: var(--foreground);
+}
+
+.bd-file-card {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.bd-file-card p {
+  margin: 0 0 0.5rem;
+}
+
+.bd-file-card-actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+/* The lift column and the effect rows: green above zero. */
+.bd-lift[data-sign^='+'] {
+  color: var(--bd-green-text);
+  font-weight: 600;
+}
+
+.bd-lift {
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-stat-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.625rem;
+}
+
+.bd-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+}
+
+.bd-stat-card[data-tone='error'] strong {
+  color: var(--destructive);
+}
+
+.bd-stat-label {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.bd-lift-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bd-lift-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem 4.5rem auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.375rem 0;
+  font-size: 0.8125rem;
+}
+
+.bd-lift-name {
+  display: flex;
+  flex-direction: column;
+}
+
+.bd-lift-row .bd-lift {
+  text-align: end;
+}
+
+.bd-lift-plot {
+  width: 100%;
+  height: 0.75rem;
+}
+
+.bd-lift-zero {
+  stroke: var(--muted-foreground);
+}
+
+.bd-lift-interval {
+  stroke: var(--bd-green);
+  stroke-width: 2;
+}
+
+.bd-lift-dot {
+  stroke: var(--bd-green-text);
+  stroke-width: 4;
+}
+
+.bd-inspector-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+.bd-stop-reason {
+  flex: 1 1 10rem;
+  width: auto;
+}
+
+.bd-stop-error {
+  flex-basis: 100%;
+}
+
+.bd-open-link {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.bd-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.bd-history li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.bd-mono-title .bd-page-toolbar-title {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+/* In the list of the inspector, the events grid runs from edge to edge after the query bar, as on the board. */
+.bd-list-inspector-content .bd-events-summary > .bd-card:first-child {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The grid names the list; the board has no card title over it. */
+.bd-list-inspector-content .bd-events-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The key of a row is the row name, not a green link, as on the boards. */
+.bd-events-summary .bd-grid a.bd-mono,
+.bd-list-inspector-content [aria-label='Experiments'] .bd-grid a.bd-mono {
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* WI-11: Issues, Releases and Replays to the boards */
+
+/* The link to the parent page before the title of the toolbar, such as "Issues /". */
+.bd-page-toolbar-crumb {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.bd-page-toolbar-crumb a {
+  color: inherit;
+}
+
+/* In the inspector, the code links box goes under the stack: the stack keeps the width. */
+.bd-list-inspector-pane .bd-issue-code {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The issue page: the meta line, the state form in one row, and the events from edge to edge. */
+.bd-issue-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem 0;
+}
+
+.bd-issue-meta {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.bd-issue-state {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+}
+
+.bd-issue-state form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+@media (width < 64rem) {
+  .bd-issue-state form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.bd-issue-head h2.bd-eyebrow {
+  margin: 0.5rem 0 0;
+}
+
+.bd-list-inspector-content > .bd-issue-events {
+  margin: 0.5rem 0 0;
+  border-width: 1px 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.bd-inspector-actions .bd-icon-button:disabled {
+  opacity: 0.4;
+}
+
+/* The top frame of an issue in the inspector, as on the board: the file, then the code lines. */
+.bd-top-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.bd-top-frame h3.bd-eyebrow {
+  margin: 0;
+}
+
+.bd-top-frame-code {
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  font-size: 0.75rem;
+  overflow-x: auto;
+}
+
+.bd-top-frame-code p {
+  margin: 0;
+}
+
+.bd-top-frame-lines {
+  margin: 0.375rem 0 0;
+  padding-left: 2.5rem;
+}
+
+.bd-top-frame-lines li {
+  white-space: pre;
+}
+
+.bd-top-frame-lines li[data-hit] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* The reason field of Resolve takes the full row of the actions. */
+.bd-issue-resolve {
+  flex-basis: 100%;
+}
+
+/* Replays: the filters under the toolbar, the list from edge to edge, the inspector parts. */
+.bd-replay-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.625rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.bd-list-inspector-content > .bd-replay-list {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.bd-signals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.bd-signal[data-tone] {
+  border-color: transparent;
+}
+
+.bd-signal[data-tone='error'] {
+  background: color-mix(in srgb, var(--destructive) 6%, var(--background));
+}
+
+.bd-signal[data-tone='warn'] {
+  background: color-mix(in srgb, var(--bd-amber) 6%, var(--background));
+}
+
+/* The first line in the body of the pane (the sub line of the header is in WI-10). */
+.bd-inspector-body > .bd-inspector-sub {
+  margin: 0 0 0.75rem;
+}
+
+.bd-page-loads,
+.bd-replay-linked ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.bd-page-loads li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.8125rem;
+}
+
+.bd-page-loads li > :last-child {
+  margin-left: auto;
+}
+
+.bd-replay-linked h3.bd-eyebrow {
+  margin: 1rem 0 0.5rem;
+}
+
+.bd-inspector-links .bd-button-primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* The replay page: the toolbar from edge to edge, the rest with a gutter. The split view fills
+   the height of Main, so Main keeps a small padding at the bottom only. */
+.bd-main:has(> .bd-replay-page) {
+  padding: 0 0 1rem;
+}
+
+.bd-replay-page > :not(.bd-page-toolbar) {
+  max-width: calc(100% - 2.5rem);
+  margin-inline: 1.25rem;
+}
+
+.bd-replay-page .bd-replay-facts {
+  margin-block: 0;
+}
+
+/* The tabs of the replay inspector wrap, so each tab stays in view. */
+.bd-inspector > .bd-inspector-tabs {
+  flex-wrap: wrap;
+}
+
+/* An error in the activity: red, as the error row of the board. */
+.bd-activity-error {
+  color: var(--destructive);
+  font-weight: 600;
+}
+
+/* Releases: the list from edge to edge, the files of a release, and the file picker. */
+.bd-list-inspector-content > .bd-release-list {
+  margin: 0;
+  border-width: 1px 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.bd-release-files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.bd-release-files li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.bd-file-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.bd-page-toolbar-actions .bd-button-primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* The text and the sections after the bars of a list with an inspector keep a gutter. */
+.bd-list-inspector-content > p,
+.bd-list-inspector-content > [role='alert'],
+.bd-list-inspector-content > .bd-release-code {
+  margin-inline: 1.25rem;
+}
+
+.bd-list-inspector-content > .bd-release-code {
+  margin-block: 1.5rem;
+}
+
+/* The signals of a session stay on one line in the cell. */
+.bd-signals {
+  flex-wrap: nowrap;
+}
+
+.bd-signal {
+  white-space: nowrap;
+}
+
+.bd-page-loads li {
+  flex-wrap: wrap;
+}
+
+.bd-page-loads li > a {
+  white-space: nowrap;
+}
+
+/* Play: a primary button, as on the board. */
+.bd-inspector-links .bd-button-primary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Console WI-5: the time by service of a trace in the inspector. */
+.bd-trace-services {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- WI-12: Traces, Code, Logs and Alerts to the boards (console workspace PRD) ---- */
+
+/* The search row under the toolbar: the search form, the chips and the toggles on one line. */
+.bd-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.625rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+
+.bd-filter-form {
+  display: flex;
+  flex: 1 1 18rem;
+  gap: 0.5rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.bd-filter-form > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The label and the hint stay for assistive technology. The board shows the field only. */
+.bd-filter-form label:not(:has(input)),
+.bd-filter-form [data-test-fw-hint] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.bd-filter-form input {
+  min-height: 2rem;
+  font-family: var(--bd-mono);
+  font-size: 0.78125rem;
+}
+
+.bd-filter-form button[type='submit'] {
+  min-height: 2rem;
+  padding-block: 0.25rem;
+}
+
+.bd-filter-note {
+  margin: 0;
+  padding: 0.375rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+}
+
+/* A list grid from edge to edge, with no card frame, as on the boards. */
+.bd-flush-grid {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.bd-list-heading {
+  margin: 0;
+  padding: 1rem 1.25rem 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.bd-page-note {
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+}
+
+/* The facets of the traces in a menu (the Keep list keeps them; the board puts them in a menu). */
+.bd-facets-menu {
+  position: relative;
+}
+
+.bd-facets-menu > summary {
+  list-style: none;
+}
+
+.bd-facets-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bd-facets-menu > summary::after {
+  content: '▾';
+  font-size: 0.625rem;
+}
+
+.bd-facets-menu[open] > .bd-facets {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  width: 15rem;
+  max-height: 24rem;
+  overflow: auto;
+  padding: 0.75rem 1rem 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--popover, var(--background));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
+
+.bd-traces-histogram {
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.bd-traces-histogram .bd-histogram-plot {
+  height: 3.25rem;
+}
+
+.bd-traces-models h2 {
+  margin: 0;
+  padding: 1rem 1.25rem 0.5rem;
+  font-size: 0.9375rem;
+}
+
+/* The AI models grid runs from edge to edge, so no column is cut off beside the inspector. */
+.bd-traces-models > .bd-card {
+  margin: 0;
+  border-width: 1px 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The inspector parts of the boards: the sub line, the section heads and the meters. */
+h3.bd-sechead {
+  margin: 1rem 0 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.bd-service-meters {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.bd-service-meters li {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.bd-service-meter-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bd-meter {
+  display: block;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.bd-meter > span {
+  display: block;
+  height: 100%;
+}
+
+.bd-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A primary action: a filled green button, as "Open the trace" and "New rule" on the boards. */
+.bd-page-toolbar-actions .bd-button-link[data-primary],
+.bd-inspector-actions .bd-button-link[data-primary] {
+  border-color: var(--bd-green);
+  background: var(--bd-green);
+  color: var(--primary-foreground);
+}
+
+/* The badges of the inspector header for an error and a warning. */
+.bd-inspector-title-row .bd-pill[data-tone='error'] {
+  background: color-mix(in srgb, var(--destructive) 6%, var(--background));
+  color: var(--destructive);
+}
+
+.bd-inspector-title-row .bd-pill[data-tone='warn'] {
+  background: color-mix(in srgb, var(--bd-amber) 6%, var(--background));
+  color: var(--bd-amber-text);
+}
+
+/* The issue of a line, as the red box of the board. */
+.bd-issue-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--destructive);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--destructive) 6%, var(--background));
+  font-size: 0.8125rem;
+}
+
+/* The log record as JSON, and its links. */
+.bd-json-block {
+  overflow-x: auto;
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  font-family: var(--bd-mono);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  white-space: pre;
+}
+
+.bd-linked {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.bd-linked a,
+.bd-issue-box a {
+  color: var(--bd-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bd-outline-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.bd-log-message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bd-rule-name a {
+  font-weight: 600;
+}
+
+/* The trace page: the view and the logs at the left, and the span panel as the inspector column. */
+.bd-main:has(.bd-trace-page) {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0;
+}
+
+.bd-trace-page:has(> .bd-trace-workspace) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.bd-trace-workspace {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+}
+
+.bd-trace-col {
+  min-width: 0;
+  border-right: 1px solid var(--border);
+}
+
+.bd-trace-workspace > .bd-span-panel {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow: auto;
+}
+
+.bd-trace-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.bd-trace-crumb {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bd-trace-bar .bd-trace-head {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.bd-trace-bar .bd-trace-title h1 {
+  font-size: 0.875rem;
+}
+
+.bd-trace-bar .bd-trace-facts {
+  gap: 0.125rem 0.75rem;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.bd-trace-bar .bd-segmented {
+  margin-left: auto;
+}
+
+.bd-trace-col > .bd-trace-tools {
+  padding: 0.5rem 1.25rem;
+}
+
+.bd-trace-col > .bd-trace-tools .bd-trace-find {
+  flex: 1 1 16rem;
+  width: auto;
+}
+
+.bd-trace-col > .bd-legend {
+  padding-inline: 1.25rem;
+}
+
+.bd-trace-view > .bd-waterfall {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.bd-trace-logs {
+  padding: 1rem 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.bd-trace-logs h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.bd-trace-page > [data-test-no-trace] {
+  padding: 1rem 1.25rem;
+}
+
+@media (width < 64rem) {
+  .bd-trace-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bd-trace-col {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .bd-trace-workspace > .bd-span-panel {
+    position: static;
+    max-height: none;
+  }
+}
+
+/* WI-14: TRUST to the boards (A-T1 Privacy … A-T5 Access of the console workspace canvas). */
+
+/* A list table of the boards: small caps heads, a line under each row, the selected row tinted. */
+.bd-trust-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.bd-trust-table th[scope='col'] {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.bd-trust-table th[scope='row'],
+.bd-trust-table td {
+  padding: 0.5625rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.bd-trust-table th[scope='row'] a,
+.bd-trust-table td a {
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.bd-trust-table tr[data-selected] > * {
+  background: color-mix(in srgb, var(--bd-green) 6%, var(--background));
+}
+
+.bd-trust-table tr[data-selected] > :first-child {
+  box-shadow: inset 3px 0 0 var(--bd-green);
+}
+
+/* A soft badge with a dot, as `.pill` of the boards. */
+.bd-trust-tag {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bd-trust-tag::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: currentColor;
+  content: '';
+}
+
+.bd-trust-tag[data-tone='on'] {
+  background: color-mix(in srgb, var(--bd-green) 12%, var(--background));
+  color: var(--bd-green-text);
+}
+
+.bd-trust-tag[data-tone='roll'] {
+  background: color-mix(in srgb, var(--bd-blue) 12%, var(--background));
+  color: var(--bd-blue-text);
+}
+
+.bd-trust-tag[data-tone='error'] {
+  background: color-mix(in srgb, var(--destructive) 10%, var(--background));
+  color: var(--destructive);
+}
+
+.bd-trust-small {
+  font-size: 0.75rem;
+}
+
+.bd-trust-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bd-trust-sec p {
+  margin: 0;
+}
+
+.bd-trust-sechead {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.bd-trust-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+
+.bd-trust-box p {
+  margin: 0;
+}
+
+.bd-trust-soft {
+  border-color: transparent;
+  background: var(--muted);
+}
+
+.bd-trust-alert {
+  border-color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 6%, var(--background));
+}
+
+.bd-trust-callout {
+  border-color: var(--bd-amber);
+  background: color-mix(in srgb, var(--bd-amber) 6%, var(--background));
+}
+
+.bd-trust-rule {
+  padding: 0.625rem 0.75rem;
+  border-radius: 8px;
+  background: var(--muted);
+  font-family: var(--bd-mono);
+  font-size: 0.78125rem;
+  white-space: pre-wrap;
+}
+
+/* Access: the query and the tenant field in one bar. */
+.bd-access-filters {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding-inline-end: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.bd-access-filters .bd-query-bar {
+  flex: 1;
+  border-bottom: 0;
+}
+
+.bd-access-tenant {
+  font-size: 0.8125rem;
+}
+
+.bd-access-filters .bd-access-tenant-input {
+  flex: 0 0 10rem;
+  font-family: inherit;
+}
+
+.bd-access-effective {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.bd-access-grant {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.bd-access-grant > .bd-muted {
+  flex: 1;
+}
+
+.bd-access-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.bd-trust-box.bd-access-form {
+  margin-top: 0;
+}
+
+.bd-access-form select {
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: inherit;
+}
+
+/* Audit log: the chain check under the list, and the diff of an entry. */
+.bd-trust-chain {
+  margin: 0.75rem 1.25rem;
+}
+
+.bd-trust-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.bd-trust-inspector > p {
+  margin: 0;
+}
+
+.bd-trust-diff {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: var(--bd-mono);
+  font-size: 0.78125rem;
+}
+
+.bd-trust-diff > div {
+  padding: 0.1875rem 0.75rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.bd-trust-diff-head {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.bd-trust-diff-line[data-sign='-'] {
+  background: color-mix(in srgb, var(--destructive) 6%, var(--background));
+}
+
+.bd-trust-diff-line[data-sign='+'] {
+  background: color-mix(in srgb, var(--bd-green) 6%, var(--background));
+}
+
+/* Consent: the form at the left, the preview of the banner at the right, as on the board. */
+.bd-main > .bd-consent {
+  display: grid;
+  grid-template-columns: minmax(0, 45rem) minmax(18rem, 24rem);
+  gap: 1.5rem;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.bd-consent-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+
+.bd-consent-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: calc(100dvh - 6rem);
+  padding: 1rem;
+  border-inline-start: 1px solid var(--border);
+}
+
+.bd-consent-preview h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.bd-consent-preview > p {
+  margin: 0;
+}
+
+.bd-consent-stage {
+  display: grid;
+  aspect-ratio: 4 / 3;
+  align-items: end;
+  padding: 0.875rem;
+  border-radius: 10px;
+  background: #0f1419;
+}
+
+/* The banner shows as on a light site, in both themes of the console. */
+.bd-consent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem;
+  border-radius: 10px;
+  background: #fff;
+  color: #1a1f36;
+  font-size: 0.78125rem;
+}
+
+.bd-consent-card p {
+  margin: 0;
+}
+
+.bd-consent-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.bd-consent-buttons span {
+  padding: 0.375rem 0.625rem;
+  border: 1px solid #d5dbe1;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.bd-consent-buttons .bd-consent-accept {
+  border-color: #15803d;
+  background: #15803d;
+  color: #fff;
+}
+
+/* Data requests: the forms in the inspector, and the red delete button of the board. */
+.bd-trust-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bd-trust-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.bd-trust-danger,
+.bd-trust-danger:hover {
+  /* One red for both themes: white text on it has a contrast of 6.5. */
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+}
+
+/* Privacy: the rule list, the summary cards and the form, as on the board. */
+.bd-privacy-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem 1.25rem;
+}
+
+.bd-redact-head {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.bd-trust-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bd-trust-box-head h2 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* The TRUST forms: the submit button at the start, as on the boards; the rules fill the width. */
+.bd-privacy-form .fw-button[type='submit'],
+.bd-consent-form .fw-button[type='submit'],
+.bd-trust-box.bd-access-form button[type='submit'] {
+  align-self: flex-start;
+  justify-self: start;
+  width: auto;
+}
+
+.bd-privacy-form .bd-redact-rules,
+.bd-privacy-form .bd-rules {
+  width: 100%;
+}
+
+.bd-trust-box .bd-kv {
+  grid-template-columns: 9rem minmax(0, 1fr);
+  font-family: inherit;
+  font-size: 0.8125rem;
+}
+
+.bd-trust-box-head .bd-link-button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bd-green-text);
+  font-size: 0.75rem;
+  text-decoration: underline;
+}
+
+.bd-access-effective [data-test-effective] {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* WI-7: suspect change and approval health to the boards */
+.bd-callout[data-tone='danger'] {
+  border-color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 6%, var(--background));
+}
+
+.bd-suspect-title {
+  margin: 0;
+  color: var(--bd-amber-text);
+}
+
+.bd-suspect-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.bd-suspect-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.bd-suspect-row > :last-child {
+  white-space: nowrap;
+}
+
+.bd-related-issue {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.bd-related-issue p {
+  margin: 0;
+}
+
+.bd-related-link {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+}
+
+/* WI-8: the tools of FR-9 (A-R3-Segments, A-T1-Privacy, A-O7-Logs) */
+.bd-segment-test,
+.bd-redact-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+
+.bd-segment-test .bd-eyebrow,
+.bd-redact-sample .bd-eyebrow,
+.bd-segment-test p,
+.bd-redact-sample p {
+  margin: 0;
+}
+
+.bd-segment-test-results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bd-segment-test-results:empty {
+  display: none;
+}
+
+.bd-redact-sample textarea {
+  width: 100%;
+  resize: vertical;
+  background: var(--background);
+}
+
+.bd-redact-sample-result {
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius);
+  background: var(--background);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.bd-tail-state {
+  font-size: 0.78125rem;
+}
+
+/* Console polish: board style */
+
+/* The heads of each Lattice grid, as the tables of the boards (and `.bd-card .jn-table-head`). */
+.bd-grid .lt-header-label {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The issue of a row is the row name, not a green link, as on the Issues board. */
+[aria-label='Issues'] .bd-grid a {
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/*
+ * The heading of the trace beside the replay keeps the width of its text. The inspector title rule
+ * gives it `flex: 1` (a basis of 0), so the long trace id took the line and "Trace" broke after
+ * each letter. The id takes the rest of the line and ends with an ellipsis.
+ */
+.bd-trace-panel-head .bd-inspector-title {
+  flex: none;
+}
+
+.bd-trace-panel-id {
+  flex: 1 1 0;
+}
+
+/* WI-1 (console API data): Exposures 24 h and the hour chart */
+
+/* One bar for each hour, the error part in red, and a dashed amber line for each change. */
+.bd-hour-bars {
+  margin-block: 0.5rem;
+}
+
+.bd-hour-bars-plot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 72px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bd-hour-bar {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 1px;
+  border-radius: 2px 2px 0 0;
+  background: var(--bd-green);
+}
+
+.bd-hour-bar-error {
+  border-radius: 2px 2px 0 0;
+  background: var(--destructive);
+}
+
+.bd-hour-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--bd-amber);
+  padding-left: 3px;
+  color: var(--bd-amber-text);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.bd-hour-marker[data-side='end'] {
+  border-right: 1px dashed var(--bd-amber);
+  border-left: 0;
+  padding-right: 3px;
+  padding-left: 0;
+  transform: translateX(-100%);
+}
+
+.bd-hour-bars-note {
+  font-size: 0.75rem;
+}
+
+/* WI-3 (console API data): Traces per hour, above the duration histogram */
+
+.bd-traces-hours {
+  padding: 0.75rem 1.25rem 0;
+}
+
+.bd-traces-hours .bd-hour-bars {
+  margin-block: 0;
+}
+
+.bd-traces-hours .bd-hour-bars-plot {
+  height: 3rem;
 }
 
 /* ---- The Migrations pages ---- */

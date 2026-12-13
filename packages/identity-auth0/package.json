@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/identity-auth0",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Auth0 identity for Benchdog Authz: the Auth0 claim mapper (roles, permissions, Organizations, M2M) and readers for the Auth0 libraries.",
   "keywords": [
     "authorization",
