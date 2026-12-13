@@ -539,7 +539,7 @@ BENCHDOG_TEST_POSTGRES_URL=postgresql://... uv run pytest
 ```
 
 The engine tests run the sync triggers on PostgreSQL, SQLite and MySQL. SQLite needs no server.
-The MySQL tests need `BENCHDOG_TEST_MYSQL_URL=mysql://...` and the `mysqlclient` package.
+The MySQL tests need `BENCHDOG_TEST_MYSQL_URL=mysql://...` and the `mysqlclient` package or PyMySQL. PyMySQL is in the dev group.
 `tests/fixtures/compile` has the files that `benchdog migrate compile` wrote for the SQLite and
 MySQL plans. Do not edit them. Run the compiler again with the `plan.yaml` of each directory.
 

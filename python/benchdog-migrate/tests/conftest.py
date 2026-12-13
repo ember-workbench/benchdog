@@ -4,10 +4,11 @@ The runtime tests need a PostgreSQL database: BENCHDOG_TEST_POSTGRES_URL. They r
 that the compiler wrote (spec/vectors/migrate/compile), so they test the compiler output too.
 
 The engine tests also use SQLite, which needs no server, and MySQL: BENCHDOG_TEST_MYSQL_URL.
-MySQL needs the `mysqlclient` package.
+MySQL needs the `mysqlclient` package or PyMySQL. PyMySQL is in the dev group.
 """
 
 import atexit
+import importlib.util
 import os
 import shutil
 import sys
@@ -102,6 +103,10 @@ def databases(root: Path) -> dict[str, Any]:
         options = {"OPTIONS": {"options": f"-c search_path={SCHEMA}"}}
         found["default"] = {**server("django.db.backends.postgresql", URL), **options}
     if MYSQL_URL:
+        if importlib.util.find_spec("MySQLdb") is None:
+            import pymysql
+
+            pymysql.install_as_MySQLdb()
         found["mysql"] = server("django.db.backends.mysql", MYSQL_URL)
     return found
 
