@@ -1,5 +1,17 @@
 # @benchdog-ts/authz
 
+## 0.9.0
+
+### Minor Changes
+
+- 0bf046c: Add `githubOrgRoles`: map a verified GitHub login to a role from the teams of a GitHub
+  organization. It uses the org membership and the team memberships, caches each login for 5
+  minutes or less, ignores pending invitations, and throws when GitHub fails.
+
+### Patch Changes
+
+- @benchdog-ts/core@0.9.0
+
 ## 0.8.0
 
 ### Patch Changes
