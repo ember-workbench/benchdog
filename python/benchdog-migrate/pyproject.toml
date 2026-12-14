@@ -20,8 +20,8 @@ benchdog-migrate = "benchdog_migrate.sqlalchemy.cli:main"
 
 [project.urls]
 Homepage = "https://ember-workbench.dev/benchdog/"
-Source = "https://github.com/joegaudet/benchdog/tree/main/python/benchdog-migrate"
-Issues = "https://github.com/joegaudet/benchdog/issues"
+Source = "https://github.com/ember-workbench/benchdog/tree/main/python/benchdog-migrate"
+Issues = "https://github.com/ember-workbench/benchdog/issues"
 
 [build-system]
 requires = ["hatchling>=1.27"]

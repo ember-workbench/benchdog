@@ -21,7 +21,7 @@ const WIDE = typeof matchMedia === 'function' && matchMedia('(min-width: 861px)'
       <GuidePalette />
       <a href={{SITE}}>Home</a>
       <a href="{{SITE}}demo/">Demo</a>
-      <a href="https://github.com/joegaudet/benchdog">GitHub</a>
+      <a href="https://github.com/ember-workbench/benchdog">GitHub</a>
     </nav>
   </header>
 

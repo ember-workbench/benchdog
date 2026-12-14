@@ -14,8 +14,8 @@ Gem::Specification.new do |spec|
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.3"
 
-  spec.metadata["source_code_uri"] = "https://github.com/joegaudet/benchdog/tree/main/ruby/benchdog-otel"
-  spec.metadata["bug_tracker_uri"] = "https://github.com/joegaudet/benchdog/issues"
+  spec.metadata["source_code_uri"] = "https://github.com/ember-workbench/benchdog/tree/main/ruby/benchdog-otel"
+  spec.metadata["bug_tracker_uri"] = "https://github.com/ember-workbench/benchdog/issues"
   spec.metadata["rubygems_mfa_required"] = "true"
 
   spec.files = Dir["lib/**/*.rb", "sig/**/*.rbs", "LICENSE", "README.md"]
