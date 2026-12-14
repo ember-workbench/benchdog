@@ -1,7 +1,7 @@
 {
   "tool": "benchdog",
   "name": "Benchdog",
-  "repo": "https://github.com/joegaudet/benchdog",
+  "repo": "https://github.com/ember-workbench/benchdog",
   "branch": "main",
   "accent": [
     "#15803d",

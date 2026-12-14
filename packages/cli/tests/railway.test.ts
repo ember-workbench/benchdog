@@ -190,7 +190,7 @@ it('makes a new password of 32 bytes when $CLICKHOUSE_PASSWORD is not set', asyn
 
 it('builds the Collector from the Dockerfile of the repo, with the image of docker compose', async () => {
   const args = ['--domain', 'otel.shop.example']
-  await command.field('collector', 'repo', args).should.equal('joegaudet/benchdog')
+  await command.field('collector', 'repo', args).should.equal('ember-workbench/benchdog')
   await command
     .field('collector', 'repo', ['--repo', 'shop/benchdog'])
     .should.equal('shop/benchdog')

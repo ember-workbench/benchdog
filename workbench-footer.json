@@ -4,8 +4,8 @@
   "links": [
     ["Guide", "guide/"],
     ["Stories", "stories/"],
-    ["GitHub", "https://github.com/joegaudet/benchdog"],
-    ["Contributing", "https://github.com/joegaudet/benchdog/blob/main/CONTRIBUTING.md"]
+    ["GitHub", "https://github.com/ember-workbench/benchdog"],
+    ["Contributing", "https://github.com/ember-workbench/benchdog/blob/main/CONTRIBUTING.md"]
   ],
   "targets": [
     { "type": "html", "root": "docs/site", "pages": ["index.html"] },

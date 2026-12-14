@@ -49,7 +49,7 @@ Railway cannot mount a config file, so the Collector reads its config from the v
 ## The Collector source
 
 Railway builds the Collector from the default branch of `--repo`. The default is
-`joegaudet/benchdog`. To build from your fork, use `--repo <owner>/<name>`.
+`ember-workbench/benchdog`. To build from your fork, use `--repo <owner>/<name>`.
 
 The Railyard spec has no field for a branch, so Railway can build the Collector again after
 each push to the default branch. To stop this, open the service settings of `collector` in
