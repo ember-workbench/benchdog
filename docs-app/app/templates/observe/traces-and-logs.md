@@ -57,6 +57,9 @@ attributes. See [Code links](code-links.md).
 
 The Logs page finds the log records by text in any letter case. It also reads the fields
 `trace:<id>`, `span:<id>` and `code:<file>[:<line>]`. A log with a trace id links to its trace.
+Put a word of 4 or more characters in the text. Use only the letters A to Z and the digits 0 to
+9 in the word. The index of the log body then finds the records fast. A text with no such word
+reads all the records of the range.
 Add the trace ids to your logs with `traceFields` (Node), `log_tag` (Ruby) or `TraceFilter`
 (Python).
 

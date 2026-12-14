@@ -44,6 +44,16 @@ class ClickHouseSchemaHarness extends ComponentHarness {
     return rows.map(r => r.name)
   }
 
+  /** The skip indexes of a table, as `<name> <type>`. */
+  async indexes(table: string): Promise<string[]> {
+    const rows = await this.client.query<{ name: string; type: string }>(
+      `SELECT name, type FROM system.data_skipping_indices
+       WHERE database = {db:String} AND table = {table:String} ORDER BY name`,
+      { db: this.client.database, table },
+    )
+    return rows.map(r => `${r.name} ${r.type}`)
+  }
+
   /** The TTL clause of a table. */
   async ttl(table: string): Promise<string> {
     const [row] = await this.client.query<{ statement: string }>(
@@ -133,6 +143,12 @@ describe('migrate', () => {
         'otel_traces_trace_id_ts',
         'otel_traces_trace_id_ts_mv',
       ])
+  })
+
+  it('replaces the token bloom filter of the log body with a text index (schema 008)', async () => {
+    await schema.migrate().should.equal('ok')
+    await schema.indexes('otel_logs').should.include('idx_body_text text')
+    await schema.indexes('otel_logs').should.not.include('idx_lower_body tokenbf_v1')
   })
 
   it('computes the code columns of spans and log records (schema 007)', async () => {
@@ -351,5 +367,98 @@ describe('the replay list at scale (NFR-5)', () => {
     await scale.slowestWithErrorsMs().should.be.below(501)
     await scale.columnsRead().should.not.include('Body')
     await scale.columnsRead().should.not.include('LogAttributes')
+  }, 120_000)
+})
+
+/**
+ * The log search at scale: 200,000 log records of one day, and 3 records with the words of the
+ * search, the oldest ones. The text index on the body (schema 008) finds their granules. One of
+ * the 3 has a Kelvin sign (U+212A) for the K of TOKEN: a search in any letter case finds it.
+ */
+class LogSearchScaleHarness extends ComponentHarness {
+  static create(database: string): LogSearchScaleHarness {
+    const harness = new LogSearchScaleHarness({ driver: 'none' })
+    harness.client = new ClickHouseClient({ url: url!, database })
+    harness.store = new ClickHouseObserveStore({ url: url!, database })
+    return harness
+  }
+
+  client!: ClickHouseClient
+  store!: ClickHouseObserveStore
+
+  /** Writes the log records with SQL, not through the Collector. */
+  async seed(): Promise<number> {
+    await migrate(this.client)
+    await this.client.exec(
+      `INSERT INTO ${this.client.database}.otel_logs (Timestamp, SeverityText, ServiceName, Body, ResourceAttributes)
+       SELECT now64(9) - toIntervalMillisecond(number * 400),
+              'INFO',
+              'shop',
+              if(number >= 199997,
+                 concat('Payment failed for order ', toString(number), ' (Stripe: card_declined, expired ',
+                        if(number = 199999, 'TO\u212AEN', 'TOKEN'), ')'),
+                 concat('GET /api/orders/', toString(number % 10000), ' status=200 user=u',
+                        toString(cityHash64(number) % 100000), ' took ', toString(number % 900), 'ms')),
+              map('deployment.environment.name', 'scale')
+       FROM numbers(200000)`,
+    )
+    const [row] = await this.client.query<{ n: string }>(
+      `SELECT count() AS n FROM ${this.client.database}.otel_logs`,
+    )
+    return Number(row?.n ?? 0)
+  }
+
+  /** The number of log records that a search of the last day finds. */
+  async search(q: string): Promise<number> {
+    const logs = await this.store.logs('scale', {
+      from: new Date(Date.now() - 86_400_000).toISOString(),
+      to: new Date(Date.now() + 1000).toISOString(),
+      q,
+      limit: 50,
+    })
+    return logs.length
+  }
+
+  /** The rows that the last log search read, from the query log. */
+  async rowsRead(): Promise<number> {
+    await this.client.exec('SYSTEM FLUSH LOGS')
+    const [row] = await this.client.query<{ n: string }>(
+      `SELECT read_rows AS n FROM system.query_log
+       WHERE type = 'QueryFinish' AND has(databases, {db:String})
+         AND query LIKE '%otel_logs%' AND query LIKE '%ORDER BY Timestamp DESC%'
+       ORDER BY event_time_microseconds DESC
+       LIMIT 1`,
+      { db: this.client.database },
+    )
+    return Number(row?.n ?? 0)
+  }
+
+  async drop(): Promise<void> {
+    await this.client.exec(`DROP DATABASE IF EXISTS ${this.client.database}`)
+  }
+}
+Harness({ host: testId('benchdog-log-search-scale') as Selector })(
+  LogSearchScaleHarness as abstract new (
+    env: EnvConfig,
+    parentScope?: readonly Selector[],
+  ) => unknown,
+  undefined as never,
+)
+
+describe('the log search at scale', () => {
+  const scale = LogSearchScaleHarness.create(`bd_log_scale_${Date.now().toString(36)}`)
+  afterAll(() => scale.drop())
+
+  it('reads only the granules with the words of the search', async () => {
+    await scale.seed().should.equal(200_000)
+    await scale.search('STRIPE: Card_Declined').should.equal(3)
+    await scale.rowsRead().should.be.below(25_000)
+    await scale.search('expired token').should.equal(3)
+    await scale.rowsRead().should.be.below(25_000)
+    // 9 words of 4 or more characters: the search keeps the 8 longest as index filters.
+    await scale
+      .search('Payment failed for order 199997 (Stripe: card_declined, expired TOKEN)')
+      .should.equal(1)
+    await scale.rowsRead().should.be.below(25_000)
   }, 120_000)
 })

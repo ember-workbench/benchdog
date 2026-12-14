@@ -71,5 +71,29 @@
   "up": {
     "title": "Ember Workbench",
     "url": "https://ember-workbench.dev/knowledge-base/"
+  },
+  "artifacts": {
+    "polish/claude-zealous-edison-84zshw": {
+      "title": "claude/zealous-edison-84zshw",
+      "branch": "claude/zealous-edison-84zshw",
+      "pr": 164,
+      "state": "open",
+      "parent": "adr/0001-log-search-text-index",
+      "parentFrom": "flag",
+      "rungs": [
+        {
+          "round": 1,
+          "date": "2026-12-12",
+          "author": "Claude (agent)",
+          "url": "https://claude.ai/artifact/UbUD7tm27oEUVriRU1WSoa",
+          "head": "b48318a",
+          "health": [
+            83,
+            83
+          ],
+          "open": {}
+        }
+      ]
+    }
   }
 }

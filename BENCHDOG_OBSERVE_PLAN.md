@@ -548,6 +548,27 @@ Done in `feature/joe/observe-28-traces` (2026-12-03):
   keeps. Upgrade if users ask.
 - shortcut: the trace and log pages search the last 7 days. Upgrade with a range picker.
 
+Log search index, done in `claude/zealous-edison-84zshw` (2026-12-12), after a question to Joe
+([ADR-0001](docs/adr/0001-log-search-text-index/index.html)):
+
+- The log search read all the rows of its range: `positionCaseInsensitiveUTF8` cannot use the
+  token bloom filter on `lower(Body)`. Joe chose a ClickHouse text index over OpenSearch, so
+  ClickHouse stays the only Observe store.
+- Schema 008 replaces `idx_lower_body` with `idx_body_text`, a text index on `lowerUTF8(Body)`
+  with the `splitByNonAlpha` tokenizer. It needs ClickHouse 26.2 or later.
+- `logs()` matches `position(lowerUTF8(Body), lowerUTF8(q)) > 0`, as `toLowerCase` in the memory
+  store. For the 8 longest runs of 4 or more ASCII letters and digits of `q`, it adds
+  `lowerUTF8(Body) LIKE '%<run>%'`. The index serves these filters. With a filter for each run, a
+  text of 3,000 words failed: ClickHouse refused the request (too many HTTP parameters).
+- With 5,000,000 records, a search for a rare word reads 49,152 rows in 9 ms. Before, it read all
+  the rows in 91 ms. A common word costs 3 to 5 ms more. A text with no run of 4 reads all the
+  rows, and is 15% slower.
+- The ClickHouse search did not match a letter with a lower case of another length (the Kelvin
+  sign). Now it finds the same records as the memory store.
+- shortcut: the parts on disk get the index when they merge, and the 14-day TTL drops the rest.
+  Upgrade: the self-host guide gives the `MATERIALIZE INDEX` command that indexes them now.
+- Risk: the index was 58 MiB for 117 MiB of synthetic log data. Measure it on real logs.
+
 ### Phase 29: Session replay
 
 - rrweb, lazy-loaded, with mask-all and the unmask allowlist.
