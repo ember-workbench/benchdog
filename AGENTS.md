@@ -17,6 +17,10 @@ truth for evaluation. The TypeScript, Ruby and Python cores must pass the same v
 `spec/vectors/`. A change to the spec needs a change to `spec/VERSION`, the vectors and each
 core in the same PR.
 
+## Skillsaw
+
+When working in this repository, use the Skillsaw skills that apply to your task.
+
 ## Plans and decisions
 
 The plan and the specification are skillsaw pages: one HTML file for each, and the HTML is the

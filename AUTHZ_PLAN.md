@@ -409,8 +409,8 @@ so all context must be in the repo.
 
 **Rules for the remote session**
 
-- Read `CLAUDE.md`, `CONTRIBUTING.md`, `docs/prd/2026-12-01-benchdog-plan/index.html` and this file first.
-- The token push command in `CLAUDE.md` is for Joe's machine only. In the cloud, push with the
+- Read `AGENTS.md`, `CONTRIBUTING.md`, `docs/prd/2026-12-01-benchdog-plan/index.html` and this file first.
+- The token push command in `AGENTS.md` is for Joe's machine only. In the cloud, push with the
   GitHub access of the session.
 - One phase is one draft PR, stacked on the PR before it. Branch names:
   `feature/joe/authz-a<N>-<slug>`.
