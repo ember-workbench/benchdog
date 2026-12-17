@@ -97,7 +97,7 @@ async function fetchJob(context: Context, jobId: string): Promise<JobInfo | unde
 
 /**
  * Reads a job that the relay can settle. It returns undefined after it released a job that is
- * missing, open or aborted.
+ * missing, open or aborted. A job that is open after the wait is read.
  */
 async function loadJob(
   context: Context,
@@ -111,11 +111,15 @@ async function loadJob(
   }
   const operation = String(job.operation ?? 'unknown')
   // An open job did not start. The relay cannot know if the upload got to the org.
-  if (job.state === 'Open') await client.abortIngestJob(ref.id)
-  else if (!TERMINAL_STATES.includes(job.state)) {
+  if (job.state === 'Open') {
+    await client.abortIngestJob(ref.id)
+    await release(context, ref, { state: 'Aborted', operation })
+    return undefined
+  }
+  if (!TERMINAL_STATES.includes(job.state)) {
     job = await client.waitForIngestJob(ref.id, context.options)
   }
-  if (job.state === 'Open' || job.state === 'Aborted') {
+  if (job.state === 'Aborted') {
     await release(context, ref, { state: 'Aborted', operation })
     return undefined
   }
@@ -222,7 +226,7 @@ function countCodes(errors: ReadonlyMap<string, string>): Record<string, number>
 async function writeMarks(
   context: Context,
   jobId: string,
-  input: { parts: Parts; jobRow: unknown[] },
+  input: { parts: Parts; counts: unknown[] },
 ): Promise<void> {
   const { db } = context
   const { done, failed, left } = input.parts
@@ -243,7 +247,7 @@ async function writeMarks(
     await db.exec(
       `UPDATE ${JOBS_TABLE} SET state = ?, processed = ?, failed = ?, errors = ?, finished_at = ?
        WHERE job_id = ?`,
-      [...input.jobRow, jobId],
+      [...input.counts, timeText(context.options.now), jobId],
     )
   })
 }
@@ -273,14 +277,14 @@ export async function settle(
     knownIds,
   })
   const parts = partitionRows(rows, job, outcome)
-  const jobRow = [
+  // `finished_at` is read inside `writeMarks`, after the rows: the clock gives `done_at` first.
+  const counts = [
     job.state,
     Number(job.numberRecordsProcessed ?? successes.length + failures.length),
     Number(job.numberRecordsFailed ?? failures.length),
     JSON.stringify(countCodes(outcome.errors)),
-    timeText(context.options.now),
   ]
-  await writeMarks(context, jobId, { parts, jobRow })
+  await writeMarks(context, jobId, { parts, counts })
   const { result } = context
   result.done += parts.done.length
   result.failed += parts.failed.length

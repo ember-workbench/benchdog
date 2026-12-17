@@ -5,7 +5,7 @@ functions."""
 import hashlib
 import hmac
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Any, Final
 from urllib.parse import quote, urlsplit
@@ -69,18 +69,34 @@ def _enum_ok(schema: dict[str, Any], value: Any) -> bool:
     return "enum" not in schema or any(_json_equal(item, value) for item in schema["enum"])
 
 
-def _check_object(
+_Child = tuple[dict[str, Any], Any, str]
+
+
+def _object_children(
     schema: dict[str, Any], value: dict[str, Any], path: str, errors: _Errors
-) -> None:
+) -> Iterator[_Child]:
     for key in schema.get("required", []):
         if key not in value:
             errors.append({"path": _pointer(path, key), "code": "REQUIRED"})
     properties = schema.get("properties", {})
     for key, v in value.items():
         if key in properties:
-            _check_value(properties[key], v, _pointer(path, key), errors)
+            yield properties[key], v, _pointer(path, key)
         elif schema.get("additionalProperties") is False:
             errors.append({"path": _pointer(path, key), "code": "ADDITIONAL"})
+
+
+def _children(schema: dict[str, Any], value: Any, path: str, errors: _Errors) -> Iterator[_Child]:
+    """The schema, the value and the path of each part of ``value`` that is checked next.
+
+    It adds the errors of an object (``REQUIRED``, ``ADDITIONAL``) as it goes. It does not
+    call ``_check_value``: a level of the value costs one stack frame.
+    """
+    if isinstance(value, dict):
+        yield from _object_children(schema, value, path, errors)
+    if isinstance(value, list) and "items" in schema:
+        for i, v in enumerate(value):
+            yield schema["items"], v, _pointer(path, i)
 
 
 def _check_value(schema: dict[str, Any], value: Any, path: str, errors: _Errors) -> None:
@@ -90,11 +106,8 @@ def _check_value(schema: dict[str, Any], value: Any, path: str, errors: _Errors)
     if not _enum_ok(schema, value):
         errors.append({"path": path, "code": "ENUM"})
         return
-    if isinstance(value, dict):
-        _check_object(schema, value, path, errors)
-    if isinstance(value, list) and "items" in schema:
-        for i, v in enumerate(value):
-            _check_value(schema["items"], v, _pointer(path, i), errors)
+    for child, v, child_path in _children(schema, value, path, errors):
+        _check_value(child, v, child_path, errors)
 
 
 def validate_event(file: dict[str, Any], name: str, properties: Any) -> dict[str, Any]:
@@ -203,8 +216,8 @@ def _value_patterns(rule: dict[str, Any]) -> list[tuple[re.Pattern[str], bool]]:
     return [(p, n == "card") for n, p in _DETECTORS.items() if n in rule["detect"]]
 
 
-def _key_matches(key: str, entries: list[str]) -> bool:
-    lower = _ascii_lower(key)
+def _key_matches(lower: str, entries: list[str]) -> bool:
+    """``lower`` is a key in lower case."""
     for k in entries:
         entry = _ascii_lower(k)
         if lower == entry or lower.endswith(f".{entry}"):
@@ -225,8 +238,9 @@ class _Redactor:
         return _replace(rule, self.salt, text)
 
     def key_rule(self, key: str) -> dict[str, Any] | None:
+        lower = _ascii_lower(key)  # Read for each key, also when there is no key rule.
         for r in self.key_rules:
-            if _key_matches(key, r["keys"]):
+            if _key_matches(lower, r["keys"]):
                 return r
         return None
 
