@@ -2,6 +2,7 @@ import type { Plan, TargetColumn } from '../types.js'
 import { LEDGER_TABLES } from './ledger.js'
 import type { LedgerColumn } from './ledger.js'
 import type { MigrationRef } from './manifest.js'
+import type { MigrationInput } from './migration-input.js'
 import { linkOf } from './statements-two.js'
 import type { TriggerSql } from './triggers.js'
 
@@ -145,20 +146,9 @@ ${columns.join('\n')}
 const executes = (statements: readonly string[], indent: string): string =>
   statements.map(sql => `${indent}execute <<~'SQL'\n${indent}  ${sql}\n${indent}SQL`).join('\n')
 
-/**
- * The pre-deploy migration: it adds the target columns of a same-table plan, and the sync
- * triggers when the plan has them.
- */
-export function railsExpandMigration(
-  plan: Plan,
-  hash: string,
-  options: RailsOptions,
-  previous: MigrationRef | null,
-  triggers: TriggerSql | null = null,
-): { ref: MigrationRef; content: string } {
-  const name = `benchdog_${plan.id}_expand`
-  const migration = previous ?? ref(freeVersion(options), name)
-  const sync = triggers
+/** The sync triggers in the expand migration: they keep the two sides equal for each write. */
+const railsSyncBlock = (triggers: TriggerSql | null): string =>
+  triggers
     ? `
     # The sync triggers: they keep the two sides equal for each write.
     reversible do |dir|
@@ -170,6 +160,27 @@ ${executes(triggers.drop, '        ')}
       end
     end`
     : ''
+
+/** The body of the expand migration: the new table, or the new columns. */
+const railsExpandBody = (plan: Plan): string =>
+  plan.shape === 'table_rewrite'
+    ? createTable(plan)
+    : plan.target.columns
+        .map(column => addColumn(plan.target.table, column, plan.adapter.store))
+        .join('\n')
+
+/**
+ * The pre-deploy migration: it adds the target columns of a same-table plan, and the sync
+ * triggers when the plan has them.
+ */
+function railsExpand(input: MigrationInput<RailsOptions>): {
+  ref: MigrationRef
+  content: string
+} {
+  const { plan, hash, options, previous } = input
+  const name = `benchdog_${plan.id}_expand`
+  const migration = previous ?? ref(freeVersion(options), name)
+  const sync = railsSyncBlock(input.triggers ?? null)
   const content = `${header([
     `Benchdog Migrate: ${plan.id}, expand (pre-deploy). Benchdog wrote this file from the plan.`,
     `Plan hash: ${hash}`,
@@ -177,30 +188,18 @@ ${executes(triggers.drop, '        ')}
   ])}
 class ${camel(name)} < ActiveRecord::Migration[${options.railsVersion}]
   def change
-${plan.shape === 'table_rewrite' ? createTable(plan) : plan.target.columns.map(column => addColumn(plan.target.table, column, plan.adapter.store)).join('\n')}${sync}
+${railsExpandBody(plan)}${sync}
   end
 end
 `
   return { ref: migration, content }
 }
 
-/**
- * The post-deploy migration: it removes the source columns. It starts with the ledger guard,
- * so it fails when the migration is not in the `cleanup_merged` phase.
- */
-export function railsContractMigration(
-  plan: Plan,
-  hash: string,
-  options: RailsOptions,
-  previous: MigrationRef | null,
-  triggers: TriggerSql | null = null,
-): { ref: MigrationRef; content: string } {
-  const name = `benchdog_${plan.id}_contract`
-  // One second after the expand version, so that the two files of one compile keep their order.
-  const migration = previous ?? ref(freeVersion(options, 1), name)
+/** The lines that set NOT NULL on the required target columns. */
+function railsNotNull(plan: Plan): string[] {
   const table = plan.target.table
   const required = plan.target.columns.filter(column => column.nullable === false)
-  const notNull = required.flatMap(column => {
+  return required.flatMap(column => {
     // Only PostgreSQL can validate a CHECK first, and then set NOT NULL with no long lock.
     if (plan.adapter.store !== 'postgres') {
       return [`    change_column_null :${table}, :${column.name}, false`]
@@ -213,14 +212,33 @@ export function railsContractMigration(
       `    remove_check_constraint :${table}, name: "${constraint}"`,
     ]
   })
+}
+
+/** A table rewrite removes the old table. The other shapes remove the old columns. */
+const railsRemoves = (plan: Plan): string[] =>
+  plan.shape === 'table_rewrite'
+    ? [`      drop_table :${plan.source.table}`]
+    : plan.source.columns.map(column => `      remove_column :${plan.source.table}, :${column}`)
+
+/**
+ * The post-deploy migration: it removes the source columns. It starts with the ledger guard,
+ * so it fails when the migration is not in the `cleanup_merged` phase.
+ */
+function railsContract(input: MigrationInput<RailsOptions>): {
+  ref: MigrationRef
+  content: string
+} {
+  const { plan, hash, options, previous } = input
+  const name = `benchdog_${plan.id}_contract`
+  // One second after the expand version, so that the two files of one compile keep their order.
+  const migration = previous ?? ref(freeVersion(options, 1), name)
+  const notNull = railsNotNull(plan)
+  const triggers = input.triggers ?? null
   const drops = triggers
     ? `    # The sync triggers go before the old columns go.\n${executes(triggers.drop, '    ')}\n`
     : ''
-  // A table rewrite removes the old table. The other shapes remove the old columns.
   const rewrite = plan.shape === 'table_rewrite'
-  const removes = rewrite
-    ? [`      drop_table :${plan.source.table}`]
-    : plan.source.columns.map(column => `      remove_column :${plan.source.table}, :${column}`)
+  const removes = railsRemoves(plan)
   const content = `${header([
     `Benchdog Migrate: ${plan.id}, contract (post-deploy). Benchdog wrote this file from the plan.`,
     `Plan hash: ${hash}`,
@@ -251,4 +269,24 @@ ${removes.join('\n')}
 end
 `
   return { ref: migration, content }
+}
+
+export function railsExpandMigration(
+  plan: Plan,
+  hash: string,
+  options: RailsOptions,
+  previous: MigrationRef | null,
+  triggers: TriggerSql | null = null,
+): { ref: MigrationRef; content: string } {
+  return railsExpand({ plan, hash, options, previous, triggers })
+}
+
+export function railsContractMigration(
+  plan: Plan,
+  hash: string,
+  options: RailsOptions,
+  previous: MigrationRef | null,
+  triggers: TriggerSql | null = null,
+): { ref: MigrationRef; content: string } {
+  return railsContract({ plan, hash, options, previous, triggers })
 }

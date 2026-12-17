@@ -117,53 +117,75 @@ const OPERATORS = [
   ',',
 ]
 
+/** One token that a lexer read, and the index after it. */
+interface Lexed {
+  token: Token
+  next: number
+}
+
+type Lexer = (text: string, at: number) => Lexed | null
+
+const lexNumber: Lexer = (text, at) => {
+  const c = text[at]!
+  if (c < '0' || c > '9') return null
+  const m = /^\d+(?:\.\d+)?/.exec(text.slice(at))!
+  return { token: { k: 'num', v: m[0], at }, next: at + m[0].length }
+}
+
+const lexString: Lexer = (text, at) => {
+  if (text[at] !== "'") return null
+  let v = ''
+  let i = at + 1
+  for (;;) {
+    if (i >= text.length) throw new ExprError('expr_syntax', `a string has no end, at ${at}`)
+    const c = text[i]!
+    if (c !== "'") {
+      v += c
+      i++
+    } else if (text[i + 1] === "'") {
+      v += "'"
+      i += 2
+    } else {
+      return { token: { k: 'str', v, at }, next: i + 1 }
+    }
+  }
+}
+
+const lexWord: Lexer = (text, at) => {
+  const ident = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(at))
+  if (!ident) return null
+  const upper = ident[0].toUpperCase()
+  const token: Token = KEYWORDS.has(upper)
+    ? { k: 'kw', v: upper, at }
+    : { k: 'ident', v: ident[0], at }
+  return { token, next: at + ident[0].length }
+}
+
+const lexOperator: Lexer = (text, at) => {
+  const op = OPERATORS.find(candidate => text.startsWith(candidate, at))
+  if (!op) throw new ExprError('expr_syntax', `"${text[at]}" is not in the grammar, at ${at}`)
+  return { token: { k: 'op', v: op === '!=' ? '<>' : op, at }, next: at + op.length }
+}
+
+const LEXERS: Lexer[] = [lexNumber, lexString, lexWord, lexOperator]
+
+const isSpace = (c: string): boolean => c === ' ' || c === '\t' || c === '\n' || c === '\r'
+
 function tokens(text: string): Token[] {
   const out: Token[] = []
   let i = 0
   while (i < text.length) {
-    const c = text[i]!
-    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+    if (isSpace(text[i]!)) {
       i++
       continue
     }
-    const at = i
-    if (c >= '0' && c <= '9') {
-      const m = /^\d+(?:\.\d+)?/.exec(text.slice(i))!
-      i += m[0].length
-      out.push({ k: 'num', v: m[0], at })
-      continue
+    for (const lexer of LEXERS) {
+      const lexed = lexer(text, i)
+      if (!lexed) continue
+      out.push(lexed.token)
+      i = lexed.next
+      break
     }
-    if (c === "'") {
-      let v = ''
-      i++
-      for (;;) {
-        if (i >= text.length) throw new ExprError('expr_syntax', `a string has no end, at ${at}`)
-        if (text[i] === "'") {
-          if (text[i + 1] === "'") {
-            v += "'"
-            i += 2
-            continue
-          }
-          i++
-          break
-        }
-        v += text[i]
-        i++
-      }
-      out.push({ k: 'str', v, at })
-      continue
-    }
-    const ident = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i))
-    if (ident) {
-      i += ident[0].length
-      const upper = ident[0].toUpperCase()
-      out.push(KEYWORDS.has(upper) ? { k: 'kw', v: upper, at } : { k: 'ident', v: ident[0], at })
-      continue
-    }
-    const op = OPERATORS.find(candidate => text.startsWith(candidate, i))
-    if (!op) throw new ExprError('expr_syntax', `"${c}" is not in the grammar, at ${at}`)
-    i += op.length
-    out.push({ k: 'op', v: op === '!=' ? '<>' : op, at })
   }
   out.push({ k: 'end', v: '', at: text.length })
   return out
@@ -273,59 +295,78 @@ class Parser {
   }
   private primaryInner(): Expr {
     const tok = this.tok
+    const found =
+      this.literal(tok) ??
+      this.group() ??
+      this.cast() ??
+      this.caseWhen() ??
+      (this.maybe('ident') ? this.nameOrCall(tok) : null)
+    if (found) return found
+    const text = tok.k === 'end' ? 'the end' : `"${tok.v}"`
+    throw new ExprError('expr_syntax', `expected a value, found ${text}, at ${tok.at}`)
+  }
+
+  private literal(tok: Token): Expr | null {
     if (this.maybe('num')) return { t: 'num', v: tok.v }
     if (this.maybe('str')) return { t: 'str', v: tok.v }
     if (this.maybe('kw', 'NULL')) return { t: 'null' }
     if (this.maybe('kw', 'TRUE')) return { t: 'bool', v: true }
     if (this.maybe('kw', 'FALSE')) return { t: 'bool', v: false }
-    if (this.maybe('op', '(')) {
-      const e = this.or()
-      this.take('op', ')')
-      return e
+    return null
+  }
+
+  private group(): Expr | null {
+    if (!this.maybe('op', '(')) return null
+    const e = this.or()
+    this.take('op', ')')
+    return e
+  }
+
+  private cast(): Expr | null {
+    if (!this.maybe('kw', 'CAST')) return null
+    this.take('op', '(')
+    const e = this.or()
+    this.take('kw', 'AS')
+    const type = this.take('ident').v.toLowerCase()
+    if (!(CAST_TYPES as readonly string[]).includes(type)) {
+      throw new ExprError('expr_syntax', `"${type}" is not a type of the grammar`)
     }
-    if (this.maybe('kw', 'CAST')) {
-      this.take('op', '(')
-      const e = this.or()
-      this.take('kw', 'AS')
-      const type = this.take('ident').v.toLowerCase()
-      if (!(CAST_TYPES as readonly string[]).includes(type)) {
-        throw new ExprError('expr_syntax', `"${type}" is not a type of the grammar`)
-      }
-      this.take('op', ')')
-      return { t: 'cast', e, type: type as CastType }
+    this.take('op', ')')
+    return { t: 'cast', e, type: type as CastType }
+  }
+
+  private caseWhen(): Expr | null {
+    if (!this.maybe('kw', 'CASE')) return null
+    const whens: { when: Expr; then: Expr }[] = []
+    while (this.maybe('kw', 'WHEN')) {
+      const when = this.or()
+      this.take('kw', 'THEN')
+      whens.push({ when, then: this.or() })
     }
-    if (this.maybe('kw', 'CASE')) {
-      const whens: { when: Expr; then: Expr }[] = []
-      while (this.maybe('kw', 'WHEN')) {
-        const when = this.or()
-        this.take('kw', 'THEN')
-        whens.push({ when, then: this.or() })
-      }
-      if (whens.length === 0) throw new ExprError('expr_syntax', 'CASE needs a WHEN')
-      const otherwise = this.maybe('kw', 'ELSE') ? this.or() : null
-      this.take('kw', 'END')
-      return { t: 'case', whens, else: otherwise }
+    if (whens.length === 0) throw new ExprError('expr_syntax', 'CASE needs a WHEN')
+    const otherwise = this.maybe('kw', 'ELSE') ? this.or() : null
+    this.take('kw', 'END')
+    return { t: 'case', whens, else: otherwise }
+  }
+
+  /** A column, or a call of a function. The name is the token that the parser just took. */
+  private nameOrCall(tok: Token): Expr {
+    if (!this.maybe('op', '(')) return { t: 'col', name: tok.v }
+    const fn = tok.v.toLowerCase()
+    if (!Object.hasOwn(FUNCTIONS, fn)) {
+      throw new ExprError('expr_function', `"${tok.v}" is not a function of the grammar`)
     }
-    if (this.maybe('ident')) {
-      if (!this.maybe('op', '(')) return { t: 'col', name: tok.v }
-      const fn = tok.v.toLowerCase()
-      if (!Object.hasOwn(FUNCTIONS, fn)) {
-        throw new ExprError('expr_function', `"${tok.v}" is not a function of the grammar`)
-      }
-      const args: Expr[] = []
-      if (!this.is('op', ')')) {
-        args.push(this.or())
-        while (this.maybe('op', ',')) args.push(this.or())
-      }
-      this.take('op', ')')
-      const [min, max] = FUNCTIONS[fn as FunctionName]
-      if (args.length < min || args.length > max) {
-        throw new ExprError('expr_function', `${fn} does not take ${args.length} arguments`)
-      }
-      return { t: 'call', fn: fn as FunctionName, args }
+    const args: Expr[] = []
+    if (!this.is('op', ')')) {
+      args.push(this.or())
+      while (this.maybe('op', ',')) args.push(this.or())
     }
-    const found = tok.k === 'end' ? 'the end' : `"${tok.v}"`
-    throw new ExprError('expr_syntax', `expected a value, found ${found}, at ${tok.at}`)
+    this.take('op', ')')
+    const [min, max] = FUNCTIONS[fn as FunctionName]
+    if (args.length < min || args.length > max) {
+      throw new ExprError('expr_function', `${fn} does not take ${args.length} arguments`)
+    }
+    return { t: 'call', fn: fn as FunctionName, args }
   }
 }
 
@@ -334,42 +375,94 @@ export function parseExpr(text: string): Expr {
   return new Parser(tokens(text)).parse()
 }
 
-/** The names of the columns that an expression reads. */
+/**
+ * A step that reads the parts of a node when its turn comes. A step keeps the order of the
+ * reads, so a malformed node fails at the same step as in a recursive walk. Only this class
+ * is a step: a value of the input is never one, whatever its type.
+ */
+class Step {
+  constructor(readonly parts: () => Todo[]) {}
+}
+
+/** The place of a missing item of a list. It has no node, and its text is undefined. */
+const HOLE: unique symbol = Symbol('hole')
+
+/** A part of an expression that is not read yet: a node, a step, or the place of a hole. */
+type Todo = Expr | Step | typeof HOLE
+
+/** The work stack of a walk may hold this many entries: far above the depth of a real plan. */
+const WALK_LIMIT = 1_000_000
+
+const tooDeep = (): RangeError => new RangeError('Maximum call stack size exceeded')
+
+/** The parts of a node, in the order that the columns are read. */
+function columnParts(node: Expr): Todo[] {
+  switch (node.t) {
+    case 'un':
+    case 'isnull':
+    case 'cast':
+      return [node.e]
+    case 'bin':
+      return [node.l, node.r]
+    case 'in':
+      return [
+        node.e,
+        new Step(() => {
+          const parts: Todo[] = []
+          node.list.forEach(item => parts.push(item))
+          return parts
+        }),
+      ]
+    case 'call':
+      return [
+        new Step(() => {
+          const parts: Todo[] = []
+          node.args.forEach(arg => parts.push(arg))
+          return parts
+        }),
+      ]
+    case 'case':
+      return [
+        new Step(() => {
+          const parts: Todo[] = []
+          node.whens.forEach(w => parts.push(new Step(() => [w.when, w.then])))
+          return parts
+        }),
+        new Step(() => (node.else ? [node.else] : [])),
+      ]
+    default:
+      return []
+  }
+}
+
+/** A part on the stack, with the depth of the node that it belongs to. */
+type Entry = [Todo, number]
+
+/**
+ * Puts the parts on a stack, so that the first part is the next one to leave it. A hole of a
+ * sparse list has no part. The stack stops a cyclic expression with a RangeError.
+ */
+function pushParts(stack: Entry[], parts: Todo[], depth: number): void {
+  if (depth > WALK_LIMIT) throw tooDeep()
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (i in parts) stack.push([parts[i]!, depth])
+  }
+}
+
+/** The names of the columns that an expression reads. It uses no recursion, so depth is free. */
 export function exprColumns(e: Expr): string[] {
   const out = new Set<string>()
-  const walk = (node: Expr): void => {
-    switch (node.t) {
-      case 'col':
-        out.add(node.name)
-        break
-      case 'un':
-      case 'isnull':
-      case 'cast':
-        walk(node.e)
-        break
-      case 'bin':
-        walk(node.l)
-        walk(node.r)
-        break
-      case 'in':
-        walk(node.e)
-        node.list.forEach(walk)
-        break
-      case 'call':
-        node.args.forEach(walk)
-        break
-      case 'case':
-        node.whens.forEach(w => {
-          walk(w.when)
-          walk(w.then)
-        })
-        if (node.else) walk(node.else)
-        break
-      default:
-        break
+  const stack: Entry[] = [[e, 0]]
+  while (stack.length > 0) {
+    const [item, depth] = stack.pop()!
+    if (item instanceof Step) {
+      pushParts(stack, item.parts(), depth)
+      continue
     }
+    if (item === HOLE) continue
+    if (item.t === 'col') out.add(item.name)
+    pushParts(stack, columnParts(item), depth + 1)
   }
-  walk(e)
   return [...out]
 }
 
@@ -427,84 +520,178 @@ export interface RenderOptions {
   percentEscape?: boolean
 }
 
+type Node<K extends Expr['t']> = Extract<Expr, { t: K }>
+
+function literal(text: string, options: RenderOptions): string {
+  let body = text.replaceAll("'", "''")
+  if (options.dialect === 'mysql') body = body.replaceAll('\\', '\\\\')
+  if (options.percentEscape) body = body.replaceAll('%', '%%')
+  return `'${body}'`
+}
+
+function writeColumn(node: Node<'col'>, options: RenderOptions): string {
+  if (!options.columns.includes(node.name)) {
+    throw new ExprError('expr_column', `"${node.name}" is not a column of the expression`)
+  }
+  const name = quoteName(node.name, options.dialect)
+  return options.qualifier ? `${quoteName(options.qualifier, options.dialect)}.${name}` : name
+}
+
+function writeBinary(node: Node<'bin'>, [l, r]: string[], options: RenderOptions): string {
+  if (node.op === '||' && options.dialect === 'mysql') return `CONCAT(${l}, ${r})`
+  if (node.op === '%' && options.percentEscape) return `(${l} %% ${r})`
+  return `(${l} ${node.op} ${r})`
+}
+
 /**
- * Writes the SQL of an expression for a store. Each binary operation has its own
- * parentheses, so the result does not depend on the operator order of the store.
+ * The parts of a CASE are the pairs of `WHEN` and `THEN`, then the `ELSE` when there is one. A
+ * hole of the list of pairs has no text.
  */
-export function renderExpr(e: Expr, options: RenderOptions): string {
-  const { dialect } = options
-  const unsupported = (what: string): never => {
-    throw new ExprError('expr_unsupported', `${what} is not available on ${dialect}`)
-  }
-  const literal = (text: string): string => {
-    let body = text.replaceAll("'", "''")
-    if (dialect === 'mysql') body = body.replaceAll('\\', '\\\\')
-    if (options.percentEscape) body = body.replaceAll('%', '%%')
-    return `'${body}'`
-  }
-  const go = (node: Expr): string => {
-    switch (node.t) {
-      case 'num':
-        return node.v
-      case 'str':
-        return literal(node.v)
-      case 'null':
-        return 'NULL'
-      case 'bool':
-        if (dialect === 'sqlite') return node.v ? '1' : '0'
-        return node.v ? 'TRUE' : 'FALSE'
-      case 'col': {
-        if (!options.columns.includes(node.name)) {
-          throw new ExprError('expr_column', `"${node.name}" is not a column of the expression`)
-        }
-        const name = quoteName(node.name, dialect)
-        return options.qualifier ? `${quoteName(options.qualifier, dialect)}.${name}` : name
-      }
-      case 'un':
-        return node.op === 'NOT' ? `(NOT ${go(node.e)})` : `(-${go(node.e)})`
-      case 'bin': {
-        const l = go(node.l)
-        const r = go(node.r)
-        if (node.op === '||' && dialect === 'mysql') return `CONCAT(${l}, ${r})`
-        if (node.op === '%' && options.percentEscape) return `(${l} %% ${r})`
-        return `(${l} ${node.op} ${r})`
-      }
-      case 'isnull':
-        return `(${go(node.e)} IS ${node.not ? 'NOT ' : ''}NULL)`
-      case 'in':
-        return `(${go(node.e)} ${node.not ? 'NOT ' : ''}IN (${node.list.map(go).join(', ')}))`
-      case 'cast':
-        return `CAST(${go(node.e)} AS ${CASTS[dialect][node.type]})`
-      case 'case': {
-        const whens = node.whens.map(w => `WHEN ${go(w.when)} THEN ${go(w.then)}`).join(' ')
-        return `(CASE ${whens}${node.else ? ` ELSE ${go(node.else)}` : ''} END)`
-      }
-      case 'call': {
-        const args = node.args.map(go)
-        const call = (name: string): string => `${name}(${args.join(', ')})`
-        switch (node.fn) {
-          case 'length':
-            return dialect === 'mysql' ? call('CHAR_LENGTH') : call('length')
-          case 'substr':
-            return dialect === 'mysql' ? call('SUBSTRING') : call('substr')
-          case 'ceil':
-            return dialect === 'sqlite' ? call('ceiling') : call('ceil')
-          case 'split_part':
-            if (dialect === 'postgres') return call('split_part')
-            return unsupported('split_part')
-          case 'greatest':
-            return dialect === 'sqlite' ? call('max') : call('greatest')
-          case 'least':
-            return dialect === 'sqlite' ? call('min') : call('least')
-          case 'left':
-            return dialect === 'sqlite' ? `substr(${args[0]}, 1, ${args[1]})` : call('left')
-          case 'right':
-            return dialect === 'sqlite' ? unsupported('right') : call('right')
-          default:
-            return call(node.fn)
-        }
-      }
+function writeCase(node: Node<'case'>, done: string[]): string {
+  const whens: string[] = []
+  let at = 0
+  for (let i = 0; i < node.whens.length; i++) {
+    if (i in node.whens) {
+      whens.push(`WHEN ${done[at]} THEN ${done[at + 1]}`)
+      at += 2
+    } else {
+      whens.push('')
     }
   }
-  return go(e)
+  return `(CASE ${whens.join(' ')}${node.else ? ` ELSE ${done[at]}` : ''} END)`
+}
+
+/** The name of a function in a dialect, when it is not the name of the grammar. */
+const RENAMES: Partial<Record<FunctionName, Partial<Record<Dialect, string>>>> = {
+  length: { mysql: 'CHAR_LENGTH' },
+  substr: { mysql: 'SUBSTRING' },
+  ceil: { sqlite: 'ceiling' },
+  greatest: { sqlite: 'max' },
+  least: { sqlite: 'min' },
+}
+
+/** The functions that a dialect does not have. */
+const MISSING: Partial<Record<FunctionName, (dialect: Dialect) => boolean>> = {
+  split_part: dialect => dialect !== 'postgres',
+  right: dialect => dialect === 'sqlite',
+}
+
+/** The own entry of a table. A key such as `toString` has no entry. */
+function own<T>(table: Partial<Record<string, T>> | undefined, key: unknown): T | undefined {
+  return table && typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined
+}
+
+function writeCall(node: Node<'call'>, args: string[], options: RenderOptions): string {
+  const { dialect } = options
+  if (own(MISSING, node.fn)?.(dialect)) {
+    throw new ExprError('expr_unsupported', `${node.fn} is not available on ${dialect}`)
+  }
+  if (node.fn === 'left' && dialect === 'sqlite') return `substr(${args[0]}, 1, ${args[1]})`
+  const name = own(own(RENAMES, node.fn), dialect)
+  return `${name ?? node.fn}(${args.join(', ')})`
+}
+
+/** The text of each kind of node, from the text of its parts. */
+const WRITERS: {
+  [K in Expr['t']]: (node: Node<K>, done: string[], options: RenderOptions) => string
+} = {
+  num: node => node.v,
+  str: (node, _done, options) => literal(node.v, options),
+  null: () => 'NULL',
+  bool: (node, _done, options) => {
+    if (options.dialect === 'sqlite') return node.v ? '1' : '0'
+    return node.v ? 'TRUE' : 'FALSE'
+  },
+  col: (node, _done, options) => writeColumn(node, options),
+  un: (node, [e]) => (node.op === 'NOT' ? `(NOT ${e})` : `(-${e})`),
+  bin: writeBinary,
+  isnull: (node, [e]) => `(${e} IS ${node.not ? 'NOT ' : ''}NULL)`,
+  in: (node, [e, ...list]) => `(${e} ${node.not ? 'NOT ' : ''}IN (${list.join(', ')}))`,
+  cast: (node, [e], options) => `CAST(${e} AS ${CASTS[options.dialect][node.type]})`,
+  case: writeCase,
+  call: writeCall,
+}
+
+/** A list of parts with a place for each hole: the text of a hole is undefined. */
+const withHoles = (items: Expr[]): Todo[] =>
+  Array.from({ length: items.length }, (_, i): Todo => (i in items ? items[i]! : HOLE))
+
+/** The parts of a node that make its text, in the order that the text reads them. */
+function renderParts(node: Expr): Todo[] {
+  switch (node.t) {
+    case 'un':
+    case 'isnull':
+    case 'cast':
+      return [node.e]
+    case 'bin':
+      return [node.l, node.r]
+    case 'in':
+      return [node.e, new Step(() => withHoles(node.list.map(item => item)))]
+    case 'call':
+      return [new Step(() => withHoles(node.args.map(arg => arg)))]
+    case 'case':
+      return [
+        new Step(() => node.whens.map(w => new Step(() => [w.when, w.then]))),
+        new Step(() => (node.else ? [node.else] : [])),
+      ]
+    default:
+      return []
+  }
+}
+
+/** A node on the stack of the writer, with the parts that wait and the text of the parts done. */
+interface Open {
+  node: Expr
+  known: boolean
+  waiting: Entry[]
+  done: string[]
+}
+
+/** Opens a node. A node of a kind that is not known has no parts and no text. */
+function open(node: Expr): Open {
+  const kind: unknown = node.t
+  const known = typeof kind === 'string' && Object.hasOwn(WRITERS, kind)
+  const waiting: Entry[] = []
+  if (known) pushParts(waiting, renderParts(node), 0)
+  return { node, known, waiting, done: [] }
+}
+
+/** The text of a node, from the text of its parts. The text of an unknown node is undefined. */
+function close({ node, known, done }: Open, options: RenderOptions): string {
+  if (!known) return undefined as never
+  const write = WRITERS[node.t] as (node: Expr, done: string[], options: RenderOptions) => string
+  return write(node, done, options)
+}
+
+/**
+ * Writes the SQL of an expression for a store. Each binary operation has its own
+ * parentheses, so the result does not depend on the operator order of the store. It uses no
+ * recursion: an expression of any depth has text.
+ */
+export function renderExpr(e: Expr, options: RenderOptions): string {
+  // The options are read first: a call with no options fails here.
+  const { dialect } = options
+  void dialect
+  const stack: Open[] = [open(e)]
+  for (;;) {
+    const top = stack[stack.length - 1]!
+    if (top.waiting.length > 0) {
+      readNext(top, stack)
+      continue
+    }
+    const text = close(top, options)
+    stack.pop()
+    const parent = stack[stack.length - 1]
+    if (!parent) return text
+    parent.done.push(text)
+  }
+}
+
+/** Reads the next part of a node: it runs a step, notes a hole, or opens a node. */
+function readNext(top: Open, stack: Open[]): void {
+  const [next] = top.waiting.pop()!
+  if (next instanceof Step) pushParts(top.waiting, next.parts(), 0)
+  else if (next === HOLE) top.done.push(undefined as never)
+  else stack.push(open(next))
+  if (stack.length > WALK_LIMIT) throw tooDeep()
 }
