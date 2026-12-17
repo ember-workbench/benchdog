@@ -97,7 +97,7 @@ async function fetchJob(context: Context, jobId: string): Promise<JobInfo | unde
 
 /**
  * Reads a job that the relay can settle. It returns undefined after it released a job that is
- * missing, open or aborted.
+ * missing, open or aborted. A job that is open after the wait is read.
  */
 async function loadJob(
   context: Context,
@@ -111,11 +111,15 @@ async function loadJob(
   }
   const operation = String(job.operation ?? 'unknown')
   // An open job did not start. The relay cannot know if the upload got to the org.
-  if (job.state === 'Open') await client.abortIngestJob(ref.id)
-  else if (!TERMINAL_STATES.includes(job.state)) {
+  if (job.state === 'Open') {
+    await client.abortIngestJob(ref.id)
+    await release(context, ref, { state: 'Aborted', operation })
+    return undefined
+  }
+  if (!TERMINAL_STATES.includes(job.state)) {
     job = await client.waitForIngestJob(ref.id, context.options)
   }
-  if (job.state === 'Open' || job.state === 'Aborted') {
+  if (job.state === 'Aborted') {
     await release(context, ref, { state: 'Aborted', operation })
     return undefined
   }
