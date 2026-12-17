@@ -148,6 +148,7 @@ export function applyChange(set: FlagSet, change: Change): FlagSet {
 }
 
 /** Builds and seals the next audit entry of a chain. */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export async function nextAuditEntry(
   environment: string,
   last: AuditEntry | undefined,

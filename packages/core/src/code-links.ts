@@ -237,6 +237,7 @@ export function codeHost(
 }
 
 /** The link to a line of a file at a commit on the repository host, or `null` (section 11.5). */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export function hostLink(
   repositoryUrl: string,
   commit: string,
