@@ -1,5 +1,5 @@
 import { contractOptions, observeContractOptions } from '@benchdog-ts/api-tests/fixture'
-import type { MemoryObserveConfigStore } from '@benchdog-ts/core'
+import type { Experiment, MemoryObserveConfigStore, Metric } from '@benchdog-ts/core'
 import { describe, expect, it } from 'vitest'
 
 import { createAdminApi } from '../src/index.js'
@@ -26,13 +26,15 @@ const FLAG = {
     ],
   },
 }
-const metric = (id: string, event: string, extra: Record<string, unknown>) => ({
+const metric = (id: string, event: string, extra: Partial<Metric>): Metric => ({
   id,
   event,
   windowDays: 1,
+  aggregate: 'count',
+  direction: 'increase',
   ...extra,
 })
-const EXPERIMENT = {
+const EXPERIMENT: Experiment = {
   key: 'checkout-test',
   flag: 'checkout',
   control: 'control',
@@ -44,7 +46,7 @@ const EXPERIMENT = {
   }),
   guardrails: [metric('errors', 'error.shown', { aggregate: 'count', direction: 'decrease' })],
   minimumEffect: 1,
-  status: 'running' as const,
+  status: 'running',
   startedAt: '2026-12-05T00:00:00.000Z',
 }
 

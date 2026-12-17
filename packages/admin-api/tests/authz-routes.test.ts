@@ -324,7 +324,9 @@ describe('authz admin routes: grants and roles', () => {
       tenant: 't',
       resource: { kind: 'k', id: 'i' },
     })
-    expect((await post({ subject: 's', role: 'viewer' })).body.grant.effect).toBe('allow')
+    expect((await post({ subject: 's', role: 'viewer' })).body.grant).toMatchObject({
+      effect: 'allow',
+    })
   })
 
   it('gives 200 for a grant that exists, and 201 for a new one', async () => {
