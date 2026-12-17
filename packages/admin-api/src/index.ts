@@ -2125,9 +2125,11 @@ const alertRoutes = (c: Ctx): RouteDef[] => {
     try {
       await deliver(
         { ...input, ...(saved?.secret ? { secret: saved.secret } : {}) },
-        { id: 'test', name: 'Test' },
-        env,
-        [{ signal: 'test', message: 'This is a test alert from the Benchdog dashboard.' }],
+        {
+          rule: { id: 'test', name: 'Test' },
+          environment: env,
+          lines: [{ signal: 'test', message: 'This is a test alert from the Benchdog dashboard.' }],
+        },
         delivery,
       )
     } catch (e) {
@@ -2164,7 +2166,7 @@ const alertRoutes = (c: Ctx): RouteDef[] => {
             const channel = current.alerts.channels.find(c => c.id === channelId)
             if (!channel) continue
             try {
-              await deliver(channel, rule, env, sent, delivery)
+              await deliver(channel, { rule, environment: env, lines: sent }, delivery)
             } catch (e) {
               failed.push(`${channel.id}: ${(e as Error).message}`)
             }

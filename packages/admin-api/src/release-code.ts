@@ -30,28 +30,36 @@ const isHttps = (value: string) => {
   }
 }
 
+const serviceProblem = (service: unknown) =>
+  typeof service !== 'string' || service.trim() === '' || service.length > 200
+    ? '"service" is required'
+    : null
+
+const repositoryProblem = (repositoryUrl: unknown) =>
+  repositoryUrl !== undefined && (typeof repositoryUrl !== 'string' || !isHttps(repositoryUrl))
+    ? '"repositoryUrl" must be an https URL'
+    : null
+
+const commitProblem = (commit: unknown) =>
+  commit !== undefined && (typeof commit !== 'string' || !COMMIT.test(commit))
+    ? '"commit" must be 7 to 40 hex digits'
+    : null
+
+const pathMapsProblem = (pathMaps: unknown) =>
+  pathMaps !== undefined &&
+  (!Array.isArray(pathMaps) || pathMaps.length > MAX_PATH_MAPS || !pathMaps.every(isPathMap))
+    ? PATH_MAPS
+    : null
+
 /** Why a body is not valid code metadata, or `null`. */
 export function releaseCodeProblem(body: Record<string, unknown>): string | null {
   const { service, repositoryUrl, commit, pathMaps } = body
-  if (typeof service !== 'string' || service.trim() === '' || service.length > 200) {
-    return '"service" is required'
-  }
-  if (
-    repositoryUrl !== undefined &&
-    (typeof repositoryUrl !== 'string' || !isHttps(repositoryUrl))
-  ) {
-    return '"repositoryUrl" must be an https URL'
-  }
-  if (commit !== undefined && (typeof commit !== 'string' || !COMMIT.test(commit))) {
-    return '"commit" must be 7 to 40 hex digits'
-  }
-  if (
-    pathMaps !== undefined &&
-    (!Array.isArray(pathMaps) || pathMaps.length > MAX_PATH_MAPS || !pathMaps.every(isPathMap))
-  ) {
-    return PATH_MAPS
-  }
-  return null
+  return (
+    serviceProblem(service) ??
+    repositoryProblem(repositoryUrl) ??
+    commitProblem(commit) ??
+    pathMapsProblem(pathMaps)
+  )
 }
 
 /** The record of a valid body. */

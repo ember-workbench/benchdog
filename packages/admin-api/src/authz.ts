@@ -197,16 +197,27 @@ const readRole = (body: Record<string, unknown>): RoleDefinition => {
 
 const text = (x: unknown) => typeof x === 'string' && x !== ''
 
-const readGrant = (value: unknown): Grant => {
-  if (!value || typeof value !== 'object') throw invalid('"grant" is required')
-  const g = value as Record<string, unknown>
+/** Checks the subject, the role and the effect of a grant body. */
+const checkGrantWho = (g: Record<string, unknown>) => {
   if (!text(g.subject) || !text(g.role)) throw invalid('A grant has a "subject" and a "role"')
   if (g.effect !== undefined && g.effect !== 'allow' && g.effect !== 'deny')
     throw invalid('"effect" is "allow" or "deny"')
+}
+
+/** Checks the tenant and the resource of a grant body. Gives the resource. */
+const checkGrantScope = (g: Record<string, unknown>) => {
   if (g.tenant !== undefined && !text(g.tenant)) throw invalid('"tenant" must be a string')
   const r = g.resource as Record<string, unknown> | undefined
   if (r !== undefined && (!r || !text(r.kind) || !text(r.id)))
     throw invalid('"resource" has a "kind" and an "id"')
+  return r
+}
+
+const readGrant = (value: unknown): Grant => {
+  if (!value || typeof value !== 'object') throw invalid('"grant" is required')
+  const g = value as Record<string, unknown>
+  checkGrantWho(g)
+  const r = checkGrantScope(g)
   return {
     subject: g.subject as string,
     role: g.role as string,
@@ -356,7 +367,20 @@ const setIdpRoles = async (
   return json({ id, roles: body.roles })
 }
 
-/** The change routes of one user: `method` and the sub-path (`block`, `unblock`, `idp-roles`). */
+type UserAction = (
+  directory: DirectoryAdapter,
+  id: string,
+  body: Record<string, unknown>,
+) => Promise<Response>
+
+/** The change routes of one user, by method and sub-path (`block`, `unblock`, `idp-roles`). */
+const USER_ACTIONS: Record<string, UserAction> = {
+  'POST block': async (directory, id) => (await directory.block(id), json({ id })),
+  'POST unblock': async (directory, id) => (await directory.unblock(id), json({ id })),
+  'PUT idp-roles': setIdpRoles,
+  'DELETE ': async (directory, id) => (await directory.remove(id), json(null, 204)),
+}
+
 const changeUser = async (
   directory: DirectoryAdapter,
   target: { method: string; id: string; sub: string | undefined },
@@ -364,11 +388,7 @@ const changeUser = async (
 ): Promise<Response | undefined> => {
   const { method, id, sub } = target
   if (method === 'POST' && id === 'invite' && !sub) return inviteUser(directory, body)
-  if (method === 'POST' && sub === 'block') return (await directory.block(id), json({ id }))
-  if (method === 'POST' && sub === 'unblock') return (await directory.unblock(id), json({ id }))
-  if (method === 'PUT' && sub === 'idp-roles') return setIdpRoles(directory, id, body)
-  if (method === 'DELETE' && !sub) return (await directory.remove(id), json(null, 204))
-  return undefined
+  return USER_ACTIONS[`${method} ${sub ?? ''}`]?.(directory, id, body)
 }
 
 const userRoute: Route = async call => {
@@ -470,29 +490,34 @@ const revokeRoute: Route = async call => {
   return change(call, u, { next: { kind: 'revoke', grant }, reason }, () => json({ grant }))
 }
 
+/** The tenant and the resource of the query of an effective-permissions request. */
+const effectiveScope = (params: URLSearchParams) => {
+  const tenant = params.get('tenant') ?? undefined
+  const kind = params.get('kind')
+  const id = params.get('id')
+  return {
+    ...(tenant ? { tenant } : {}),
+    ...(kind ? { resource: { kind, ...(id ? { id } : {}) } } : {}),
+  }
+}
+
 const effectiveRoute: Route = async call => {
   const m = /^\/subjects\/([^/]+)\/effective$/.exec(call.path)
   if (call.method !== 'GET' || !m) return undefined
   await need(call, 'authz.read')
   const subject = decodeURIComponent(m[1]!)
-  const params = call.url.searchParams
-  const tenant = params.get('tenant') ?? undefined
-  const kind = params.get('kind')
-  const id = params.get('id')
+  const scope = effectiveScope(call.url.searchParams)
   const current = await call.d.policy()
   const principal = await createAuthz({
     engine: memoryEngine(current),
     grants: call.d.store,
-  }).principalFor(await call.d.principalOf(subject), {
-    ...(tenant ? { tenant } : {}),
-    ...(kind ? { resource: { kind, ...(id ? { id } : {}) } } : {}),
-  })
+  }).principalFor(await call.d.principalOf(subject), scope)
   const permissions = new Set(principal.permissions ?? [])
   for (const r of principal.roles)
     for (const p of current.roles[r]?.permissions ?? []) permissions.add(p)
   return json({
     subject,
-    ...(tenant ? { tenant } : {}),
+    ...(scope.tenant ? { tenant: scope.tenant } : {}),
     roles: principal.roles,
     permissions: [...permissions].sort(),
   })
