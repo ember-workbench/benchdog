@@ -285,7 +285,7 @@ export async function settle(
   result.done += parts.done.length
   result.failed += parts.failed.length
   result.unprocessed += parts.left.length
-  result.jobs.push({ id: jobId, operation, state: job.state, resumed })
+  result.jobs.push({ id: jobId, operation, state: job.state, resumed: ref.resumed })
 }
 
 /** The value of a field of a result record. The header can have another letter case. */
