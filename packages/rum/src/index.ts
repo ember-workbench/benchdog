@@ -195,7 +195,8 @@ export function parseStack(stack: string, origin: string): IssueFrame[] {
     if (!m) continue
     const file = m[2]!
     frames.push({
-      ...(m[1] ? { function: m[1] } : {}),
+      // A computed key: a bare `function` key confuses the complexity tool.
+      ...(m[1] ? { ['function']: m[1] } : {}),
       file,
       line: Number(m[3]),
       column: Number(m[4]),
@@ -224,390 +225,511 @@ export function serverTrace(entry: {
   return undefined
 }
 
-/**
- * Starts the RUM core: page views, errors, web vitals, fetch and XHR spans, interaction spans,
- * breadcrumbs and typed events. It sends OTLP/HTTP JSON to the Collector, and applies consent
- * (OBSERVE.md section 3) and the redaction rules (section 4) before a record leaves the page.
- */
-export function createRum(options: RumOptions): Rum {
+interface Listener {
+  listener: (signal: RumSignal) => void
+  detail?: ((url: string) => boolean) | undefined
+}
+
+type Observe = NonNullable<RumOptions['observe']>
+
+type XhrCall = { method: string; href: string; headers: Record<string, string> }
+
+interface Core {
+  readonly options: RumOptions
+  readonly win: typeof globalThis & Window
+  readonly random: (bytes: number) => string
+  readonly endpoint: string
+  readonly origin: string
+  readonly originalFetch: typeof fetch | undefined
+  /** The file of the RUM core: its frames are not a code origin. */
+  readonly own: string | undefined
+  readonly resource: { attributes: ReturnType<typeof otlpAttributes> }
+  hiding?: boolean
+  readonly pending: Set<Promise<void>>
+  readonly spans: Span[]
+  readonly logs: Log[]
+  readonly crumbs: string[]
+  readonly cleanups: (() => void)[]
+  interaction?: Span | undefined
+  routeSpan?: Span | undefined
+  interactionTimer?: ReturnType<typeof setTimeout> | undefined
+  replayId?: string | null
+  readonly listeners: Set<Listener>
+}
+
+function createCore(options: RumOptions): Core {
   const win = globalThis as typeof globalThis & Window
-  const random = options.random ?? defaultRandom
-  const endpoint = options.endpoint.replace(/\/$/, '')
   const origin = win.location?.origin ?? ''
-  const originalFetch = win.fetch?.bind(win)
-  // The file of the RUM core: its frames are not a code origin.
-  // shortcut: an app bundled in one file with the RUM core gets no code origin, upgrade with a
-  // column range of the core when an app needs it.
-  const own = parseStack(new Error().stack ?? '', origin)[0]?.file
-  const resource = {
-    attributes: otlpAttributes({
-      'service.name': options.service,
-      'deployment.environment.name': options.environment,
-      ...(options.release ? { 'service.version': options.release } : {}),
-      'telemetry.sdk.name': 'benchdog-rum',
-    }),
+  return {
+    options,
+    win,
+    random: options.random ?? defaultRandom,
+    endpoint: options.endpoint.endsWith('/') ? options.endpoint.slice(0, -1) : options.endpoint,
+    origin,
+    originalFetch: win.fetch?.bind(win),
+    // shortcut: an app bundled in one file with the RUM core gets no code origin, upgrade with a
+    // column range of the core when an app needs it.
+    own: parseStack(new Error().stack ?? '', origin)[0]?.file,
+    resource: {
+      attributes: otlpAttributes({
+        'service.name': options.service,
+        'deployment.environment.name': options.environment,
+        ...(options.release ? { 'service.version': options.release } : {}),
+        'telemetry.sdk.name': 'benchdog-rum',
+      }),
+    },
+    pending: new Set(),
+    spans: [],
+    logs: [],
+    crumbs: [],
+    cleanups: [],
+    listeners: new Set(),
   }
-  const send =
-    options.transport ??
-    ((path: string, body: string) => {
-      if (hiding && win.navigator?.sendBeacon) {
-        win.navigator.sendBeacon(
-          `${endpoint}${path}`,
-          new Blob([body], { type: 'application/json' }),
-        )
-      } else {
-        void originalFetch?.(`${endpoint}${path}`, {
-          method: 'POST',
-          keepalive: true,
-          headers: { 'content-type': 'application/json' },
-          body,
-        }).catch(() => undefined)
-      }
-    })
+}
 
-  let hiding = false
-  const pending = new Set<Promise<void>>()
-  const spans: Span[] = []
-  const logs: Log[] = []
-  const crumbs: string[] = []
-  const cleanups: (() => void)[] = []
-  let interaction: Span | undefined
-  let routeSpan: Span | undefined
-  let interactionTimer: ReturnType<typeof setTimeout> | undefined
-  let replayId: string | null = null
-  const listeners = new Set<{
-    listener: (signal: RumSignal) => void
-    detail?: ((url: string) => boolean) | undefined
-  }>()
-  const tell = (signal: RumSignal) => {
-    for (const l of listeners) l.listener(signal)
+/** Adds a listener to a target, and the removal to the cleanups. */
+function on(
+  c: Core,
+  type: string,
+  handler: (event: never) => void,
+  target: EventTarget | undefined = c.win,
+) {
+  target?.addEventListener?.(type, handler as EventListener)
+  c.cleanups.push(() => target?.removeEventListener?.(type, handler as EventListener))
+}
+
+function send(c: Core, path: '/v1/traces' | '/v1/logs', body: string) {
+  if (c.options.transport) {
+    c.options.transport(path, body)
+  } else if (c.hiding && c.win.navigator?.sendBeacon) {
+    c.win.navigator.sendBeacon(
+      `${c.endpoint}${path}`,
+      new Blob([body], { type: 'application/json' }),
+    )
+  } else {
+    void c
+      .originalFetch?.(`${c.endpoint}${path}`, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'content-type': 'application/json' },
+        body,
+      })
+      .catch(() => undefined)
   }
-  const wantsDetail = (url: string) => [...listeners].some(l => l.detail?.(url))
-  const replayAttributes = (): Record<string, unknown> =>
-    replayId ? { 'benchdog.replay': true, 'benchdog.replay.id': replayId } : {}
+}
 
-  /** What consent lets through for a kind, and the ids for a `full` record. */
-  const gate = (kind: string): Record<string, string> | null => {
-    const decision = options.consent?.decision(kind) ?? 'full'
-    if (decision === 'drop') return null
-    if (decision === 'anonymous') return {}
-    const id = options.consent?.identity()
-    return {
-      ...(id?.actor ? { 'user.id': id.actor } : {}),
-      ...(id?.anonymousId ? { 'benchdog.anonymous_id': id.anonymousId } : {}),
-      ...(id?.session ? { 'session.id': id.session } : {}),
-    }
+function tell(c: Core, signal: RumSignal) {
+  for (const l of c.listeners) l.listener(signal)
+}
+
+/** `true` when a listener wants the headers and the bodies of the request. */
+function detailFor(c: Core, href: string) {
+  return [...c.listeners].some(l => l.detail?.(href))
+}
+
+/** What consent lets through for a kind, and the ids for a `full` record. */
+function gate(c: Core, kind: string): Record<string, string> | null {
+  const decision = c.options.consent?.decision(kind) ?? 'full'
+  if (decision === 'drop') return null
+  if (decision === 'anonymous') return {}
+  const id = c.options.consent?.identity()
+  return {
+    ...(id?.actor ? { 'user.id': id.actor } : {}),
+    ...(id?.anonymousId ? { 'benchdog.anonymous_id': id.anonymousId } : {}),
+    ...(id?.session ? { 'session.id': id.session } : {}),
   }
+}
 
-  const log = (kind: string, attributes: Record<string, unknown>, extra: Log = {}) => {
-    const ids = gate(kind)
-    if (!ids) return
-    logs.push({
-      timeUnixNano: ns(Date.now()),
-      ...extra,
-      attributes: otlpAttributes({ 'benchdog.kind': kind, ...attributes, ...ids }),
-    })
+function log(c: Core, kind: string, attributes: Record<string, unknown>, extra?: Log) {
+  const ids = gate(c, kind)
+  if (!ids) return
+  c.logs.push({
+    timeUnixNano: ns(Date.now()),
+    ...extra,
+    attributes: otlpAttributes({ 'benchdog.kind': kind, ...attributes, ...ids }),
+  })
+}
+
+function breadcrumb(c: Core, message: string) {
+  c.crumbs.push(message)
+  if (c.crumbs.length > 30) c.crumbs.shift()
+}
+
+/** The span that new spans are children of: the route span, else the interaction. */
+function active(c: Core) {
+  return c.routeSpan ?? c.interaction
+}
+
+/** The code origin of an interaction (FR-12), from the stack of the handler. */
+function markCodeOrigin(c: Core, parent: object | null | undefined) {
+  const { interaction } = c
+  if (!interaction || parent !== interaction || interaction.coded) return
+  if (c.options.codeOrigin === false) return
+  interaction.coded = true
+  const frame = parseStack(new Error().stack ?? '', c.origin).find(
+    f => f.file !== c.own && inApp(f.file!),
+  )
+  if (!frame) return
+  Object.assign(interaction.attributes, {
+    ...(frame.function ? { 'code.function.name': frame.function } : {}),
+    'code.file.path': frame.file,
+    'code.line.number': frame.line,
+    'code.column.number': frame.column,
+  })
+}
+
+interface SpanInit {
+  name: string
+  kind: number
+  attributes?: Record<string, unknown>
+}
+
+function startSpan(
+  c: Core,
+  { name, kind, attributes }: SpanInit,
+  parent: (TraceRef & { children: number }) | null | undefined = active(c),
+): Span {
+  // The handler is on the stack when it starts the first child span: one capture for each
+  // interaction.
+  markCodeOrigin(c, parent)
+  const span: Span = {
+    traceId: parent?.traceId ?? c.random(16),
+    spanId: c.random(8),
+    ...(parent ? { parentSpanId: parent.spanId } : {}),
+    name,
+    kind,
+    start: Date.now(),
+    attributes: {
+      ...attributes,
+      ...(c.replayId ? { 'benchdog.replay': true, 'benchdog.replay.id': c.replayId } : {}),
+    },
+    children: 0,
   }
+  if (parent) parent.children++
+  return span
+}
 
-  const breadcrumb = (message: string) => {
-    crumbs.push(message)
-    if (crumbs.length > 30) crumbs.shift()
+function endSpan(c: Core, span: Span) {
+  span.end = Date.now()
+  if (gate(c, 'span')) c.spans.push(span)
+  for (const open of [c.routeSpan, c.interaction]) {
+    if (open && span.parentSpanId === open.spanId) open.children--
   }
+}
 
-  /** The span that new spans are children of: the route span, else the interaction. */
-  const active = () => routeSpan ?? interaction
+function endInteraction(c: Core) {
+  if (c.interaction) endSpan(c, c.interaction)
+  c.interaction = undefined
+  clearTimeout(c.interactionTimer)
+}
 
-  const startSpan = (
-    name: string,
-    kind: number,
-    attributes: Record<string, unknown>,
-    parent: (TraceRef & { children: number }) | null | undefined = active(),
-  ): Span => {
-    // The code origin of an interaction (FR-12): the handler is on the stack when it starts the
-    // first child span. One stack capture for each interaction.
-    if (parent && parent === interaction && !interaction.coded && options.codeOrigin !== false) {
-      interaction.coded = true
-      const frame = parseStack(new Error().stack ?? '', origin).find(
-        f => f.file !== own && inApp(f.file!),
-      )
-      if (frame) {
-        Object.assign(interaction.attributes, {
-          ...(frame.function ? { 'code.function.name': frame.function } : {}),
-          'code.file.path': frame.file,
-          'code.line.number': frame.line,
-          'code.column.number': frame.column,
-        })
-      }
-    }
-    const span: Span = {
-      traceId: parent?.traceId ?? random(16),
-      spanId: random(8),
-      ...(parent ? { parentSpanId: parent.spanId } : {}),
-      name,
-      kind,
-      start: Date.now(),
-      attributes: { ...attributes, ...replayAttributes() },
-      children: 0,
-    }
-    if (parent) parent.children++
-    return span
+function onInteraction(c: Core, event: Event) {
+  const { interaction } = c
+  // A click on a submit button also submits its form: that is the same action.
+  if (event.type === 'submit' && interaction && Date.now() - interaction.start < 1000) return
+  endInteraction(c)
+  const selector = elementName(event.target as Element | null)
+  const name = `${event.type} ${selector}`
+  breadcrumb(c, name)
+  const started = startSpan(c, { name, kind: KIND_INTERNAL })
+  c.interaction = started
+  tell(c, {
+    kind: 'interaction',
+    action: event.type as 'click' | 'submit',
+    selector,
+    traceId: started.traceId,
+    spanId: started.spanId,
+  })
+  // The interaction ends one second later, after its last child, or at the next one.
+  const check = () => {
+    if (c.interaction && c.interaction.children > 0) {
+      c.interactionTimer = setTimeout(check, 250)
+    } else endInteraction(c)
   }
+  c.interactionTimer = setTimeout(check, 1000)
+}
 
-  const endSpan = (span: Span) => {
-    span.end = Date.now()
-    if (gate('span')) spans.push(span)
-    for (const open of [routeSpan, interaction]) {
-      if (open && span.parentSpanId === open.spanId) open.children--
-    }
-  }
-
-  const endInteraction = () => {
-    if (interaction) endSpan(interaction)
-    interaction = undefined
-    clearTimeout(interactionTimer)
-  }
-
-  // ---- Interactions ----
-  const onInteraction = (event: Event) => {
-    // A click on a submit button also submits its form: that is the same action.
-    if (event.type === 'submit' && interaction && Date.now() - interaction.start < 1000) return
-    endInteraction()
-    const name = `${event.type} ${elementName(event.target as Element | null)}`
-    breadcrumb(name)
-    interaction = startSpan(name, KIND_INTERNAL, {})
-    tell({
-      kind: 'interaction',
-      action: event.type as 'click' | 'submit',
-      selector: elementName(event.target as Element | null),
-      traceId: interaction.traceId,
-      spanId: interaction.spanId,
-    })
-    // The interaction ends one second later, after its last child, or at the next one.
-    const check = () => {
-      if (interaction && interaction.children > 0) interactionTimer = setTimeout(check, 250)
-      else endInteraction()
-    }
-    interactionTimer = setTimeout(check, 1000)
-  }
-  for (const type of ['click', 'submit']) {
-    win.addEventListener?.(type, onInteraction, true)
-    cleanups.push(() => win.removeEventListener?.(type, onInteraction, true))
-  }
-
-  // ---- Fetch and XHR ----
-  const allowed = (url: URL) =>
-    url.origin === origin ||
-    (options.propagate ?? []).some(p =>
+/** `true` when the URL gets `traceparent`: the page origin and the allow list. */
+function allowed(c: Core, url: URL) {
+  return (
+    url.origin === c.origin ||
+    (c.options.propagate ?? []).some(p =>
       typeof p === 'string' ? p === url.origin : p.test(url.href),
     )
+  )
+}
 
-  const spanFor = (method: string, href: string) => {
-    const url = new URL(href, origin || 'http://localhost')
-    const same = url.origin === origin
-    return {
-      url,
-      span: startSpan(`${method} ${same ? url.pathname : url.host}`, KIND_CLIENT, {
+function spanFor(c: Core, method: string, href: string) {
+  const url = new URL(href, c.origin || 'http://localhost')
+  const same = url.origin === c.origin
+  return {
+    url,
+    span: startSpan(c, {
+      name: `${method} ${same ? url.pathname : url.host}`,
+      kind: KIND_CLIENT,
+      attributes: {
         'http.request.method': method,
         'url.full': `${url.origin}${url.pathname}`,
         ...(same ? {} : { 'server.address': url.host }),
-      }),
-    }
+      },
+    }),
   }
+}
 
-  const finish = (
-    span: Span,
-    status: number,
-    request?: Omit<RumRequest, 'kind' | 'status' | 'start' | 'duration' | 'traceId' | 'spanId'>,
-  ) => {
-    if (status) span.attributes['http.response.status_code'] = status
-    span.error = !status || status >= 500
-    breadcrumb(`${span.name} ${status || 'failed'}`)
-    endSpan(span)
-    if (request) {
-      tell({
-        kind: 'request',
-        ...request,
-        status,
-        start: span.start,
-        duration: span.end! - span.start,
-        traceId: span.traceId,
-        spanId: span.spanId,
-      })
-    }
-  }
-
-  const size = (body: unknown): number =>
-    typeof body === 'string'
-      ? body.length
-      : ((body as { size?: number; byteLength?: number } | null)?.size ??
-        (body as { byteLength?: number } | null)?.byteLength ??
-        0)
-
-  if (originalFetch) {
-    const wrapped = (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = input instanceof Request ? input : undefined
-      const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
-      const href = request ? request.url : String(input)
-      if (href.startsWith(endpoint)) return originalFetch(input, init)
-      const { url, span } = spanFor(method, href)
-      const headers = new Headers(init?.headers ?? request?.headers)
-      if (allowed(url)) headers.set('traceparent', `00-${span.traceId}-${span.spanId}-01`)
-      const detail = listeners.size > 0 && wantsDetail(url.href)
-      const body = init?.body ?? undefined
-      const base = {
-        method,
-        url: url.href,
-        requestSize: size(body),
-        initiator: 'fetch' as const,
-        ...(detail ? { requestHeaders: Object.fromEntries(headers), requestBody: body } : {}),
-      }
-      return originalFetch(input, { ...init, headers }).then(
-        response => {
-          const copy = detail ? response.clone() : undefined
-          finish(span, response.status, {
-            ...base,
-            responseSize: Number(response.headers.get('content-length') ?? 0) || 0,
-            ...(copy
-              ? {
-                  responseHeaders: Object.fromEntries(response.headers),
-                  responseBody: () => copy.text(),
-                }
-              : {}),
-          })
-          return response
-        },
-        (error: unknown) => {
-          finish(span, 0, { ...base, responseSize: 0 })
-          throw error
-        },
-      )
-    }
-    win.fetch = wrapped as typeof fetch
-    cleanups.push(() => {
-      win.fetch = originalFetch
-    })
-  }
-
-  const XHR = win.XMLHttpRequest?.prototype
-  if (XHR) {
-    const { open, send: xhrSend, setRequestHeader } = XHR
-    const calls = new WeakMap<
-      XMLHttpRequest,
-      { method: string; href: string; headers: Record<string, string> }
-    >()
-    XHR.open = function (
-      this: XMLHttpRequest,
-      method: string,
-      url: string | URL,
-      ...rest: unknown[]
-    ) {
-      calls.set(this, { method: method.toUpperCase(), href: String(url), headers: {} })
-      return (open as (...a: unknown[]) => void).call(this, method, url, ...rest)
-    } as typeof XHR.open
-    XHR.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
-      const call = calls.get(this)
-      if (call && !call.href.startsWith(endpoint)) {
-        const { url, span } = spanFor(call.method, call.href)
-        if (allowed(url))
-          this.setRequestHeader('traceparent', `00-${span.traceId}-${span.spanId}-01`)
-        const detail = listeners.size > 0 && wantsDetail(url.href)
-        this.addEventListener('loadend', () => {
-          const text =
-            this.responseType === '' || this.responseType === 'text' ? this.responseText : ''
-          finish(span, this.status, {
-            method: call.method,
-            url: url.href,
-            requestSize: size(body),
-            responseSize: text.length,
-            initiator: 'xhr',
-            ...(detail
-              ? {
-                  requestHeaders: call.headers,
-                  requestBody: body ?? undefined,
-                  responseHeaders: Object.fromEntries(
-                    this.getAllResponseHeaders()
-                      .trim()
-                      .split(/[\r\n]+/)
-                      .filter(Boolean)
-                      .map(line => {
-                        const at = line.indexOf(':')
-                        return [line.slice(0, at).trim().toLowerCase(), line.slice(at + 1).trim()]
-                      }),
-                  ),
-                  responseBody: async () => text,
-                }
-              : {}),
-          })
-        })
-      }
-      return xhrSend.call(this, body)
-    }
-    XHR.setRequestHeader = function (this: XMLHttpRequest, name: string, value: string) {
-      const call = calls.get(this)
-      if (call) call.headers[name.toLowerCase()] = value
-      return setRequestHeader.call(this, name, value)
-    }
-    cleanups.push(() => {
-      XHR.open = open
-      XHR.send = xhrSend
-      XHR.setRequestHeader = setRequestHeader
-    })
-  }
-
-  // ---- Errors ----
-  const report = (error: unknown) => {
-    const e = error instanceof Error ? error : new Error(String(error))
-    const frames = parseStack(e.stack ?? '', origin)
-    const current = active()
-    const trace = current ? { traceId: current.traceId, spanId: current.spanId } : {}
-    tell({ kind: 'error', type: e.name, message: e.message, ...trace })
-    const done: Promise<void> = Promise.all([
-      redact({ message: e.message, stack: e.stack ?? '' }, options.rules ?? {}),
-      fingerprint({ type: e.name, message: e.message, frames }),
-    ]).then(([clean, print]) =>
-      log(
-        'error',
-        {
-          'exception.type': e.name,
-          'exception.message': clean.message,
-          'exception.stacktrace': clean.stack,
-          'benchdog.fingerprint': print,
-          'benchdog.breadcrumbs': JSON.stringify(crumbs),
-          'url.path': win.location?.pathname ?? '',
-          ...(replayId ? { 'benchdog.replay.id': replayId } : {}),
-          // The browser name and major version only, not the raw user agent (OBSERVE.md 8.4).
-          ...browserAttributes(win.navigator?.userAgent ?? ''),
-        },
-        { severityText: 'ERROR', severityNumber: 17, ...trace },
-      ),
-    )
-    pending.add(done)
-    void done.finally(() => pending.delete(done))
-  }
-  const onError = (event: ErrorEvent) => report(event.error ?? event.message)
-  const onRejection = (event: PromiseRejectionEvent) => report(event.reason)
-  win.addEventListener?.('error', onError)
-  win.addEventListener?.('unhandledrejection', onRejection)
-  cleanups.push(() => {
-    win.removeEventListener?.('error', onError)
-    win.removeEventListener?.('unhandledrejection', onRejection)
+function finish(c: Core, span: Span, status: number, request: FinishedRequest) {
+  if (status) span.attributes['http.response.status_code'] = status
+  span.error = !status || status >= 500
+  breadcrumb(c, `${span.name} ${status || 'failed'}`)
+  endSpan(c, span)
+  tell(c, {
+    kind: 'request',
+    ...request,
+    status,
+    start: span.start,
+    duration: span.end! - span.start,
+    traceId: span.traceId,
+    spanId: span.spanId,
   })
+}
 
-  // ---- Web vitals ----
-  const vitals: Record<string, number> = {}
-  const observe =
-    options.observe ??
-    ((type, callback) => {
-      try {
-        const observer = new PerformanceObserver(list =>
-          callback(list.getEntries() as unknown as Record<string, number>[]),
-        )
-        observer.observe({ type, buffered: true })
-        cleanups.push(() => observer.disconnect())
-      } catch {
-        // The browser does not have this entry type.
-      }
+function report(c: Core, error: unknown) {
+  const e = error instanceof Error ? error : new Error(String(error))
+  const frames = parseStack(e.stack ?? '', c.origin)
+  const current = active(c)
+  const trace = current ? { traceId: current.traceId, spanId: current.spanId } : {}
+  tell(c, { kind: 'error', type: e.name, message: e.message, ...trace })
+  const done: Promise<void> = Promise.all([
+    redact({ message: e.message, stack: e.stack ?? '' }, c.options.rules ?? {}),
+    fingerprint({ type: e.name, message: e.message, frames }),
+  ]).then(([clean, print]) =>
+    log(
+      c,
+      'error',
+      {
+        'exception.type': e.name,
+        'exception.message': clean.message,
+        'exception.stacktrace': clean.stack,
+        'benchdog.fingerprint': print,
+        'benchdog.breadcrumbs': JSON.stringify(c.crumbs),
+        'url.path': c.win.location?.pathname ?? '',
+        ...(c.replayId ? { 'benchdog.replay.id': c.replayId } : {}),
+        // The browser name and major version only, not the raw user agent (OBSERVE.md 8.4).
+        ...browserAttributes(c.win.navigator?.userAgent ?? ''),
+      },
+      { severityText: 'ERROR', severityNumber: 17, ...trace },
+    ),
+  )
+  c.pending.add(done)
+  void done.finally(() => c.pending.delete(done))
+}
+
+function pageView(c: Core) {
+  log(c, 'page_view', { 'url.path': c.win.location?.pathname ?? '' })
+}
+
+/** Sends the spans and the logs that wait. */
+function flush(c: Core) {
+  endInteraction(c)
+  const { resource } = c
+  if (c.spans.length) {
+    const spans = c.spans.splice(0).map(spanJson)
+    send(
+      c,
+      '/v1/traces',
+      JSON.stringify({
+        resourceSpans: [{ resource, scopeSpans: [{ scope: { name: 'benchdog-rum' }, spans }] }],
+      }),
+    )
+  }
+  if (c.logs.length) {
+    const logRecords = c.logs.splice(0)
+    send(
+      c,
+      '/v1/logs',
+      JSON.stringify({
+        resourceLogs: [{ resource, scopeLogs: [{ scope: { name: 'benchdog-rum' }, logRecords }] }],
+      }),
+    )
+  }
+}
+
+type FinishedRequest = Omit<
+  RumRequest,
+  'kind' | 'status' | 'start' | 'duration' | 'traceId' | 'spanId'
+>
+
+const spanJson = (s: Span) => ({
+  traceId: s.traceId,
+  spanId: s.spanId,
+  ...(s.parentSpanId ? { parentSpanId: s.parentSpanId } : {}),
+  name: s.name,
+  kind: s.kind,
+  startTimeUnixNano: ns(s.start),
+  endTimeUnixNano: ns(s.end ?? s.start),
+  attributes: otlpAttributes(s.attributes),
+  status: { code: s.error ? 2 : 0 },
+})
+
+const size = (body: unknown): number =>
+  typeof body === 'string'
+    ? body.length
+    : ((body as { size?: number; byteLength?: number } | null)?.size ??
+      (body as { byteLength?: number } | null)?.byteLength ??
+      0)
+
+function installFetch(core: Core) {
+  const { originalFetch } = core
+  if (!originalFetch) return
+  const wrapped = (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : undefined
+    const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
+    const href = request ? request.url : String(input)
+    if (href.startsWith(core.endpoint)) return originalFetch(input, init)
+    const { url, span } = spanFor(core, method, href)
+    const headers = new Headers(init?.headers ?? request?.headers)
+    if (allowed(core, url)) headers.set('traceparent', `00-${span.traceId}-${span.spanId}-01`)
+    const detail = detailFor(core, url.href)
+    const body = init?.body ?? undefined
+    const base = {
+      method,
+      url: url.href,
+      requestSize: size(body),
+      initiator: 'fetch' as const,
+      ...(detail ? { requestHeaders: Object.fromEntries(headers), requestBody: body } : {}),
+    }
+    return originalFetch(input, { ...init, headers }).then(
+      response => {
+        const copy = detail ? response.clone() : undefined
+        finish(core, span, response.status, {
+          ...base,
+          responseSize: Number(response.headers.get('content-length') ?? 0) || 0,
+          ...(copy
+            ? {
+                responseHeaders: Object.fromEntries(response.headers),
+                responseBody: () => copy.text(),
+              }
+            : {}),
+        })
+        return response
+      },
+      (error: unknown) => {
+        finish(core, span, 0, { ...base, responseSize: 0 })
+        throw error
+      },
+    )
+  }
+  core.win.fetch = wrapped as typeof fetch
+  core.cleanups.push(() => {
+    core.win.fetch = originalFetch
+  })
+}
+
+/** Makes the span of an XHR that starts now, and ends it when the XHR ends. */
+function traceXhr(
+  core: Core,
+  xhr: XMLHttpRequest,
+  call: XhrCall,
+  body: Document | XMLHttpRequestBodyInit | null | undefined,
+) {
+  const { url, span } = spanFor(core, call.method, call.href)
+  if (allowed(core, url))
+    xhr.setRequestHeader('traceparent', `00-${span.traceId}-${span.spanId}-01`)
+  const detail = detailFor(core, url.href)
+  xhr.addEventListener('loadend', () => {
+    const text = xhr.responseType === '' || xhr.responseType === 'text' ? xhr.responseText : ''
+    finish(core, span, xhr.status, {
+      method: call.method,
+      url: url.href,
+      requestSize: size(body),
+      responseSize: text.length,
+      initiator: 'xhr',
+      ...(detail
+        ? {
+            requestHeaders: call.headers,
+            requestBody: body ?? undefined,
+            responseHeaders: Object.fromEntries(
+              xhr
+                .getAllResponseHeaders()
+                .trim()
+                .split(/[\r\n]+/)
+                .filter(Boolean)
+                .map(line => {
+                  const at = line.indexOf(':')
+                  return [line.slice(0, at).trim().toLowerCase(), line.slice(at + 1).trim()]
+                }),
+            ),
+            responseBody: async () => text,
+          }
+        : {}),
     })
+  })
+}
+
+function installXhr(core: Core) {
+  const XHR = core.win.XMLHttpRequest?.prototype
+  if (!XHR) return
+  const { open, send, setRequestHeader } = XHR
+  const calls = new WeakMap<XMLHttpRequest, XhrCall>()
+  XHR.open = function (
+    this: XMLHttpRequest,
+    method: string,
+    url: string | URL,
+    ...rest: unknown[]
+  ) {
+    calls.set(this, { method: method.toUpperCase(), href: String(url), headers: {} })
+    return (open as (...a: unknown[]) => void).call(this, method, url, ...rest)
+  } as typeof XHR.open
+  XHR.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
+    const call = calls.get(this)
+    if (call && !call.href.startsWith(core.endpoint)) traceXhr(core, this, call, body)
+    return send.call(this, body)
+  }
+  XHR.setRequestHeader = function (this: XMLHttpRequest, name: string, value: string) {
+    const call = calls.get(this)
+    if (call) call.headers[name.toLowerCase()] = value
+    return setRequestHeader.call(this, name, value)
+  }
+  core.cleanups.push(() => {
+    XHR.open = open
+    XHR.send = send
+    XHR.setRequestHeader = setRequestHeader
+  })
+}
+
+/** The listeners of the page: interactions, errors and the back button. */
+function installListeners(core: Core) {
+  for (const type of ['click', 'submit']) {
+    const onClick = (event: Event) => onInteraction(core, event)
+    core.win.addEventListener?.(type, onClick, true)
+    core.cleanups.push(() => core.win.removeEventListener?.(type, onClick, true))
+  }
+  on(core, 'error', (event: ErrorEvent) => report(core, event.error ?? event.message))
+  on(core, 'unhandledrejection', (event: PromiseRejectionEvent) => report(core, event.reason))
+  on(core, 'popstate', () => {
+    breadcrumb(core, `navigate ${core.win.location.pathname}`)
+    tell(core, { kind: 'navigation', url: core.win.location.href })
+    pageView(core)
+  })
+}
+
+/** The default `observe`: a buffered `PerformanceObserver`. */
+function performanceObserve(core: Core): Observe {
+  return (type, callback) => {
+    try {
+      const observer = new PerformanceObserver(list =>
+        callback(list.getEntries() as unknown as Record<string, number>[]),
+      )
+      observer.observe({ type, buffered: true })
+      core.cleanups.push(() => observer.disconnect())
+    } catch {
+      // The browser does not have this entry type.
+    }
+  }
+}
+
+/** Observes the web vitals and the page load. Gives the function that logs the vitals, one time. */
+function installObservers(core: Core, observe: Observe): () => void {
+  const vitals: Record<string, number> = {}
   observe('largest-contentful-paint', entries => {
     for (const e of entries) vitals.LCP = e.startTime!
   })
@@ -617,163 +739,121 @@ export function createRum(options: RumOptions): Rum {
   observe('event', entries => {
     for (const e of entries) vitals.INP = Math.max(vitals.INP ?? 0, e.duration!)
   })
-  let vitalsSent = false
-  const sendVitals = () => {
-    if (vitalsSent) return
-    vitalsSent = true
-    for (const name of ['LCP', 'CLS', 'INP']) {
-      const value = vitals[name]
-      if (value !== undefined) {
-        log('web_vital', {
-          'web_vital.name': name,
-          'web_vital.value': Math.round(value * 1e4) / 1e4,
-        })
-      }
-    }
-  }
-
-  // ---- The page load span, in the trace of the document (FR-8) ----
+  // The page load span, in the trace of the document (FR-8).
   observe('navigation', entries => {
     for (const e of entries as unknown as PerformanceNavigationTiming[]) {
       const server = serverTrace(e)
-      const t0 = win.performance?.timeOrigin ?? 0
+      const t0 = core.win.performance?.timeOrigin ?? 0
+      const name = `page load ${new URL(e.name, core.origin || 'http://localhost').pathname}`
       const span = startSpan(
-        `page load ${new URL(e.name, origin || 'http://localhost').pathname}`,
-        KIND_INTERNAL,
-        {},
+        core,
+        { name, kind: KIND_INTERNAL },
         server ? { ...server, children: 0 } : null,
       )
       span.start = t0 + e.startTime
-      endSpan(span)
+      endSpan(core, span)
       if (e.loadEventEnd) span.end = t0 + e.loadEventEnd
     }
   })
-
-  // ---- Page views and navigation ----
-  const pageView = () => log('page_view', { 'url.path': win.location?.pathname ?? '' })
-  pageView()
-  const onPopState = () => {
-    breadcrumb(`navigate ${win.location.pathname}`)
-    tell({ kind: 'navigation', url: win.location.href })
-    pageView()
-  }
-  win.addEventListener?.('popstate', onPopState)
-  cleanups.push(() => win.removeEventListener?.('popstate', onPopState))
-
-  // ---- Sending ----
-  const flush = () => {
-    endInteraction()
-    if (spans.length) {
-      const batch = spans.splice(0)
-      send(
-        '/v1/traces',
-        JSON.stringify({
-          resourceSpans: [
-            {
-              resource,
-              scopeSpans: [
-                {
-                  scope: { name: 'benchdog-rum' },
-                  spans: batch.map(s => ({
-                    traceId: s.traceId,
-                    spanId: s.spanId,
-                    ...(s.parentSpanId ? { parentSpanId: s.parentSpanId } : {}),
-                    name: s.name,
-                    kind: s.kind,
-                    startTimeUnixNano: ns(s.start),
-                    endTimeUnixNano: ns(s.end ?? s.start),
-                    attributes: otlpAttributes(s.attributes),
-                    status: { code: s.error ? 2 : 0 },
-                  })),
-                },
-              ],
-            },
-          ],
-        }),
-      )
-    }
-    if (logs.length) {
-      const batch = logs.splice(0)
-      send(
-        '/v1/logs',
-        JSON.stringify({
-          resourceLogs: [
-            { resource, scopeLogs: [{ scope: { name: 'benchdog-rum' }, logRecords: batch }] },
-          ],
-        }),
-      )
+  let sent = false
+  return () => {
+    if (sent) return
+    sent = true
+    for (const name of ['LCP', 'CLS', 'INP']) {
+      const value = vitals[name]
+      if (value === undefined) continue
+      log(core, 'web_vital', {
+        'web_vital.name': name,
+        'web_vital.value': Math.round(value * 1e4) / 1e4,
+      })
     }
   }
+}
 
+function installSending(core: Core, sendVitals: () => void) {
   const onHide = () => {
-    hiding = true
+    core.hiding = true
     sendVitals()
-    flush()
-    hiding = false
+    flush(core)
+    core.hiding = false
   }
+  on(core, 'pagehide', onHide)
   const onVisibility = () => {
-    if (win.document?.visibilityState === 'hidden') onHide()
+    if (core.win.document?.visibilityState === 'hidden') onHide()
   }
-  win.addEventListener?.('pagehide', onHide)
-  win.document?.addEventListener('visibilitychange', onVisibility)
-  cleanups.push(() => {
-    win.removeEventListener?.('pagehide', onHide)
-    win.document?.removeEventListener('visibilitychange', onVisibility)
-  })
-  const every = options.flushIntervalMs ?? 5000
+  on(core, 'visibilitychange', onVisibility, core.win.document)
+  const every = core.options.flushIntervalMs ?? 5000
   if (every > 0) {
-    const timer = setInterval(flush, every)
-    cleanups.push(() => clearInterval(timer))
+    const timer = setInterval(() => flush(core), every)
+    core.cleanups.push(() => clearInterval(timer))
   }
+}
 
-  const tracker = createTracker({
-    send: (record: EventRecord) => void logs.push(record as unknown as Log),
-    ...(options.schema ? { schema: options.schema } : {}),
-    ...(options.rules ? { rules: options.rules } : {}),
-    ...(options.consent
-      ? { consent: () => options.consent!.state(), identity: () => options.consent!.identity() }
-      : {}),
-  })
-
+/** The part of the API that the app calls: routes, flags, machines, tracking. */
+function appApi(core: Core): Pick<Rum, 'route' | 'flagChecked' | 'watchMachine' | 'stop'> {
   return {
     route(to, from) {
-      if (routeSpan) endSpan(routeSpan)
+      if (core.routeSpan) endSpan(core, core.routeSpan)
+      const attributes = { 'route.to': to, ...(from ? { 'route.from': from } : {}) }
       const span = startSpan(
-        `route ${to}`,
-        KIND_INTERNAL,
-        { 'route.to': to, ...(from ? { 'route.from': from } : {}) },
-        interaction,
+        core,
+        { name: `route ${to}`, kind: KIND_INTERNAL, attributes },
+        core.interaction,
       )
-      routeSpan = span
-      breadcrumb(`navigate ${to}`)
-      tell({ kind: 'navigation', url: win.location?.href ?? '', route: to })
-      pageView()
+      core.routeSpan = span
+      breadcrumb(core, `navigate ${to}`)
+      tell(core, { kind: 'navigation', url: core.win.location?.href ?? '', route: to })
+      pageView(core)
       return () => {
-        if (routeSpan !== span) return
-        routeSpan = undefined
-        endSpan(span)
+        if (core.routeSpan !== span) return
+        core.routeSpan = undefined
+        endSpan(core, span)
       }
     },
     flagChecked(key, variation) {
-      const span = active()
+      const span = active(core)
       if (span) span.attributes[`feature_flag.${key}`] = variation
-      tell({ kind: 'flag', key, value: variation, ...(variation ? { variation } : {}) })
+      tell(core, { kind: 'flag', key, value: variation, ...(variation ? { variation } : {}) })
     },
     watchMachine(name, machine) {
       let from = machine.configuration.join(' ')
       return machine.subscribe(m => {
         const to = m.configuration.join(' ')
-        breadcrumb(`state ${name}: ${to}`)
-        tell({ kind: 'state', machine: name, from, to })
+        breadcrumb(core, `state ${name}: ${to}`)
+        tell(core, { kind: 'state', machine: name, from, to })
         from = to
       })
     },
+    stop() {
+      endInteraction(core)
+      for (const cleanup of core.cleanups.splice(0)) cleanup()
+    },
+  }
+}
+
+/** The part of the API that the replay calls. */
+function replayApi(
+  core: Core,
+): Pick<
+  Rum,
+  | 'decision'
+  | 'setReplay'
+  | 'replayChunk'
+  | 'replayStop'
+  | 'listen'
+  | 'session'
+  | 'pageUrl'
+  | 'isCollector'
+> {
+  const { options } = core
+  return {
     decision: kind => options.consent?.decision(kind) ?? 'full',
     setReplay(id) {
-      replayId = id
+      core.replayId = id
     },
-    replayChunk(id, seq, events, attributes = {}) {
+    replayChunk(id, seq, events, attributes) {
       log(
+        core,
         'replay',
         { ...attributes, 'benchdog.replay.id': id, 'benchdog.replay.seq': seq },
         { eventName: 'benchdog.replay', body: { stringValue: JSON.stringify(events) } },
@@ -781,7 +861,7 @@ export function createRum(options: RumOptions): Rum {
     },
     replayStop(id, seq, event) {
       // No consent check: the record has no person ids and no page data, only the reason.
-      logs.push({
+      core.logs.push({
         timeUnixNano: ns(Date.now()),
         eventName: 'benchdog.replay',
         body: { stringValue: JSON.stringify([event]) },
@@ -794,25 +874,49 @@ export function createRum(options: RumOptions): Rum {
     },
     listen(listener, detail) {
       const entry = { listener, detail }
-      listeners.add(entry)
-      return () => void listeners.delete(entry)
+      core.listeners.add(entry)
+      return () => void core.listeners.delete(entry)
     },
     session: () => options.consent?.identity().session ?? '',
-    pageUrl: () => win.location?.href ?? '',
-    isCollector: url => url.startsWith(endpoint),
+    pageUrl: () => core.win.location?.href ?? '',
+    isCollector: url => url.startsWith(core.endpoint),
+  }
+}
+
+/**
+ * Starts the RUM core: page views, errors, web vitals, fetch and XHR spans, interaction spans,
+ * breadcrumbs and typed events. It sends OTLP/HTTP JSON to the Collector, and applies consent
+ * (OBSERVE.md section 3) and the redaction rules (section 4) before a record leaves the page.
+ */
+export function createRum(options: RumOptions): Rum {
+  const core = createCore(options)
+  installListeners(core)
+  installFetch(core)
+  installXhr(core)
+  const observe = options.observe ?? performanceObserve(core)
+  const sendVitals = installObservers(core, observe)
+  pageView(core)
+  installSending(core, sendVitals)
+  const tracker = createTracker({
+    send: (record: EventRecord) => void core.logs.push(record as unknown as Log),
+    ...(options.schema ? { schema: options.schema } : {}),
+    ...(options.rules ? { rules: options.rules } : {}),
+    ...(options.consent
+      ? { consent: () => options.consent!.state(), identity: () => options.consent!.identity() }
+      : {}),
+  })
+  return {
+    ...appApi(core),
+    ...replayApi(core),
     release: options.release,
     rules: options.rules ?? {},
     track: (name, properties) => tracker.track(name, properties),
-    error: report,
-    breadcrumb,
+    error: e => report(core, e),
+    breadcrumb: message => breadcrumb(core, message),
     tracker,
-    flush,
+    flush: () => flush(core),
     settled: async () => {
-      await Promise.all(pending)
-    },
-    stop() {
-      endInteraction()
-      for (const cleanup of cleanups.splice(0)) cleanup()
+      await Promise.all(core.pending)
     },
   }
 }
