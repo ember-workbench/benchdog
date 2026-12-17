@@ -5,11 +5,13 @@ BENCHDOG_TEST_MYSQL_URL. SQLite has the app mode with the trigger net. PostgreSQ
 have the trigger mode.
 """
 
+import itertools
 import json
 import shutil
 import subprocess
 import sys
 import time
+import types
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -26,7 +28,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from benchdog_migrate import PHASES
+from benchdog_migrate import PHASES, next_batch
+from benchdog_migrate.runtime import backfill as backfill_module
 from benchdog_migrate.runtime.deploy import post_deploy_source
 from benchdog_migrate.sqlalchemy import (
     AUTOMATION,
@@ -780,6 +783,43 @@ class TestAHookTransform:
         assert shop.phase() == ("backfilling", "paused")
         assert backfill_runner(SPLIT).run() == "stopped"
 
+    def test_it_waits_when_a_signal_is_over_its_limit_and_stops_at_the_time_budget(
+        self, shop: App
+    ) -> None:
+        shop.runtime.config.signals = lambda _: {"load": 10**6}
+        shop.manifest.data["backfill"]["throttle"] = ["load"]
+        self.insert(shop, "A B")
+        shop.start()
+        shop.advance(2)
+        slept: list[float] = []
+        runner = backfill_runner(SPLIT, sleeper=slept.append)
+        assert runner.run(budget_seconds=0) == "budget"
+        job = shop.runtime.ledger.job(SPLIT, "backfill")
+        assert job is not None and job["throttle_reason"] == "load"
+        assert slept == [shop.manifest.backfill["backoffMs"]]
+
+    def test_it_gives_the_time_of_the_last_batch_to_the_next_decision(
+        self, shop: App, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.insert(shop, *(f"First{n} Last{n}" for n in range(250)))
+        shop.start()
+        shop.advance(2)
+        seen: list[dict[str, Any]] = []
+        decide = next_batch
+
+        def record(job: Any, config: Any, signals: Any) -> Any:
+            seen.append(dict(signals))
+            return decide(job, config, signals)
+
+        # Each call of the clock is 250 ms after the one before.
+        ticks = itertools.count(step=0.25)
+        clock = types.SimpleNamespace(monotonic=lambda: next(ticks), sleep=no_sleep)
+        monkeypatch.setattr(backfill_module, "next_batch", record)
+        monkeypatch.setattr(backfill_module, "time", clock)
+        assert backfill_runner(SPLIT, sleeper=no_sleep).run(max_batches=2) == "budget"
+        assert "lastBatchMs" not in seen[0]
+        assert seen[1]["lastBatchMs"] == 250
+
     def test_the_metadata_of_the_app_opens_the_cleanup_gate(self, shop: App) -> None:
         sqla_hooks.reset()
         shop.upgrade("ledger")
@@ -973,6 +1013,14 @@ class TestTheCommand:
         assert cli("advance", lite.id, "--actor", "ana") == (0, "dual_writing (active)\n")
         assert cli("tick", "--json") == (0, '{"moved": []}\n')
         assert cli()[1].startswith("usage: benchdog-migrate")
+
+    def test_it_changes_the_status_and_the_phase_of_a_migration(self, lite: App) -> None:
+        assert cli("pause", lite.id) == (0, "expanded (paused)\n")
+        assert cli("resume", lite.id) == (0, "expanded (active)\n")
+        assert cli("fail", lite.id) == (0, "expanded (failed)\n")
+        assert cli("retry", lite.id) == (0, "expanded (active)\n")
+        assert cli("backfill", lite.id) == (0, "backfill stopped: 0 rows\n")
+        assert cli("rollback", lite.id) == (0, "rolled_back (active)\n")
 
     def test_a_migration_that_is_not_in_the_ledger_names_the_command(
         self, shop: App, capsys: pytest.CaptureFixture[str]
