@@ -60,6 +60,15 @@ export function compareValues(
   const a = normalOf(expected, rules)
   const b = normalOf(actual, rules)
   if (a == null || b == null) return a == null && b == null
+  return compareDefined(a, b, rules)
+}
+
+/** The comparison of two values that are not null. */
+function compareDefined(
+  a: NonNullable<unknown>,
+  b: NonNullable<unknown>,
+  rules: CompareRules,
+): boolean {
   if (typeof a === 'number' && typeof b === 'number') return compareNumbers(a, b, rules)
   if (Array.isArray(a) || Array.isArray(b)) return compareArrays(a, b, rules)
   if (typeof a === 'object' && typeof b === 'object') return compareObjects(a, b, rules)
