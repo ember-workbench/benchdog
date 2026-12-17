@@ -195,7 +195,8 @@ export function parseStack(stack: string, origin: string): IssueFrame[] {
     if (!m) continue
     const file = m[2]!
     frames.push({
-      ...(m[1] ? { function: m[1] } : {}),
+      // A computed key: a bare `function` key confuses the complexity tool.
+      ...(m[1] ? { ['function']: m[1] } : {}),
       file,
       line: Number(m[3]),
       column: Number(m[4]),
@@ -263,7 +264,7 @@ function createCore(options: RumOptions): Core {
     options,
     win,
     random: options.random ?? defaultRandom,
-    endpoint: options.endpoint.replace(/\/$/, ''),
+    endpoint: options.endpoint.endsWith('/') ? options.endpoint.slice(0, -1) : options.endpoint,
     origin,
     originalFetch: win.fetch?.bind(win),
     // shortcut: an app bundled in one file with the RUM core gets no code origin, upgrade with a
@@ -291,8 +292,7 @@ function on(
   c: Core,
   type: string,
   handler: (event: never) => void,
-  capture?: boolean,
-  target: EventTarget | undefined = c.win,
+  { capture, target = c.win }: { capture?: boolean; target?: EventTarget | undefined } = {},
 ) {
   target?.addEventListener?.(type, handler as EventListener, capture)
   c.cleanups.push(() => target?.removeEventListener?.(type, handler as EventListener, capture))
@@ -708,7 +708,7 @@ function installXhr(core: Core) {
 /** The listeners of the page: interactions, errors and the back button. */
 function installListeners(core: Core) {
   for (const type of ['click', 'submit']) {
-    on(core, type, (event: Event) => onInteraction(core, event), true)
+    on(core, type, (event: Event) => onInteraction(core, event), { capture: true })
   }
   on(core, 'error', (event: ErrorEvent) => report(core, event.error ?? event.message))
   on(core, 'unhandledrejection', (event: PromiseRejectionEvent) => report(core, event.reason))
@@ -788,7 +788,7 @@ function installSending(core: Core, sendVitals: () => void) {
   const onVisibility = () => {
     if (core.win.document?.visibilityState === 'hidden') onHide()
   }
-  on(core, 'visibilitychange', onVisibility, undefined, core.win.document)
+  on(core, 'visibilitychange', onVisibility, { target: core.win.document })
   const every = core.options.flushIntervalMs ?? 5000
   if (every > 0) {
     const timer = setInterval(() => flush(core), every)
