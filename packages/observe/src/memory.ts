@@ -137,6 +137,8 @@ const orEmpty = (value: string | undefined): string => value ?? ''
 /** The row of an OTLP log record. */
 function logRow(log: OtlpLogRecord, resourceMap: Record<string, string>): Row<LogRecord> {
   const nanos = BigInt(log.timeUnixNano ?? log.observedTimeUnixNano ?? 0)
+  // Read the attributes before the time is written: the error of a bad record is the same as before.
+  const attributes = otlpAttributes(log.attributes)
   return {
     environment: orEmpty(resourceMap[ENVIRONMENT_ATTRIBUTE]),
     nanos,
@@ -149,7 +151,7 @@ function logRow(log: OtlpLogRecord, resourceMap: Record<string, string>): Row<Lo
       serviceName: orEmpty(resourceMap['service.name']),
       body: otlpString(log.body),
       eventName: orEmpty(log.eventName),
-      attributes: otlpAttributes(log.attributes),
+      attributes,
       resource: resourceMap,
     },
   }
