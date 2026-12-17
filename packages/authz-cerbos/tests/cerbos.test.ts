@@ -260,4 +260,12 @@ describe('conditionFromPlan, more cases', () => {
     const x = attr('n')
     expect(() => conditionFromPlan(isType(x, 'string'))).toThrow(UnsupportedPlanError)
   })
+
+  it('reads the test of a conditional value before its value', () => {
+    // An `eq` test with no operands is a TypeError of the test, before the value is read.
+    const badTest = op('if', op('eq'), name('R.attr.unknown!'), val(null))
+    expect(() => conditionFromPlan(op('eq', badTest, val(1)))).toThrow(TypeError)
+    const badValue = op('if', op('has', name('R.attr.y')), name('R.attr.unknown!'), val(null))
+    expect(() => conditionFromPlan(op('eq', badValue, val(1)))).toThrow(UnsupportedPlanError)
+  })
 })

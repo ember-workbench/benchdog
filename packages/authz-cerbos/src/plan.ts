@@ -85,9 +85,9 @@ const readsNull = (test: PlanNode): boolean =>
 
 function translateIf(operands: PlanNode[]): Out {
   const [test, then, otherwise] = operands
+  const reads = readsNull(test!)
   const out = translate(then!)
-  if (readsNull(test!) && 'value' in otherwise! && otherwise.value === null && 'operand' in out)
-    return out
+  if (reads && 'value' in otherwise! && otherwise.value === null && 'operand' in out) return out
   throw unsupported('a conditional value')
 }
 
