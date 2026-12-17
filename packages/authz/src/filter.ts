@@ -24,6 +24,79 @@ const isRef = (x: Operand): x is { ref: string } =>
 const FLIP = { lt: 'gt', lte: 'gte', gt: 'lt', gte: 'lte' } as const
 const NEGATE = { lt: 'gte', lte: 'gt', gt: 'lte', gte: 'lt' } as const
 
+/** The tools that the comparisons use: the builder, the column of a reference, and `or`, `and`. */
+interface Kit<T> {
+  b: FilterBuilder<T>
+  column(ref: string): string
+  or(parts: T[]): T
+  and(parts: T[]): T
+}
+
+/** A comparison with `in`: the column is `x`, and the list is `y`. */
+function inAtom<T>(kit: Kit<T>, x: Operand, y: Operand, positive: boolean): T {
+  const { b, or, and } = kit
+  if (!isRef(x)) throw new UnsupportedPlanError('`in` with a column as the list is not a filter.')
+  const f = kit.column(x.ref)
+  if (!Array.isArray(y)) return positive ? b.never() : b.always()
+  const values = (y as Scalar[]).filter(v => v !== null)
+  const hasNull = values.length !== y.length
+  if (positive) {
+    return or([
+      ...(values.length ? [b.compare(f, 'in', values)] : []),
+      ...(hasNull ? [b.compare(f, 'isNull')] : []),
+    ])
+  }
+  if (hasNull) {
+    return and([...(values.length ? [b.compare(f, 'notIn', values)] : []), b.compare(f, 'notNull')])
+  }
+  return values.length ? or([b.compare(f, 'notIn', values), b.compare(f, 'isNull')]) : b.always()
+}
+
+/** An eq or ne comparison of the column `f` with a scalar. */
+function equalAtom<T>(kit: Kit<T>, f: string, isEq: boolean, value: Scalar): T {
+  const { b } = kit
+  if (value === null) return b.compare(f, isEq ? 'isNull' : 'notNull')
+  return isEq
+    ? b.compare(f, 'eq', value)
+    : kit.or([b.compare(f, 'ne', value), b.compare(f, 'isNull')])
+}
+
+/** An lt, lte, gt or gte comparison of the column `f` with a scalar. */
+function orderAtom<T>(kit: Kit<T>, f: string, op: string, value: Scalar, positive: boolean): T {
+  const { b } = kit
+  // False for a value that is not a number (SPEC 11.3).
+  if (typeof value !== 'number') return positive ? b.never() : b.always()
+  const cmp = op as keyof typeof NEGATE
+  if (positive) return b.compare(f, cmp, value)
+  return kit.or([b.compare(f, NEGATE[cmp], value), b.compare(f, 'isNull')])
+}
+
+/** The comparison with the column on the left: the reference, the value and the operator. */
+function columnLeft(op: string, x: Operand, y: Operand) {
+  if (isRef(x)) return { op, ref: x, value: y as Scalar | Scalar[] }
+  return {
+    op: op in FLIP ? FLIP[op as keyof typeof FLIP] : op,
+    ref: y as { ref: string },
+    value: x as Scalar | Scalar[],
+  }
+}
+
+function atom<T>(kit: Kit<T>, op: string, x: Operand, y: Operand, positive: boolean): T {
+  if (!isRef(x) && !isRef(y))
+    throw new UnsupportedPlanError('A comparison of two values is not a filter.')
+  if (isRef(x) && isRef(y))
+    throw new UnsupportedPlanError('A comparison of two columns is not a filter.')
+  if (op === 'in') return inAtom(kit, x, y, positive)
+  const left = columnLeft(op, x, y)
+  const f = kit.column(left.ref.ref)
+  const { value } = left
+  if (Array.isArray(value)) throw new UnsupportedPlanError('A list value is not a filter.')
+  if (left.op === 'eq' || left.op === 'ne') {
+    return equalAtom(kit, f, (left.op === 'eq') === positive, value)
+  }
+  return orderAtom(kit, f, left.op, value, positive)
+}
+
 /**
  * Turns a query plan (SPEC 11.7) into a filter. The negations go down to the comparisons, and
  * each comparison gets the SQL form that gives the SPEC 11.3 result for a NULL column: a
@@ -44,56 +117,7 @@ export function buildFilter<T>(plan: QueryPlan, fields: FilterFields, b: FilterB
   const and = (parts: T[]) =>
     parts.length === 0 ? b.always() : parts.length === 1 ? parts[0]! : b.and(parts)
 
-  const atom = (op: string, x: Operand, y: Operand, positive: boolean): T => {
-    if (!isRef(x) && !isRef(y))
-      throw new UnsupportedPlanError('A comparison of two values is not a filter.')
-    if (isRef(x) && isRef(y))
-      throw new UnsupportedPlanError('A comparison of two columns is not a filter.')
-    if (op === 'in') {
-      if (!isRef(x))
-        throw new UnsupportedPlanError('`in` with a column as the list is not a filter.')
-      const f = column(x.ref)
-      if (!Array.isArray(y)) return positive ? b.never() : b.always()
-      const values = (y as Scalar[]).filter(v => v !== null)
-      const hasNull = values.length !== y.length
-      if (positive)
-        return or([
-          ...(values.length ? [b.compare(f, 'in', values)] : []),
-          ...(hasNull ? [b.compare(f, 'isNull')] : []),
-        ])
-      if (hasNull)
-        return and([
-          ...(values.length ? [b.compare(f, 'notIn', values)] : []),
-          b.compare(f, 'notNull'),
-        ])
-      return values.length
-        ? or([b.compare(f, 'notIn', values), b.compare(f, 'isNull')])
-        : b.always()
-    }
-    // The column on the left.
-    let o = op
-    let ref = x as { ref: string }
-    let value = y as Scalar | Scalar[]
-    if (!isRef(x)) {
-      ref = y as { ref: string }
-      value = x as Scalar | Scalar[]
-      if (op in FLIP) o = FLIP[op as keyof typeof FLIP]
-    }
-    const f = column(ref.ref)
-    if (Array.isArray(value)) throw new UnsupportedPlanError('A list value is not a filter.')
-    if (o === 'eq' || o === 'ne') {
-      const equal = (o === 'eq') === positive
-      if (value === null) return b.compare(f, equal ? 'isNull' : 'notNull')
-      return equal
-        ? b.compare(f, 'eq', value)
-        : or([b.compare(f, 'ne', value), b.compare(f, 'isNull')])
-    }
-    // lt, lte, gt, gte: false for a value that is not a number (SPEC 11.3).
-    if (typeof value !== 'number') return positive ? b.never() : b.always()
-    const cmp = o as keyof typeof NEGATE
-    if (positive) return b.compare(f, cmp, value)
-    return or([b.compare(f, NEGATE[cmp], value), b.compare(f, 'isNull')])
-  }
+  const kit: Kit<T> = { b, column, or, and }
 
   const walk = (c: Condition, positive: boolean): T => {
     if (typeof c === 'boolean') return c === positive ? b.always() : b.never()
@@ -104,7 +128,7 @@ export function buildFilter<T>(plan: QueryPlan, fields: FilterFields, b: FilterB
       return (op === 'and') === positive ? and(parts) : or(parts)
     }
     const [x, y] = (c as Record<string, [Operand, Operand]>)[op]!
-    return atom(op, x, y, positive)
+    return atom(kit, op, x, y, positive)
   }
   return walk(plan.condition, true)
 }

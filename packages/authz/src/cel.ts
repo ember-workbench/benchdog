@@ -11,6 +11,32 @@ const isNumber = (x: string) => `(type(${x}) == int || type(${x}) == uint || typ
 
 const COMPARE: Record<string, string> = { lt: '<', lte: '<=', gt: '>', gte: '>=' }
 
+type Ref = (path: string) => string
+
+/** True when the result is known without the references. */
+const isKnown = (op: string, l: Operand, r: Operand): boolean =>
+  (!isRef(l) && !isRef(r)) ||
+  (op in COMPARE && [l, r].some(o => !isRef(o) && typeof o !== 'number')) ||
+  (op === 'in' && !isRef(r) && !Array.isArray(r))
+
+/** A comparison, with a number type guard for each reference. */
+const writeCompare = (op: string, l: Operand, r: Operand, a: string, b: string): string => {
+  const guards = [l, r].flatMap((o, i) => (isRef(o) ? [isNumber(i === 0 ? a : b)] : []))
+  return `(${[...guards, `${a} ${COMPARE[op]} ${b}`].join(' && ')})`
+}
+
+/** One comparison, with the references written by `ref`. */
+const writeTest = (x: Condition, op: string, l: Operand, r: Operand, ref: Ref): string => {
+  if (isKnown(op, l, r)) return String(evalCondition(x, {}))
+  const a = isRef(l) ? ref(l.ref) : literal(l)
+  const b = isRef(r) ? ref(r.ref) : literal(r)
+  if (op === 'eq') return `(${a} == ${b})`
+  if (op === 'ne') return `(${a} != ${b})`
+  if (op === 'in') return isRef(r) ? `(type(${b}) == list && ${a} in ${b})` : `(${a} in ${b})`
+  if (COMPARE[op]) return writeCompare(op, l, r, a, b)
+  throw new Error(`Authz: "${op}" is not a condition of SPEC 11.3.`)
+}
+
 /**
  * Writes a condition (SPEC 11.3) as a CEL expression, for the engines that use CEL (Cerbos and
  * OpenFGA). `ref` writes a reference; it must give `null` for a missing value. Each comparison
@@ -19,7 +45,7 @@ const COMPARE: Record<string, string> = { lt: '<', lte: '<=', gt: '>', gte: '>='
  * literal that makes a comparison false), it is written as `true` or `false`, because the CEL
  * type check rejects some of these expressions.
  */
-export function celCondition(c: Condition, ref: (path: string) => string): string {
+export function celCondition(c: Condition, ref: Ref): string {
   const write = (x: Condition): string => {
     if (typeof x === 'boolean') return String(x)
     const op = Object.keys(x)[0]!
@@ -29,21 +55,7 @@ export function celCondition(c: Condition, ref: (path: string) => string): strin
     }
     if (op === 'not') return `!${write((x as { not: Condition }).not)}`
     const [l, r] = (x as Record<string, [Operand, Operand]>)[op]!
-    const known =
-      (!isRef(l) && !isRef(r)) ||
-      (op in COMPARE && [l, r].some(o => !isRef(o) && typeof o !== 'number')) ||
-      (op === 'in' && !isRef(r) && !Array.isArray(r))
-    if (known) return String(evalCondition(x, {}))
-    const a = isRef(l) ? ref(l.ref) : literal(l)
-    const b = isRef(r) ? ref(r.ref) : literal(r)
-    if (op === 'eq') return `(${a} == ${b})`
-    if (op === 'ne') return `(${a} != ${b})`
-    if (op === 'in') return isRef(r) ? `(type(${b}) == list && ${a} in ${b})` : `(${a} in ${b})`
-    if (COMPARE[op]) {
-      const guards = [l, r].flatMap((o, i) => (isRef(o) ? [isNumber(i === 0 ? a : b)] : []))
-      return `(${[...guards, `${a} ${COMPARE[op]} ${b}`].join(' && ')})`
-    }
-    throw new Error(`Authz: "${op}" is not a condition of SPEC 11.3.`)
+    return writeTest(x, op, l, r, ref)
   }
   return write(c)
 }
