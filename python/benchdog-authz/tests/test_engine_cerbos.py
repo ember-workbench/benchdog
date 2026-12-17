@@ -1,3 +1,4 @@
+import sys
 from typing import Any
 
 import pytest
@@ -532,3 +533,27 @@ def test_check_raises_when_the_first_result_is_null() -> None:
     engine, _ = engine_with({"results": [None, {"outputs": [{**explain, "error": "boom"}]}]})
     with pytest.raises(RuntimeError, match="boom"):
         engine.check(PRINCIPAL, "read", RESOURCE)
+
+
+def _stack_depth() -> int:
+    frame: Any = sys._getframe()
+    depth = 0
+    while frame is not None:
+        depth += 1
+        frame = frame.f_back
+    return depth
+
+
+def test_condition_from_plan_costs_one_stack_frame_for_each_level() -> None:
+    # A list comprehension has a frame of its own before Python 3.12.
+    frames = 1 if sys.version_info >= (3, 12) else 2
+    levels = 300
+    node = val(True)
+    for _ in range(levels):
+        node = op("not", node)
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(_stack_depth() + levels * frames + 30)
+    try:
+        assert condition_from_plan(node) is True
+    finally:
+        sys.setrecursionlimit(limit)

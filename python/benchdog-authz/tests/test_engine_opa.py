@@ -1,4 +1,5 @@
 import re
+import sys
 from typing import Any
 
 import pytest
@@ -361,3 +362,39 @@ def test_a_reference_with_a_wrong_path_raises() -> None:
     for path in ("context.a.b", "principal.name", "resource.attributes", "other.x"):
         with pytest.raises(ValueError, match=r"is not a reference of SPEC 11\.3"):
             module_for({"eq": [{"ref": path}, 1]})
+
+
+def test_a_chain_of_support_rules_costs_three_stack_frames_for_each_level() -> None:
+    # A list comprehension has a frame of its own before Python 3.12.
+    frames = 3 if sys.version_info >= (3, 12) else 4
+    last = 250
+    rules: list[dict[str, Any]] = []
+    for i in range(last):
+        body: list[Any] = (
+            [{"index": 0, "negated": True, "terms": ref("data", "partial", f"__not{i + 1}__")}]
+            if i < last - 1
+            else [{"index": 0, "terms": [op("neq"), get("visibility"), s("public")]}]
+        )
+        head = {"name": f"__not{i}__", "value": {"type": "boolean", "value": True}}
+        rules.append({"head": head, "body": body})
+    result = {
+        "result": {
+            "queries": [[{"index": 0, "terms": ref("data", "partial", "__not0__")}]],
+            "support": [{"package": {"path": [v("data"), s("partial")]}, "rules": rules}],
+        }
+    }
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(_stack_depth() + last * frames + 40)
+    try:
+        assert isinstance(condition_from_compile(result), dict)
+    finally:
+        sys.setrecursionlimit(limit)
+
+
+def _stack_depth() -> int:
+    frame: Any = sys._getframe()
+    depth = 0
+    while frame is not None:
+        depth += 1
+        frame = frame.f_back
+    return depth
