@@ -288,11 +288,10 @@ const auditOf = (call: Call, u: User, reason: string): StoreAuditInput => {
 /** Applies a change, or keeps it as an approval request (202) when the store is protected. */
 const change = async (
   call: Call,
-  u: User,
-  pending: { next: AuthzChange; reason: string },
+  pending: { user: User; next: AuthzChange; reason: string },
   done: () => Response,
 ) => {
-  const { next, reason } = pending
+  const { user: u, next, reason } = pending
   if (call.d.options.protected) {
     const approval: AuthzApproval = {
       id: globalThis.crypto.randomUUID(),
@@ -435,7 +434,7 @@ const putRole = async (call: Call, name: string) => {
   const body = await readBody(call.request)
   const reason = readReason(body.reason)
   const role = readRole(body)
-  return change(call, u, { next: { kind: 'putRole', name, role }, reason }, () =>
+  return change(call, { user: u, next: { kind: 'putRole', name, role }, reason }, () =>
     json({ name, ...role }),
   )
 }
@@ -445,7 +444,9 @@ const deleteRole = async (call: Call, name: string) => {
   const reason = readReason((await readBody(call.request)).reason)
   if (!Object.hasOwn(await call.d.store.roles(), name))
     throw new Problem(404, 'NOT_FOUND', `No store role "${name}"`)
-  return change(call, u, { next: { kind: 'deleteRole', name }, reason }, () => json(null, 204))
+  return change(call, { user: u, next: { kind: 'deleteRole', name }, reason }, () =>
+    json(null, 204),
+  )
 }
 
 const roleRoute: Route = async call => {
@@ -475,7 +476,7 @@ const grantRoute: Route = async call => {
   const reason = readReason(body.reason)
   const grant = readGrant(body.grant)
   const had = await hasGrant(call.d.store, grant)
-  return change(call, u, { next: { kind: 'grant', grant }, reason }, () =>
+  return change(call, { user: u, next: { kind: 'grant', grant }, reason }, () =>
     json({ grant }, had ? 200 : 201),
   )
 }
@@ -487,7 +488,7 @@ const revokeRoute: Route = async call => {
   const reason = readReason(body.reason)
   const grant = readGrant(body.grant)
   if (!(await hasGrant(call.d.store, grant))) throw new Problem(404, 'NOT_FOUND', 'No such grant')
-  return change(call, u, { next: { kind: 'revoke', grant }, reason }, () => json({ grant }))
+  return change(call, { user: u, next: { kind: 'revoke', grant }, reason }, () => json({ grant }))
 }
 
 /** The tenant and the resource of the query of an effective-permissions request. */

@@ -565,8 +565,10 @@ type RouteDef = [string, RegExp, Handler]
 
 type SourceMaps = (release: string) => Promise<StackMap[]>
 
-/** The release code records and the source maps that an error record reads. */
+/** The store, the environment, the release code records and the source maps of an error read. */
 interface ErrorScope {
+  observe: ObserveStore
+  env: string
   stored: ReleaseCodeRecord[]
   maps: SourceMaps
 }
@@ -602,13 +604,8 @@ const recordMs = (record: LogRecord) =>
  * browser error shows its backend cause (FR-16 of the code links PRD). A trace is short, so
  * the search is the hour before and after the record.
  */
-const causesOf = async (
-  observe: ObserveStore,
-  env: string,
-  record: LogRecord,
-  scope: ErrorScope,
-): Promise<IssueCause[]> => {
-  const { stored, maps } = scope
+const causesOf = async (record: LogRecord, scope: ErrorScope): Promise<IssueCause[]> => {
+  const { observe, env, stored, maps } = scope
   if (!record.traceId) return []
   const ms = recordMs(record)
   const others = (
@@ -636,12 +633,7 @@ const causesOf = async (
 }
 
 /** An error record with the source maps of its release applied, its frames and causes. */
-const issueEvent = async (
-  observe: ObserveStore,
-  env: string,
-  record: LogRecord,
-  scope: ErrorScope,
-): Promise<IssueEvent> => {
+const issueEvent = async (record: LogRecord, scope: ErrorScope): Promise<IssueEvent> => {
   const { stored, maps } = scope
   const a = record.attributes
   const { mapped, code, frames } = await errorCode(record, maps)
@@ -664,12 +656,16 @@ const issueEvent = async (
     code,
     frames,
     releaseCode: codeOfRelease(stored, record.serviceName, record.resource),
-    causes: await causesOf(observe, env, record, scope),
+    causes: await causesOf(record, scope),
   }
 }
 
 /** The results of an experiment up to `to` (OBSERVE.md section 10). */
-const experimentResults = async (observe: ObserveStore, env: string, e: Experiment, to: string) => {
+const experimentResults = async (
+  observe: ObserveStore,
+  target: { env: string; experiment: Experiment; to: string },
+) => {
+  const { env, experiment: e, to } = target
   const from = e.startedAt ?? new Date(Date.parse(to) - 30 * 86_400_000).toISOString()
   const alpha = e.alpha ?? 0.05
   const metrics = [
@@ -707,11 +703,10 @@ const experimentResults = async (observe: ObserveStore, env: string, e: Experime
 /** The health of a guard at `to`: the samples since the last step, inside its window. */
 const guardHealth = async (
   metrics: MetricStore,
-  env: string,
   guard: Guard,
-  window: { log: AuditEntry[]; to: number },
+  window: { env: string; log: AuditEntry[]; to: number },
 ): Promise<GuardHealth> => {
-  const { log, to } = window
+  const { env, log, to } = window
   const from = Math.max(to - guard.windowMinutes * 60_000, lastExposureChange(log, guard.flag) ?? 0)
   const totals = await metrics.totals(env, {
     flag: guard.flag,
@@ -1602,7 +1597,9 @@ const observePrivacyRoutes = (c: Ctx): RouteDef[] => {
     if (!e) throw new Problem(404, 'NOT_FOUND', `No experiment "${key}" in ${env}`)
     const to = url.searchParams.get('to') ?? new Date().toISOString()
     if (Number.isNaN(Date.parse(to))) throw invalid('"to" must be an ISO 8601 time')
-    return json(await experimentResults(observe, env, e, new Date(to).toISOString()))
+    return json(
+      await experimentResults(observe, { env, experiment: e, to: new Date(to).toISOString() }),
+    )
   }
 
   /**
@@ -1637,6 +1634,26 @@ const observePrivacyRoutes = (c: Ctx): RouteDef[] => {
     return true
   }
 
+  /** Stops the running experiment with a harmful guardrail. Gives the result, or `null`. */
+  const stopIfHarmful = async (
+    observe: ObserveStore,
+    config: ObserveConfigStore,
+    target: { env: string; experiment: Experiment; to: string },
+  ): Promise<StoppedExperiment | null> => {
+    const { env, experiment: e } = target
+    if (e.status !== 'running') return null
+    const bad = harmfulGuardrail(await experimentResults(observe, target))
+    if (!bad) return null
+    const approval = await fallBackToControl(env, e, bad)
+    const stoppedReason = `The guardrail "${bad.metric}" is harmful for "${bad.variant}"`
+    await config.write(
+      env,
+      { kind: 'experiment', experiment: { ...e, status: 'stopped', stoppedReason } },
+      experimentAudit(),
+    )
+    return { environment: env, experiment: e.key, metric: bad.metric, approval }
+  }
+
   const postObserveExperimentsCheck: Handler = async (request, _params, url) => {
     cronOnly(request)
     const { observe, observeConfig: config } = options
@@ -1644,18 +1661,9 @@ const observePrivacyRoutes = (c: Ctx): RouteDef[] => {
     const to = new Date(url.searchParams.get('to') ?? Date.now()).toISOString()
     const stopped: StoppedExperiment[] = []
     for (const { name: env } of environments) {
-      for (const e of (await config.load(env)).experiments) {
-        if (e.status !== 'running') continue
-        const bad = harmfulGuardrail(await experimentResults(observe, env, e, to))
-        if (!bad) continue
-        const approval = await fallBackToControl(env, e, bad)
-        const stoppedReason = `The guardrail "${bad.metric}" is harmful for "${bad.variant}"`
-        await config.write(
-          env,
-          { kind: 'experiment', experiment: { ...e, status: 'stopped', stoppedReason } },
-          experimentAudit(),
-        )
-        stopped.push({ environment: env, experiment: e.key, metric: bad.metric, approval })
+      for (const experiment of (await config.load(env)).experiments) {
+        const result = await stopIfHarmful(observe, config, { env, experiment, to })
+        if (result) stopped.push(result)
       }
     }
     return json({ stopped })
@@ -1740,7 +1748,7 @@ const issueRoutes = (c: Ctx): RouteDef[] => {
         status: status ?? null,
         browsers,
       },
-      events: await Promise.all(records.map(r => issueEvent(observe, env, r, { stored, maps }))),
+      events: await Promise.all(records.map(r => issueEvent(r, { observe, env, stored, maps }))),
       codeHosts: options.codeHosts ?? {},
     })
   }
@@ -1974,10 +1982,9 @@ const alertRoutes = (c: Ctx): RouteDef[] => {
   /** Sends the new alert lines to the channels of a rule. Gives the failures, as text. */
   const sendAlert = async (
     current: ObserveConfig,
-    rule: AlertRule,
-    env: string,
-    sent: AlertLine[],
+    alert: { rule: AlertRule; env: string; sent: AlertLine[] },
   ): Promise<string[]> => {
+    const { rule, env, sent } = alert
     const failed: string[] = []
     for (const channelId of rule.channels) {
       const channel = current.alerts.channels.find(c => c.id === channelId)
@@ -1995,10 +2002,9 @@ const alertRoutes = (c: Ctx): RouteDef[] => {
   const checkRule = async (
     observe: ObserveStore,
     config: ObserveConfigStore,
-    target: { env: string; current: ObserveConfig; rule: AlertRule },
-    to: Date,
+    target: { env: string; current: ObserveConfig; rule: AlertRule; to: Date },
   ): Promise<FiredAlert | null> => {
-    const { env, current, rule } = target
+    const { env, current, rule, to } = target
     const lines = await alertLines(observe, { env, config: current, rule }, to)
     const before = current.alerts.active[rule.id] ?? []
     const { fired: news, active } = alertTransition(
@@ -2007,12 +2013,7 @@ const alertRoutes = (c: Ctx): RouteDef[] => {
     )
     if (news.length === 0 && active.join() === before.join()) return null
     const failed = news.length
-      ? await sendAlert(
-          current,
-          rule,
-          env,
-          lines.filter(l => news.includes(l.signal)),
-        )
+      ? await sendAlert(current, { rule, env, sent: lines.filter(l => news.includes(l.signal)) })
       : []
     await config.write(
       env,
@@ -2028,6 +2029,23 @@ const alertRoutes = (c: Ctx): RouteDef[] => {
     return news.length ? { environment: env, rule: rule.id, signals: news, failed } : null
   }
 
+  /** Checks the enabled rules of one environment. Gives the alerts that fired. */
+  const checkEnvironment = async (
+    observe: ObserveStore,
+    config: ObserveConfigStore,
+    target: { env: string; to: Date },
+  ): Promise<FiredAlert[]> => {
+    const { env, to } = target
+    const current = await config.load(env)
+    const fired: FiredAlert[] = []
+    for (const rule of current.alerts.rules) {
+      if (!rule.enabled) continue
+      const entry = await checkRule(observe, config, { env, current, rule, to })
+      if (entry) fired.push(entry)
+    }
+    return fired
+  }
+
   const postObserveAlertsCheck: Handler = async (request, _params, url) => {
     cronOnly(request)
     const { observe, observeConfig: config } = options
@@ -2035,14 +2053,8 @@ const alertRoutes = (c: Ctx): RouteDef[] => {
     const to = new Date(url.searchParams.get('to') ?? Date.now())
     if (Number.isNaN(+to)) throw invalid('"to" must be an ISO 8601 time')
     const fired: FiredAlert[] = []
-    for (const { name: env } of environments) {
-      const current = await config.load(env)
-      for (const rule of current.alerts.rules) {
-        if (!rule.enabled) continue
-        const entry = await checkRule(observe, config, { env, current, rule }, to)
-        if (entry) fired.push(entry)
-      }
-    }
+    for (const { name: env } of environments)
+      fired.push(...(await checkEnvironment(observe, config, { env, to })))
     return json({ fired })
   }
 
@@ -2422,7 +2434,7 @@ const metricRoutes = (c: Ctx): RouteDef[] => {
     const withHealth = await Promise.all(
       guards.map(async g => ({
         ...g,
-        health: await guardHealth(metrics, env, g, { log, to: now }),
+        health: await guardHealth(metrics, g, { env, log, to: now }),
       })),
     )
     return json({ guards: withHealth.sort((a, b) => (a.id < b.id ? -1 : 1)) })
@@ -2454,13 +2466,13 @@ const metricRoutes = (c: Ctx): RouteDef[] => {
   /** Halts the flag of a guard when a variation breached it. Gives the halt, or `null`. */
   const haltGuard = async (
     metrics: MetricStore,
-    env: string,
     g: Guard,
-    window: { log: AuditEntry[]; to: number },
+    window: { env: string; log: AuditEntry[]; to: number },
   ): Promise<HaltedGuard | null> => {
+    const { env } = window
     const flag = (await store.load(env)).flags[g.flag]
     if (!flag || exposure(flag) === 0) return null
-    const health = await guardHealth(metrics, env, g, window)
+    const health = await guardHealth(metrics, g, window)
     const bad = health.variations.find(v => v.breach)
     if (!bad) return null
     const next =
@@ -2481,7 +2493,7 @@ const metricRoutes = (c: Ctx): RouteDef[] => {
     if (!metrics) return { halted, log }
     // A halt never waits for an approval, as the kill switch: it lowers the exposure.
     for (const g of await metrics.guards(env)) {
-      const entry = await haltGuard(metrics, env, g, { log, to })
+      const entry = await haltGuard(metrics, g, { env, log, to })
       if (!entry) continue
       halted.push(entry)
       log = await store.auditLog(env)
