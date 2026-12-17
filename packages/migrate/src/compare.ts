@@ -33,6 +33,14 @@ function compareNumbers(a: number, b: number, rules: CompareRules): boolean {
 const normalOf = (value: unknown, rules: CompareRules): unknown =>
   typeof value === 'string' ? normalString(value, rules) : value
 
+/** The result for two containers: null when they have the same shape, else false. */
+function compareShape(a: object, b: object): boolean | null {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length ? null : false
+  }
+  return Object.keys(a).length === Object.keys(b).length ? null : false
+}
+
 /**
  * The result for two values that need no look at their parts: a missing value, numbers, values
  * of different kinds, and containers of a different shape. It gives null for two arrays of the
@@ -41,12 +49,9 @@ const normalOf = (value: unknown, rules: CompareRules): unknown =>
 function compareShallow(a: unknown, b: unknown, rules: CompareRules): boolean | null {
   if (a == null || b == null) return a == null && b == null
   if (typeof a === 'number' && typeof b === 'number') return compareNumbers(a, b, rules)
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length ? null : false
-  }
+  if (Array.isArray(a) || Array.isArray(b)) return compareShape(a, b as object)
   if (typeof a !== 'object' || typeof b !== 'object') return a === b
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length ? null : false
+  return compareShape(a, b)
 }
 
 /**
