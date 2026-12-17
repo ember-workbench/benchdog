@@ -168,9 +168,9 @@ end
 /** A value of an enum as a Python literal. */
 function pyLiteral(value: unknown): string {
   if (value === null) return 'None'
-  const text = JSON.stringify(value)
-  if (text === 'true') return 'True'
-  return text === 'false' ? 'False' : text
+  // A value that JSON cannot write (undefined) throws a TypeError here, as it did before.
+  const text = JSON.stringify(value) as string
+  return text.replace(/^true$|^false$/, b => (b === 'true' ? 'True' : 'False'))
 }
 
 const PY_SCALARS: Record<string, string> = {
@@ -188,7 +188,9 @@ function pyType(schema: EventSchema): string {
   return list
     .map(t => {
       if (t === 'array') return `list[${schema.items ? pyType(schema.items) : 'Any'}]`
-      return Object.hasOwn(PY_SCALARS, t) ? PY_SCALARS[t]! : 'dict[str, Any]'
+      return typeof t === 'string' && Object.hasOwn(PY_SCALARS, t)
+        ? PY_SCALARS[t]!
+        : 'dict[str, Any]'
     })
     .join(' | ')
 }
