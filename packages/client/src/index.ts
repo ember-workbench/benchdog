@@ -97,6 +97,23 @@ export function readPayload(id = 'benchdog-payload'): ClientPayload | undefined 
   }
 }
 
+/** The base URL and the environment query of the API. */
+const resolveEndpoint = (options: ClientOptions<FlagDeclarations>) => ({
+  baseUrl: (options.baseUrl ?? '/benchdog/api').replace(/\/$/, ''),
+  query: options.environment ? `?env=${encodeURIComponent(options.environment)}` : '',
+})
+
+/** The change stream, when the options ask for it and the page has an `EventSource`. */
+const openSource = (
+  options: ClientOptions<FlagDeclarations>,
+  url: string,
+): EventSourceLike | undefined => {
+  const Source =
+    options.EventSource ??
+    (globalThis as { EventSource?: ClientOptions<FlagDeclarations>['EventSource'] }).EventSource
+  return options.live && Source ? new Source(url) : undefined
+}
+
 /**
  * Creates the browser client. The server evaluates the flags; the client only reads the
  * results, so rules and other users stay on the server.
@@ -104,8 +121,7 @@ export function readPayload(id = 'benchdog-payload'): ClientPayload | undefined 
 export function createClient<D extends FlagDeclarations = FlagDeclarations>(
   options: ClientOptions<D> = {},
 ): BrowserClient<D> {
-  const baseUrl = (options.baseUrl ?? '/benchdog/api').replace(/\/$/, '')
-  const query = options.environment ? `?env=${encodeURIComponent(options.environment)}` : ''
+  const { baseUrl, query } = resolveEndpoint(options)
   const doFetch = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
   const listeners = new Set<() => void>()
   let payload = options.payload
@@ -129,10 +145,7 @@ export function createClient<D extends FlagDeclarations = FlagDeclarations>(
   }
   const first = payload ? Promise.resolve() : refresh()
 
-  const Source =
-    options.EventSource ??
-    (globalThis as { EventSource?: ClientOptions<D>['EventSource'] }).EventSource
-  const source = options.live && Source ? new Source(`${baseUrl}/stream${query}`) : undefined
+  const source = openSource(options, `${baseUrl}/stream${query}`)
   source?.addEventListener('change', () => void refresh().catch(() => undefined))
 
   const read = (key: string): Json | undefined => {
