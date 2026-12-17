@@ -60,27 +60,26 @@ const firstDirectPermission = (p: Principal, perm: string): string | undefined =
 interface PlanRequest {
   principal: Principal
   perm: string
+  conditions: Map<string, Condition>
 }
 
 /** True when a policy row can apply to the request: its pattern and its role match. */
-function rowApplies({ principal, perm }: PlanRequest, sub: string, pattern: string): boolean {
-  if (!patternMatches(pattern, perm)) return false
-  return !sub.startsWith('role:') || principal.roles.includes(sub.slice(5))
+function rowApplies({ principal, perm }: PlanRequest, [, sub, pattern]: string[]): boolean {
+  if (!patternMatches(pattern!, perm)) return false
+  return !sub!.startsWith('role:') || principal.roles.includes(sub!.slice(5))
 }
 
 /** The plan row for one policy row, or `undefined` when the row does not apply. */
-function planRow(
-  request: PlanRequest,
-  [, sub, pattern, eft]: string[],
-  conditions: Map<string, Condition>,
-): DecisionRow | undefined {
-  if (!rowApplies(request, sub!, pattern!)) return undefined
+function planRow(request: PlanRequest, row: string[]): DecisionRow | undefined {
+  if (!rowApplies(request, row)) return undefined
+  const [, sub, , eft] = row
   if (sub === 'permission') {
     const name = firstDirectPermission(request.principal, request.perm)
     return name === undefined ? undefined : { step: 'permission', name, allow: true, when: true }
   }
   const step = sub!.startsWith('role:') ? 'role' : (eft as 'allow' | 'deny')
-  return { step, name: sub!.slice(5), allow: eft === 'allow', when: conditions.get(sub!) ?? true }
+  const when = request.conditions.get(sub!) ?? true
+  return { step, name: sub!.slice(5), allow: eft === 'allow', when }
 }
 
 export interface CasbinEngineOptions {
@@ -139,9 +138,9 @@ export function casbinEngine(policy: Policy, options: CasbinEngineOptions = {}):
     // The plan comes from the filtered policy: the rows that match the permission and the
     // subject, in priority order, with their conditions (SPEC 11.7).
     async plan(p, action, kind, ctx = {}) {
-      const request = { principal: p, perm: `${kind}.${action}` }
+      const request = { principal: p, perm: `${kind}.${action}`, conditions }
       const stored = (await (await enforcer).getPolicy()) as string[][]
-      const rows = stored.flatMap(row => planRow(request, row, conditions) ?? [])
+      const rows = stored.flatMap(row => planRow(request, row) ?? [])
       return planFromRows(rows, p, ctx)
     },
   }
