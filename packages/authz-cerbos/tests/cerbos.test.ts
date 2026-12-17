@@ -2,7 +2,7 @@ import { UnsupportedPlanError } from '@benchdog-ts/authz'
 import type { Policy } from '@benchdog-ts/authz'
 import { describe, expect, it } from 'vitest'
 
-import { actionOf, cerbosPolicies, conditionCel, conditionFromPlan } from '../src/index.js'
+import { actionOf, cerbosPolicies, conditionCel, conditionFromPlan, refCel } from '../src/index.js'
 import type { PlanNode } from '../src/index.js'
 
 const policy: Policy = {
@@ -145,5 +145,119 @@ describe('conditionFromPlan', () => {
     expect(() => conditionFromPlan(op('startsWith', attr('name'), val('a')))).toThrow(
       UnsupportedPlanError,
     )
+  })
+})
+
+describe('refCel', () => {
+  it('writes each reference of SPEC 11.3 as CEL', () => {
+    expect(refCel('principal.id')).toBe('P.id')
+    expect(refCel('resource.id')).toBe('(R.attr.bd_has_id == true ? R.id : null)')
+    expect(refCel('principal.tenant')).toBe('(has(P.attr.bd_tenant) ? P.attr.bd_tenant : null)')
+    expect(refCel('resource.tenant')).toBe('(has(R.attr.bd_tenant) ? R.attr.bd_tenant : null)')
+    expect(refCel('principal.attributes.role')).toBe('(has(P.attr.role) ? P.attr.role : null)')
+    expect(refCel('resource.attributes.label')).toBe('(has(R.attr.label) ? R.attr.label : null)')
+    expect(refCel('context.hour')).toBe(
+      '(has(P.attr.bd_context.hour) ? P.attr.bd_context.hour : null)',
+    )
+  })
+
+  it('rejects a path that is not a reference', () => {
+    for (const path of [
+      'context',
+      'context.a.b',
+      'other.id',
+      'resource.attributes',
+      'resource.x.y',
+    ]) {
+      expect(() => refCel(path)).toThrow(`Authz: "${path}" is not a reference of SPEC 11.3.`)
+    }
+  })
+})
+
+describe('conditionFromPlan, more cases', () => {
+  const ref = { ref: 'resource.attributes.n' }
+
+  it('reads each comparison operator', () => {
+    const table: [string, string][] = [
+      ['lt', 'lt'],
+      ['le', 'lte'],
+      ['lte', 'lte'],
+      ['gt', 'gt'],
+      ['ge', 'gte'],
+      ['gte', 'gte'],
+    ]
+    for (const [operator, expected] of table) {
+      expect(conditionFromPlan(op(operator, attr('n'), val(1)))).toEqual({ [expected]: [ref, 1] })
+    }
+  })
+
+  it('reads ne, in, not and or', () => {
+    expect(conditionFromPlan(op('ne', attr('n'), val(1)))).toEqual({ ne: [ref, 1] })
+    expect(conditionFromPlan(op('in', attr('n'), val(['a', 'b'])))).toEqual({
+      in: [ref, ['a', 'b']],
+    })
+    expect(conditionFromPlan(op('not', op('eq', attr('n'), val(1))))).toEqual({
+      not: { eq: [ref, 1] },
+    })
+    expect(
+      conditionFromPlan(op('or', op('eq', attr('n'), val(1)), op('eq', attr('n'), val(2)))),
+    ).toEqual({ or: [{ eq: [ref, 1] }, { eq: [ref, 2] }] })
+  })
+
+  it('reads a boolean value as a condition', () => {
+    expect(conditionFromPlan(val(true))).toBe(true)
+    expect(conditionFromPlan(op('not', val(true)))).toBe(false)
+  })
+
+  it('keeps a number guard that no comparison implies', () => {
+    const x = attr('n')
+    const guard = op('or', op('or', isType(x, 'int'), isType(x, 'uint')), isType(x, 'double'))
+    expect(conditionFromPlan(op('and', guard, op('eq', x, val(1))))).toEqual({
+      and: [{ eq: [ref, 1] }, { or: [{ lt: [ref, 0] }, { gte: [ref, 0] }] }],
+    })
+  })
+
+  it('reads an or of number guards on different values as two conditions', () => {
+    const guards = op('or', isType(attr('a'), 'int'), isType(attr('b'), 'int'))
+    const number = (n: string) => {
+      const r = { ref: `resource.attributes.${n}` }
+      return { or: [{ lt: [r, 0] }, { gte: [r, 0] }] }
+    }
+    expect(conditionFromPlan(guards)).toEqual({ or: [number('a'), number('b')] })
+  })
+
+  it('rejects a list guard with no `in`', () => {
+    expect(() => conditionFromPlan(isType(attr('t'), 'list'))).toThrow(/list type test/)
+  })
+
+  it('rejects values and variables that a plan cannot hold', () => {
+    expect(() => conditionFromPlan(val({ a: 1 }))).toThrow(/the value \{"a":1\}/)
+    expect(() => conditionFromPlan(val([{ a: 1 }]))).toThrow(UnsupportedPlanError)
+    expect(() => conditionFromPlan(val('x'))).toThrow(/a value where a condition must be/)
+    expect(() => conditionFromPlan(op('eq', name('foo'), val(1)))).toThrow(/the variable foo/)
+    expect(() => conditionFromPlan(op('eq', name('R.attr.bd_has_id'), val(1)))).toThrow(/bd_has_id/)
+    expect(() => conditionFromPlan(op('eq', op('not', val(true)), val(1)))).toThrow(
+      /a condition where a value must be/,
+    )
+  })
+
+  it('reads the short variable form and the resource id', () => {
+    expect(conditionFromPlan(op('eq', name('R.id'), val('a')))).toEqual({
+      eq: [{ ref: 'resource.id' }, 'a'],
+    })
+  })
+
+  it('rejects a conditional value that is not the "missing is null" pattern', () => {
+    const bad = op('if', op('eq', name('R.attr.x'), val(1)), name('R.attr.y'), val(null))
+    expect(() => conditionFromPlan(op('eq', bad, val(1)))).toThrow(/a conditional value/)
+    const notNull = op('if', op('has', name('R.attr.y')), name('R.attr.y'), val(1))
+    expect(() => conditionFromPlan(op('eq', notNull, val(1)))).toThrow(/a conditional value/)
+    const noOperand = op('if', op('has', name('R.attr.y')), op('not', val(true)), val(null))
+    expect(() => conditionFromPlan(op('eq', noOperand, val(1)))).toThrow(/a conditional value/)
+  })
+
+  it('does not read a type test as a guard when the types are other', () => {
+    const x = attr('n')
+    expect(() => conditionFromPlan(isType(x, 'string'))).toThrow(UnsupportedPlanError)
   })
 })
