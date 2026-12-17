@@ -150,3 +150,19 @@ def test_a_worker_gets_the_principal_from_the_signal_handlers(worker_app: Celery
             assert who.delay().get(timeout=10) == {"id": "amy", "status": 403}
         with acting_as(MIA):
             assert who.delay().get(timeout=10) == {"id": "mia", "status": 200}
+
+
+def test_principal_from_request_checks_the_shape_of_each_field() -> None:
+    def read(value: dict[str, Any]) -> Principal | None:
+        return principal_from_request(SimpleNamespace(headers={HEADER: value}))
+
+    assert read({**VAL, "attributes": []}) is None
+    assert read({**VAL, "roles": "viewer"}) is None
+    assert read({**VAL, "roles": ["viewer", 1, None]}) == VAL
+    assert read({**VAL, "tenant": 5}) == VAL
+    assert read({**VAL, "tenant": "acme"}) == {**VAL, "tenant": "acme"}
+    assert read({**VAL, "permissions": "invoice.read"}) == VAL
+    assert read({**VAL, "permissions": ["invoice.read", 2]}) == {
+        **VAL,
+        "permissions": ["invoice.read"],
+    }
