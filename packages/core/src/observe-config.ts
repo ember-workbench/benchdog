@@ -427,14 +427,18 @@ function syntaxErrors(pattern: string): Set<string> {
     if (c === '\\') {
       add(escapeError(pattern[i + 1] ?? '', inClass))
       i += 1
-    } else if (inClass) {
-      if (c === ']') inClass = false
-    } else if (c === '[') {
-      inClass = true
-      if (pattern[i + 1] === '^') i += 1
-    } else {
-      add(plainError(pattern, i))
+      continue
     }
+    if (inClass) {
+      inClass = c !== ']'
+      continue
+    }
+    if (c !== '[') {
+      add(plainError(pattern, i))
+      continue
+    }
+    inClass = true
+    if (pattern[i + 1] === '^') i += 1
   }
   return errors
 }
