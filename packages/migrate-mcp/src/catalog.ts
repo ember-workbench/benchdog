@@ -420,81 +420,107 @@ export async function tableStatistics(conn: Conn, table: string): Promise<TableS
     })),
     notes: [],
   }
-  if (conn.dialect === 'postgres') {
-    const row = (await conn.query(POSTGRES_CATALOG.table, [table])).rows[0]
-    if (!row) throw new ToolError('table_missing', `The table ${table} is not in the database.`)
-    const estimate = Number(row.row_estimate)
-    const analyzed = [row.last_analyze, row.last_autoanalyze]
-      .filter(value => value != null)
-      .map(value => (value instanceof Date ? value.toISOString() : text(value)))
-      .sort()
-      .at(-1)
-    base.rowEstimate = estimate < 0 ? null : estimate
-    base.tableBytes = numberOrNull(row.table_bytes)
-    base.indexBytes = numberOrNull(row.index_bytes)
-    base.totalBytes = numberOrNull(row.total_bytes)
-    base.analyzedAt = analyzed ?? null
-    if (estimate < 0) base.notes.push('The table has no planner statistics. Run ANALYZE on it.')
-    const stats = await conn.query(POSTGRES_CATALOG.columnStats, [text(row.schema_name), table])
-    const byName = new Map(stats.rows.map(item => [text(item.name), item]))
-    base.columns = info.columns.map(column => {
-      const item = byName.get(column.name)
-      if (!item)
-        return { name: column.name, nullFraction: null, distinctEstimate: null, averageWidth: null }
-      const distinct = Number(item.n_distinct)
-      // A negative n_distinct is a part of the row count.
-      const estimateOf =
-        distinct >= 0 ? distinct : estimate < 0 ? null : Math.round(-distinct * estimate)
-      return {
-        name: column.name,
-        nullFraction: Number(item.null_frac),
-        distinctEstimate: estimateOf,
-        averageWidth: numberOrNull(item.avg_width),
-      }
-    })
-    if (stats.rows.length === 0 && estimate >= 0) {
-      base.notes.push(
-        'pg_stats has no row for this table. The role cannot read it, or ANALYZE did not run.',
-      )
-    }
-    return base
+  if (conn.dialect === 'postgres') return postgresStatistics(conn, info, base)
+  if (conn.dialect === 'sqlite') return sqliteStatistics(conn, info, base)
+  return mysqlStatistics(conn, base)
+}
+
+/** The time of the last ANALYZE or autoanalyze of a PostgreSQL table row, as ISO text. */
+function latestAnalyze(row: Row): string | null {
+  const analyzed = [row.last_analyze, row.last_autoanalyze]
+    .filter(value => value != null)
+    .map(value => (value instanceof Date ? value.toISOString() : text(value)))
+    .sort()
+    .at(-1)
+  return analyzed ?? null
+}
+
+function postgresColumnStatistics(
+  name: string,
+  item: Row | undefined,
+  estimate: number,
+): ColumnStatistics {
+  if (!item) return { name, nullFraction: null, distinctEstimate: null, averageWidth: null }
+  const distinct = Number(item.n_distinct)
+  // A negative n_distinct is a part of the row count.
+  const estimateOf =
+    distinct >= 0 ? distinct : estimate < 0 ? null : Math.round(-distinct * estimate)
+  return {
+    name,
+    nullFraction: Number(item.null_frac),
+    distinctEstimate: estimateOf,
+    averageWidth: numberOrNull(item.avg_width),
   }
-  if (conn.dialect === 'sqlite') {
-    base.notes.push('SQLite has no NULL fraction in its statistics.')
-    try {
-      const rows = (await conn.query('SELECT idx, stat FROM sqlite_stat1 WHERE tbl = ?', [table]))
-        .rows
-      for (const row of rows) {
-        const numbers = text(row.stat).split(' ').map(Number)
-        if (numbers[0] !== undefined && !Number.isNaN(numbers[0])) base.rowEstimate = numbers[0]
-        const index = info.indexes.find(item => item.name === text(row.idx))
-        const perValue = numbers[1]
-        // The second number is the average count of rows for one value of the first column.
-        if (
-          index &&
-          index.columns[0] &&
-          numbers[0] !== undefined &&
-          perValue !== undefined &&
-          perValue > 0
-        ) {
-          const column = base.columns.find(item => item.name === index.columns[0])
-          if (column) column.distinctEstimate = Math.round(numbers[0] / perValue)
-        }
-      }
-      if (rows.length === 0) base.notes.push('The table has no planner statistics. Run ANALYZE.')
-    } catch {
-      base.notes.push('The database has no planner statistics. Run ANALYZE.')
-    }
-    try {
-      const size = await conn.query('SELECT sum(pgsize) AS bytes FROM dbstat WHERE name = ?', [
-        table,
-      ])
-      base.tableBytes = numberOrNull(size.rows[0]?.bytes)
-    } catch {
-      base.notes.push('This SQLite build has no dbstat table. The size is not known.')
-    }
-    return base
+}
+
+async function postgresStatistics(
+  conn: Conn,
+  info: TableInfo,
+  base: TableStatistics,
+): Promise<TableStatistics> {
+  const table = base.table
+  const row = (await conn.query(POSTGRES_CATALOG.table, [table])).rows[0]
+  if (!row) throw new ToolError('table_missing', `The table ${table} is not in the database.`)
+  const estimate = Number(row.row_estimate)
+  base.rowEstimate = estimate < 0 ? null : estimate
+  base.tableBytes = numberOrNull(row.table_bytes)
+  base.indexBytes = numberOrNull(row.index_bytes)
+  base.totalBytes = numberOrNull(row.total_bytes)
+  base.analyzedAt = latestAnalyze(row)
+  if (estimate < 0) base.notes.push('The table has no planner statistics. Run ANALYZE on it.')
+  const stats = await conn.query(POSTGRES_CATALOG.columnStats, [text(row.schema_name), table])
+  const byName = new Map(stats.rows.map(item => [text(item.name), item]))
+  base.columns = info.columns.map(column =>
+    postgresColumnStatistics(column.name, byName.get(column.name), estimate),
+  )
+  if (stats.rows.length === 0 && estimate >= 0) {
+    base.notes.push(
+      'pg_stats has no row for this table. The role cannot read it, or ANALYZE did not run.',
+    )
   }
+  return base
+}
+
+/** Sets the row estimate and the distinct estimate of the first column of an index. */
+function applySqliteStat(base: TableStatistics, info: TableInfo, row: Row): void {
+  const numbers = text(row.stat).split(' ').map(Number)
+  const [rows, perValue] = numbers
+  if (rows !== undefined && !Number.isNaN(rows)) base.rowEstimate = rows
+  const index = info.indexes.find(item => item.name === text(row.idx))
+  const first = index?.columns[0]
+  // The second number is the average count of rows for one value of the first column.
+  if (first && rows !== undefined && perValue !== undefined && perValue > 0) {
+    const column = base.columns.find(item => item.name === first)
+    if (column) column.distinctEstimate = Math.round(rows / perValue)
+  }
+}
+
+async function sqliteStatistics(
+  conn: Conn,
+  info: TableInfo,
+  base: TableStatistics,
+): Promise<TableStatistics> {
+  const table = base.table
+  base.notes.push('SQLite has no NULL fraction in its statistics.')
+  try {
+    const rows = (await conn.query('SELECT idx, stat FROM sqlite_stat1 WHERE tbl = ?', [table]))
+      .rows
+    for (const row of rows) applySqliteStat(base, info, row)
+    if (rows.length === 0) base.notes.push('The table has no planner statistics. Run ANALYZE.')
+  } catch {
+    base.notes.push('The database has no planner statistics. Run ANALYZE.')
+  }
+  try {
+    const size = await conn.query('SELECT sum(pgsize) AS bytes FROM dbstat WHERE name = ?', [table])
+    base.tableBytes = numberOrNull(size.rows[0]?.bytes)
+  } catch {
+    base.notes.push('This SQLite build has no dbstat table. The size is not known.')
+  }
+  return base
+}
+
+async function mysqlStatistics(conn: Conn, base: TableStatistics): Promise<TableStatistics> {
+  const table = base.table
   base.notes.push(
     'MySQL: the statistics have no NULL fraction. The distinct estimate is for indexed columns only.',
   )
