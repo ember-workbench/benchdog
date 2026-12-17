@@ -82,19 +82,21 @@ function plural(role: string): string {
   return `${role}s`
 }
 
-/**
- * Maps a verified GitHub login to the highest role of its teams in an organization. It works with
- * any framework: give `roleFor` to the host adapter.
- */
-export function githubOrgRoles<const Role extends string>(
-  options: GitHubOrgRolesOptions<Role>,
-): GitHubOrgRoles<Role> {
-  const { org, teamPrefix, roles, ownerRole, token } = options
-  const cacheMs = options.cacheMs ?? GITHUB_ORG_MAX_CACHE_MS
+/** Checks the cache period and the number of roles. */
+function checkBasics(roleCount: number, cacheMs: number): void {
   if (!Number.isFinite(cacheMs) || cacheMs < 0 || cacheMs > GITHUB_ORG_MAX_CACHE_MS) {
     throw new RangeError(`cacheMs must be 0 to ${GITHUB_ORG_MAX_CACHE_MS}, not ${cacheMs}`)
   }
-  if (roles.length === 0) throw new TypeError('roles must have one role or more')
+  if (roleCount === 0) throw new TypeError('roles must have one role or more')
+}
+
+/** Checks the options and gives the team list, the highest role first. */
+function teamsOf<Role extends string>(
+  options: GitHubOrgRolesOptions<Role>,
+  cacheMs: number,
+): { slug: string; role: Role }[] {
+  const { teamPrefix, roles, ownerRole } = options
+  checkBasics(roles.length, cacheMs)
   const rank = new Map<string, number>(roles.map((r, i) => [r, i]))
   const known = (role: string, where: string) => {
     if (!rank.has(role)) throw new TypeError(`${where}: "${role}" is not in roles`)
@@ -104,9 +106,21 @@ export function githubOrgRoles<const Role extends string>(
     options.teams ?? Object.fromEntries(roles.map(r => [plural(r), r]))
   for (const [suffix, role] of Object.entries(map)) known(role, `teams.${suffix}`)
   // The highest role first, so the lookup can stop at the first active team.
-  const teams = Object.entries(map)
+  return Object.entries(map)
     .map(([suffix, role]) => ({ slug: `${teamPrefix}${suffix}`, role }))
     .sort((a, b) => rank.get(b.role)! - rank.get(a.role)!)
+}
+
+/**
+ * Maps a verified GitHub login to the highest role of its teams in an organization. It works with
+ * any framework: give `roleFor` to the host adapter.
+ */
+export function githubOrgRoles<const Role extends string>(
+  options: GitHubOrgRolesOptions<Role>,
+): GitHubOrgRoles<Role> {
+  const { org, ownerRole, token } = options
+  const cacheMs = options.cacheMs ?? GITHUB_ORG_MAX_CACHE_MS
+  const teams = teamsOf(options, cacheMs)
 
   const apiUrl = (options.apiUrl ?? 'https://api.github.com').replace(/\/+$/, '')
   const now = options.now ?? Date.now
@@ -161,6 +175,12 @@ export function githubOrgRoles<const Role extends string>(
     return undefined
   }
 
+  function keep(key: string, role: Role | undefined, at: number) {
+    if (cacheMs <= 0) return
+    if (cache.size >= 1000) prune(now())
+    cache.set(key, { role, at })
+  }
+
   function prune(at: number) {
     for (const [key, entry] of cache) if (at - entry.at >= cacheMs) cache.delete(key)
   }
@@ -179,10 +199,7 @@ export function githubOrgRoles<const Role extends string>(
           // Keep the result only when no invalidate came during the lookup.
           if (inflight.get(key) === promise) {
             inflight.delete(key)
-            if (cacheMs > 0) {
-              if (cache.size >= 1000) prune(now())
-              cache.set(key, { role, at })
-            }
+            keep(key, role, at)
           }
           return role
         },

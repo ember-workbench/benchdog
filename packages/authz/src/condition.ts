@@ -22,25 +22,30 @@ function read(scope: Scope, path: string): unknown {
 
 const value = (x: Operand, scope: Scope): unknown => (isRef(x) ? read(scope, x.ref) : x)
 
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
+
+const arrayEqual = (a: unknown[], b: unknown[]): boolean =>
+  a.length === b.length && a.every((x, i) => jsonEqual(x, b[i]))
+
+const objectEqual = (a: Record<string, unknown>, b: Record<string, unknown>): boolean => {
+  const ka = Object.keys(a).sort()
+  return jsonEqual(ka, Object.keys(b).sort()) && ka.every(k => jsonEqual(a[k], b[k]))
+}
+
 /** JSON equality (SPEC 11.3.1). */
 export function jsonEqual(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((x, i) => jsonEqual(x, b[i]))
-    )
+    return Array.isArray(a) && Array.isArray(b) && arrayEqual(a, b)
   }
-  if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
-    const ka = Object.keys(a).sort()
-    const kb = Object.keys(b).sort()
-    return (
-      jsonEqual(ka, kb) &&
-      ka.every(k => jsonEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
-    )
-  }
+  if (isObject(a) && isObject(b)) return objectEqual(a, b)
   return a === b
+}
+
+const ORDER: Record<string, (a: number, b: number) => boolean> = {
+  lt: (a, b) => a < b,
+  lte: (a, b) => a <= b,
+  gt: (a, b) => a > b,
+  gte: (a, b) => a >= b,
 }
 
 function compare(op: string, a: unknown, b: unknown): boolean {
@@ -53,10 +58,7 @@ function compare(op: string, a: unknown, b: unknown): boolean {
       return Array.isArray(b) && b.some(x => jsonEqual(a, x))
   }
   if (typeof a !== 'number' || typeof b !== 'number') return false
-  if (op === 'lt') return a < b
-  if (op === 'lte') return a <= b
-  if (op === 'gt') return a > b
-  return a >= b
+  return (ORDER[op] ?? ORDER.gte!)(a, b)
 }
 
 const opOf = (c: Exclude<Condition, boolean>): string => Object.keys(c)[0]!
