@@ -70,12 +70,13 @@ export interface PrismaStoreOptions {
 
 // P2002: unique key (two writers took the same seq). P2034: write conflict or deadlock.
 const RETRY_CODES = new Set(['P2002', 'P2034'])
-const isConflict = (e: unknown): boolean => {
-  if (!e || typeof e !== 'object') return false
-  if ('code' in e && typeof e.code === 'string' && RETRY_CODES.has(e.code)) return true
-  const message = 'message' in e && typeof e.message === 'string' ? e.message : ''
-  return /deadlock|database is locked|could not serialize|SQLITE_BUSY/i.test(message)
-}
+const CONFLICT_MESSAGE = /deadlock|database is locked|could not serialize|SQLITE_BUSY/i
+const hasConflictCode = (e: object): boolean =>
+  'code' in e && typeof e.code === 'string' && RETRY_CODES.has(e.code)
+const hasConflictMessage = (e: object): boolean =>
+  'message' in e && typeof e.message === 'string' && CONFLICT_MESSAGE.test(e.message)
+const isConflict = (e: unknown): boolean =>
+  !!e && typeof e === 'object' && (hasConflictCode(e) || hasConflictMessage(e))
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -88,6 +89,40 @@ async function readSet(db: BenchdogPrismaModels, environment: string): Promise<F
     environment,
     flags: Object.fromEntries(flags.map(row => [row.key, JSON.parse(row.data)])),
     segments: Object.fromEntries(segments.map(row => [row.name, JSON.parse(row.data)])),
+  }
+}
+
+/** Applies the change to the flag or segment tables. */
+async function applyChange(
+  tx: BenchdogPrismaModels,
+  environment: string,
+  change: Change,
+): Promise<void> {
+  switch (change.kind) {
+    case 'putFlag':
+      await tx.benchdogFlag.upsert({
+        where: { environment_key: { environment, key: change.flag.key } },
+        create: { environment, key: change.flag.key, data: JSON.stringify(change.flag) },
+        update: { data: JSON.stringify(change.flag) },
+      })
+      break
+    case 'deleteFlag':
+      await tx.benchdogFlag.delete({
+        where: { environment_key: { environment, key: change.key } },
+      })
+      break
+    case 'putSegment':
+      await tx.benchdogSegment.upsert({
+        where: { environment_name: { environment, name: change.name } },
+        create: { environment, name: change.name, data: JSON.stringify(change.expression) },
+        update: { data: JSON.stringify(change.expression) },
+      })
+      break
+    case 'deleteSegment':
+      await tx.benchdogSegment.delete({
+        where: { environment_name: { environment, name: change.name } },
+      })
+      break
   }
 }
 
@@ -155,32 +190,7 @@ export class PrismaStore implements FlagStore {
         data: JSON.stringify(entry),
       },
     })
-    switch (change.kind) {
-      case 'putFlag':
-        await tx.benchdogFlag.upsert({
-          where: { environment_key: { environment, key: change.flag.key } },
-          create: { environment, key: change.flag.key, data: JSON.stringify(change.flag) },
-          update: { data: JSON.stringify(change.flag) },
-        })
-        break
-      case 'deleteFlag':
-        await tx.benchdogFlag.delete({
-          where: { environment_key: { environment, key: change.key } },
-        })
-        break
-      case 'putSegment':
-        await tx.benchdogSegment.upsert({
-          where: { environment_name: { environment, name: change.name } },
-          create: { environment, name: change.name, data: JSON.stringify(change.expression) },
-          update: { data: JSON.stringify(change.expression) },
-        })
-        break
-      case 'deleteSegment':
-        await tx.benchdogSegment.delete({
-          where: { environment_name: { environment, name: change.name } },
-        })
-        break
-    }
+    await applyChange(tx, environment, change)
     return entry
   }
 
