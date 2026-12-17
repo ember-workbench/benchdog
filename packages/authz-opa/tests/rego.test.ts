@@ -1,4 +1,5 @@
 import { UnsupportedPlanError } from '@benchdog-ts/authz'
+import type { Policy } from '@benchdog-ts/authz'
 import { describe, expect, it } from 'vitest'
 
 import { compileRego } from '../src/rego.js'
@@ -168,7 +169,7 @@ describe('conditionFromCompile', () => {
 })
 
 describe('regoModule: full output', () => {
-  const policy = {
+  const policy: Policy = {
     roles: { viewer: { permissions: ['invoice.read'] }, admin: { permissions: ['*'] } },
     rules: [
       {
@@ -254,7 +255,7 @@ describe('regoModule: full output', () => {
   it.each(['context.a.b', 'principal.name', 'resource.attributes', 'other.id', 'principal'])(
     'rejects the reference %s',
     path => {
-      const bad = {
+      const bad: Policy = {
         roles: {},
         rules: [
           {
