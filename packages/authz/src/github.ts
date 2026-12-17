@@ -82,16 +82,21 @@ function plural(role: string): string {
   return `${role}s`
 }
 
+/** Checks the cache period and the number of roles. */
+function checkBasics(roleCount: number, cacheMs: number): void {
+  if (!Number.isFinite(cacheMs) || cacheMs < 0 || cacheMs > GITHUB_ORG_MAX_CACHE_MS) {
+    throw new RangeError(`cacheMs must be 0 to ${GITHUB_ORG_MAX_CACHE_MS}, not ${cacheMs}`)
+  }
+  if (roleCount === 0) throw new TypeError('roles must have one role or more')
+}
+
 /** Checks the options and gives the team list, the highest role first. */
 function teamsOf<Role extends string>(
   options: GitHubOrgRolesOptions<Role>,
   cacheMs: number,
 ): { slug: string; role: Role }[] {
   const { teamPrefix, roles, ownerRole } = options
-  if (!Number.isFinite(cacheMs) || cacheMs < 0 || cacheMs > GITHUB_ORG_MAX_CACHE_MS) {
-    throw new RangeError(`cacheMs must be 0 to ${GITHUB_ORG_MAX_CACHE_MS}, not ${cacheMs}`)
-  }
-  if (roles.length === 0) throw new TypeError('roles must have one role or more')
+  checkBasics(roles.length, cacheMs)
   const rank = new Map<string, number>(roles.map((r, i) => [r, i]))
   const known = (role: string, where: string) => {
     if (!rank.has(role)) throw new TypeError(`${where}: "${role}" is not in roles`)

@@ -41,6 +41,13 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
   return a === b
 }
 
+const ORDER: Record<string, (a: number, b: number) => boolean> = {
+  lt: (a, b) => a < b,
+  lte: (a, b) => a <= b,
+  gt: (a, b) => a > b,
+  gte: (a, b) => a >= b,
+}
+
 function compare(op: string, a: unknown, b: unknown): boolean {
   switch (op) {
     case 'eq':
@@ -51,10 +58,7 @@ function compare(op: string, a: unknown, b: unknown): boolean {
       return Array.isArray(b) && b.some(x => jsonEqual(a, x))
   }
   if (typeof a !== 'number' || typeof b !== 'number') return false
-  if (op === 'lt') return a < b
-  if (op === 'lte') return a <= b
-  if (op === 'gt') return a > b
-  return a >= b
+  return (ORDER[op] ?? ORDER.gte!)(a, b)
 }
 
 const opOf = (c: Exclude<Condition, boolean>): string => Object.keys(c)[0]!

@@ -32,24 +32,30 @@ interface Kit<T> {
   and(parts: T[]): T
 }
 
-/** A comparison with `in`: the column is `x`, and the list is `y`. */
-function inAtom<T>(kit: Kit<T>, x: Operand, y: Operand, positive: boolean): T {
+/** `in` with a list: the values, and whether the list has null. */
+function inValues<T>(kit: Kit<T>, f: string, y: unknown[], positive: boolean): T {
   const { b, or, and } = kit
-  if (!isRef(x)) throw new UnsupportedPlanError('`in` with a column as the list is not a filter.')
-  const f = kit.column(x.ref)
-  if (!Array.isArray(y)) return positive ? b.never() : b.always()
   const values = (y as Scalar[]).filter(v => v !== null)
   const hasNull = values.length !== y.length
+  const some = values.length > 0
   if (positive) {
     return or([
-      ...(values.length ? [b.compare(f, 'in', values)] : []),
+      ...(some ? [b.compare(f, 'in', values)] : []),
       ...(hasNull ? [b.compare(f, 'isNull')] : []),
     ])
   }
   if (hasNull) {
-    return and([...(values.length ? [b.compare(f, 'notIn', values)] : []), b.compare(f, 'notNull')])
+    return and([...(some ? [b.compare(f, 'notIn', values)] : []), b.compare(f, 'notNull')])
   }
-  return values.length ? or([b.compare(f, 'notIn', values), b.compare(f, 'isNull')]) : b.always()
+  return some ? or([b.compare(f, 'notIn', values), b.compare(f, 'isNull')]) : b.always()
+}
+
+/** A comparison with `in`: the column is `x`, and the list is `y`. */
+function inAtom<T>(kit: Kit<T>, x: Operand, y: Operand, positive: boolean): T {
+  if (!isRef(x)) throw new UnsupportedPlanError('`in` with a column as the list is not a filter.')
+  const f = kit.column(x.ref)
+  if (!Array.isArray(y)) return positive ? kit.b.never() : kit.b.always()
+  return inValues(kit, f, y, positive)
 }
 
 /** An eq or ne comparison of the column `f` with a scalar. */
