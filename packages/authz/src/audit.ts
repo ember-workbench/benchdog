@@ -71,6 +71,7 @@ export async function verifyAuthzAuditChain(
 const isoSeconds = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 /** The next entry of the chain, sealed. A store calls it in the same step as the change. */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export async function nextAuthzAuditEntry(
   last: AuthzAuditEntry | undefined,
   action: AuthzAuditAction,
