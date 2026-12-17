@@ -119,3 +119,19 @@ CODE_FUNCTIONS: dict[str, Any] = {
 @pytest.mark.parametrize("case", cases("code.json"))
 def test_code_links(case: dict[str, Any]) -> None:
     assert CODE_FUNCTIONS[case["fn"]](*case["args"]) == case["expect"]
+
+
+def test_release_code_falls_back_when_the_repository_url_is_not_https() -> None:
+    env = {
+        "BENCHDOG_REPOSITORY_URL": "ftp://example.com/a/b",
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_SHA": "ABCDEF1",
+    }
+    assert observe.release_code(env) == {
+        "repositoryUrl": "https://github.com/o/r",
+        "commit": "abcdef1",
+    }
+    assert observe.release_code({"CI_PROJECT_URL": "https://gitlab.com/o/r"}) == {
+        "repositoryUrl": "https://gitlab.com/o/r"
+    }
+    assert observe.release_code({"GITHUB_SHA": "zz"}) == {}
