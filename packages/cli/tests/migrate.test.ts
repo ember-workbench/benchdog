@@ -328,4 +328,24 @@ describe('benchdog migrate lint', () => {
     const dir = mkdtempSync(join(tmpdir(), 'benchdog-migrate-'))
     expect((await migrateLint({ dir })).code).toBe(2)
   })
+
+  it('says that it does not read the migrations of another migrator', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'benchdog-migrate-'))
+    expect(await migrateLint({ dir, migrator: 'flyway' })).toEqual({
+      code: 2,
+      output: 'migrate lint does not read flyway migrations yet.\n',
+    })
+    expect((await migrateLint({ dir })).output).toContain('did not find a Rails or a Django app')
+  })
+
+  it('fails with code 2 when git diff fails', async () => {
+    const dir = railsApp({ '1_add.rb': rails('add_column :users, :locale, :string') }, strong)
+    expect(
+      await migrateLint({
+        dir,
+        base: 'origin/main',
+        run: () => ({ code: 128, output: 'bad revision\n' }),
+      }),
+    ).toEqual({ code: 2, output: 'git diff failed: bad revision\n' })
+  })
 })
