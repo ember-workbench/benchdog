@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -17,6 +18,29 @@ WRITERS = "benchdog_migration_writers"
 EVENTS = "benchdog_migration_events"
 
 _INSERT_ATTEMPTS = 3
+
+
+@dataclass(frozen=True)
+class Step:
+    """What the audit event of a change records: the action, the actor and why."""
+
+    action: str
+    actor: Mapping[str, Any]
+    reason: str | None = None
+    approved_by: str | None = None
+    read_percent: int | None = None
+
+
+@dataclass(frozen=True)
+class Check:
+    """The result of one check of a migration."""
+
+    kind: str
+    direction: str
+    rows_compared: int
+    mismatches: int
+    name: str | None = None
+    sample_keys: Sequence[Any] = ()
 
 
 def utc_time(value: Any) -> datetime | None:
@@ -76,7 +100,8 @@ class Ledger:
                 "VALUES (%s, %s, %s, %s, 'planned', 'active', %s, %s, %s, %s, %s, 0, %s, %s)",
                 [*plan, at, *_plan_fields(manifest), at, at],
             )
-            self._event(manifest.id, "create", (None, "planned"), (None, "active"), actor, at=at)
+            step = Step("create", actor)
+            self._event(manifest.id, step, (None, "planned"), (None, "active"), at)
         row = self.find(manifest.id)
         assert row is not None
         return row
@@ -89,18 +114,7 @@ class Ledger:
             [manifest.plan_hash, manifest.shape, *_plan_fields(manifest), self.now(), manifest.id],
         )
 
-    def apply(
-        self,
-        id: str,
-        *,
-        action: str,
-        origin: Mapping[str, Any],
-        to: Mapping[str, Any],
-        actor: Mapping[str, Any],
-        approved_by: str | None = None,
-        reason: str | None = None,
-        read_percent: int | None = None,
-    ) -> bool:
+    def apply(self, id: str, step: Step, origin: Mapping[str, Any], to: Mapping[str, Any]) -> bool:
         """Moves a migration from one state to the next state, with an event.
 
         It changes nothing and gives False when another process moved the migration first.
@@ -112,9 +126,9 @@ class Ledger:
             if to["phase"] != origin["phase"]:
                 sets.append("phase_entered_at = %s")
                 binds.append(at)
-            if read_percent is not None:
+            if step.read_percent is not None:
                 sets.append("read_percent = %s")
-                binds.append(read_percent)
+                binds.append(step.read_percent)
             changed = self.db.exec(
                 f"UPDATE {MIGRATIONS} SET {', '.join(sets)} "
                 "WHERE id = %s AND phase = %s AND status = %s",
@@ -124,13 +138,10 @@ class Ledger:
                 return False
             self._event(
                 id,
-                action,
+                step,
                 (origin["phase"], to["phase"]),
                 (origin["status"], to["status"]),
-                actor,
-                approved_by=approved_by,
-                reason=reason,
-                at=at,
+                at,
             )
             return True
 
@@ -145,35 +156,18 @@ class Ledger:
                 f"UPDATE {MIGRATIONS} SET read_percent = %s, updated_at = %s WHERE id = %s",
                 [percent, at, str(id)],
             )
-            self._event(
-                id,
-                "ramp",
-                (row["phase"], row["phase"]),
-                (row["status"], row["status"]),
-                actor,
-                reason=reason or f"read_percent {row['read_percent']} to {percent}",
-                at=at,
-            )
+            step = Step("ramp", actor, reason or f"read_percent {row['read_percent']} to {percent}")
+            self._event(id, step, (row["phase"], row["phase"]), (row["status"], row["status"]), at)
 
-    def note(
-        self,
-        id: str,
-        action: str,
-        row: Mapping[str, Any],
-        to_phase: str,
-        actor: Mapping[str, Any],
-        reason: str | None = None,
-    ) -> None:
+    def note(self, id: str, step: Step, row: Mapping[str, Any], to_phase: str) -> None:
         """An event that does not change the phase or the status: a request or its withdrawal."""
         with self.db.transaction():
             self._event(
                 id,
-                action,
+                step,
                 (row["phase"], to_phase),
                 (row["status"], row["status"]),
-                actor,
-                reason=reason,
-                at=self.now(),
+                self.now(),
             )
 
     def finalized_by(self, id: str, who: str | None) -> None:
@@ -269,22 +263,21 @@ class Ledger:
 
     # --- Checks and counters ---
 
-    def add_check(
-        self,
-        id: str,
-        *,
-        kind: str,
-        direction: str,
-        rows_compared: int,
-        mismatches: int,
-        name: str | None = None,
-        sample_keys: Sequence[Any] = (),
-    ) -> None:
-        keys = json.dumps([str(key) for key in sample_keys[:20]])
+    def add_check(self, id: str, check: Check) -> None:
+        keys = json.dumps([str(key) for key in check.sample_keys[:20]])
         self.db.exec(
             f"INSERT INTO {CHECKS} (migration_id, kind, direction, name, rows_compared, "
             "mismatches, sample_keys, ran_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            [str(id), kind, direction, name, rows_compared, mismatches, keys, self.now()],
+            [
+                str(id),
+                check.kind,
+                check.direction,
+                check.name,
+                check.rows_compared,
+                check.mismatches,
+                keys,
+                self.now(),
+            ],
         )
 
     def checks(self, id: str, limit: int) -> list[Row]:
@@ -353,26 +346,22 @@ class Ledger:
     def _event(
         self,
         id: str,
-        action: str,
+        step: Step,
         phases: tuple[str | None, str],
         statuses: tuple[str | None, str],
-        actor: Mapping[str, Any],
-        *,
         at: datetime,
-        approved_by: str | None = None,
-        reason: str | None = None,
     ) -> None:
         fields: dict[str, Any] = {
             "migration_id": str(id),
-            "action": action,
+            "action": step.action,
             "from_phase": phases[0],
             "to_phase": phases[1],
             "from_status": statuses[0],
             "to_status": statuses[1],
-            "actor_kind": actor["kind"],
-            "actor_id": actor["id"],
-            "approved_by": approved_by,
-            "reason": reason,
+            "actor_kind": step.actor["kind"],
+            "actor_id": step.actor["id"],
+            "approved_by": step.approved_by,
+            "reason": step.reason,
         }
         prev = self.db.value(
             f"SELECT hash FROM {EVENTS} WHERE migration_id = %s ORDER BY id DESC LIMIT 1",

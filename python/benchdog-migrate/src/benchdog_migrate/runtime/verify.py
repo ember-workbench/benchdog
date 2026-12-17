@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 from .. import compare_values
 from .core import plain
 from .errors import MigrateError
+from .ledger import Check
 from .manifest import Hook, Manifest, Row
 from .sync import Sync
 
@@ -40,7 +41,7 @@ class Verifier:
             if mismatches:
                 keys = [row["k"] for row in self._db.run(self._manifest.statement(f"{name}Keys"))]
             results.append(
-                self._record("invariant", "forward", self._total(), mismatches, keys, name)
+                self._record(Check("invariant", "forward", self._total(), mismatches, name, keys))
             )
         return results
 
@@ -65,7 +66,7 @@ class Verifier:
             keys.extend(row[self._manifest.key] for row in bad)
         # The database counts the mismatches of an expression transform, not the rows.
         rows = compared if self._manifest.hook(direction) else self._total()
-        return self._record("full_diff", direction, rows, len(keys), keys)
+        return self._record(Check("full_diff", direction, rows, len(keys), None, keys))
 
     @property
     def _db(self) -> Any:
@@ -74,31 +75,15 @@ class Verifier:
     def _total(self) -> int:
         return int(self._db.run(self._manifest.statement("total"))[0]["n"])
 
-    def _record(
-        self,
-        kind: str,
-        direction: str,
-        compared: int,
-        mismatches: int,
-        keys: list[Any],
-        name: str | None = None,
-    ) -> dict[str, Any]:
-        self._runtime.ledger.add_check(
-            self._manifest.id,
-            kind=kind,
-            direction=direction,
-            name=name,
-            rows_compared=compared,
-            mismatches=mismatches,
-            sample_keys=keys,
-        )
+    def _record(self, check: Check) -> dict[str, Any]:
+        self._runtime.ledger.add_check(self._manifest.id, check)
         return {
-            "kind": kind,
-            "direction": direction,
-            "name": name,
-            "rowsCompared": compared,
-            "mismatches": mismatches,
-            "sampleKeys": keys[:20],
+            "kind": check.kind,
+            "direction": check.direction,
+            "name": check.name,
+            "rowsCompared": check.rows_compared,
+            "mismatches": check.mismatches,
+            "sampleKeys": list(check.sample_keys)[:20],
         }
 
     def _ranges(self) -> Iterator[tuple[Any, Any]]:

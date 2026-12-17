@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Final, cast
 from .. import APPROVAL, AUTOMATION_OK, RETREATS, next_phase, transition
 from ..types import MigrationState, TransitionRequest
 from .errors import MigrateError, Refused
-from .ledger import utc_time
+from .ledger import Step, utc_time
 from .manifest import Manifest, Row
 
 if TYPE_CHECKING:
@@ -123,7 +123,7 @@ class Control:
             raise Refused({"code": "not_active"})
         if self.pending_request(current):
             raise Refused({"code": "request_pending"})
-        self._ledger.note(self.id, "request", current, to, actor, reason=reason)
+        self._ledger.note(self.id, Step("request", actor, reason), current, to)
 
     def withdraw(self, actor: Mapping[str, Any], reason: str | None = None) -> None:
         """Removes the request for the next phase."""
@@ -131,7 +131,8 @@ class Control:
         pending = self.pending_request(current)
         if pending is None:
             raise Refused({"code": "no_request"})
-        self._ledger.note(self.id, "withdraw", current, pending["to_phase"], actor, reason=reason)
+        step = Step("withdraw", actor, reason)
+        self._ledger.note(self.id, step, current, pending["to_phase"])
 
     def approve(
         self,
@@ -267,16 +268,15 @@ class Control:
         if not result["ok"]:
             raise Refused(result)
         with self._db.transaction():
-            applied = self._ledger.apply(
-                self.id,
-                action=request["action"],
-                origin=state,
-                to={"phase": result["phase"], "status": result["status"]},
-                actor=request["actor"],
-                approved_by=(request.get("approval") or {}).get("by"),
-                reason=reason,
-                read_percent=self._read_percent(request, result),
+            step = Step(
+                request["action"],
+                request["actor"],
+                reason,
+                (request.get("approval") or {}).get("by"),
+                self._read_percent(request, result),
             )
+            to = {"phase": result["phase"], "status": result["status"]}
+            applied = self._ledger.apply(self.id, step, state, to)
             if not applied:
                 raise Refused({"code": "conflict"})
             self._effects(request, result)
