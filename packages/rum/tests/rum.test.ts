@@ -128,8 +128,7 @@ class RumHarness extends ComponentHarness {
     await this.flush()
     const [first] = this.sent
     const r = Object.values(first?.body ?? {})[0] as
-      | { resource: { attributes: Attr[] } }[]
-      | undefined
+      { resource: { attributes: Attr[] } }[] | undefined
     return Object.fromEntries(
       (r?.[0]?.resource.attributes ?? []).map(a => [a.key, Object.values(a.value)[0]]),
     )
