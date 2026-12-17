@@ -50,6 +50,13 @@ describe('exposure', () => {
     expect(exposure(flag)).toBe(0.5)
     expect(exposure({ key: 'f', gates: { actors: ['user:1'] } })).toBe(0)
   })
+
+  it('gives 0 for a rollout with no weight, and at most 1', () => {
+    expect(exposure({ key: 'f', fallthrough: { rollout: [{ variation: 'on', weight: 0 }] } })).toBe(
+      0,
+    )
+    expect(exposure({ key: 'f', gates: { percentageOfActors: 150 } })).toBe(1)
+  })
 })
 
 describe('rollout audit entries', () => {
