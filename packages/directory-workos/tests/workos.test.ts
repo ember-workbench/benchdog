@@ -151,7 +151,7 @@ describe('directorySyncWebhook (WorkOS Directory Sync)', () => {
         body,
       }),
     )
-    expect(await store.grantsFor('email:ana@x.com')).toEqual([
+    expect(await store.grantsFor('email:ana@x.com')).toStrictEqual([
       { subject: 'email:ana@x.com', role: 'accountant' },
     ])
   })
@@ -164,9 +164,9 @@ describe('directorySyncWebhook (WorkOS Directory Sync)', () => {
     expect(
       (await post(event('dsync.group.user_removed', { ...added, user: undefined }))).status,
     ).toBe(200)
-    expect((await post(event('dsync.group.user_added', { ...added, user: undefined }))).status).toBe(
-      200,
-    )
+    expect(
+      (await post(event('dsync.group.user_added', { ...added, user: undefined }))).status,
+    ).toBe(200)
     expect((await post(event('dsync.user.deleted', { organization_id: 'org_1' }))).status).toBe(200)
     expect((await post(event('dsync.unknown', added))).status).toBe(200)
     expect(await store.grantsFor('du_1')).toHaveLength(1)
