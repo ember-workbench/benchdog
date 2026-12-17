@@ -5,9 +5,11 @@ import {
   readAggregateRange,
   readChoice,
   readExperiment,
+  readLogsQuery,
   readRange,
   readReplayQuery,
   readRules,
+  readTraceQuery,
 } from '../src/observe-input.js'
 import { Problem } from '../src/problem.js'
 
@@ -283,5 +285,100 @@ describe('readExperiment', () => {
     expect(check({ minimumEffect: '1' })).toBe(invalid('"minimumEffect" must be a number above 0'))
     expect(check({ minimumEffect: NaN })).toBe(invalid('"minimumEffect" must be a number above 0'))
     expect(check({ status: 'paused' })).toBe(invalid('"status" must be draft, running or stopped'))
+  })
+})
+
+describe('readTraceQuery', () => {
+  const RANGE = 'from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z'
+  const range = { from: '2026-12-01T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z' }
+
+  it('gives the range and the limit 50 by default', () => {
+    expect(readTraceQuery(url(RANGE))).toEqual({ query: range, limit: 50 })
+    expect(readTraceQuery(url(`${RANGE}&limit=200`)).limit).toBe(200)
+    expect(readTraceQuery(url(`${RANGE}&limit=1`)).limit).toBe(1)
+  })
+
+  it('reads the filters, and turns ms into ns', () => {
+    expect(
+      readTraceQuery(
+        url(
+          `${RANGE}&service=api&name=GET%20/&errors=true&minDurationMs=1.5&maxDurationMs=20&release=r1`,
+        ),
+      ).query,
+    ).toEqual({
+      ...range,
+      service: 'api',
+      name: 'GET /',
+      errors: true,
+      minDurationNs: 1_500_000,
+      maxDurationNs: 20_000_000,
+      release: 'r1',
+    })
+    expect(readTraceQuery(url(`${RANGE}&service=&errors=false&minDurationMs=0`)).query).toEqual({
+      ...range,
+      minDurationNs: 0,
+    })
+  })
+
+  it('refuses a bad range, limit, duration or release, in this order', () => {
+    const limit = invalid('"limit" must be a whole number from 1 to 200')
+    for (const bad of ['0', '201', '1.5', 'x'])
+      expect(problemOf(() => readTraceQuery(url(`${RANGE}&limit=${bad}`)))).toBe(limit)
+    expect(problemOf(() => readTraceQuery(url('limit=0')))).toBe(
+      invalid('"from" and "to" are required (ISO 8601 times)'),
+    )
+    for (const key of ['minDurationMs', 'maxDurationMs'])
+      for (const bad of ['-1', 'x', '', ' '])
+        expect(problemOf(() => readTraceQuery(url(`${RANGE}&${key}=${bad}`)))).toBe(
+          invalid(`"${key}" must be a number of 0 or more`),
+        )
+    expect(problemOf(() => readTraceQuery(url(`${RANGE}&minDurationMs=5&maxDurationMs=4`)))).toBe(
+      invalid('"minDurationMs" must not be more than "maxDurationMs"'),
+    )
+    expect(() => readTraceQuery(url(`${RANGE}&minDurationMs=5&maxDurationMs=5`))).not.toThrow()
+    const release = invalid('"release" must have 1 to 200 characters')
+    expect(problemOf(() => readTraceQuery(url(`${RANGE}&release=`)))).toBe(release)
+    expect(problemOf(() => readTraceQuery(url(`${RANGE}&release=${'a'.repeat(201)}`)))).toBe(
+      release,
+    )
+    expect(readTraceQuery(url(`${RANGE}&release=${'a'.repeat(200)}`)).query.release).toHaveLength(
+      200,
+    )
+  })
+})
+
+describe('readLogsQuery', () => {
+  const RANGE = 'from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z'
+  const range = { from: '2026-12-01T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z' }
+
+  it('gives the range and the limit 100 by default', () => {
+    expect(readLogsQuery(url(RANGE))).toEqual({ ...range, limit: 100 })
+    expect(readLogsQuery(url(`${RANGE}&limit=500`)).limit).toBe(500)
+  })
+
+  it('reads the text filters and the code line', () => {
+    expect(
+      readLogsQuery(url(`${RANGE}&q=pay&traceId=t&spanId=s&codeFile=a.ts&codeLine=12&other=1`)),
+    ).toEqual({
+      ...range,
+      limit: 100,
+      q: 'pay',
+      traceId: 't',
+      spanId: 's',
+      codeFile: 'a.ts',
+      codeLine: 12,
+    })
+    expect(readLogsQuery(url(`${RANGE}&q=&traceId=`))).toEqual({ ...range, limit: 100 })
+  })
+
+  it('refuses a bad limit or code line', () => {
+    for (const bad of ['0', '501', '1.5', 'x'])
+      expect(problemOf(() => readLogsQuery(url(`${RANGE}&limit=${bad}`)))).toBe(
+        invalid('"limit" must be a whole number from 1 to 500'),
+      )
+    for (const bad of ['0', '-1', '1.5', 'x', '', '99999999999999999999'])
+      expect(problemOf(() => readLogsQuery(url(`${RANGE}&codeLine=${bad}`)))).toBe(
+        invalid('"codeLine" must be a whole number of 1 or more'),
+      )
   })
 })

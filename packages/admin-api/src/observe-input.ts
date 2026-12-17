@@ -213,3 +213,96 @@ export function readExperiment(value: unknown, key: string, set: FlagSet): Exper
   }
   return e as Experiment
 }
+
+/** `{ [key]: value }` when the query has a text for `key`, else `{}`. */
+const optionalText = <K extends string>(p: URLSearchParams, key: K): { [P in K]?: string } => {
+  const value = p.get(key)
+  return value ? ({ [key]: value } as { [P in K]?: string }) : {}
+}
+
+/** The `limit` of a list route: a whole number from 1 to `max`. */
+const readLimit = (p: URLSearchParams, fallback: number, max: number): number => {
+  const limit = Number(p.get('limit') ?? fallback)
+  if (!Number.isInteger(limit) || limit < 1 || limit > max) {
+    throw invalid(`"limit" must be a whole number from 1 to ${max}`)
+  }
+  return limit
+}
+
+/** A duration in ms of the query, or `undefined` when it is not there. */
+const readDuration = (p: URLSearchParams, key: string): number | undefined => {
+  const raw = p.get(key)
+  if (raw === null) return undefined
+  const ms = Number(raw)
+  if (raw.trim() === '' || !Number.isFinite(ms) || ms < 0) {
+    throw invalid(`"${key}" must be a number of 0 or more`)
+  }
+  return ms
+}
+
+/** The shortest and the longest duration of a trace search, in ms, or `undefined`. */
+const readDurations = (p: URLSearchParams) => {
+  const minMs = readDuration(p, 'minDurationMs')
+  const maxMs = readDuration(p, 'maxDurationMs')
+  if (minMs !== undefined && maxMs !== undefined && minMs > maxMs) {
+    throw invalid('"minDurationMs" must not be more than "maxDurationMs"')
+  }
+  return {
+    ...(minMs === undefined ? {} : { minDurationNs: Math.round(minMs * 1e6) }),
+    ...(maxMs === undefined ? {} : { maxDurationNs: Math.round(maxMs * 1e6) }),
+  }
+}
+
+/** The release of a trace search: 1 to 200 characters, or `null`. */
+const readRelease = (p: URLSearchParams): { release?: string } => {
+  const release = p.get('release')
+  if (release !== null && (release.length < 1 || release.length > 200)) {
+    throw invalid('"release" must have 1 to 200 characters')
+  }
+  return release === null ? {} : { release }
+}
+
+/** The search and the limit of `GET /observe/traces`. */
+export function readTraceQuery(url: URL) {
+  const range = readRange(url)
+  const q = url.searchParams
+  const limit = readLimit(q, 50, 200)
+  const durations = readDurations(q)
+  const release = readRelease(q)
+  const query = {
+    ...range,
+    ...optionalText(q, 'service'),
+    ...optionalText(q, 'name'),
+    ...(q.get('errors') === 'true' ? { errors: true } : {}),
+    ...durations,
+    ...release,
+  }
+  return { query, limit }
+}
+
+/** The line of the code of a log search, or `undefined` when it is not there. */
+const readCodeLine = (p: URLSearchParams): number | undefined => {
+  if (!p.has('codeLine')) return undefined
+  const line = Number(p.get('codeLine'))
+  if (!/^\d+$/.test(p.get('codeLine') ?? '') || !Number.isSafeInteger(line) || line < 1) {
+    throw invalid('"codeLine" must be a whole number of 1 or more')
+  }
+  return line
+}
+
+/** The query of `GET /observe/logs`. */
+export function readLogsQuery(url: URL) {
+  const range = readRange(url)
+  const q = url.searchParams
+  const limit = readLimit(q, 100, 500)
+  const codeLine = readCodeLine(q)
+  return {
+    ...range,
+    limit,
+    ...optionalText(q, 'q'),
+    ...optionalText(q, 'traceId'),
+    ...optionalText(q, 'spanId'),
+    ...optionalText(q, 'codeFile'),
+    ...(codeLine === undefined ? {} : { codeLine }),
+  }
+}
