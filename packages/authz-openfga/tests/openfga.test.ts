@@ -95,3 +95,65 @@ describe('openFgaModel', () => {
     })
   })
 })
+
+describe('refCel errors', () => {
+  it('reads the id and tenant of the principal and the resource', () => {
+    expect(refCel('principal.id')).toBe('dyn("id" in principal ? principal["id"] : null)')
+    expect(refCel('resource.tenant')).toBe('dyn("tenant" in resource ? resource["tenant"] : null)')
+    expect(refCel('principal.attributes.role')).toBe(
+      'dyn("role" in principal.attributes ? principal.attributes["role"] : null)',
+    )
+  })
+
+  it('throws for a path that is not a reference of SPEC 11.3', () => {
+    for (const path of [
+      'foo',
+      'context',
+      'context.a.b',
+      'principal.name',
+      'resource.attributes',
+      'principal.attributes.a.b',
+      'principal.foo.bar',
+    ])
+      expect(() => refCel(path)).toThrow(`Authz: "${path}" is not a reference of SPEC 11.3.`)
+  })
+})
+
+describe('readsResource nesting', () => {
+  it('finds a resource reference in arrays and objects, and skips plain values', () => {
+    expect(
+      readsResource({
+        and: [{ eq: [{ ref: 'context.a' }, 1] }, { eq: [{ ref: 'resource.id' }, 1] }],
+      }),
+    ).toBe(true)
+    expect(readsResource({ in: [{ ref: 'principal.id' }, ['a', 'b']] })).toBe(false)
+  })
+})
+
+describe('openFgaModel shape', () => {
+  it('has the same model and tuples as before for a policy with a role and two rules', () => {
+    expect(
+      openFgaModel({
+        roles: { 'a b': { permissions: ['x.y', '*'] }, viewer: { permissions: [] } },
+        rules: [
+          {
+            name: 'one',
+            effect: 'deny',
+            permissions: ['x.*', 'z'],
+            when: { eq: [{ ref: 'resource.id' }, 'q'] },
+          },
+          {
+            name: 'two',
+            effect: 'allow',
+            permissions: ['z'],
+            when: { eq: [{ ref: 'context.k' }, 1] },
+          },
+        ],
+      }),
+    ).toMatchSnapshot()
+  })
+
+  it('has only the entry point when the policy has no rules', () => {
+    expect(openFgaModel({ roles: {}, rules: [] })).toMatchSnapshot()
+  })
+})
