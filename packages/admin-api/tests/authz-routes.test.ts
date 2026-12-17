@@ -34,7 +34,7 @@ const setup = (options: { protected?: boolean; directory?: DirectoryAdapter } = 
       }),
     )
     const text = await r.text()
-    return { status: r.status, body: (text ? JSON.parse(text) : null) as Record<string, any> }
+    return { status: r.status, body: (text ? JSON.parse(text) : null) as Record<string, never> }
   }
   return { store, call }
 }
