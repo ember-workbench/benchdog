@@ -134,20 +134,21 @@ export function cutText(text: string, max: number): string {
  * are valid. The JSON Schema checks the types; this checks the rules that it cannot.
  */
 export function captureErrors(capture: CaptureRules | undefined): string[] {
-  return [
-    ...(capture?.headers ?? [])
-      .filter(name => DENIED_HEADERS.includes(asciiLower(name)))
-      .map(name => `${name} is never recorded`),
-    ...(capture?.networkAllow ?? [])
-      .filter(pattern => !urlPatternValid(pattern))
-      .map(
-        pattern =>
-          `${pattern} is not a URL pattern. Use an http or https URL with no query, and * only as a whole path segment.`,
-      ),
-    ...(capture?.console ?? [])
-      .filter(level => !CONSOLE_LEVELS.includes(level))
-      .map(level => `${level} is not a console level`),
-  ]
+  const errors: string[] = []
+  for (const name of capture?.headers ?? []) {
+    if (DENIED_HEADERS.includes(asciiLower(name))) errors.push(`${name} is never recorded`)
+  }
+  for (const pattern of capture?.networkAllow ?? []) {
+    if (!urlPatternValid(pattern)) {
+      errors.push(
+        `${pattern} is not a URL pattern. Use an http or https URL with no query, and * only as a whole path segment.`,
+      )
+    }
+  }
+  for (const level of capture?.console ?? []) {
+    if (!CONSOLE_LEVELS.includes(level)) errors.push(`${level} is not a console level`)
+  }
+  return errors
 }
 
 /**

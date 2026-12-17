@@ -239,6 +239,23 @@ const CHANGE_AUDIT: { [K in ChangeKind]: ChangeAudit<ChangeOf<K>> } = {
   subjectExported: { action: 'observe.subject.export', before: () => null, after: subjectAfter },
 }
 
+const ACTION_OF = Object.fromEntries(Object.entries(CHANGE_AUDIT).map(([k, v]) => [k, v.action]))
+
+/**
+ * The audit code of a kind. A kind that the table does not own (a name of Object.prototype too)
+ * gives no before, the subject as after, and the action that a plain object gives for it.
+ */
+function auditHandler(kind: unknown): ChangeAudit<ObserveConfigChange> {
+  if (typeof kind === 'string' && Object.hasOwn(CHANGE_AUDIT, kind)) {
+    return CHANGE_AUDIT[kind as ChangeKind] as ChangeAudit<ObserveConfigChange>
+  }
+  return {
+    action: ACTION_OF[kind as string] as ObserveAuditEntry['action'],
+    before: () => null,
+    after: change => subjectAfter(change as { subject: string }),
+  }
+}
+
 /** The audit entry for a change. A store calls this inside its write. */
 // skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export function observeAuditEntry(
@@ -249,7 +266,7 @@ export function observeAuditEntry(
   seq: number,
   now = Date.now(),
 ): ObserveAuditEntry {
-  const handler = CHANGE_AUDIT[change.kind] as ChangeAudit<ObserveConfigChange>
+  const handler = auditHandler(change.kind)
   const before = handler.before(config, change)
   const after = handler.after(change)
   return {
@@ -407,7 +424,9 @@ function escapeError(next: string, inClass: boolean): string | undefined {
 /** The problem of a character outside a class, or `undefined`. */
 function plainError(pattern: string, i: number): string | undefined {
   const c = pattern[i]!
-  const known = PLAIN_ERRORS[c]
+  // A value that is not a text reaches this line only from a hand-built pattern: no table lookup.
+  const known =
+    typeof c === 'string' && Object.hasOwn(PLAIN_ERRORS, c) ? PLAIN_ERRORS[c] : undefined
   if (known !== undefined) return known
   if (c === '(' && pattern[i + 1] === '?' && pattern[i + 2] !== ':') {
     return 'Use only the groups (...) and (?:...).'
