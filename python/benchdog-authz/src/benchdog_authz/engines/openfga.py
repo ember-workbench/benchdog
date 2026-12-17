@@ -22,6 +22,7 @@ from ..types import (
     Principal,
     QueryPlan,
     Resource,
+    Rule,
     UnsupportedPlanError,
 )
 from ._http import JsonHttp
@@ -134,6 +135,134 @@ _PERMISSION_RELATIONS: Final = (
 )
 
 
+def _perm(pattern: str) -> str:
+    return f"permission:{object_id(pattern)}"
+
+
+def _role_tuples(policy: Policy) -> list[TupleKey]:
+    return [
+        {
+            "user": f"role:{object_id(role)}#assignee",
+            "relation": "granted",
+            "object": _perm(p),
+        }
+        for role, definition in policy["roles"].items()
+        for p in definition["permissions"]
+    ]
+
+
+def _rule_tuples(i: int, rule: Rule) -> list[TupleKey]:
+    """The tuples of rule ``i``: ``active`` (with its condition), ``linked`` and its grants."""
+    name = f"bd_rule_{i}"
+    tuples: list[TupleKey] = [
+        {
+            "user": "user:*",
+            "relation": "active",
+            "object": f"rule:{i}",
+            "condition": {"name": name},
+        },
+        {"user": "user:*", "relation": "linked", "object": f"rule:{i}"},
+    ]
+    relation = ("denied" if rule["effect"] == "deny" else "granted") + (
+        "_r" if reads_resource(rule["when"]) else ""
+    )
+    for p in rule["permissions"]:
+        tuples.append({"user": f"rule:{i}#active", "relation": relation, "object": _perm(p)})
+        if relation.endswith("_r"):
+            tuples.append(
+                {"user": f"rule:{i}#linked", "relation": f"{relation}_any", "object": _perm(p)}
+            )
+    return tuples
+
+
+def _rule_condition(i: int, rule: Rule) -> dict[str, Any]:
+    name = f"bd_rule_{i}"
+    return {
+        "name": name,
+        "expression": cel_condition(rule["when"], ref_cel),
+        "parameters": {"principal": _MAP_ANY, "resource": _MAP_ANY, "context": _MAP_ANY},
+    }
+
+
+_THIS: Final[dict[str, Any]] = {"this": {}}
+
+
+def _inherited(relation: str) -> dict[str, Any]:
+    from_parent = {
+        "tupleToUserset": {
+            "tupleset": {"relation": "parent"},
+            "computedUserset": {"relation": relation},
+        }
+    }
+    return {"union": {"child": [_THIS, from_parent]}}
+
+
+def _either(a: str, b: str) -> dict[str, Any]:
+    return {
+        "union": {
+            "child": [
+                {"computedUserset": {"relation": a}},
+                {"computedUserset": {"relation": b}},
+            ]
+        }
+    }
+
+
+def _permission_type() -> dict[str, Any]:
+    relations: dict[str, Any] = {
+        r: _THIS if r == "parent" else _inherited(r) for r in _PERMISSION_RELATIONS
+    }
+    # A check gives the resource, so it uses all the rules.
+    relations["check_granted"] = _either("granted", "granted_r")
+    relations["check_denied"] = _either("denied", "denied_r")
+    active_rule = [{"type": "rule", "relation": "active"}]
+    linked_rule = [{"type": "rule", "relation": "linked"}]
+    return {
+        "type": "permission",
+        "relations": relations,
+        "metadata": {
+            "relations": {
+                "parent": {"directly_related_user_types": [{"type": "permission"}]},
+                "granted": {
+                    "directly_related_user_types": [
+                        {"type": "user"},
+                        {"type": "role", "relation": "assignee"},
+                        *active_rule,
+                    ]
+                },
+                "denied": {"directly_related_user_types": active_rule},
+                "granted_r": {"directly_related_user_types": active_rule},
+                "denied_r": {"directly_related_user_types": active_rule},
+                "granted_r_any": {"directly_related_user_types": linked_rule},
+                "denied_r_any": {"directly_related_user_types": linked_rule},
+            }
+        },
+    }
+
+
+def _role_type() -> dict[str, Any]:
+    return {
+        "type": "role",
+        "relations": {"assignee": _THIS},
+        "metadata": {
+            "relations": {"assignee": {"directly_related_user_types": [{"type": "user"}]}}
+        },
+    }
+
+
+def _rule_type(active: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "type": "rule",
+        "relations": {"active": _THIS, "linked": _THIS},
+        "metadata": {
+            "relations": {
+                "active": {"directly_related_user_types": active},
+                "linked": {"directly_related_user_types": [{"type": "user", "wildcard": {}}]},
+            }
+        },
+    }
+
+
 def open_fga_model(policy: Policy) -> OpenFgaModel:
     """The default model (SPEC 11.5) for OpenFGA, and the policy as tuples.
 
@@ -150,119 +279,19 @@ def open_fga_model(policy: Policy) -> OpenFgaModel:
     conditions: dict[str, Any] = {}
     # `user:*` with no condition keeps an entry point when the policy has no rules.
     active: list[dict[str, Any]] = [{"type": "user", "wildcard": {}}]
-    tuples: list[TupleKey] = []
-
-    def perm(pattern: str) -> str:
-        return f"permission:{object_id(pattern)}"
-
-    for role, definition in policy["roles"].items():
-        for p in definition["permissions"]:
-            tuples.append(
-                {
-                    "user": f"role:{object_id(role)}#assignee",
-                    "relation": "granted",
-                    "object": perm(p),
-                }
-            )
+    tuples = _role_tuples(policy)
     for i, rule in enumerate(policy["rules"]):
         name = f"bd_rule_{i}"
-        conditions[name] = {
-            "name": name,
-            "expression": cel_condition(rule["when"], ref_cel),
-            "parameters": {"principal": _MAP_ANY, "resource": _MAP_ANY, "context": _MAP_ANY},
-        }
+        conditions[name] = _rule_condition(i, rule)
         active.append({"type": "user", "wildcard": {}, "condition": name})
-        tuples.append(
-            {
-                "user": "user:*",
-                "relation": "active",
-                "object": f"rule:{i}",
-                "condition": {"name": name},
-            }
-        )
-        tuples.append({"user": "user:*", "relation": "linked", "object": f"rule:{i}"})
-        relation = ("denied" if rule["effect"] == "deny" else "granted") + (
-            "_r" if reads_resource(rule["when"]) else ""
-        )
-        for p in rule["permissions"]:
-            tuples.append({"user": f"rule:{i}#active", "relation": relation, "object": perm(p)})
-            if relation.endswith("_r"):
-                tuples.append(
-                    {"user": f"rule:{i}#linked", "relation": f"{relation}_any", "object": perm(p)}
-                )
-    this: dict[str, Any] = {"this": {}}
-
-    def inherited(relation: str) -> dict[str, Any]:
-        from_parent = {
-            "tupleToUserset": {
-                "tupleset": {"relation": "parent"},
-                "computedUserset": {"relation": relation},
-            }
-        }
-        return {"union": {"child": [this, from_parent]}}
-
-    def either(a: str, b: str) -> dict[str, Any]:
-        return {
-            "union": {
-                "child": [
-                    {"computedUserset": {"relation": a}},
-                    {"computedUserset": {"relation": b}},
-                ]
-            }
-        }
-
-    relations: dict[str, Any] = {
-        r: this if r == "parent" else inherited(r) for r in _PERMISSION_RELATIONS
-    }
-    # A check gives the resource, so it uses all the rules.
-    relations["check_granted"] = either("granted", "granted_r")
-    relations["check_denied"] = either("denied", "denied_r")
-    active_rule = [{"type": "rule", "relation": "active"}]
-    linked_rule = [{"type": "rule", "relation": "linked"}]
+        tuples.extend(_rule_tuples(i, rule))
     model: dict[str, Any] = {
         "schema_version": "1.1",
         "type_definitions": [
             {"type": "user"},
-            {
-                "type": "role",
-                "relations": {"assignee": this},
-                "metadata": {
-                    "relations": {"assignee": {"directly_related_user_types": [{"type": "user"}]}}
-                },
-            },
-            {
-                "type": "rule",
-                "relations": {"active": this, "linked": this},
-                "metadata": {
-                    "relations": {
-                        "active": {"directly_related_user_types": active},
-                        "linked": {
-                            "directly_related_user_types": [{"type": "user", "wildcard": {}}]
-                        },
-                    }
-                },
-            },
-            {
-                "type": "permission",
-                "relations": relations,
-                "metadata": {
-                    "relations": {
-                        "parent": {"directly_related_user_types": [{"type": "permission"}]},
-                        "granted": {
-                            "directly_related_user_types": [
-                                {"type": "user"},
-                                {"type": "role", "relation": "assignee"},
-                                *active_rule,
-                            ]
-                        },
-                        "denied": {"directly_related_user_types": active_rule},
-                        "granted_r": {"directly_related_user_types": active_rule},
-                        "denied_r": {"directly_related_user_types": active_rule},
-                        "granted_r_any": {"directly_related_user_types": linked_rule},
-                        "denied_r_any": {"directly_related_user_types": linked_rule},
-                    }
-                },
-            },
+            _role_type(),
+            _rule_type(active),
+            _permission_type(),
         ],
         "conditions": conditions,
     }
@@ -296,6 +325,52 @@ class SyncResult:
     deleted: int
 
 
+def _policy_tuple(item: dict[str, Any]) -> TupleKey | None:
+    """The tuple of a ``read`` item, when it is on a policy object. Else None."""
+    key = item["key"]
+    if not _POLICY_OBJECT.match(key["object"]):
+        return None
+    found: TupleKey = {"user": key["user"], "relation": key["relation"], "object": key["object"]}
+    if key.get("condition"):
+        found["condition"] = {"name": key["condition"]["name"]}
+    return found
+
+
+def _read_policy_tuples(http: JsonHttp, store: str) -> list[TupleKey]:
+    """Each tuple of the store that is on a ``role``, ``rule`` or ``permission`` object."""
+    existing: list[TupleKey] = []
+    continuation = ""
+    while True:
+        body: dict[str, Any] = {"page_size": 100}
+        if continuation:
+            body["continuation_token"] = continuation
+        page = http.post(f"{store}/read", body)
+        found = (_policy_tuple(item) for item in page.get("tuples") or [])
+        existing.extend(t for t in found if t is not None)
+        continuation = page.get("continuation_token") or ""
+        if not continuation:
+            return existing
+
+
+def _write_batches(
+    http: JsonHttp, store: str, model_id: str, deletes: list[TupleKey], writes: list[TupleKey]
+) -> None:
+    for i in range(0, len(deletes), _BATCH):
+        keys = [
+            {"user": t["user"], "relation": t["relation"], "object": t["object"]}
+            for t in deletes[i : i + _BATCH]
+        ]
+        http.post(
+            f"{store}/write",
+            {"deletes": {"tuple_keys": keys}, "authorization_model_id": model_id},
+        )
+    for i in range(0, len(writes), _BATCH):
+        http.post(
+            f"{store}/write",
+            {"writes": {"tuple_keys": writes[i : i + _BATCH]}, "authorization_model_id": model_id},
+        )
+
+
 def sync_openfga(
     policy: Policy,
     *,
@@ -314,46 +389,12 @@ def sync_openfga(
     http = _http(url, token, timeout)
     store = f"/stores/{quote(store_id, safe='')}"
     model_id = str(http.post(f"{store}/authorization-models", fga.model)["authorization_model_id"])
-    existing: list[TupleKey] = []
-    continuation = ""
-    while True:
-        body: dict[str, Any] = {"page_size": 100}
-        if continuation:
-            body["continuation_token"] = continuation
-        page = http.post(f"{store}/read", body)
-        for item in page.get("tuples") or []:
-            key = item["key"]
-            if not _POLICY_OBJECT.match(key["object"]):
-                continue
-            found: TupleKey = {
-                "user": key["user"],
-                "relation": key["relation"],
-                "object": key["object"],
-            }
-            if key.get("condition"):
-                found["condition"] = {"name": key["condition"]["name"]}
-            existing.append(found)
-        continuation = page.get("continuation_token") or ""
-        if not continuation:
-            break
+    existing = _read_policy_tuples(http, store)
     want = {_tuple_key(t) for t in fga.tuples}
     have = {_tuple_key(t) for t in existing}
     deletes = [t for t in existing if _tuple_key(t) not in want]
     writes = [t for t in fga.tuples if _tuple_key(t) not in have]
-    for i in range(0, len(deletes), _BATCH):
-        keys = [
-            {"user": t["user"], "relation": t["relation"], "object": t["object"]}
-            for t in deletes[i : i + _BATCH]
-        ]
-        http.post(
-            f"{store}/write",
-            {"deletes": {"tuple_keys": keys}, "authorization_model_id": model_id},
-        )
-    for i in range(0, len(writes), _BATCH):
-        http.post(
-            f"{store}/write",
-            {"writes": {"tuple_keys": writes[i : i + _BATCH]}, "authorization_model_id": model_id},
-        )
+    _write_batches(http, store, model_id, deletes, writes)
     return SyncResult(model_id, len(writes), len(deletes))
 
 
