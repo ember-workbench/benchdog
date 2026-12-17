@@ -127,6 +127,34 @@ function fileSection(lines: Line[], file: string, data: CodeData, days: number):
   return out
 }
 
+/** Asks the API for the telemetry of a file. Gives a failure result for an error of the API. */
+async function requestCode(
+  options: CodeCommandOptions,
+  file: string,
+  context: { send: Send; base: string; headers: AuthInit },
+): Promise<{ data: CodeData } | { failure: Result }> {
+  const q = new URLSearchParams({
+    environment: options.environment,
+    file,
+    days: String(options.days),
+  })
+  const response = await context.send(`${context.base}/observe/code?${q}`, context.headers)
+  if (response.ok) return { data: (await response.json()) as CodeData }
+  const problem = (await response.json().catch(() => ({}))) as { title?: string }
+  return {
+    failure: {
+      code: 1,
+      output: `The API answered ${response.status} ${problem.title ?? ''}`.trim() + '\n',
+    },
+  }
+}
+
+/** The link of the Code page for a file, or for a line of a file. */
+function dashboardLink(base: string, file: string, line: number | undefined): string {
+  const suffix = line === undefined ? '' : `&line=${line}`
+  return `${base.replace(/\/api$/, '')}/#/code?file=${encodeURIComponent(file)}${suffix}`
+}
+
 /**
  * `benchdog code <file>[:<line>]` (FR-19): the telemetry of a file or a line, and the link of the
  * Code page. Gives the text to print and the exit code: 2 for a path outside the git root.
@@ -146,30 +174,18 @@ export async function codeTelemetry(options: CodeCommandOptions): Promise<Result
   const headers: AuthInit = options.token
     ? { headers: { authorization: `Bearer ${options.token}` } }
     : {}
-  const q = new URLSearchParams({
-    environment: options.environment,
-    file,
-    days: String(options.days),
-  })
-  const response = await send(`${base}/observe/code?${q}`, headers)
-  if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as { title?: string }
-    return {
-      code: 1,
-      output: `The API answered ${response.status} ${problem.title ?? ''}`.trim() + '\n',
-    }
-  }
-  const data = (await response.json()) as CodeData
+  const answer = await requestCode(options, file, { send, base, headers })
+  if ('failure' in answer) return answer.failure
+  const { data } = answer
   if (options.json) return { code: 0, output: `${JSON.stringify(data, null, 2)}\n` }
 
   const lines = line === undefined ? data.lines : data.lines.filter(l => l.line === line)
   if (!lines.length) return { code: 0, output: `${NONE(options.days)}\n` }
 
-  const dashboard = `${base.replace(/\/api$/, '')}/#/code?file=${encodeURIComponent(file)}${line === undefined ? '' : `&line=${line}`}`
   const out =
     line === undefined
       ? fileSection(lines, file, data, options.days)
       : await lineSection(lines[0]!, file, data, { send, base, headers, options })
-  out.push(dashboard)
+  out.push(dashboardLink(base, file, line))
   return { code: 0, output: `${out.join('\n')}\n` }
 }

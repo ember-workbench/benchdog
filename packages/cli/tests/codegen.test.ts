@@ -82,3 +82,16 @@ describe('names', () => {
       .should.match(/class Event2faSentNow:/)
   })
 })
+
+describe('enums in Python', () => {
+  it('writes the values of an enum as Python literals', async () => {
+    const file: EventsFile = {
+      events: {
+        e: { properties: { mode: { enum: ['a', 1, true, false, null] } }, required: ['mode'] },
+      },
+    }
+    await codegen
+      .generate(file, 'python')
+      .should.contain('mode: Literal["a", 1, True, False, None]')
+  })
+})

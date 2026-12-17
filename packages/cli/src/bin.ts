@@ -447,34 +447,46 @@ function migrateCompileOf(
   })
 }
 
+const MIGRATE_PLAN_OPTIONS = {
+  dir: { type: 'string', default: '.' },
+  migrator: { type: 'string' },
+  'rails-version': { type: 'string' },
+  model: { type: 'string' },
+  contract: { type: 'boolean' },
+  app: { type: 'string' },
+  'app-dir': { type: 'string' },
+  base: { type: 'string' },
+  strict: { type: 'boolean' },
+  'run-linters': { type: 'boolean' },
+  store: { type: 'string' },
+  'migrations-dir': { type: 'string' },
+  head: { type: 'string' },
+} as const
+
+type PlanCommand = (
+  sub: string,
+  values: MigratePlanFlags,
+  dir: string,
+  plan: string | undefined,
+) => Promise<{ code: number; output: string }>
+
+const MIGRATE_PLAN_RUNNERS = new Map<string, PlanCommand>([
+  ['init', (_sub, values, dir) => migrateInitOf(values, dir)],
+  ['lint', (_sub, values, dir) => migrateLintOf(values, dir)],
+  ['compile', migrateCompileOf],
+  ['check', migrateCompileOf],
+])
+
 async function migratePlans(argv: string[]) {
-  const [sub, ...args] = argv
+  const [sub = '', ...args] = argv
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: {
-      dir: { type: 'string', default: '.' },
-      migrator: { type: 'string' },
-      'rails-version': { type: 'string' },
-      model: { type: 'string' },
-      contract: { type: 'boolean' },
-      app: { type: 'string' },
-      'app-dir': { type: 'string' },
-      base: { type: 'string' },
-      strict: { type: 'boolean' },
-      'run-linters': { type: 'boolean' },
-      store: { type: 'string' },
-      'migrations-dir': { type: 'string' },
-      head: { type: 'string' },
-    },
+    options: MIGRATE_PLAN_OPTIONS,
   })
-  const dir = resolve(values.dir!)
-  let result
-  if (sub === 'init') result = await migrateInitOf(values, dir)
-  else if (sub === 'lint') result = await migrateLintOf(values, dir)
-  else if (sub === 'compile' || sub === 'check') {
-    result = await migrateCompileOf(sub, values, dir, positionals[0])
-  } else return fail('migrate needs a command: init, compile, check or lint')
+  const run = MIGRATE_PLAN_RUNNERS.get(sub)
+  if (!run) return fail('migrate needs a command: init, compile, check or lint')
+  const result = await run(sub, values, resolve(values.dir!), positionals[0])
   process.stdout.write(result.output)
   if (result.code) process.exit(result.code)
 }

@@ -257,6 +257,16 @@ function sqlHost(
   return { migrations, sql: { dir: migrations, latest: options.head ?? null } }
 }
 
+/** The options of the compiler that come from the options of the command. */
+function compilerOptions(options: MigrateCompileOptions, railsVersion: string | undefined) {
+  return {
+    ...(options.now ? { now: options.now } : {}),
+    ...(options.contract ? { contract: true } : {}),
+    ...(options.model ? { model: options.model } : {}),
+    ...(railsVersion ? { railsVersion } : {}),
+  }
+}
+
 /** `benchdog migrate compile`: checks a plan and writes its files into the app. */
 export async function migrateCompile(options: MigrateCompileOptions): Promise<MigrateResult> {
   const text = await readFile(options.plan, 'utf8')
@@ -279,10 +289,7 @@ export async function migrateCompile(options: MigrateCompileOptions): Promise<Mi
     taken: await takenVersions(options.dir, migrations),
     ...sql,
     ...django,
-    ...(options.now ? { now: options.now } : {}),
-    ...(options.contract ? { contract: true } : {}),
-    ...(options.model ? { model: options.model } : {}),
-    ...(railsVersion ? { railsVersion } : {}),
+    ...compilerOptions(options, railsVersion),
   })
   if (!result.ok) return planProblems(result.problems)
   for (const file of result.files) await write(options.dir, file.path, file.content)

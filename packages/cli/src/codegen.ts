@@ -165,20 +165,30 @@ end
 
 // ---- Python ----
 
+/** A value of an enum as a Python literal. */
+function pyLiteral(value: unknown): string {
+  if (value === null) return 'None'
+  const text = JSON.stringify(value)
+  if (text === 'true') return 'True'
+  return text === 'false' ? 'False' : text
+}
+
+const PY_SCALARS: Record<string, string> = {
+  string: 'str',
+  integer: 'int',
+  number: 'float',
+  boolean: 'bool',
+  null: 'None',
+}
+
 function pyType(schema: EventSchema): string {
-  if (schema.enum)
-    return `Literal[${schema.enum.map(v => (v === null ? 'None' : JSON.stringify(v).replace(/^true$|^false$/, b => (b === 'true' ? 'True' : 'False')))).join(', ')}]`
+  if (schema.enum) return `Literal[${schema.enum.map(pyLiteral).join(', ')}]`
   const list = types(schema)
   if (list.length === 0) return 'Any'
   return list
     .map(t => {
-      if (t === 'string') return 'str'
-      if (t === 'integer') return 'int'
-      if (t === 'number') return 'float'
-      if (t === 'boolean') return 'bool'
-      if (t === 'null') return 'None'
       if (t === 'array') return `list[${schema.items ? pyType(schema.items) : 'Any'}]`
-      return 'dict[str, Any]'
+      return PY_SCALARS[t] ?? 'dict[str, Any]'
     })
     .join(' | ')
 }

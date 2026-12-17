@@ -59,6 +59,28 @@ function releaseBody(
   })
 }
 
+/** The repository and the commit: from the options, else from git. */
+function repositoryAndCommit(options: ReleaseSetOptions): {
+  repositoryUrl: string | undefined
+  commit: string | undefined
+} {
+  const git = options.git ?? systemGit
+  const repositoryUrl =
+    options.repositoryUrl ??
+    (httpsRemote(readGit(git, ['remote', 'get-url', 'origin'])) || undefined)
+  const commit = options.commit ?? (readGit(git, ['rev-parse', 'HEAD']) || undefined)
+  return { repositoryUrl, commit }
+}
+
+/** The line that the command prints for a saved release. */
+function releaseLine(
+  where: string,
+  saved: { repositoryUrl?: string; commit?: string },
+  maps: number,
+): string {
+  return `${where} → ${saved.repositoryUrl ?? '(no repository)'} @ ${(saved.commit ?? '-').slice(0, 7)} (${maps} path map${maps === 1 ? '' : 's'})`
+}
+
 /** Throws the problem of the API as an error with the service and the release. */
 async function throwApiProblem(response: Response, where: string): Promise<never> {
   const problem = (await response.json().catch(() => ({}))) as { title?: string }
@@ -70,11 +92,7 @@ async function throwApiProblem(response: Response, where: string): Promise<never
  * no repository or commit, it reads them from git. Gives the line that the command prints.
  */
 export async function setReleaseCode(options: ReleaseSetOptions): Promise<string> {
-  const git = options.git ?? systemGit
-  const repositoryUrl =
-    options.repositoryUrl ??
-    (httpsRemote(readGit(git, ['remote', 'get-url', 'origin'])) || undefined)
-  const commit = options.commit ?? (readGit(git, ['rev-parse', 'HEAD']) || undefined)
+  const { repositoryUrl, commit } = repositoryAndCommit(options)
   const send = options.fetch ?? globalThis.fetch
   const base = options.api.replace(/\/$/, '')
   const response = await send(`${base}/observe/releases/${encodeURIComponent(options.release)}`, {
@@ -88,6 +106,5 @@ export async function setReleaseCode(options: ReleaseSetOptions): Promise<string
   const where = `${options.service} ${options.release}`
   if (!response.ok) return throwApiProblem(response, where)
   const saved = (await response.json()) as { repositoryUrl?: string; commit?: string }
-  const maps = options.pathMaps.length
-  return `${where} → ${saved.repositoryUrl ?? '(no repository)'} @ ${(saved.commit ?? '-').slice(0, 7)} (${maps} path map${maps === 1 ? '' : 's'})`
+  return releaseLine(where, saved, options.pathMaps.length)
 }
