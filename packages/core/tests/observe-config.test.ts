@@ -144,6 +144,25 @@ describe('checkPattern (OBSERVE.md section 4.4)', () => {
     await config.checkPattern('(a').should.eql(['The pattern is not a valid regular expression.'])
     await config.checkPattern('').should.eql(['The pattern must not match the empty text.'])
   })
+
+  it('refuses an unknown escape, and allows a dot and an anchor inside a class', async () => {
+    await config.checkPattern('a\\qb').should.eql(['Do not use the escape \\q.'])
+    await config.checkPattern('a\\').should.eql(['Do not use the escape \\.'])
+    await config.checkPattern('[.^$]x').should.eql([])
+    await config.checkPattern('[^a.]x').should.eql([])
+    await config
+      .checkPattern('[\\d]')
+      .should.eql(['Do not use \\d. Use an explicit class such as [0-9].'])
+  })
+
+  it('gives each problem one time', async () => {
+    await config
+      .checkPattern('a.b.c^d$')
+      .should.eql([
+        'Do not use ".". Use a class such as [^\\n].',
+        'Do not use the anchors ^ and $.',
+      ])
+  })
 })
 
 describe('issue states', () => {
