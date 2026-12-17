@@ -92,11 +92,17 @@ async function readSet(db: BenchdogPrismaModels, environment: string): Promise<F
   }
 }
 
+/** The arguments of one write. */
+interface WriteRequest {
+  environment: string
+  change: Change
+  audit: AuditInput
+}
+
 /** Applies the change to the flag or segment tables. */
 async function applyChange(
   tx: BenchdogPrismaModels,
-  environment: string,
-  change: Change,
+  { environment, change }: WriteRequest,
 ): Promise<void> {
   switch (change.kind) {
     case 'putFlag':
@@ -158,7 +164,9 @@ export class PrismaStore implements FlagStore {
   async write(environment: string, change: Change, audit: AuditInput): Promise<AuditEntry> {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.#prisma.$transaction(tx => this.#writeIn(tx, environment, change, audit))
+        return await this.#prisma.$transaction(tx =>
+          this.#writeIn(tx, { environment, change, audit }),
+        )
       } catch (e) {
         if (attempt >= this.#maxRetries || !isConflict(e)) throw e
         await pause(Math.random() * 10 * (attempt + 1))
@@ -166,12 +174,8 @@ export class PrismaStore implements FlagStore {
     }
   }
 
-  async #writeIn(
-    tx: BenchdogPrismaModels,
-    environment: string,
-    change: Change,
-    audit: AuditInput,
-  ): Promise<AuditEntry> {
+  async #writeIn(tx: BenchdogPrismaModels, request: WriteRequest): Promise<AuditEntry> {
+    const { environment, change, audit } = request
     const lastRow = await tx.benchdogAuditEntry.findFirst({
       where: { environment },
       orderBy: { seq: 'desc' },
@@ -190,7 +194,7 @@ export class PrismaStore implements FlagStore {
         data: JSON.stringify(entry),
       },
     })
-    await applyChange(tx, environment, change)
+    await applyChange(tx, request)
     return entry
   }
 
