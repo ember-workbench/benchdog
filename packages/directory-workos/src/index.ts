@@ -125,6 +125,63 @@ const AUDIT: StoreAuditInput = {
   reason: 'Directory Sync',
 }
 
+interface DirectorySyncEvent {
+  event: string
+  data: {
+    id?: string
+    organization_id?: string
+    user?: { id: string; email?: string }
+    group?: { name: string }
+  }
+}
+
+type SubjectOf = (user: { id: string; email?: string }) => string
+
+const grantOf = (subject: string, role: string, tenant: string | undefined) => ({
+  subject,
+  role,
+  ...(tenant ? { tenant } : {}),
+})
+
+async function applyGroupChange(
+  options: DirectorySyncWebhookOptions,
+  subjectOf: SubjectOf,
+  { event, data }: DirectorySyncEvent,
+): Promise<void> {
+  const role = data.group ? options.groupRoles[data.group.name] : undefined
+  if (!data.user || !role) return
+  const grant = grantOf(subjectOf(data.user), role, data.organization_id)
+  if (event === 'dsync.group.user_added') await options.store.grant(grant, AUDIT)
+  if (event === 'dsync.group.user_removed') await options.store.revoke(grant, AUDIT)
+}
+
+async function revokeDeletedUser(
+  options: DirectorySyncWebhookOptions,
+  subjectOf: SubjectOf,
+  { data }: DirectorySyncEvent,
+): Promise<void> {
+  if (!data.id) return
+  for (const g of await options.store.grantsFor(subjectOf({ id: data.id })))
+    if (g.tenant === data.organization_id) await options.store.revoke(g, AUDIT)
+}
+
+async function isSignatureValid(
+  options: DirectorySyncWebhookOptions,
+  request: Request,
+  payload: string,
+): Promise<boolean> {
+  try {
+    await options.workos.webhooks.verifyHeader({
+      payload,
+      sigHeader: request.headers.get('workos-signature') ?? '',
+      secret: options.secret,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * A route for WorkOS Directory Sync events (decision 12). A user that joins a group in
  * `groupRoles` gets the role in the organization of the directory; a user that leaves the
@@ -135,41 +192,11 @@ export function directorySyncWebhook(options: DirectorySyncWebhookOptions) {
   const subjectOf = options.subjectOf ?? (u => u.id)
   return async (request: Request): Promise<Response> => {
     const payload = await request.text()
-    try {
-      await options.workos.webhooks.verifyHeader({
-        payload,
-        sigHeader: request.headers.get('workos-signature') ?? '',
-        secret: options.secret,
-      })
-    } catch {
+    if (!(await isSignatureValid(options, request, payload)))
       return Response.json({ error: 'invalid signature' }, { status: 401 })
-    }
-    const event = JSON.parse(payload) as {
-      event: string
-      data: {
-        id?: string
-        organization_id?: string
-        user?: { id: string; email?: string }
-        group?: { name: string }
-      }
-    }
-    const { data } = event
-    const tenant = data.organization_id
-    const role = data.group ? options.groupRoles[data.group.name] : undefined
-    const grant = (subject: string, r: string) => ({
-      subject,
-      role: r,
-      ...(tenant ? { tenant } : {}),
-    })
-    if (event.event === 'dsync.group.user_added' && data.user && role)
-      await options.store.grant(grant(subjectOf(data.user), role), AUDIT)
-    if (event.event === 'dsync.group.user_removed' && data.user && role)
-      await options.store.revoke(grant(subjectOf(data.user), role), AUDIT)
-    if (event.event === 'dsync.user.deleted' && data.id) {
-      const subject = subjectOf({ id: data.id })
-      for (const g of await options.store.grantsFor(subject))
-        if (g.tenant === tenant) await options.store.revoke(g, AUDIT)
-    }
+    const event = JSON.parse(payload) as DirectorySyncEvent
+    if (event.event === 'dsync.user.deleted') await revokeDeletedUser(options, subjectOf, event)
+    else await applyGroupChange(options, subjectOf, event)
     return Response.json({ received: true })
   }
 }
