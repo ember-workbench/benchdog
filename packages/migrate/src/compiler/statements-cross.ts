@@ -63,52 +63,84 @@ export function crossStoreStatements(
 ): Record<string, Statement> {
   const { dialect } = options
   const q = (name: string): string => quoteName(name, dialect)
-  const T = q(plan.target.table)
   const link = q(plan.target.key ?? plan.source.key ?? 'id')
   const targets = plan.target.columns.map(column => column.name)
-  const outbox = q(outboxTable(plan.id))
-  const out: Record<string, Statement> = {}
-  const make = (name: string, build: (p: (name: string) => string) => string): void => {
-    out[name] = statement(options, build)
+  const side: Side = {
+    q,
+    T: q(plan.target.table),
+    link,
+    targets,
+    columns: [link, ...targets.map(q)].join(', '),
+    outbox: q(outboxTable(plan.id)),
   }
-  const columns = [link, ...targets.map(q)].join(', ')
-  const upsert =
-    dialect === 'mysql'
-      ? `ON DUPLICATE KEY UPDATE ${targets.map(name => `${q(name)} = VALUES(${q(name)})`).join(', ')}`
-      : `ON CONFLICT (${link}) DO UPDATE SET ${targets.map(name => `${q(name)} = excluded.${q(name)}`).join(', ')}`
-
-  make(
-    'writeTarget',
-    p =>
-      `INSERT INTO ${T} (${columns}) VALUES (${[p('key'), ...targets.map(name => p(name))].join(', ')}) ${upsert}`,
-  )
-  make('deleteTarget', p => `DELETE FROM ${T} WHERE ${link} = ${p('key')}`)
-  make('selectTarget', p => `SELECT ${columns} FROM ${T} WHERE ${link} = ${p('key')}`)
-  make('targetTotal', () => `SELECT count(*) AS n FROM ${T}`)
-  make('targetRangeFirst', p => `SELECT ${columns} FROM ${T} ORDER BY ${link} LIMIT ${p('limit')}`)
-  make(
-    'targetRange',
-    p =>
-      `SELECT ${columns} FROM ${T} WHERE ${link} > ${p('lo')} ORDER BY ${link} LIMIT ${p('limit')}`,
-  )
-
-  // The outbox: one row for each write to the target table after the cut over.
-  make(
-    'outboxAdd',
-    p =>
-      `INSERT INTO ${outbox} (${q('key')}, ${q('op')}, ${q('created_at')}) VALUES (${p('key')}, ${p('op')}, ${p('at')})`,
-  )
-  make(
-    'outboxPending',
-    p =>
-      `SELECT ${q('id')}, ${q('key')}, ${q('op')} FROM ${outbox} WHERE ${q('done_at')} IS NULL ORDER BY ${q('id')} LIMIT ${p('limit')}`,
-  )
-  make(
-    'outboxDone',
-    p => `UPDATE ${outbox} SET ${q('done_at')} = ${p('at')} WHERE ${q('id')} = ${p('id')}`,
-  )
-  make('outboxCount', () => `SELECT count(*) AS n FROM ${outbox} WHERE ${q('done_at')} IS NULL`)
+  const upsert = upsertClause(side, dialect)
+  const out: Record<string, Statement> = {}
+  const made = [...targetBuilds(side, upsert), ...outboxBuilds(side)]
+  for (const [name, build] of made) out[name] = statement(options, build)
   return out
+}
+
+type Build = (p: (name: string) => string) => string
+
+/** The quoted names that the statements of a cross-store plan share. */
+interface Side {
+  q: (name: string) => string
+  T: string
+  link: string
+  targets: readonly string[]
+  columns: string
+  outbox: string
+}
+
+function upsertClause(side: Side, dialect: Dialect): string {
+  const { q, link, targets } = side
+  if (dialect === 'mysql') {
+    return `ON DUPLICATE KEY UPDATE ${targets.map(name => `${q(name)} = VALUES(${q(name)})`).join(', ')}`
+  }
+  return `ON CONFLICT (${link}) DO UPDATE SET ${targets.map(name => `${q(name)} = excluded.${q(name)}`).join(', ')}`
+}
+
+/** The statements of the target table, in the order of their keys. */
+function targetBuilds(side: Side, upsert: string): [string, Build][] {
+  const { T, link, targets, columns } = side
+  return [
+    [
+      'writeTarget',
+      p =>
+        `INSERT INTO ${T} (${columns}) VALUES (${[p('key'), ...targets.map(name => p(name))].join(', ')}) ${upsert}`,
+    ],
+    ['deleteTarget', p => `DELETE FROM ${T} WHERE ${link} = ${p('key')}`],
+    ['selectTarget', p => `SELECT ${columns} FROM ${T} WHERE ${link} = ${p('key')}`],
+    ['targetTotal', () => `SELECT count(*) AS n FROM ${T}`],
+    ['targetRangeFirst', p => `SELECT ${columns} FROM ${T} ORDER BY ${link} LIMIT ${p('limit')}`],
+    [
+      'targetRange',
+      p =>
+        `SELECT ${columns} FROM ${T} WHERE ${link} > ${p('lo')} ORDER BY ${link} LIMIT ${p('limit')}`,
+    ],
+  ]
+}
+
+/** The outbox: one row for each write to the target table after the cut over. */
+function outboxBuilds(side: Side): [string, Build][] {
+  const { q, outbox } = side
+  return [
+    [
+      'outboxAdd',
+      p =>
+        `INSERT INTO ${outbox} (${q('key')}, ${q('op')}, ${q('created_at')}) VALUES (${p('key')}, ${p('op')}, ${p('at')})`,
+    ],
+    [
+      'outboxPending',
+      p =>
+        `SELECT ${q('id')}, ${q('key')}, ${q('op')} FROM ${outbox} WHERE ${q('done_at')} IS NULL ORDER BY ${q('id')} LIMIT ${p('limit')}`,
+    ],
+    [
+      'outboxDone',
+      p => `UPDATE ${outbox} SET ${q('done_at')} = ${p('at')} WHERE ${q('id')} = ${p('id')}`,
+    ],
+    ['outboxCount', () => `SELECT count(*) AS n FROM ${outbox} WHERE ${q('done_at')} IS NULL`],
+  ]
 }
 
 const TIMESTAMP: Record<Dialect, string> = {

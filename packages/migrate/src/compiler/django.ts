@@ -3,6 +3,7 @@ import type { Plan, TargetColumn } from '../types.js'
 import { LEDGER_TABLES } from './ledger.js'
 import type { LedgerColumn, LedgerTable } from './ledger.js'
 import type { MigrationRef } from './manifest.js'
+import type { MigrationInput } from './migration-input.js'
 import type { TriggerSql } from './triggers.js'
 
 export interface DjangoOptions {
@@ -84,14 +85,23 @@ const pythonList = (items: readonly string[], indent: string): string =>
 const dependencies = (app: string, latest: string | null): string =>
   latest === null ? '[]' : `[("${app}", "${latest}")]`
 
+/** The RunSQL of the sync triggers in the expand migration. */
+const djangoSyncBlock = (triggers: TriggerSql | null): string =>
+  triggers
+    ? `
+        # The sync triggers: they keep the two sides equal for each write.
+        migrations.RunSQL(
+            sql=${pythonList(triggers.create, '            ')},
+            reverse_sql=${pythonList(triggers.drop, '            ')},
+        ),`
+    : ''
+
 /** The pre-deploy migration: it adds the target columns of a same-table plan. */
-export function djangoExpandMigration(
-  plan: Plan,
-  hash: string,
-  options: DjangoOptions,
-  previous: MigrationRef | null,
-  triggers: TriggerSql | null = null,
-): { ref: MigrationRef; content: string } {
+export function djangoExpandMigration(input: MigrationInput<DjangoOptions>): {
+  ref: MigrationRef
+  content: string
+} {
+  const { plan, hash, options, previous } = input
   const migration = previous ?? ref(options, nextNumber(options), `benchdog_${plan.id}_expand`)
   const fields = plan.target.columns.map(
     column => `        migrations.AddField(
@@ -113,54 +123,37 @@ class Migration(migrations.Migration):
     dependencies = ${dependencies(options.app, options.latest)}
 
     operations = [
-${fields.join('\n')}${
-    triggers
-      ? `
-        # The sync triggers: they keep the two sides equal for each write.
-        migrations.RunSQL(
-            sql=${pythonList(triggers.create, '            ')},
-            reverse_sql=${pythonList(triggers.drop, '            ')},
-        ),`
-      : ''
-  }
+${fields.join('\n')}${djangoSyncBlock(input.triggers ?? null)}
     ]
 `
   return { ref: migration, content }
 }
 
+/** Django quotes a name for PostgreSQL, and the SQL sits in a Python string. */
+const pythonQuote = (name: string): string => quoteName(name, 'postgres').replaceAll('"', '\\"')
+
+/** The plan, the lower case model name and the quoted target table of a contract migration. */
+interface ContractTarget {
+  plan: Plan
+  model: string
+  table: string
+}
+
 /**
- * The post-deploy migration: it removes the source columns. It starts with the ledger guard,
- * so it fails when the migration is not in the `cleanup_merged` phase.
+ * The operation that sets NOT NULL on a column. A validated CHECK lets PostgreSQL set NOT NULL
+ * without a scan under a strong lock.
  */
-export function djangoContractMigration(
-  plan: Plan,
-  hash: string,
-  options: DjangoOptions,
-  previous: MigrationRef | null,
-  expand: MigrationRef,
-  triggers: TriggerSql | null = null,
-): { ref: MigrationRef; content: string } {
-  // The contract comes after the expand, and after each migration that the app has now.
-  const latest =
-    options.latest !== null && options.latest > expand.name ? options.latest : expand.name
-  const number = nextNumber({ ...options, latest })
-  const migration = previous ?? ref(options, number, `benchdog_${plan.id}_contract`)
-  const model = options.model.toLowerCase()
-  const postgres = plan.adapter.store === 'postgres'
-  const q = (name: string): string => quoteName(name, 'postgres').replaceAll('"', '\\"')
-  const table = q(plan.target.table)
-  const required = plan.target.columns.filter(column => column.nullable === false)
-  const notNull = required.map(column => {
-    const alter = `migrations.AlterField(
+function djangoNotNull(target: ContractTarget, column: TargetColumn): string {
+  const { plan, model, table } = target
+  const alter = `migrations.AlterField(
                     model_name="${model}",
                     name="${column.name}",
                     field=${djangoField(column, false)},
                 ),`
-    if (!postgres) return `        ${alter.replaceAll('\n        ', '\n')}`
-    const constraint = q(`bdm_${plan.id}_${column.name}_not_null`.slice(0, 63))
-    const name = q(column.name)
-    // A validated CHECK lets PostgreSQL set NOT NULL without a scan under a strong lock.
-    return `        migrations.SeparateDatabaseAndState(
+  if (plan.adapter.store !== 'postgres') return `        ${alter.replaceAll('\n        ', '\n')}`
+  const constraint = pythonQuote(`bdm_${plan.id}_${column.name}_not_null`.slice(0, 63))
+  const name = pythonQuote(column.name)
+  return `        migrations.SeparateDatabaseAndState(
             database_operations=[
                 migrations.RunSQL(
                     "ALTER TABLE ${table} ADD CONSTRAINT ${constraint} CHECK (${name} IS NOT NULL) NOT VALID",
@@ -183,7 +176,18 @@ export function djangoContractMigration(
                 ${alter}
             ],
         ),`
-  })
+}
+
+/** The operations of the contract migration, between the guard and the ledger update. */
+function djangoContractOperations(
+  plan: Plan,
+  model: string,
+  triggers: TriggerSql | null,
+): string[] {
+  const target = { plan, model, table: pythonQuote(plan.target.table) }
+  const notNull = plan.target.columns
+    .filter(column => column.nullable === false)
+    .map(column => djangoNotNull(target, column))
   const drops = triggers
     ? [
         `        # The sync triggers go before the old columns go.
@@ -193,12 +197,31 @@ export function djangoContractMigration(
   const removes = plan.source.columns.map(
     column => `        migrations.RemoveField(model_name="${model}", name="${column}"),`,
   )
+  return [...drops, ...notNull, ...removes]
+}
+
+/**
+ * The post-deploy migration: it removes the source columns. It starts with the ledger guard,
+ * so it fails when the migration is not in the `cleanup_merged` phase.
+ */
+export function djangoContractMigration(
+  input: MigrationInput<DjangoOptions> & { expand: MigrationRef },
+): { ref: MigrationRef; content: string } {
+  const { plan, hash, options, previous, expand } = input
+  // The contract comes after the expand, and after each migration that the app has now.
+  const latest =
+    options.latest !== null && options.latest > expand.name ? options.latest : expand.name
+  const number = nextNumber({ ...options, latest })
+  const migration = previous ?? ref(options, number, `benchdog_${plan.id}_contract`)
+  const model = options.model.toLowerCase()
+  const operations = djangoContractOperations(plan, model, input.triggers ?? null)
+  const required = plan.target.columns.some(column => column.nullable === false)
   const content = `${header([
     `Benchdog Migrate: ${plan.id}, contract (post-deploy). Benchdog wrote this file from the plan.`,
     `Plan hash: ${hash}`,
     'It removes the old columns. There is no way back from it without a restore.',
   ])}
-from django.db import migrations${required.length > 0 ? ', models' : ''}
+from django.db import migrations${required ? ', models' : ''}
 
 from benchdog_migrate.django import contracted, guard
 
@@ -219,7 +242,7 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.RunPython(check_ledger),
-${[...drops, ...notNull, ...removes].join('\n')}
+${operations.join('\n')}
         migrations.RunPython(mark_contracted),
     ]
 `
