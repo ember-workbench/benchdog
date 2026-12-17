@@ -3,6 +3,7 @@
 import json
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, cast
 
 from .. import behaviour, next_batch
@@ -20,6 +21,26 @@ MAX_ATTEMPTS: Final = 3
 
 def _sleep(ms: float) -> None:
     time.sleep(ms / 1000.0)
+
+
+@dataclass
+class _Pace:
+    """The state of one run: when it started, the batches that it ran and the limits."""
+
+    started: float
+    budget_seconds: float | None
+    max_batches: int | None
+    batches: int = 0
+    last_ms: int | None = None
+
+    def over(self) -> bool:
+        """True when the batch limit or the time limit ended."""
+        if self.max_batches is not None and self.batches >= self.max_batches:
+            return True
+        return (
+            self.budget_seconds is not None
+            and time.monotonic() - self.started >= self.budget_seconds
+        )
 
 
 class BackfillRunner:
@@ -42,44 +63,53 @@ class BackfillRunner:
         It gives "done", "stopped" (the phase or the status does not permit the backfill),
         "paused", "failed" or "budget" (the time or the batch limit ended).
         """
-        started = time.monotonic()
-        batches = 0
-        last_ms: int | None = None
+        pace = _Pace(time.monotonic(), budget_seconds, max_batches)
         while True:
-            if not self._backfill_phase():
-                return "stopped"
-            job = self._current_job()
-            if job["status"] == "succeeded":
-                return self._finish()
-            signals = self._runtime.signals(self._manifest)
-            if last_ms is not None:
-                signals["lastBatchMs"] = last_ms
-            decision: Any = next_batch(
-                {"batchSize": int(job["batch_size"])},
-                self._manifest.backfill,
-                cast(BackfillSignals, signals),
-            )
-            if decision["action"] == "pause":
-                return self._pause(job, decision["reason"])
-            if decision["action"] == "wait":
-                self._ledger.update_job(job["id"], {"throttle_reason": decision["reason"]})
-                self._sleeper(decision["sleepMs"])
-            else:
-                before = time.monotonic()
-                outcome = self._attempt(job, decision["batchSize"])
-                if outcome == "failed":
-                    return outcome
-                if outcome == "done":
-                    return self._finish()
-                if outcome == "ran":
-                    last_ms = round((time.monotonic() - before) * 1000)
-                batches += 1
-                if decision["sleepMs"] > 0:
-                    self._sleeper(decision["sleepMs"])
-            if (max_batches is not None and batches >= max_batches) or (
-                budget_seconds is not None and time.monotonic() - started >= budget_seconds
-            ):
+            ended = self._step(pace)
+            if ended is not None:
+                return ended
+            if pace.over():
                 return "budget"
+
+    def _step(self, pace: "_Pace") -> str | None:
+        """One turn of the run: the result when the run ends, or None to go on."""
+        if not self._backfill_phase():
+            return "stopped"
+        job = self._current_job()
+        if job["status"] == "succeeded":
+            return self._finish()
+        decision = self._decide(job, pace.last_ms)
+        if decision["action"] == "pause":
+            return self._pause(job, decision["reason"])
+        if decision["action"] == "wait":
+            self._ledger.update_job(job["id"], {"throttle_reason": decision["reason"]})
+            self._sleeper(decision["sleepMs"])
+            return None
+        return self._run_batch(pace, job, decision)
+
+    def _decide(self, job: Row, last_ms: int | None) -> Any:
+        signals = self._runtime.signals(self._manifest)
+        if last_ms is not None:
+            signals["lastBatchMs"] = last_ms
+        return next_batch(
+            {"batchSize": int(job["batch_size"])},
+            self._manifest.backfill,
+            cast(BackfillSignals, signals),
+        )
+
+    def _run_batch(self, pace: "_Pace", job: Row, decision: Any) -> str | None:
+        before = time.monotonic()
+        outcome = self._attempt(job, decision["batchSize"])
+        if outcome == "failed":
+            return outcome
+        if outcome == "done":
+            return self._finish()
+        if outcome == "ran":
+            pace.last_ms = round((time.monotonic() - before) * 1000)
+        pace.batches += 1
+        if decision["sleepMs"] > 0:
+            self._sleeper(decision["sleepMs"])
+        return None
 
     def finalize(self, who: str) -> None:
         """The pass before the verify phase.

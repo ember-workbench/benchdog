@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -17,6 +18,17 @@ WRITERS = "benchdog_migration_writers"
 EVENTS = "benchdog_migration_events"
 
 _INSERT_ATTEMPTS = 3
+
+
+@dataclass(frozen=True)
+class _Step:
+    """What the audit event of a change records: the action, the actor and why."""
+
+    action: str
+    actor: Mapping[str, Any]
+    reason: str | None = None
+    approved_by: str | None = None
+    read_percent: int | None = None
 
 
 def utc_time(value: Any) -> datetime | None:
@@ -76,7 +88,8 @@ class Ledger:
                 "VALUES (%s, %s, %s, %s, 'planned', 'active', %s, %s, %s, %s, %s, 0, %s, %s)",
                 [*plan, at, *_plan_fields(manifest), at, at],
             )
-            self._event(manifest.id, "create", (None, "planned"), (None, "active"), actor, at=at)
+            step = _Step("create", actor)
+            self._event(manifest.id, step, (None, "planned"), (None, "active"), at)
         row = self.find(manifest.id)
         assert row is not None
         return row
@@ -89,6 +102,7 @@ class Ledger:
             [manifest.plan_hash, manifest.shape, *_plan_fields(manifest), self.now(), manifest.id],
         )
 
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
     def apply(
         self,
         id: str,
@@ -124,13 +138,10 @@ class Ledger:
                 return False
             self._event(
                 id,
-                action,
+                _Step(action, actor, reason, approved_by),
                 (origin["phase"], to["phase"]),
                 (origin["status"], to["status"]),
-                actor,
-                approved_by=approved_by,
-                reason=reason,
-                at=at,
+                at,
             )
             return True
 
@@ -145,16 +156,12 @@ class Ledger:
                 f"UPDATE {MIGRATIONS} SET read_percent = %s, updated_at = %s WHERE id = %s",
                 [percent, at, str(id)],
             )
-            self._event(
-                id,
-                "ramp",
-                (row["phase"], row["phase"]),
-                (row["status"], row["status"]),
-                actor,
-                reason=reason or f"read_percent {row['read_percent']} to {percent}",
-                at=at,
+            step = _Step(
+                "ramp", actor, reason or f"read_percent {row['read_percent']} to {percent}"
             )
+            self._event(id, step, (row["phase"], row["phase"]), (row["status"], row["status"]), at)
 
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
     def note(
         self,
         id: str,
@@ -168,12 +175,10 @@ class Ledger:
         with self.db.transaction():
             self._event(
                 id,
-                action,
+                _Step(action, actor, reason),
                 (row["phase"], to_phase),
                 (row["status"], row["status"]),
-                actor,
-                reason=reason,
-                at=self.now(),
+                self.now(),
             )
 
     def finalized_by(self, id: str, who: str | None) -> None:
@@ -269,6 +274,7 @@ class Ledger:
 
     # --- Checks and counters ---
 
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
     def add_check(
         self,
         id: str,
@@ -353,26 +359,22 @@ class Ledger:
     def _event(
         self,
         id: str,
-        action: str,
+        step: _Step,
         phases: tuple[str | None, str],
         statuses: tuple[str | None, str],
-        actor: Mapping[str, Any],
-        *,
         at: datetime,
-        approved_by: str | None = None,
-        reason: str | None = None,
     ) -> None:
         fields: dict[str, Any] = {
             "migration_id": str(id),
-            "action": action,
+            "action": step.action,
             "from_phase": phases[0],
             "to_phase": phases[1],
             "from_status": statuses[0],
             "to_status": statuses[1],
-            "actor_kind": actor["kind"],
-            "actor_id": actor["id"],
-            "approved_by": approved_by,
-            "reason": reason,
+            "actor_kind": step.actor["kind"],
+            "actor_id": step.actor["id"],
+            "approved_by": step.approved_by,
+            "reason": step.reason,
         }
         prev = self.db.value(
             f"SELECT hash FROM {EVENTS} WHERE migration_id = %s ORDER BY id DESC LIMIT 1",

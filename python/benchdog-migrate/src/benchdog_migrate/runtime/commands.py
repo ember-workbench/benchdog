@@ -4,9 +4,11 @@ import argparse
 import json
 import os
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Final
 
 from .. import GATES, gate_open, next_phase
+from .._lookup import find
 from .backfill import BackfillRunner
 from .control import AUTOMATION, Control
 from .errors import MigrateError
@@ -56,6 +58,17 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
 
 
+@dataclass(frozen=True)
+class _Call:
+    """One command: its name, its arguments and the actor."""
+
+    command: str
+    id: str | None
+    extra: str | None
+    actor: Mapping[str, str]
+    reason: str | None
+
+
 class Commands:
     """Runs one command. `write` gets each line of the output.
 
@@ -70,45 +83,61 @@ class Commands:
         self._write = write
 
     def run(self, command: str, id: str | None, extra: str | None) -> None:
+        # The reason and the actor come first: a bad option fails before any work.
         reason = self._options["reason"]
         actor = self._actor()
-        if command == "plan":
-            for manifest in self._runtime.manifests.values():
-                self._show(Control(self._runtime, manifest).register(actor))
-        elif command == "status":
-            if id:
-                self._status(id)
-            else:
-                for row in self._runtime.ledger.all():
-                    self._show(row)
-        elif command == "advance":
-            self._moved(
-                self._control(id).advance(
-                    actor,
-                    approval=self._options["approved_by"],
-                    attest=self._attest(),
-                    reason=reason,
-                )
-            )
-        elif command == "retreat":
-            if not self._options["to"]:
-                raise MigrateError("Give the phase with --to.")
-            self._moved(self._control(id).retreat(self._options["to"], actor, reason=reason))
-        elif command == "rollback":
-            self._moved(self._control(id).rollback(actor, reason=reason))
-        elif command in ("pause", "resume", "retry", "fail"):
-            self._moved(self._control(id).change(command, actor, reason=reason))
-        elif command == "ramp":
-            percent = self._control(id).ramp(_percent(extra), actor, reason=reason)
-            self._write(f"{id}: read percent {percent}")
-        elif command == "backfill":
-            self._backfill(self._control(id))
-        elif command == "verify":
-            self._verify(self._control(id))
-        elif command == "events":
-            self._events(self._control(id))
-        else:
+        handler = find(_COMMANDS, command)
+        if handler is None:
             raise MigrateError(f"Unknown command {command}.")
+        handler(self, _Call(command, id, extra, actor, reason))
+
+    def _plan(self, call: "_Call") -> None:
+        for manifest in self._runtime.manifests.values():
+            self._show(Control(self._runtime, manifest).register(call.actor))
+
+    def _statuses(self, call: "_Call") -> None:
+        if call.id:
+            self._status(call.id)
+            return
+        for row in self._runtime.ledger.all():
+            self._show(row)
+
+    def _advance(self, call: "_Call") -> None:
+        result = self._control(call.id).advance(
+            call.actor,
+            approval=self._options["approved_by"],
+            attest=self._attest(),
+            reason=call.reason,
+        )
+        self._moved(result)
+
+    def _retreat(self, call: "_Call") -> None:
+        if not self._options["to"]:
+            raise MigrateError("Give the phase with --to.")
+        control = self._control(call.id)
+        self._moved(control.retreat(self._options["to"], call.actor, reason=call.reason))
+
+    def _rollback(self, call: "_Call") -> None:
+        control = self._control(call.id)
+        self._moved(control.rollback(call.actor, reason=call.reason))
+
+    def _change(self, call: "_Call") -> None:
+        control = self._control(call.id)
+        self._moved(control.change(call.command, call.actor, reason=call.reason))
+
+    def _ramp(self, call: "_Call") -> None:
+        control = self._control(call.id)
+        percent = control.ramp(_percent(call.extra), call.actor, reason=call.reason)
+        self._write(f"{call.id}: read percent {percent}")
+
+    def _on_backfill(self, call: "_Call") -> None:
+        self._backfill(self._control(call.id))
+
+    def _on_verify(self, call: "_Call") -> None:
+        self._verify(self._control(call.id))
+
+    def _on_events(self, call: "_Call") -> None:
+        self._events(self._control(call.id))
 
     def _attest(self) -> dict[str, Any]:
         attest: dict[str, Any] = {}
@@ -198,3 +227,20 @@ def _percent(text: str | None) -> int:
         return int(text or "")
     except ValueError:
         raise MigrateError("The percent must be a whole number from 0 to 100.") from None
+
+
+_COMMANDS: Final[Mapping[str, Callable[[Commands, _Call], None]]] = {
+    "plan": Commands._plan,
+    "status": Commands._statuses,
+    "advance": Commands._advance,
+    "retreat": Commands._retreat,
+    "rollback": Commands._rollback,
+    "pause": Commands._change,
+    "resume": Commands._change,
+    "retry": Commands._change,
+    "fail": Commands._change,
+    "ramp": Commands._ramp,
+    "backfill": Commands._on_backfill,
+    "verify": Commands._on_verify,
+    "events": Commands._on_events,
+}
