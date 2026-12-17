@@ -123,18 +123,37 @@ export async function detectSqlMigrator(dir: string): Promise<SqlMigrator | unde
 
 const STORES = ['postgres', 'mysql', 'sqlite'] as const
 
+/** The name of the ledger migration that is in the folder, if there is one. */
+async function findLedger(
+  dir: string,
+  folder: string,
+  isLedger: (name: string) => boolean,
+): Promise<string | undefined> {
+  try {
+    return (await readdir(join(dir, folder))).find(isLedger)
+  } catch {
+    return undefined // No migrations folder yet.
+  }
+}
+
+/** Writes the files and gives the result of `benchdog migrate init`. */
+async function writeInitFiles(
+  dir: string,
+  files: { path: string; content: string }[],
+): Promise<MigrateResult> {
+  for (const file of files) await write(dir, file.path, file.content)
+  return { code: 0, output: files.map(file => `wrote ${file.path}\n`).join('') }
+}
+
 /** `benchdog migrate init` for a migrator that takes SQL. */
 async function sqlInit(options: MigrateInitOptions, migrator: SqlMigrator): Promise<MigrateResult> {
   const store = STORES.find(name => name === (options.store ?? 'postgres'))
   if (!store) return { code: 1, output: `The store ${options.store} has no SQL dialect.\n` }
   const migrations = options.migrationsDir ?? SQL_DIRS[migrator]
-  try {
-    const existing = await readdir(join(options.dir, migrations))
-    const found = existing.find(name => name.includes('_create_benchdog_migrate_ledger'))
-    if (found) return { code: 0, output: `The ledger migration is there: ${migrations}/${found}\n` }
-  } catch {
-    // No migrations folder yet.
-  }
+  const found = await findLedger(options.dir, migrations, name =>
+    name.includes('_create_benchdog_migrate_ledger'),
+  )
+  if (found) return { code: 0, output: `The ledger migration is there: ${migrations}/${found}\n` }
   const files = initFiles({
     migrator,
     store,
@@ -143,8 +162,7 @@ async function sqlInit(options: MigrateInitOptions, migrator: SqlMigrator): Prom
     latest: options.head ?? null,
     ...(options.now ? { now: options.now } : {}),
   })
-  for (const file of files) await write(options.dir, file.path, file.content)
-  return { code: 0, output: files.map(file => `wrote ${file.path}\n`).join('') }
+  return writeInitFiles(options.dir, files)
 }
 
 /** The names of the migrations of a Django app, with no `.py`, in order. */
@@ -166,6 +184,22 @@ const DJANGO_INIT = `The ledger of Django is an app of the benchdog-migrate pack
 3. Run: python manage.py migrate benchdog_migrate
 `
 
+/** `benchdog migrate init` for Rails. */
+async function railsInit(options: MigrateInitOptions): Promise<MigrateResult> {
+  const found = await findLedger(options.dir, 'db/migrate', name =>
+    name.endsWith('_create_benchdog_migrate_ledger.rb'),
+  )
+  if (found) return { code: 0, output: `The ledger migration is there: db/migrate/${found}\n` }
+  const railsVersion = options.railsVersion ?? (await railsVersionOf(options.dir))
+  const files = initFiles({
+    migrator: 'rails',
+    taken: await takenVersions(options.dir),
+    ...(options.now ? { now: options.now } : {}),
+    ...(railsVersion ? { railsVersion } : {}),
+  })
+  return writeInitFiles(options.dir, files)
+}
+
 /** `benchdog migrate init`: writes the migration that makes the ledger tables. */
 export async function migrateInit(options: MigrateInitOptions): Promise<MigrateResult> {
   const migrator =
@@ -179,22 +213,48 @@ export async function migrateInit(options: MigrateInitOptions): Promise<MigrateR
   if (migrator !== 'rails') {
     return { code: 1, output: `The migrator ${migrator} is not available yet.\n` }
   }
+  return railsInit(options)
+}
+
+type Plan = Extract<ReturnType<typeof compilePlan>, { ok: true }>
+
+/** The text of the problems of a plan, as a failed result. */
+function planProblems(problems: { code: string; message: string }[]): MigrateResult {
+  const lines = problems.map(problem => `  ${problem.code}: ${problem.message}\n`)
+  return { code: 1, output: `The plan has problems:\n${lines.join('')}` }
+}
+
+/** The manifest of the last compile of a plan, or `null` for the first compile. */
+async function readPrevious(dir: string, planId: string): Promise<Manifest | null> {
   try {
-    const existing = await readdir(join(options.dir, 'db/migrate'))
-    const found = existing.find(name => name.endsWith('_create_benchdog_migrate_ledger.rb'))
-    if (found) return { code: 0, output: `The ledger migration is there: db/migrate/${found}\n` }
+    return JSON.parse(await readFile(join(dir, manifestPath(planId)), 'utf8')) as Manifest
   } catch {
-    // No db/migrate folder yet.
+    return null // The first compile of this plan.
   }
-  const railsVersion = options.railsVersion ?? (await railsVersionOf(options.dir))
-  const files = initFiles({
-    migrator: 'rails',
-    taken: await takenVersions(options.dir),
-    ...(options.now ? { now: options.now } : {}),
-    ...(railsVersion ? { railsVersion } : {}),
-  })
-  for (const file of files) await write(options.dir, file.path, file.content)
-  return { code: 0, output: files.map(file => `wrote ${file.path}\n`).join('') }
+}
+
+/** The options of the compiler for a Django plan. */
+async function djangoHost(
+  options: MigrateCompileOptions,
+  first: Plan,
+  previous: Manifest | null,
+): Promise<object> {
+  const app = options.app ?? previous?.host.app ?? djangoModelOf(first.plan.source.table).app
+  const appDir = options.appDir ?? previous?.host.appDir ?? app
+  const names = await djangoMigrations(options.dir, appDir)
+  return { app, appDir, latest: names.at(-1) ?? null, taken: names }
+}
+
+/** The folder of the migrations, and the options of the compiler for a plan with SQL. */
+function sqlHost(
+  options: MigrateCompileOptions,
+  first: Plan,
+  previous: Manifest | null,
+): { migrations: string; sql: object } {
+  const sqlMigrator = sqlMigratorOf(first.plan.adapter.migrator)
+  if (!sqlMigrator) return { migrations: 'db/migrate', sql: {} }
+  const migrations = options.migrationsDir ?? previous?.host.dir ?? SQL_DIRS[sqlMigrator]
+  return { migrations, sql: { dir: migrations, latest: options.head ?? null } }
 }
 
 /** `benchdog migrate compile`: checks a plan and writes its files into the app. */
@@ -202,39 +262,18 @@ export async function migrateCompile(options: MigrateCompileOptions): Promise<Mi
   const text = await readFile(options.plan, 'utf8')
   // The id of the plan gives the path of the last manifest. Read it with a first compile.
   const first = compilePlan(text, { now: new Date(0) })
-  if (!first.ok) {
-    const lines = first.problems.map(problem => `  ${problem.code}: ${problem.message}\n`)
-    return { code: 1, output: `The plan has problems:\n${lines.join('')}` }
-  }
+  if (!first.ok) return planProblems(first.problems)
   if (options.check) {
     return {
       code: 0,
       output: `The plan ${first.plan.id} is valid. Hash: ${first.manifest.planHash}\n`,
     }
   }
-  let previous: Manifest | null = null
-  try {
-    previous = JSON.parse(
-      await readFile(join(options.dir, manifestPath(first.plan.id)), 'utf8'),
-    ) as Manifest
-  } catch {
-    // The first compile of this plan.
-  }
+  const previous = await readPrevious(options.dir, first.plan.id)
   const railsVersion = options.railsVersion ?? (await railsVersionOf(options.dir))
-  let django = {}
-  if (first.plan.adapter.migrator === 'django') {
-    const app = options.app ?? previous?.host.app ?? djangoModelOf(first.plan.source.table).app
-    const appDir = options.appDir ?? previous?.host.appDir ?? app
-    const names = await djangoMigrations(options.dir, appDir)
-    django = { app, appDir, latest: names.at(-1) ?? null, taken: names }
-  }
-  let sql = {}
-  let migrations = 'db/migrate'
-  const sqlMigrator = sqlMigratorOf(first.plan.adapter.migrator)
-  if (sqlMigrator) {
-    migrations = options.migrationsDir ?? previous?.host.dir ?? SQL_DIRS[sqlMigrator]
-    sql = { dir: migrations, latest: options.head ?? null }
-  }
+  const django =
+    first.plan.adapter.migrator === 'django' ? await djangoHost(options, first, previous) : {}
+  const { migrations, sql } = sqlHost(options, first, previous)
   const result = compilePlan(text, {
     previous,
     taken: await takenVersions(options.dir, migrations),
@@ -245,10 +284,7 @@ export async function migrateCompile(options: MigrateCompileOptions): Promise<Mi
     ...(options.model ? { model: options.model } : {}),
     ...(railsVersion ? { railsVersion } : {}),
   })
-  if (!result.ok) {
-    const lines = result.problems.map(problem => `  ${problem.code}: ${problem.message}\n`)
-    return { code: 1, output: `The plan has problems:\n${lines.join('')}` }
-  }
+  if (!result.ok) return planProblems(result.problems)
   for (const file of result.files) await write(options.dir, file.path, file.content)
   const output = [
     ...result.warnings.map(warning => `warning: ${warning}\n`),
@@ -323,38 +359,40 @@ const DEPENDENCY_FILES = [
   'Pipfile',
 ]
 
-/**
- * `benchdog migrate lint`: the rules for the migration chain of an app. A data change does
- * not go in the chain. A removal is a post-deploy migration. It also checks that the wrapped
- * linter of the migrator is there.
- */
-export async function migrateLint(options: MigrateLintOptions): Promise<MigrateResult> {
-  const run = options.run ?? spawnRun
-  const migrator = options.migrator ?? (await detectMigrator(options.dir))
-  if (migrator !== 'rails' && migrator !== 'django') {
-    return {
-      code: 2,
-      output: migrator
-        ? `migrate lint does not read ${migrator} migrations yet.\n`
-        : 'migrate lint did not find a Rails or a Django app. Use --migrator.\n',
+/** The result for a migrator that `migrate lint` cannot read. */
+function unreadable(migrator: string | undefined): MigrateResult {
+  return {
+    code: 2,
+    output: migrator
+      ? `migrate lint does not read ${migrator} migrations yet.\n`
+      : 'migrate lint did not find a Rails or a Django app. Use --migrator.\n',
+  }
+}
+
+/** The text of the dependency files of the app. */
+async function dependencyText(dir: string): Promise<string> {
+  let text = ''
+  for (const name of DEPENDENCY_FILES) {
+    try {
+      text += await readFile(join(dir, name), 'utf8')
+    } catch {
+      // The app does not have this file.
     }
   }
-  let files = await migrationFiles(options.dir, migrator)
-  if (options.base) {
-    const diff = run(
-      'git',
-      ['diff', '--name-only', '--diff-filter=A', '--relative', `${options.base}...HEAD`],
-      options.dir,
-    )
-    if (diff.code !== 0) return { code: 2, output: `git diff failed: ${diff.output}` }
-    const added = new Set(diff.output.split('\n').map(line => line.trim()))
-    files = files.filter(file => added.has(file))
-  }
+  return text
+}
+
+/** The findings of the rules for each migration file. */
+async function lintFiles(
+  dir: string,
+  files: string[],
+  migrator: 'rails' | 'django',
+): Promise<{ lines: string[]; errors: number; allowed: number }> {
   const lines: string[] = []
   let errors = 0
   let allowed = 0
   for (const file of files) {
-    const report = lintMigration(await readFile(join(options.dir, file), 'utf8'), migrator)
+    const report = lintMigration(await readFile(join(dir, file), 'utf8'), migrator)
     for (const finding of report.findings) {
       if (finding.allowed) allowed++
       else {
@@ -363,14 +401,18 @@ export async function migrateLint(options: MigrateLintOptions): Promise<MigrateR
       }
     }
   }
-  let dependencies = ''
-  for (const name of DEPENDENCY_FILES) {
-    try {
-      dependencies += await readFile(join(options.dir, name), 'utf8')
-    } catch {
-      // The app does not have this file.
-    }
-  }
+  return { lines, errors, allowed }
+}
+
+/** The check that the wrapped linters are in the app. */
+function checkLinters(
+  options: MigrateLintOptions,
+  migrator: 'rails' | 'django',
+  dependencies: string,
+): { lines: string[]; errors: number; warnings: number } {
+  const run = options.run ?? spawnRun
+  const lines: string[] = []
+  let errors = 0
   let warnings = 0
   for (const linter of WRAPPED_LINTERS[migrator]) {
     if (!linter.evidence.test(dependencies)) {
@@ -387,8 +429,32 @@ export async function migrateLint(options: MigrateLintOptions): Promise<MigrateR
       }
     }
   }
-  lines.push(
-    `${files.length} migrations, ${errors} errors, ${warnings} warnings, ${allowed} allowed.\n`,
-  )
-  return { code: errors > 0 ? 1 : 0, output: lines.join('') }
+  return { lines, errors, warnings }
+}
+
+/**
+ * `benchdog migrate lint`: the rules for the migration chain of an app. A data change does
+ * not go in the chain. A removal is a post-deploy migration. It also checks that the wrapped
+ * linter of the migrator is there.
+ */
+export async function migrateLint(options: MigrateLintOptions): Promise<MigrateResult> {
+  const run = options.run ?? spawnRun
+  const migrator = options.migrator ?? (await detectMigrator(options.dir))
+  if (migrator !== 'rails' && migrator !== 'django') return unreadable(migrator)
+  let files = await migrationFiles(options.dir, migrator)
+  if (options.base) {
+    const diff = run(
+      'git',
+      ['diff', '--name-only', '--diff-filter=A', '--relative', `${options.base}...HEAD`],
+      options.dir,
+    )
+    if (diff.code !== 0) return { code: 2, output: `git diff failed: ${diff.output}` }
+    const added = new Set(diff.output.split('\n').map(line => line.trim()))
+    files = files.filter(file => added.has(file))
+  }
+  const found = await lintFiles(options.dir, files, migrator)
+  const linters = checkLinters(options, migrator, await dependencyText(options.dir))
+  const errors = found.errors + linters.errors
+  const summary = `${files.length} migrations, ${errors} errors, ${linters.warnings} warnings, ${found.allowed} allowed.\n`
+  return { code: errors > 0 ? 1 : 0, output: [...found.lines, ...linters.lines, summary].join('') }
 }

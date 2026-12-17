@@ -37,42 +37,121 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const NONE = (days: number) =>
   `No spans, errors or logs from this file in the last ${days} days. Code origin needs SDK 0.7 or later.`
 
+type Send = typeof globalThis.fetch
+type Result = { code: number; output: string }
+type AuthInit = { headers: { authorization: string } } | Record<string, never>
+interface CodeData {
+  file: string
+  service: string
+  lines: Line[]
+}
+
+/** Parses `<file>` or `<file>:<line>`. */
+function parseTarget(target: string): { file: string; line: number | undefined } {
+  const match = /^(.*?)(?::(\d+))?$/.exec(target.trim())
+  return { file: match?.[1] ?? target, line: match?.[2] ? Number(match[2]) : undefined }
+}
+
+/** Makes an absolute path relative to the git root. Gives a failure result for a bad path. */
+function relativeToRoot(
+  file: string,
+  git: (args: string[]) => string,
+): { file: string } | { failure: Result } {
+  if (!isAbsolute(file)) return { file }
+  let root: string
+  try {
+    root = git(['rev-parse', '--show-toplevel']).trim()
+  } catch {
+    return {
+      failure: {
+        code: 2,
+        output: `${file} is absolute, and the folder is not in a git repository\n`,
+      },
+    }
+  }
+  const rel = relative(root, resolve(file))
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    return { failure: { code: 2, output: `${file} is outside the git root ${root}\n` } }
+  }
+  return { file: rel.split(sep).join('/') }
+}
+
+const sumLogs = (l: Line) => Object.values(l.logs).reduce((a, b) => a + b, 0)
+
+/** The text of the issues of one line. */
+async function issueNames(
+  l: Line,
+  context: { send: Send; base: string; headers: AuthInit; options: CodeCommandOptions },
+): Promise<string> {
+  const { send, base, headers, options } = context
+  const to = Date.now()
+  const iq = new URLSearchParams({
+    environment: options.environment,
+    from: new Date(to - options.days * 86_400_000).toISOString(),
+    to: new Date(to + 1).toISOString(),
+  })
+  const issues = (await (await send(`${base}/observe/issues?${iq}`, headers)).json()) as {
+    issues?: { fingerprint: string; type: string; message: string }[]
+  }
+  const names = l.issues
+    .map(fp => issues.issues?.find(i => i.fingerprint === fp))
+    .filter(Boolean)
+    .map(i => `${i!.type}: ${i!.message}`)
+  return `${plural(l.errors, 'error')} in ${plural(l.issues.length, 'issue')}${names.length ? `: ${names.join(', ')}` : ''}`
+}
+
+/** The lines of the output for one line of a file. */
+async function lineSection(
+  l: Line,
+  file: string,
+  data: CodeData,
+  context: Parameters<typeof issueNames>[1],
+): Promise<string[]> {
+  const out = [
+    `${file}:${l.line} ${l.function} (${l.service || data.service}, last ${context.options.days} days)`,
+  ]
+  if (l.errors) out.push(await issueNames(l, context))
+  out.push(`${plural(l.spans, 'span')}, ${plural(sumLogs(l), 'log')}`)
+  return out
+}
+
+/** The lines of the output for a whole file. */
+function fileSection(lines: Line[], file: string, data: CodeData, days: number): string[] {
+  const out = [`${file} (${data.service}, last ${days} days)`]
+  for (const l of lines) {
+    const p95 = l.spans ? ` (p95 ${Math.round(l.p95Ms)} ms)` : ''
+    out.push(
+      `  ${l.line} ${l.function}: ${plural(l.spans, 'span')}${p95}, ${plural(l.errors, 'error')}, ${plural(sumLogs(l), 'log')}`,
+    )
+  }
+  return out
+}
+
 /**
  * `benchdog code <file>[:<line>]` (FR-19): the telemetry of a file or a line, and the link of the
  * Code page. Gives the text to print and the exit code: 2 for a path outside the git root.
  */
-export async function codeTelemetry(
-  options: CodeCommandOptions,
-): Promise<{ code: number; output: string }> {
+export async function codeTelemetry(options: CodeCommandOptions): Promise<Result> {
   const git =
     options.git ??
     ((args: string[]) => execFileSync('git', args, { cwd: options.cwd, encoding: 'utf8' }))
-  const match = /^(.*?)(?::(\d+))?$/.exec(options.target.trim())
-  let file = match?.[1] ?? options.target
-  const line = match?.[2] ? Number(match[2]) : undefined
-  if (isAbsolute(file)) {
-    let root: string
-    try {
-      root = git(['rev-parse', '--show-toplevel']).trim()
-    } catch {
-      return { code: 2, output: `${file} is absolute, and the folder is not in a git repository\n` }
-    }
-    const rel = relative(root, resolve(file))
-    if (rel.startsWith('..') || isAbsolute(rel)) {
-      return { code: 2, output: `${file} is outside the git root ${root}\n` }
-    }
-    file = rel.split(sep).join('/')
-  }
+  const target = parseTarget(options.target)
+  const { line } = target
+  const resolved = relativeToRoot(target.file, git)
+  if ('failure' in resolved) return resolved.failure
+  const { file } = resolved
 
   const send = options.fetch ?? globalThis.fetch
   const base = options.api.replace(/\/$/, '')
-  const headers = options.token ? { authorization: `Bearer ${options.token}` } : undefined
+  const headers: AuthInit = options.token
+    ? { headers: { authorization: `Bearer ${options.token}` } }
+    : {}
   const q = new URLSearchParams({
     environment: options.environment,
     file,
     days: String(options.days),
   })
-  const response = await send(`${base}/observe/code?${q}`, headers ? { headers } : {})
+  const response = await send(`${base}/observe/code?${q}`, headers)
   if (!response.ok) {
     const problem = (await response.json().catch(() => ({}))) as { title?: string }
     return {
@@ -80,51 +159,17 @@ export async function codeTelemetry(
       output: `The API answered ${response.status} ${problem.title ?? ''}`.trim() + '\n',
     }
   }
-  const data = (await response.json()) as { file: string; service: string; lines: Line[] }
+  const data = (await response.json()) as CodeData
   if (options.json) return { code: 0, output: `${JSON.stringify(data, null, 2)}\n` }
 
   const lines = line === undefined ? data.lines : data.lines.filter(l => l.line === line)
   if (!lines.length) return { code: 0, output: `${NONE(options.days)}\n` }
 
   const dashboard = `${base.replace(/\/api$/, '')}/#/code?file=${encodeURIComponent(file)}${line === undefined ? '' : `&line=${line}`}`
-  const out: string[] = []
-  if (line !== undefined) {
-    const l = lines[0]!
-    out.push(
-      `${file}:${line} ${l.function} (${l.service || data.service}, last ${options.days} days)`,
-    )
-    if (l.errors) {
-      const to = Date.now()
-      const iq = new URLSearchParams({
-        environment: options.environment,
-        from: new Date(to - options.days * 86_400_000).toISOString(),
-        to: new Date(to + 1).toISOString(),
-      })
-      const issues = (await (
-        await send(`${base}/observe/issues?${iq}`, headers ? { headers } : {})
-      ).json()) as {
-        issues?: { fingerprint: string; type: string; message: string }[]
-      }
-      const names = l.issues
-        .map(fp => issues.issues?.find(i => i.fingerprint === fp))
-        .filter(Boolean)
-        .map(i => `${i!.type}: ${i!.message}`)
-      out.push(
-        `${plural(l.errors, 'error')} in ${plural(l.issues.length, 'issue')}${names.length ? `: ${names.join(', ')}` : ''}`,
-      )
-    }
-    const logs = Object.values(l.logs).reduce((a, b) => a + b, 0)
-    out.push(`${plural(l.spans, 'span')}, ${plural(logs, 'log')}`)
-  } else {
-    out.push(`${file} (${data.service}, last ${options.days} days)`)
-    for (const l of lines) {
-      const logs = Object.values(l.logs).reduce((a, b) => a + b, 0)
-      const p95 = l.spans ? ` (p95 ${Math.round(l.p95Ms)} ms)` : ''
-      out.push(
-        `  ${l.line} ${l.function}: ${plural(l.spans, 'span')}${p95}, ${plural(l.errors, 'error')}, ${plural(logs, 'log')}`,
-      )
-    }
-  }
+  const out =
+    line === undefined
+      ? fileSection(lines, file, data, options.days)
+      : await lineSection(lines[0]!, file, data, { send, base, headers, options })
   out.push(dashboard)
   return { code: 0, output: `${out.join('\n')}\n` }
 }

@@ -23,100 +23,7 @@ import {
   uploadSourceMaps,
 } from './index.js'
 import type { CodegenLanguage } from './index.js'
-
-const HELP = `benchdog: the Benchdog command line
-
-  benchdog refs --flags <flagset.json> [--dir <path>] [--path <dir>]... [--json] [--check]
-      Finds each flag key in the code. --check fails when a flag is not used in code.
-      --path limits the search to a directory under --dir (repeat it for more directories).
-      --json prints { root, generatedAt, references } for the admin API \`references\` option.
-      Get a flag set from the API: GET /benchdog/api/environments/<env>/flags
-
-  benchdog audit-verify --api <url> --env <name> [--token <token>]
-      Checks the audit hash chain of an environment through the API.
-
-  benchdog events codegen --schema <benchdog.events.json> --lang <ts|ruby|python>
-      Prints types for the events: a TypeScript interface, Ruby classes or Python dataclasses.
-      Send a Ruby or Python event with tracker.track_event(event).
-
-  benchdog sourcemaps upload --api <url> --env <name> --release <release> --dir <build dir>
-      [--prefix <url path>] [--token <token>] [--reason <text>]
-      Uploads each .js.map file under --dir for the release (the release of the RUM). The file
-      of a map is --prefix and its path under --dir, with no .map (--prefix assets/ gives
-      assets/app-3f9a2c1d.js). The server applies the maps to the stack traces of the issues.
-
-  benchdog releases set <release> --api <url> --env <name> --service <name> --reason <text>
-      [--repo <url>] [--commit <sha>] [--path-map <from>=<to>]... [--token <token>]
-      Sets the repository, the commit and the path maps of a service in a release, for the code
-      links of the dashboard. With no --repo or --commit, it reads git remote get-url origin and
-      git rev-parse HEAD. An SSH remote becomes its https URL. --path-map /app/=api/ changes the
-      path /app/x.rb of a stack frame into api/x.rb in the repository.
-
-  benchdog code <file>[:<line>] --api <url> [--env <name>] [--days 1|7|14] [--json] [--token <token>]
-      Prints the spans, errors and logs of a file or a line of code, and the link of the Code page.
-      An absolute path becomes relative to the git root of the current folder.
-
-  benchdog collector-config [--config <config.json>] [--rules <rules.json>]
-      [--clickhouse <tcp://host:9000>]
-      [--database <name>] [--keep-percent <n>] [--slow-ms <n>] [--cors <origin>]...
-      Prints the OTel Collector config (YAML) with the Observe redaction rules. The rules file is
-      the rules object, or a client payload (GET /benchdog/api/client) that has a rules field.
-      --config is GET /benchdog/api/observe/config: the rules and the events file. The Collector
-      then sends the events that fail the events file to the rejects table.
-      ClickHouse user and password come from $CLICKHOUSE_USER and $CLICKHOUSE_PASSWORD.
-
-  benchdog deploy railway --project <id> --environment <id> [--domain <host>]
-      [--repo <owner/name>] [--public-clickhouse] [--config <config.json>] [--rules <rules.json>]
-      [--cors <origin>]... [--keep-percent <n>] [--slow-ms <n>]
-      Prints a Railyard spec (JSON) for ClickHouse and the Collector on Railway. Deploy it with
-      railyard deploy <spec.json>. The ClickHouse password is $CLICKHOUSE_PASSWORD, or a new
-      random one. The spec has the password: do not commit it. --domain is a custom domain for
-      the Collector. Railway builds the Collector from the default branch of --repo (default
-      joegaudet/benchdog). ClickHouse is private, on clickhouse.railway.internal; with
-      --public-clickhouse its HTTP interface also gets a public domain. The other flags are the
-      flags of collector-config.
-
-  benchdog migrate (--url <http(s)://user:password@host:8123> | --sql) [--database <name>]
-      [--traces-days <n>] [--logs-days <n>] [--events-days <n>] [--rejects-days <n>]
-      [--replays-days <n>]
-      Applies the Benchdog schema and the retention over the ClickHouse HTTP interface. Each
-      statement is idempotent. --sql prints the statements for clickhouse-client and sends
-      nothing, for a ClickHouse in a private network:
-      benchdog migrate --sql | railway ssh --service clickhouse -- sh -c 'clickhouse-client
-        --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery'
-
-  benchdog migrate init|compile|lint|check: the commands of Benchdog Migrate, for the data
-      migrations of your app. They are not the ClickHouse command above.
-
-  benchdog migrate init [--dir <app>] [--migrator <name>] [--rails-version <7.1>]
-      [--store postgres|mysql|sqlite] [--migrations-dir <path>] [--head <revision>]
-      Rails: writes the migration that makes the ledger tables of Benchdog Migrate.
-      Django: shows how to add the ledger app.
-      The migrators sql, prisma, drizzle, kysely and alembic: writes the ledger migration as
-      SQL for the store. --head is the head revision of Alembic.
-
-  benchdog migrate compile <plan.yaml> [--dir <app>] [--contract] [--model <Model>]
-      [--rails-version <7.1>] [--app <label>] [--app-dir <path>]
-      [--migrations-dir <path>] [--head <revision>]
-      Checks a plan, then writes its files into the app: the expand migration, the manifest
-      (benchdog/migrate/<id>.lock.json) and the cleanup checklist. --contract also writes the
-      post-deploy migration that removes the old columns. Use it only for the cleanup PR.
-      --app and --app-dir are for a Django app that the table name does not show.
-      --migrations-dir is the folder of a SQL, Prisma, Drizzle, Kysely or Alembic app.
-      --head is the head revision of Alembic: the new migration comes after it.
-
-  benchdog migrate lint [--dir <app>] [--migrator rails|django] [--base <git ref>] [--strict]
-      [--run-linters]
-      Checks the migration chain of the app. A data change in a migration is an error. A
-      schema change and a data change in one migration is an error. A removal or a rename
-      that is not a post-deploy migration is an error. The comment "benchdog:allow <code>"
-      permits a finding. --base checks only the migrations that are new after the git ref.
-      It also checks that strong_migrations (Rails) or django-migration-linter (Django) is in
-      the app. --strict makes that an error. --run-linters runs the linter that has a command.
-
-  benchdog migrate check <plan.yaml>
-      Checks a plan against the schema, the plan rules and the expression grammar.
-`
+import { HELP } from './help.js'
 
 const fail = (message: string): never => {
   process.stderr.write(`${message}\n`)
@@ -206,14 +113,20 @@ type CollectorFlags = {
   cors?: string[]
 }
 
-/** The Collector config (YAML) of the flags of `collector-config`, for a ClickHouse endpoint. */
-function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
-  const number = (name: string, text: string | undefined): number | undefined => {
-    if (text === undefined) return undefined
-    const n = Number(text)
-    if (!Number.isFinite(n) || n < 0) fail(`--${name} must be a number of 0 or more`)
-    return n
-  }
+/** `{ [key]: value }` when the flag has a value, else nothing. */
+const optional = <K extends string>(key: K, value: string | undefined) =>
+  (value ? { [key]: value } : {}) as { [P in K]?: string }
+
+/** A number flag of 0 or more, or `undefined` when the flag is not set. */
+function numberFlag(name: string, text: string | undefined): number | undefined {
+  if (text === undefined) return undefined
+  const n = Number(text)
+  if (!Number.isFinite(n) || n < 0) fail(`--${name} must be a number of 0 or more`)
+  return n
+}
+
+/** The rules and the events file of the `--config` and `--rules` flags. */
+function readRules(values: CollectorFlags): { rules?: ObserveRules; events: EventsFile | null } {
   let rules: ObserveRules | undefined
   let events: EventsFile | null = null
   if (values.config) {
@@ -230,8 +143,14 @@ function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
     }
     rules = doc.rules ?? doc
   }
-  const keepPercent = number('keep-percent', values['keep-percent'])
-  const slowMs = number('slow-ms', values['slow-ms'])
+  return { ...(rules ? { rules } : {}), events }
+}
+
+/** The Collector config (YAML) of the flags of `collector-config`, for a ClickHouse endpoint. */
+function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
+  const { rules, events } = readRules(values)
+  const keepPercent = numberFlag('keep-percent', values['keep-percent'])
+  const slowMs = numberFlag('slow-ms', values['slow-ms'])
   try {
     return collectorYaml({
       clickhouse: {
@@ -393,6 +312,14 @@ async function sourcemaps(argv: string[]) {
   }
 }
 
+/** The `--path-map` flags as path maps. */
+function pathMapsOf(texts: string[] | undefined) {
+  return (texts ?? []).map(text => {
+    const map = parsePathMap(text)
+    return map ?? fail(`--path-map ${text} must be <from>=<to>`)
+  })
+}
+
 async function releases(argv: string[]) {
   const [sub, release, ...args] = argv
   if (sub !== 'set' || !release || release.startsWith('--')) fail('releases needs: set <release>')
@@ -412,10 +339,7 @@ async function releases(argv: string[]) {
   if (!values.api || !values.env || !values.service || !values.reason) {
     fail('releases set needs --api <url>, --env <name>, --service <name> and --reason <text>')
   }
-  const pathMaps = (values['path-map'] ?? []).map(text => {
-    const map = parsePathMap(text)
-    return map ?? fail(`--path-map ${text} must be <from>=<to>`)
-  })
+  const pathMaps = pathMapsOf(values['path-map'])
   try {
     const line = await setReleaseCode({
       api: values.api!,
@@ -424,9 +348,9 @@ async function releases(argv: string[]) {
       service: values.service!,
       pathMaps,
       reason: values.reason!,
-      ...(values.repo ? { repositoryUrl: values.repo } : {}),
-      ...(values.commit ? { commit: values.commit } : {}),
-      ...(values.token ? { token: values.token } : {}),
+      ...optional('repositoryUrl', values.repo),
+      ...optional('commit', values.commit),
+      ...optional('token', values.token),
     })
     process.stdout.write(`${line}\n`)
   } catch (e) {
@@ -463,6 +387,66 @@ async function code(argv: string[]) {
   if (result.code) process.exit(result.code)
 }
 
+type MigratePlanFlags = {
+  dir?: string
+  migrator?: string
+  'rails-version'?: string
+  model?: string
+  contract?: boolean
+  app?: string
+  'app-dir'?: string
+  base?: string
+  strict?: boolean
+  'run-linters'?: boolean
+  store?: string
+  'migrations-dir'?: string
+  head?: string
+}
+
+function migrateInitOf(values: MigratePlanFlags, dir: string) {
+  return migrateInit({
+    dir,
+    ...optional('migrator', values.migrator),
+    ...optional('railsVersion', values['rails-version']),
+    ...optional('store', values.store),
+    ...optional('migrationsDir', values['migrations-dir']),
+    ...optional('head', values.head),
+  })
+}
+
+async function migrateLintOf(values: MigratePlanFlags, dir: string) {
+  const result = await migrateLint({
+    dir,
+    ...optional('migrator', values.migrator),
+    ...optional('base', values.base),
+    ...(values.strict ? { strict: true } : {}),
+    ...(values['run-linters'] ? { runLinters: true } : {}),
+  })
+  if (result.code === 2) fail(result.output.trim())
+  return result
+}
+
+function migrateCompileOf(
+  sub: string,
+  values: MigratePlanFlags,
+  dir: string,
+  plan: string | undefined,
+) {
+  if (!plan) fail(`migrate ${sub} needs a plan file`)
+  return migrateCompile({
+    dir,
+    plan: resolve(plan!),
+    check: sub === 'check',
+    ...(values.contract ? { contract: true } : {}),
+    ...optional('model', values.model),
+    ...optional('railsVersion', values['rails-version']),
+    ...optional('app', values.app),
+    ...optional('appDir', values['app-dir']),
+    ...optional('migrationsDir', values['migrations-dir']),
+    ...optional('head', values.head),
+  })
+}
+
 async function migratePlans(argv: string[]) {
   const [sub, ...args] = argv
   const { values, positionals } = parseArgs({
@@ -485,44 +469,12 @@ async function migratePlans(argv: string[]) {
     },
   })
   const dir = resolve(values.dir!)
-  const railsVersion = values['rails-version']
   let result
-  if (sub === 'init') {
-    result = await migrateInit({
-      dir,
-      ...(values.migrator ? { migrator: values.migrator } : {}),
-      ...(railsVersion ? { railsVersion } : {}),
-      ...(values.store ? { store: values.store } : {}),
-      ...(values['migrations-dir'] ? { migrationsDir: values['migrations-dir'] } : {}),
-      ...(values.head ? { head: values.head } : {}),
-    })
-  } else if (sub === 'lint') {
-    result = await migrateLint({
-      dir,
-      ...(values.migrator ? { migrator: values.migrator } : {}),
-      ...(values.base ? { base: values.base } : {}),
-      ...(values.strict ? { strict: true } : {}),
-      ...(values['run-linters'] ? { runLinters: true } : {}),
-    })
-    if (result.code === 2) fail(result.output.trim())
-  } else if (sub === 'compile' || sub === 'check') {
-    const plan = positionals[0]
-    if (!plan) fail(`migrate ${sub} needs a plan file`)
-    result = await migrateCompile({
-      dir,
-      plan: resolve(plan!),
-      check: sub === 'check',
-      ...(values.contract ? { contract: true } : {}),
-      ...(values.model ? { model: values.model } : {}),
-      ...(railsVersion ? { railsVersion } : {}),
-      ...(values.app ? { app: values.app } : {}),
-      ...(values['app-dir'] ? { appDir: values['app-dir'] } : {}),
-      ...(values['migrations-dir'] ? { migrationsDir: values['migrations-dir'] } : {}),
-      ...(values.head ? { head: values.head } : {}),
-    })
-  } else {
-    return fail('migrate needs a command: init, compile, check or lint')
-  }
+  if (sub === 'init') result = await migrateInitOf(values, dir)
+  else if (sub === 'lint') result = await migrateLintOf(values, dir)
+  else if (sub === 'compile' || sub === 'check') {
+    result = await migrateCompileOf(sub, values, dir, positionals[0])
+  } else return fail('migrate needs a command: init, compile, check or lint')
   process.stdout.write(result.output)
   if (result.code) process.exit(result.code)
 }

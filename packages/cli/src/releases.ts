@@ -34,22 +34,47 @@ export function parsePathMap(text: string): PathMap | null {
   return { from: text.slice(0, at), to: text.slice(at + 1) }
 }
 
+/** Reads git output, and gives an empty text when git fails. */
+function readGit(git: (args: string[]) => string, args: string[]): string {
+  try {
+    return git(args).trim()
+  } catch {
+    return ''
+  }
+}
+
+/** The body of the request: the repository and the commit only when they are known. */
+function releaseBody(
+  options: ReleaseSetOptions,
+  repositoryUrl: string | undefined,
+  commit: string | undefined,
+): string {
+  return JSON.stringify({
+    environment: options.environment,
+    service: options.service,
+    ...(repositoryUrl ? { repositoryUrl } : {}),
+    ...(commit ? { commit } : {}),
+    pathMaps: options.pathMaps,
+    reason: options.reason,
+  })
+}
+
+/** Throws the problem of the API as an error with the service and the release. */
+async function throwApiProblem(response: Response, where: string): Promise<never> {
+  const problem = (await response.json().catch(() => ({}))) as { title?: string }
+  throw new Error(`${where}: the API answered ${response.status} ${problem.title ?? ''}`.trim())
+}
+
 /**
  * Sets the code metadata of a service in a release with `PUT /observe/releases/<release>`. With
  * no repository or commit, it reads them from git. Gives the line that the command prints.
  */
 export async function setReleaseCode(options: ReleaseSetOptions): Promise<string> {
   const git = options.git ?? systemGit
-  const read = (args: string[]) => {
-    try {
-      return git(args).trim()
-    } catch {
-      return ''
-    }
-  }
   const repositoryUrl =
-    options.repositoryUrl ?? (httpsRemote(read(['remote', 'get-url', 'origin'])) || undefined)
-  const commit = options.commit ?? (read(['rev-parse', 'HEAD']) || undefined)
+    options.repositoryUrl ??
+    (httpsRemote(readGit(git, ['remote', 'get-url', 'origin'])) || undefined)
+  const commit = options.commit ?? (readGit(git, ['rev-parse', 'HEAD']) || undefined)
   const send = options.fetch ?? globalThis.fetch
   const base = options.api.replace(/\/$/, '')
   const response = await send(`${base}/observe/releases/${encodeURIComponent(options.release)}`, {
@@ -58,20 +83,10 @@ export async function setReleaseCode(options: ReleaseSetOptions): Promise<string
       'content-type': 'application/json',
       ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
     },
-    body: JSON.stringify({
-      environment: options.environment,
-      service: options.service,
-      ...(repositoryUrl ? { repositoryUrl } : {}),
-      ...(commit ? { commit } : {}),
-      pathMaps: options.pathMaps,
-      reason: options.reason,
-    }),
+    body: releaseBody(options, repositoryUrl, commit),
   })
   const where = `${options.service} ${options.release}`
-  if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as { title?: string }
-    throw new Error(`${where}: the API answered ${response.status} ${problem.title ?? ''}`.trim())
-  }
+  if (!response.ok) return throwApiProblem(response, where)
   const saved = (await response.json()) as { repositoryUrl?: string; commit?: string }
   const maps = options.pathMaps.length
   return `${where} → ${saved.repositoryUrl ?? '(no repository)'} @ ${(saved.commit ?? '-').slice(0, 7)} (${maps} path map${maps === 1 ? '' : 's'})`
