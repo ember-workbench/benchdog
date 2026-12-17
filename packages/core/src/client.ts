@@ -72,6 +72,13 @@ export interface Benchdog<D extends FlagDeclarations> {
   close(): void
 }
 
+/** In Node, a timer must not keep the process alive. Browsers return a number, so they skip it. */
+function unrefTimer(timer: unknown): void {
+  if (timer && typeof timer === 'object' && 'unref' in timer && typeof timer.unref === 'function') {
+    timer.unref()
+  }
+}
+
 /**
  * Creates a client for one environment:
  *
@@ -105,16 +112,7 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
     options.pollIntervalMs === undefined
       ? undefined
       : setInterval(() => void refresh(), options.pollIntervalMs)
-  // In Node, a poll timer must not keep the process alive. Browsers return a number.
-  const handle: unknown = timer
-  if (
-    handle &&
-    typeof handle === 'object' &&
-    'unref' in handle &&
-    typeof handle.unref === 'function'
-  ) {
-    handle.unref()
-  }
+  unrefTimer(timer)
 
   const evaluateOptions = { groups, ...(clock ? { clock } : {}), ...(random ? { random } : {}) }
 
@@ -143,15 +141,7 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
         options.usage.flushIntervalMs ?? 60_000,
       )
     : undefined
-  const flushHandle: unknown = flushTimer
-  if (
-    flushHandle &&
-    typeof flushHandle === 'object' &&
-    'unref' in flushHandle &&
-    typeof flushHandle.unref === 'function'
-  ) {
-    flushHandle.unref()
-  }
+  unrefTimer(flushTimer)
 
   const details = <K extends keyof D & string>(
     key: K,

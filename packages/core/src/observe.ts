@@ -58,6 +58,43 @@ const hasType = (value: unknown, type: EventType): boolean => {
 const pointer = (path: string, name: string | number): string =>
   `${path}/${String(name).replace(/~/g, '~0').replace(/\//g, '~1')}`
 
+type EventError = { path: string; code: EventErrorCode }
+
+/** Checks the properties of an object value against `required`, `properties` and the rest. */
+function checkProperties(
+  s: EventSchema,
+  value: Record<string, unknown>,
+  path: string,
+  errors: EventError[],
+): void {
+  for (const key of s.required ?? []) {
+    if (!Object.hasOwn(value, key)) errors.push({ path: pointer(path, key), code: 'REQUIRED' })
+  }
+  for (const [key, v] of Object.entries(value)) {
+    const sub = s.properties && Object.hasOwn(s.properties, key) ? s.properties[key] : undefined
+    if (sub) checkValue(sub, v, pointer(path, key), errors)
+    else if (s.additionalProperties === false) {
+      errors.push({ path: pointer(path, key), code: 'ADDITIONAL' })
+    }
+  }
+}
+
+function checkValue(s: EventSchema, value: unknown, path: string, errors: EventError[]): void {
+  if (s.type !== undefined && ![s.type].flat().some(t => hasType(value, t))) {
+    errors.push({ path, code: 'TYPE' })
+    return
+  }
+  if (s.enum && !s.enum.some(item => typeof item === typeof value && item === value)) {
+    errors.push({ path, code: 'ENUM' })
+    return
+  }
+  if (isObject(value)) checkProperties(s, value, path, errors)
+  if (Array.isArray(value) && s.items) {
+    const items = s.items
+    value.forEach((v, i) => checkValue(items, v, pointer(path, i), errors))
+  }
+}
+
 /** Checks one event against the events file (OBSERVE.md section 1.2). */
 export function validateEvent(
   file: EventsFile,
@@ -66,37 +103,10 @@ export function validateEvent(
 ): EventValidation {
   const schema = Object.hasOwn(file.events, name) ? file.events[name] : undefined
   if (!schema) return { valid: false, errors: [{ path: '', code: 'UNKNOWN_EVENT' }] }
-  const errors: { path: string; code: EventErrorCode }[] = []
-
-  const check = (s: EventSchema, value: unknown, path: string): void => {
-    if (s.type !== undefined && ![s.type].flat().some(t => hasType(value, t))) {
-      errors.push({ path, code: 'TYPE' })
-      return
-    }
-    if (s.enum && !s.enum.some(item => typeof item === typeof value && item === value)) {
-      errors.push({ path, code: 'ENUM' })
-      return
-    }
-    if (isObject(value)) {
-      for (const key of s.required ?? []) {
-        if (!Object.hasOwn(value, key)) errors.push({ path: pointer(path, key), code: 'REQUIRED' })
-      }
-      for (const [key, v] of Object.entries(value)) {
-        const sub = s.properties && Object.hasOwn(s.properties, key) ? s.properties[key] : undefined
-        if (sub) check(sub, v, pointer(path, key))
-        else if (s.additionalProperties === false) {
-          errors.push({ path: pointer(path, key), code: 'ADDITIONAL' })
-        }
-      }
-    }
-    if (Array.isArray(value) && s.items) {
-      const items = s.items
-      value.forEach((v, i) => check(items, v, pointer(path, i)))
-    }
-  }
+  const errors: EventError[] = []
 
   // An event schema is an object schema.
-  check({ type: 'object', ...schema }, properties, '')
+  checkValue({ type: 'object', ...schema }, properties, '', errors)
   if (errors.length === 0) return { valid: true }
   errors.sort((a, b) => byCodeUnit(a.path, b.path) || byCodeUnit(a.code, b.code))
   return { valid: false, errors }
@@ -139,15 +149,29 @@ export type ConsentDecision = 'full' | 'anonymous' | 'drop'
 const ANONYMOUS_KINDS = ['page_view', 'web_vital', 'error']
 const ANALYTICS_KINDS = ['event', 'exposure', 'identify', 'span', 'log']
 
+const analyticsOn = (state: ConsentState): boolean => state.choice?.analytics === true
+
+/** What consent lets through for each kind of record (OBSERVE.md section 3.1). */
+const CONSENT_DECISIONS = new Map<string, (state: ConsentState) => ConsentDecision>([
+  ['consent', () => 'full'],
+  ...ANONYMOUS_KINDS.map(
+    kind =>
+      [
+        kind,
+        (s: ConsentState): ConsentDecision => (analyticsOn(s) ? 'full' : 'anonymous'),
+      ] as const,
+  ),
+  ...ANALYTICS_KINDS.map(
+    kind =>
+      [kind, (s: ConsentState): ConsentDecision => (analyticsOn(s) ? 'full' : 'drop')] as const,
+  ),
+  ['replay', s => (analyticsOn(s) && s.choice?.replay === true ? 'full' : 'drop')],
+  ['marketing', s => (s.choice?.marketing === true && !s.gpc ? 'full' : 'drop')],
+])
+
 /** What consent lets through for one kind of record (OBSERVE.md section 3.1). */
 export function consentDecision(state: ConsentState, kind: string): ConsentDecision {
-  const analytics = state.choice?.analytics === true
-  if (kind === 'consent') return 'full'
-  if (ANONYMOUS_KINDS.includes(kind)) return analytics ? 'full' : 'anonymous'
-  if (ANALYTICS_KINDS.includes(kind)) return analytics ? 'full' : 'drop'
-  if (kind === 'replay') return analytics && state.choice?.replay === true ? 'full' : 'drop'
-  if (kind === 'marketing') return state.choice?.marketing === true && !state.gpc ? 'full' : 'drop'
-  return 'drop'
+  return CONSENT_DECISIONS.get(kind)?.(state) ?? 'drop'
 }
 
 /** The consent mode of the rules (OBSERVE.md section 3.3). */
@@ -215,15 +239,19 @@ function matches(selector: string, element: ReplayElement): boolean {
   })
 }
 
-/** Must replay mask the text and value of the last element of `path`? */
-export function replayMasked(unmask: string[], path: ReplayElement[]): boolean {
-  const element = path.at(-1)
-  if (!element) return true
+/** Does replay always mask this element: a password input, or a card field? */
+function alwaysMasked(element: ReplayElement): boolean {
   const { attrs } = element
   if (asciiLower(element.tag) === 'input' && asciiLower(attrs.type ?? '') === 'password') {
     return true
   }
-  if ((attrs.autocomplete ?? '').startsWith('cc-')) return true
+  return (attrs.autocomplete ?? '').startsWith('cc-')
+}
+
+/** Must replay mask the text and value of the last element of `path`? */
+export function replayMasked(unmask: string[], path: ReplayElement[]): boolean {
+  const element = path.at(-1)
+  if (!element || alwaysMasked(element)) return true
   for (const e of [...path].reverse()) {
     if (Object.hasOwn(e.attrs, 'data-benchdog-mask')) return true
     if (Object.hasOwn(e.attrs, 'data-benchdog-unmask') || unmask.some(s => matches(s, e))) {
