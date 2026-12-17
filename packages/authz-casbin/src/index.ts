@@ -62,20 +62,24 @@ interface PlanRequest {
   perm: string
 }
 
+/** True when a policy row can apply to the request: its pattern and its role match. */
+function rowApplies({ principal, perm }: PlanRequest, sub: string, pattern: string): boolean {
+  if (!patternMatches(pattern, perm)) return false
+  return !sub.startsWith('role:') || principal.roles.includes(sub.slice(5))
+}
+
 /** The plan row for one policy row, or `undefined` when the row does not apply. */
 function planRow(
-  { principal, perm }: PlanRequest,
+  request: PlanRequest,
   [, sub, pattern, eft]: string[],
   conditions: Map<string, Condition>,
 ): DecisionRow | undefined {
-  if (!patternMatches(pattern!, perm)) return undefined
-  const isRole = sub!.startsWith('role:')
-  if (isRole && !principal.roles.includes(sub!.slice(5))) return undefined
+  if (!rowApplies(request, sub!, pattern!)) return undefined
   if (sub === 'permission') {
-    const name = firstDirectPermission(principal, perm)
+    const name = firstDirectPermission(request.principal, request.perm)
     return name === undefined ? undefined : { step: 'permission', name, allow: true, when: true }
   }
-  const step = isRole ? 'role' : (eft as 'allow' | 'deny')
+  const step = sub!.startsWith('role:') ? 'role' : (eft as 'allow' | 'deny')
   return { step, name: sub!.slice(5), allow: eft === 'allow', when: conditions.get(sub!) ?? true }
 }
 
