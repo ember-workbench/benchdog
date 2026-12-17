@@ -33,8 +33,9 @@ interface Kit<T> {
 }
 
 /** `in` with a list: the values, and whether the list has null. */
-function inValues<T>(kit: Kit<T>, f: string, y: unknown[], positive: boolean): T {
+function inValues<T>(kit: Kit<T>, target: { f: string; list: unknown[] }, positive: boolean): T {
   const { b, or, and } = kit
+  const { f, list: y } = target
   const values = (y as Scalar[]).filter(v => v !== null)
   const hasNull = values.length !== y.length
   const some = values.length > 0
@@ -51,27 +52,30 @@ function inValues<T>(kit: Kit<T>, f: string, y: unknown[], positive: boolean): T
 }
 
 /** A comparison with `in`: the column is `x`, and the list is `y`. */
-function inAtom<T>(kit: Kit<T>, x: Operand, y: Operand, positive: boolean): T {
+function inAtom<T>(kit: Kit<T>, operands: Operand[], positive: boolean): T {
+  const [x, y] = operands
   if (!isRef(x)) throw new UnsupportedPlanError('`in` with a column as the list is not a filter.')
   const f = kit.column(x.ref)
   if (!Array.isArray(y)) return positive ? kit.b.never() : kit.b.always()
-  return inValues(kit, f, y, positive)
+  return inValues(kit, { f, list: y }, positive)
 }
 
+/** A comparison of the column `f` with a scalar. */
+type Test = { f: string; op: string; value: Scalar }
+
 /** An eq or ne comparison of the column `f` with a scalar. */
-function equalAtom<T>(kit: Kit<T>, f: string, isEq: boolean, value: Scalar): T {
+function equalAtom<T>(kit: Kit<T>, test: Test, isEq: boolean): T {
   const { b } = kit
+  const { f, value } = test
   if (value === null) return b.compare(f, isEq ? 'isNull' : 'notNull')
   return isEq
     ? b.compare(f, 'eq', value)
     : kit.or([b.compare(f, 'ne', value), b.compare(f, 'isNull')])
 }
 
-type Test = { op: string; value: Scalar }
-
 /** An lt, lte, gt or gte comparison of the column `f` with a scalar. */
-function orderAtom<T>(kit: Kit<T>, f: string, test: Test, positive: boolean): T {
-  const { op, value } = test
+function orderAtom<T>(kit: Kit<T>, test: Test, positive: boolean): T {
+  const { f, op, value } = test
   const { b } = kit
   // False for a value that is not a number (SPEC 11.3).
   if (typeof value !== 'number') return positive ? b.never() : b.always()
@@ -90,21 +94,21 @@ function columnLeft(op: string, x: Operand, y: Operand) {
   }
 }
 
-function atom<T>(kit: Kit<T>, op: string, operands: [Operand, Operand], positive: boolean): T {
-  const [x, y] = operands
+function atom<T>(kit: Kit<T>, parts: [string, Operand, Operand], positive: boolean): T {
+  const [op, x, y] = parts
   if (!isRef(x) && !isRef(y))
     throw new UnsupportedPlanError('A comparison of two values is not a filter.')
   if (isRef(x) && isRef(y))
     throw new UnsupportedPlanError('A comparison of two columns is not a filter.')
-  if (op === 'in') return inAtom(kit, x, y, positive)
+  if (op === 'in') return inAtom(kit, [x, y], positive)
   const left = columnLeft(op, x, y)
   const f = kit.column(left.ref.ref)
   const { value } = left
   if (Array.isArray(value)) throw new UnsupportedPlanError('A list value is not a filter.')
   if (left.op === 'eq' || left.op === 'ne') {
-    return equalAtom(kit, f, (left.op === 'eq') === positive, value)
+    return equalAtom(kit, { f, op: left.op, value }, (left.op === 'eq') === positive)
   }
-  return orderAtom(kit, f, { op: left.op, value }, positive)
+  return orderAtom(kit, { f, op: left.op, value }, positive)
 }
 
 /**
@@ -138,7 +142,7 @@ export function buildFilter<T>(plan: QueryPlan, fields: FilterFields, b: FilterB
       return (op === 'and') === positive ? and(parts) : or(parts)
     }
     const [x, y] = (c as Record<string, [Operand, Operand]>)[op]!
-    return atom(kit, op, [x, y], positive)
+    return atom(kit, [op, x, y], positive)
   }
   return walk(plan.condition, true)
 }
