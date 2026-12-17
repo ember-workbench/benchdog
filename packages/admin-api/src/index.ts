@@ -546,6 +546,30 @@ const newWebhookSecret = (): string =>
     b.toString(16).padStart(2, '0'),
   ).join('')
 
+/** The query of `GET /actors`: `ids` or `q`, the `type`, and a limit of 1 to 50. */
+const readActorQuery = (q: URLSearchParams): ActorQuery & { limit: number } => {
+  if (!q.has('q') && !q.has('ids')) throw invalid('"q" or "ids" is required')
+  const ids = q.has('ids') ? q.get('ids')!.split(',').filter(Boolean).slice(0, 50) : undefined
+  const asked = Math.trunc(Number(q.get('limit') ?? NaN))
+  // With `ids`, the default is one actor for each id.
+  const wanted = Number.isFinite(asked) ? asked : ids ? ids.length : 10
+  const limit = Math.min(Math.max(wanted, 1), 50)
+  const type = q.get('type')
+  return {
+    ...(ids ? { ids } : { q: q.get('q')! }),
+    ...(type ? { type } : {}),
+    limit,
+  }
+}
+
+/** Why the flag is on or off: the text of `GET /flags/:key/check`. */
+const checkReason = (result: ReturnType<typeof evaluate>, group: string | undefined): string => {
+  if (result.gate === null) return 'The flag is not valid'
+  if (result.gate === 'group' && group) return `The actor is in the group "${group}"`
+  if (result.gate === 'rule' && result.ruleId) return `The rule "${result.ruleId}" matches`
+  return CHECK_REASONS[result.gate]
+}
+
 /** The text of `GET /flags/:key/check` for each step that can decide an evaluation. */
 const CHECK_REASONS: Record<Gate, string> = {
   disabled: 'The flag is off',
@@ -1004,22 +1028,7 @@ type Writes = ReturnType<typeof writesOf>
 type Ctx = Base & Access & Stores & Writes
 
 const flagRoutes = (c: Ctx): RouteDef[] => {
-  const {
-    options,
-    store,
-    environments,
-    known,
-    environment,
-    signedIn,
-    need,
-    anyRole,
-    etag,
-    checkIfMatch,
-    auditInput,
-    write,
-    change,
-    flagIn,
-  } = c
+  const { options, store, environments, environment, signedIn, need, anyRole, etag, flagIn } = c
 
   const getCapabilities: Handler = async request => {
     await signedIn(request)
@@ -1072,6 +1081,32 @@ const flagRoutes = (c: Ctx): RouteDef[] => {
     await need(user, env, 'viewer', 'flag.read')
     return json(await flagIn(env, key!), 200, { etag: await etag(env) })
   }
+
+  return [
+    ['GET', /^\/capabilities$/, getCapabilities],
+    ['GET', /^\/me$/, getMe],
+    ['GET', /^\/references$/, getReferences],
+    ['GET', /^\/environments$/, getEnvironments],
+    ['GET', /^\/environments\/([^/]+)\/flags$/, getEnvironmentsFlags],
+    ['GET', /^\/environments\/([^/]+)\/flags\/([^/]+)$/, getEnvironmentsFlagsOne],
+  ]
+}
+
+const flagWriteRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    store,
+    environments,
+    known,
+    environment,
+    signedIn,
+    need,
+    etag,
+    checkIfMatch,
+    auditInput,
+    write,
+    change,
+    flagIn,
+  } = c
 
   const putEnvironmentsFlagsOne: Handler = async (request, [name, key]) => {
     const user = await signedIn(request)
@@ -1151,12 +1186,6 @@ const flagRoutes = (c: Ctx): RouteDef[] => {
   }
 
   return [
-    ['GET', /^\/capabilities$/, getCapabilities],
-    ['GET', /^\/me$/, getMe],
-    ['GET', /^\/references$/, getReferences],
-    ['GET', /^\/environments$/, getEnvironments],
-    ['GET', /^\/environments\/([^/]+)\/flags$/, getEnvironmentsFlags],
-    ['GET', /^\/environments\/([^/]+)\/flags\/([^/]+)$/, getEnvironmentsFlagsOne],
     ['PUT', /^\/environments\/([^/]+)\/flags\/([^/]+)$/, putEnvironmentsFlagsOne],
     ['DELETE', /^\/environments\/([^/]+)\/flags\/([^/]+)$/, deleteEnvironmentsFlagsOne],
     ['POST', /^\/environments\/([^/]+)\/flags\/([^/]+)\/kill$/, postEnvironmentsFlagsKill],
@@ -1401,21 +1430,9 @@ const clientRoutes = (c: Ctx): RouteDef[] => {
   const getActors: Handler = async (request, _params, url) => {
     const user = await signedIn(request)
     await anyRole(user)
-    const q = url.searchParams
-    if (!q.has('q') && !q.has('ids')) throw invalid('"q" or "ids" is required')
-    const ids = q.has('ids') ? q.get('ids')!.split(',').filter(Boolean).slice(0, 50) : undefined
-    const asked = Math.trunc(Number(q.get('limit') ?? NaN))
-    // With `ids`, the default is one actor for each id.
-    const wanted = Number.isFinite(asked) ? asked : ids ? ids.length : 10
-    const limit = Math.min(Math.max(wanted, 1), 50)
-    const type = q.get('type')
-    const query: ActorQuery = {
-      ...(ids ? { ids } : { q: q.get('q')! }),
-      ...(type ? { type } : {}),
-      limit,
-    }
+    const query = readActorQuery(url.searchParams)
     const found = (await options.audience?.lookupActors?.(query, user)) ?? []
-    return json({ actors: found.slice(0, limit) })
+    return json({ actors: found.slice(0, query.limit) })
   }
 
   const getFlagsCheck: Handler = async (request, [key], url) => {
@@ -1431,17 +1448,9 @@ const clientRoutes = (c: Ctx): RouteDef[] => {
     const actor = { id }
     const result = evaluate(set, key!, { actor }, null, { groups: options.groups })
     const group = flag.gates?.groups?.find(name => options.groups?.[name]?.(actor) === true)
-    const reason =
-      result.gate === null
-        ? 'The flag is not valid'
-        : result.gate === 'group' && group
-          ? `The actor is in the group "${group}"`
-          : result.gate === 'rule' && result.ruleId
-            ? `The rule "${result.ruleId}" matches`
-            : CHECK_REASONS[result.gate]
     return json({
       enabled: result.variation !== null && result.variation !== (flag.offVariation ?? 'off'),
-      reason,
+      reason: checkReason(result, group),
     })
   }
 
@@ -1479,21 +1488,13 @@ const harmfulGuardrail = (results: Awaited<ReturnType<typeof experimentResults>>
 const observePrivacyRoutes = (c: Ctx): RouteDef[] => {
   const {
     options,
-    store,
-    environments,
-    approvals,
-    known,
     signedIn,
     need,
     queryEnvironment,
-    observeQuery,
-    observeConfig,
     bodyEnvironment,
     browserActor,
     privacyStore,
-    cronOnly,
     auditInput,
-    write,
   } = c
 
   const postObserveConsent: Handler = async request => {
@@ -1572,6 +1573,29 @@ const observePrivacyRoutes = (c: Ctx): RouteDef[] => {
     )
     return new Response(null, { status: 204 })
   }
+
+  return [
+    ['POST', /^\/observe\/consent$/, postObserveConsent],
+    ['POST', /^\/observe\/identify$/, postObserveIdentify],
+    ['GET', /^\/observe\/subjects\/([^/]+)$/, getObserveSubjectsOne],
+    ['DELETE', /^\/observe\/subjects\/([^/]+)$/, deleteObserveSubjectsOne],
+  ]
+}
+
+const experimentRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    options,
+    store,
+    environments,
+    approvals,
+    known,
+    queryEnvironment,
+    observeQuery,
+    observeConfig,
+    cronOnly,
+    auditInput,
+    write,
+  } = c
 
   const getObserveExperiments: Handler = async (request, _params, url) => {
     const env = queryEnvironment(url)
@@ -1670,10 +1694,6 @@ const observePrivacyRoutes = (c: Ctx): RouteDef[] => {
   }
 
   return [
-    ['POST', /^\/observe\/consent$/, postObserveConsent],
-    ['POST', /^\/observe\/identify$/, postObserveIdentify],
-    ['GET', /^\/observe\/subjects\/([^/]+)$/, getObserveSubjectsOne],
-    ['DELETE', /^\/observe\/subjects\/([^/]+)$/, deleteObserveSubjectsOne],
     ['GET', /^\/observe\/experiments$/, getObserveExperiments],
     ['PUT', /^\/observe\/experiments\/([^/]+)$/, putObserveExperimentsOne],
     ['GET', /^\/observe\/experiments\/([^/]+)\/results$/, getObserveExperimentsResults],
@@ -1684,12 +1704,8 @@ const observePrivacyRoutes = (c: Ctx): RouteDef[] => {
 const issueRoutes = (c: Ctx): RouteDef[] => {
   const {
     options,
-    signedIn,
-    need,
-    queryEnvironment,
     observeQuery,
     observeConfig,
-    sourceMapStore,
     sourceMapsOf,
     releaseCodes,
     issueStatuses,
@@ -1779,6 +1795,16 @@ const issueRoutes = (c: Ctx): RouteDef[] => {
     return json(issue)
   }
 
+  return [
+    ['GET', /^\/observe\/issues$/, getObserveIssues],
+    ['GET', /^\/observe\/issues\/([^/]+)$/, getObserveIssuesOne],
+    ['PUT', /^\/observe\/issues\/([^/]+)$/, putObserveIssuesOne],
+  ]
+}
+
+const releaseRoutes = (c: Ctx): RouteDef[] => {
+  const { options, signedIn, need, queryEnvironment, observeConfig, sourceMapStore, auditInput } = c
+
   const getObserveReleases: Handler = async (request, _params, url) => {
     const user = await signedIn(request)
     const maps = sourceMapStore()
@@ -1863,9 +1889,6 @@ const issueRoutes = (c: Ctx): RouteDef[] => {
   }
 
   return [
-    ['GET', /^\/observe\/issues$/, getObserveIssues],
-    ['GET', /^\/observe\/issues\/([^/]+)$/, getObserveIssuesOne],
-    ['PUT', /^\/observe\/issues\/([^/]+)$/, putObserveIssuesOne],
     ['GET', /^\/observe\/releases$/, getObserveReleases],
     ['PUT', /^\/observe\/releases\/([^/]+)\/sourcemaps$/, putObserveReleasesSourcemaps],
     ['GET', /^\/observe\/code\/releases$/, getObserveCodeReleases],
@@ -1882,18 +1905,8 @@ interface FiredAlert {
 }
 
 const alertRoutes = (c: Ctx): RouteDef[] => {
-  const {
-    options,
-    environments,
-    feed,
-    need,
-    queryEnvironment,
-    observeQuery,
-    observeConfig,
-    cronOnly,
-    delivery,
-    auditInput,
-  } = c
+  const { options, environments, queryEnvironment, observeConfig, cronOnly, delivery, auditInput } =
+    c
 
   const getObserveAlerts: Handler = async (request, _params, url) => {
     const env = queryEnvironment(url)
@@ -2058,6 +2071,18 @@ const alertRoutes = (c: Ctx): RouteDef[] => {
     return json({ fired })
   }
 
+  return [
+    ['GET', /^\/observe\/alerts$/, getObserveAlerts],
+    ['PUT', /^\/observe\/alerts\/rules\/([^/]+)$/, putObserveAlertsRulesOne],
+    ['PUT', /^\/observe\/alerts\/channels\/([^/]+)$/, putObserveAlertsChannelsOne],
+    ['POST', /^\/observe\/alerts\/test$/, postObserveAlertsTest],
+    ['POST', /^\/observe\/alerts\/check$/, postObserveAlertsCheck],
+  ]
+}
+
+const observeConfigRoutes = (c: Ctx): RouteDef[] => {
+  const { feed, need, queryEnvironment, observeQuery, observeConfig, auditInput } = c
+
   const getObserveEventsRejects: Handler = async (request, _params, url) => {
     const { observe, env } = await observeQuery(request, url)
     return json({ rejects: await observe.rejectCounts(env, readRange(url)) })
@@ -2100,11 +2125,6 @@ const alertRoutes = (c: Ctx): RouteDef[] => {
   }
 
   return [
-    ['GET', /^\/observe\/alerts$/, getObserveAlerts],
-    ['PUT', /^\/observe\/alerts\/rules\/([^/]+)$/, putObserveAlertsRulesOne],
-    ['PUT', /^\/observe\/alerts\/channels\/([^/]+)$/, putObserveAlertsChannelsOne],
-    ['POST', /^\/observe\/alerts\/test$/, postObserveAlertsTest],
-    ['POST', /^\/observe\/alerts\/check$/, postObserveAlertsCheck],
     ['GET', /^\/observe\/events\/rejects$/, getObserveEventsRejects],
     ['GET', /^\/observe\/config$/, getObserveConfig],
     ['GET', /^\/observe\/config\/audit$/, getObserveConfigAudit],
@@ -2340,17 +2360,13 @@ const metricRoutes = (c: Ctx): RouteDef[] => {
   const {
     options,
     store,
-    environments,
     environment,
     signedIn,
     need,
     observeQuery,
-    cronOnly,
     sourceMapsOf,
     releaseCodes,
     metricStore,
-    write,
-    stream,
   } = c
 
   const getObserveAi: Handler = async (request, _params, url) => {
@@ -2423,6 +2439,29 @@ const metricRoutes = (c: Ctx): RouteDef[] => {
     await metrics.record(env, read.samples)
     return new Response(null, { status: 204 })
   }
+
+  return [
+    ['GET', /^\/observe\/ai$/, getObserveAi],
+    ['GET', /^\/observe\/traces\/([^/]+)$/, getObserveTracesOne],
+    ['GET', /^\/observe\/code$/, getObserveCode],
+    ['GET', /^\/observe\/logs$/, getObserveLogs],
+    ['POST', /^\/metrics$/, postMetrics],
+  ]
+}
+
+const guardRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    options,
+    store,
+    environments,
+    environment,
+    signedIn,
+    need,
+    cronOnly,
+    metricStore,
+    write,
+    stream,
+  } = c
 
   const getEnvironmentsGuards: Handler = async (request, [name]) => {
     const user = await signedIn(request)
@@ -2533,11 +2572,6 @@ const metricRoutes = (c: Ctx): RouteDef[] => {
     stream(environment(url.searchParams.get('env') ?? environments[0]!.name))
 
   return [
-    ['GET', /^\/observe\/ai$/, getObserveAi],
-    ['GET', /^\/observe\/traces\/([^/]+)$/, getObserveTracesOne],
-    ['GET', /^\/observe\/code$/, getObserveCode],
-    ['GET', /^\/observe\/logs$/, getObserveLogs],
-    ['POST', /^\/metrics$/, postMetrics],
     ['GET', /^\/environments\/([^/]+)\/guards$/, getEnvironmentsGuards],
     ['PUT', /^\/environments\/([^/]+)\/guards\/([^/]+)$/, putEnvironmentsGuardsOne],
     ['DELETE', /^\/environments\/([^/]+)\/guards\/([^/]+)$/, deleteEnvironmentsGuardsOne],
@@ -2548,13 +2582,18 @@ const metricRoutes = (c: Ctx): RouteDef[] => {
 
 const ROUTE_GROUPS = [
   flagRoutes,
+  flagWriteRoutes,
   auditRoutes,
   clientRoutes,
   observePrivacyRoutes,
+  experimentRoutes,
   issueRoutes,
+  releaseRoutes,
   alertRoutes,
+  observeConfigRoutes,
   eventRoutes,
   metricRoutes,
+  guardRoutes,
 ]
 
 /**
