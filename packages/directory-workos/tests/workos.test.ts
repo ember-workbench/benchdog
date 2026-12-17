@@ -134,6 +134,66 @@ describe('directorySyncWebhook (WorkOS Directory Sync)', () => {
     expect(await store.grantsFor('du_1')).toEqual([])
   })
 
+  it('uses the subject of subjectOf, and a grant has no tenant when the event has none', async () => {
+    const store = new MemoryGrantStore()
+    const handle = directorySyncWebhook({
+      workos: new WorkOS('sk_test'),
+      secret,
+      store,
+      groupRoles: { Finance: 'accountant' },
+      subjectOf: u => `email:${u.email}`,
+    })
+    const body = event('dsync.group.user_added', { user: added.user, group: added.group })
+    await handle(
+      new Request('http://x/w', {
+        method: 'POST',
+        headers: { 'workos-signature': sign(body) },
+        body,
+      }),
+    )
+    expect(await store.grantsFor('email:ana@x.com')).toStrictEqual([
+      { subject: 'email:ana@x.com', role: 'accountant' },
+    ])
+  })
+
+  it('ignores a removal with no role, an event with no user, and an unknown event', async () => {
+    const { store, post } = setup()
+    await post(event('dsync.group.user_added', added))
+    const other = { ...added, group: { id: 'g2', name: 'Other' } }
+    expect((await post(event('dsync.group.user_removed', other))).status).toBe(200)
+    expect(
+      (await post(event('dsync.group.user_removed', { ...added, user: undefined }))).status,
+    ).toBe(200)
+    expect(
+      (await post(event('dsync.group.user_added', { ...added, user: undefined }))).status,
+    ).toBe(200)
+    expect((await post(event('dsync.user.deleted', { organization_id: 'org_1' }))).status).toBe(200)
+    expect((await post(event('dsync.unknown', added))).status).toBe(200)
+    expect(await store.grantsFor('du_1')).toHaveLength(1)
+  })
+
+  it('revokes only the grants of the organization of a deleted user', async () => {
+    const { store, post } = setup()
+    await post(event('dsync.group.user_added', added))
+    await post(event('dsync.group.user_added', { ...added, organization_id: 'org_2' }))
+    await post(event('dsync.user.deleted', { id: 'du_1', organization_id: 'org_1' }))
+    expect(await store.grantsFor('du_1')).toEqual([
+      { subject: 'du_1', role: 'accountant', tenant: 'org_2' },
+    ])
+  })
+
+  it('refuses a request with no signature header (401)', async () => {
+    const { store } = setup()
+    const handle = directorySyncWebhook({
+      workos: new WorkOS('sk_test'),
+      secret,
+      store,
+      groupRoles: {},
+    })
+    const body = event('dsync.group.user_added', added)
+    expect((await handle(new Request('http://x/w', { method: 'POST', body }))).status).toBe(401)
+  })
+
   it('refuses a request with a bad signature (401), and changes nothing', async () => {
     const { store, post } = setup()
     const body = event('dsync.group.user_added', added)
