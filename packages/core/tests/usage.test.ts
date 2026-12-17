@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MemoryStore, MemoryUsageStore, createBenchdog, staleFlags } from '../src/index.js'
-import type { AuditInput } from '../src/index.js'
+import type { AuditInput, Flag } from '../src/index.js'
 
 const who: AuditInput = { actor: { id: 'joe' }, source: 'api' }
 const DAY = 86_400_000
@@ -136,5 +136,45 @@ describe('staleFlags', () => {
       { now, days: 30 },
     )
     expect(result.a).toEqual({ lastEvaluatedAt: null, lastVariation: null, count: 0, stale: false })
+  })
+
+  const reasonOf = (flag: Flag) => {
+    const usage = [
+      {
+        flag: 'a',
+        lastEvaluatedAt: new Date(now - DAY).toISOString(),
+        lastVariation: 'on',
+        count: 1,
+      },
+    ]
+    const old = { a: new Date(now - 90 * DAY).toISOString() }
+    return staleFlags({ flags: { a: flag } }, usage, old, { now, days: 30 }).a!.staleReason
+  }
+
+  it('reports a flag that is off, or has no gate, after N days with no change', () => {
+    expect(reasonOf({ key: 'a', enabled: false, gates: { actors: ['u'] } })).toBe(
+      'The same for everyone for 30 days',
+    )
+    expect(reasonOf({ key: 'a' })).toBe('The same for everyone for 30 days')
+    expect(reasonOf({ key: 'a', gates: { percentageOfActors: 0 } })).toBe(
+      'The same for everyone for 30 days',
+    )
+    expect(reasonOf({ key: 'a', fallthrough: { variation: 'on' } })).toBe(
+      'The same for everyone for 30 days',
+    )
+  })
+
+  it('does not report a flag that targets people, whatever the kind of targeting', () => {
+    const targeted: Flag[] = [
+      { key: 'a', gates: { actors: ['u'] } },
+      { key: 'a', gates: { groups: ['g'] } },
+      { key: 'a', gates: { expression: true } },
+      { key: 'a', gates: { percentageOfActors: 10 } },
+      { key: 'a', gates: { percentageOfTime: 10 } },
+      { key: 'a', rules: [{ id: 'r', expression: true, serve: { variation: 'on' } }] },
+      { key: 'a', fallthrough: { rollout: [{ variation: 'on', weight: 100 }] } },
+      { key: 'a', schedule: [{ at: '2027-01-01T00:00:00Z', set: { enabled: true } }] },
+    ]
+    for (const flag of targeted) expect(reasonOf(flag)).toBeUndefined()
   })
 })

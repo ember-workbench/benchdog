@@ -282,6 +282,15 @@ describe('the code of a stored record', () => {
         { file: 'node_modules/x/y.js', inApp: false },
         { module: 'app.views', inApp: false },
       ])
+    await code
+      .call('readFrames', [
+        JSON.stringify([
+          { file: 'app/a.rb', inApp: true, context: { start: 2, hit: 3, lines: ['a', 'b'], x: 1 } },
+        ]),
+      ])
+      .should.eql([
+        { file: 'app/a.rb', inApp: true, context: { start: 2, hit: 3, lines: ['a', 'b'] } },
+      ])
     await code.call('readFrames', ['not json']).should.eql([])
     await code.call('readFrames', ['{"file":"a.rb"}']).should.eql([])
     await code.call('readFrames', [undefined]).should.eql([])

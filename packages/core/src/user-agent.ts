@@ -27,6 +27,42 @@ function browserOf(userAgent: string): { browser: string; browserVersion: string
   return { browser: '', browserVersion: '' }
 }
 
+const dotted = (text: string | undefined): string => (text ?? '').replace(/_/g, '.')
+
+/** The version of Windows. `NT 10.0` is Windows 11 when the page sent platform version 13 or more. */
+function windowsVersion(nt: string, platformVersion: string): string {
+  if (nt !== '10.0') return nt
+  return platformVersion && Number(platformVersion.split('.')[0]) >= 13 ? '11' : '10'
+}
+
+interface OsRule {
+  pattern: RegExp
+  os: string
+  version: (match: RegExpExecArray, platformVersion: string) => string
+}
+
+const OS_RULES: OsRule[] = [
+  {
+    pattern: /(?:iPhone|iPad|iPod).*? OS (\d+(?:_\d+)*)/,
+    os: 'iOS',
+    version: m => dotted(m[1]),
+  },
+  {
+    pattern: /Mac OS X (\d+(?:[._]\d+)*)/,
+    os: 'macOS',
+    version: (m, platformVersion) =>
+      platformVersion ? platformVersion.split('.')[0]! : dotted(m[1]),
+  },
+  {
+    pattern: /Windows NT (\d+\.\d+)/,
+    os: 'Windows',
+    version: (m, platformVersion) => windowsVersion(m[1]!, platformVersion),
+  },
+  { pattern: /Android (\d+(?:\.\d+)*)/, os: 'Android', version: m => m[1]! },
+  { pattern: /CrOS/, os: 'ChromeOS', version: () => '' },
+  { pattern: /Linux/, os: 'Linux', version: () => '' },
+]
+
 /**
  * The browser and the operating system of a user agent string. Browsers freeze the macOS
  * version in the user agent at 10.15, so a newer macOS shows as 10.15 unless the page sent
@@ -34,29 +70,12 @@ function browserOf(userAgent: string): { browser: string; browserVersion: string
  */
 export function userAgentInfo(userAgent: string, platformVersion = ''): UserAgentInfo {
   const info: UserAgentInfo = { ...browserOf(userAgent), os: '', osVersion: '' }
-  const version = (text: string | undefined) => (text ?? '').replace(/_/g, '.')
-  let m: RegExpExecArray | null
-  if ((m = /(?:iPhone|iPad|iPod).*? OS (\d+(?:_\d+)*)/.exec(userAgent))) {
-    info.os = 'iOS'
-    info.osVersion = version(m[1])
-  } else if ((m = /Mac OS X (\d+(?:[._]\d+)*)/.exec(userAgent))) {
-    info.os = 'macOS'
-    info.osVersion = platformVersion ? platformVersion.split('.')[0]! : version(m[1])
-  } else if ((m = /Windows NT (\d+\.\d+)/.exec(userAgent))) {
-    info.os = 'Windows'
-    info.osVersion =
-      m[1] === '10.0'
-        ? platformVersion && Number(platformVersion.split('.')[0]) >= 13
-          ? '11'
-          : '10'
-        : m[1]!
-  } else if ((m = /Android (\d+(?:\.\d+)*)/.exec(userAgent))) {
-    info.os = 'Android'
-    info.osVersion = m[1]!
-  } else if (/CrOS/.test(userAgent)) {
-    info.os = 'ChromeOS'
-  } else if (/Linux/.test(userAgent)) {
-    info.os = 'Linux'
+  for (const rule of OS_RULES) {
+    const match = rule.pattern.exec(userAgent)
+    if (!match) continue
+    info.os = rule.os
+    info.osVersion = rule.version(match, platformVersion)
+    break
   }
   return info
 }

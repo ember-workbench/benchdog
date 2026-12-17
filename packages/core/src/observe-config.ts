@@ -185,7 +185,62 @@ const EMPTY: ObserveConfig = {
 const sameRelease = (a: ReleaseCodeRecord, b: ReleaseCodeRecord) =>
   a.release === b.release && a.service === b.service
 
+type ChangeKind = ObserveConfigChange['kind']
+type ChangeOf<K extends ChangeKind> = Extract<ObserveConfigChange, { kind: K }>
+
+/** How one kind of change shows in the audit log: its action, and what it replaces and sets. */
+interface ChangeAudit<C> {
+  action: ObserveAuditEntry['action']
+  before: (config: ObserveConfig, change: C) => unknown
+  after: (change: C) => unknown
+}
+
+const subjectAfter = (change: { subject: string }) => ({ subject: change.subject })
+
+const CHANGE_AUDIT: { [K in ChangeKind]: ChangeAudit<ChangeOf<K>> } = {
+  rules: { action: 'observe.rules', before: c => c.rules, after: ch => ch.rules },
+  events: { action: 'observe.events', before: c => c.events, after: ch => ch.events },
+  experiment: {
+    action: 'observe.experiment',
+    before: (c, ch) => c.experiments.find(e => e.key === ch.experiment.key) ?? null,
+    after: ch => ch.experiment,
+  },
+  issue: {
+    action: 'observe.issue',
+    before: (c, ch) => c.issues.find(i => i.fingerprint === ch.issue.fingerprint) ?? null,
+    after: ch => ch.issue,
+  },
+  sourceMap: {
+    action: 'observe.sourcemap',
+    before: () => null,
+    after: ch => ({ release: ch.release, file: ch.file }),
+  },
+  release: {
+    action: 'observe.release',
+    before: (c, ch) => c.releases.find(r => sameRelease(r, ch.release)) ?? null,
+    after: ch => ch.release,
+  },
+  alertRule: {
+    action: 'observe.alert.rule',
+    before: (c, ch) => c.alerts.rules.find(r => r.id === ch.rule.id) ?? null,
+    after: ch => ch.rule,
+  },
+  alertChannel: {
+    action: 'observe.alert.channel',
+    before: (c, ch) => publicChannel(c.alerts.channels.find(x => x.id === ch.channel.id)),
+    after: ch => publicChannel(ch.channel),
+  },
+  alertState: {
+    action: 'observe.alert.fired',
+    before: (c, ch) => c.alerts.active[ch.rule] ?? [],
+    after: ch => ({ rule: ch.rule, active: ch.active, fired: ch.fired }),
+  },
+  subjectDeleted: { action: 'observe.subject.delete', before: () => null, after: subjectAfter },
+  subjectExported: { action: 'observe.subject.export', before: () => null, after: subjectAfter },
+}
+
 /** The audit entry for a change. A store calls this inside its write. */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export function observeAuditEntry(
   environment: string,
   config: ObserveConfig,
@@ -194,62 +249,14 @@ export function observeAuditEntry(
   seq: number,
   now = Date.now(),
 ): ObserveAuditEntry {
-  const before =
-    change.kind === 'rules'
-      ? config.rules
-      : change.kind === 'events'
-        ? config.events
-        : change.kind === 'experiment'
-          ? (config.experiments.find(e => e.key === change.experiment.key) ?? null)
-          : change.kind === 'issue'
-            ? (config.issues.find(i => i.fingerprint === change.issue.fingerprint) ?? null)
-            : change.kind === 'alertRule'
-              ? (config.alerts.rules.find(r => r.id === change.rule.id) ?? null)
-              : change.kind === 'alertChannel'
-                ? publicChannel(config.alerts.channels.find(c => c.id === change.channel.id))
-                : change.kind === 'alertState'
-                  ? (config.alerts.active[change.rule] ?? [])
-                  : change.kind === 'release'
-                    ? (config.releases.find(r => sameRelease(r, change.release)) ?? null)
-                    : null
-  const after =
-    change.kind === 'rules'
-      ? change.rules
-      : change.kind === 'events'
-        ? change.events
-        : change.kind === 'experiment'
-          ? change.experiment
-          : change.kind === 'issue'
-            ? change.issue
-            : change.kind === 'sourceMap'
-              ? { release: change.release, file: change.file }
-              : change.kind === 'alertRule'
-                ? change.rule
-                : change.kind === 'alertChannel'
-                  ? publicChannel(change.channel)
-                  : change.kind === 'alertState'
-                    ? { rule: change.rule, active: change.active, fired: change.fired }
-                    : change.kind === 'release'
-                      ? change.release
-                      : { subject: change.subject }
-  const actions = {
-    rules: 'observe.rules',
-    events: 'observe.events',
-    experiment: 'observe.experiment',
-    issue: 'observe.issue',
-    sourceMap: 'observe.sourcemap',
-    release: 'observe.release',
-    alertRule: 'observe.alert.rule',
-    alertChannel: 'observe.alert.channel',
-    alertState: 'observe.alert.fired',
-    subjectDeleted: 'observe.subject.delete',
-    subjectExported: 'observe.subject.export',
-  } as const
+  const handler = CHANGE_AUDIT[change.kind] as ChangeAudit<ObserveConfigChange>
+  const before = handler.before(config, change)
+  const after = handler.after(change)
   return {
     seq,
     at: new Date(now).toISOString(),
     environment,
-    action: actions[change.kind],
+    action: handler.action,
     actor: { ...audit.actor },
     source: audit.source,
     ...(audit.reason === undefined ? {} : { reason: audit.reason }),
@@ -277,6 +284,11 @@ export function applyObserveChange(
     const others = config.releases.filter(r => !sameRelease(r, change.release))
     return { ...config, releases: [...others, change.release] }
   }
+  return applyAlertChange(config, change)
+}
+
+/** The config after a change of an alert rule, a channel or a state. */
+function applyAlertChange(config: ObserveConfig, change: ObserveConfigChange): ObserveConfig {
   const { alerts } = config
   if (change.kind === 'alertRule') {
     const others = alerts.rules.filter(r => r.id !== change.rule.id)
@@ -374,40 +386,65 @@ export class MemoryObserveConfigStore implements ObserveConfigStore {
 
 const SYNTAX = '\\.*+?()[]{}|/^$'
 
-/**
- * Checks that a custom redaction pattern is in the portable subset of OBSERVE.md section 4.4.
- * It gives one message for each problem, or `[]`. The dashboard form and the API use it.
- */
-export function checkPattern(pattern: string): string[] {
+const ANCHORS = 'Do not use the anchors ^ and $.'
+const PLAIN_ERRORS: Record<string, string> = {
+  '.': 'Do not use ".". Use a class such as [^\\n].',
+  '^': ANCHORS,
+  $: ANCHORS,
+}
+
+/** The problem of the escape `\\<next>`, or `undefined` when the subset allows it. */
+function escapeError(next: string, inClass: boolean): string | undefined {
+  if (next !== '' && SYNTAX.includes(next)) return undefined
+  if (inClass && next !== '' && 'nrt-'.includes(next)) return undefined
+  if (next !== '' && 'dwsbDWSB'.includes(next)) {
+    return `Do not use \\${next}. Use an explicit class such as [0-9].`
+  }
+  if (next === '-') return 'Use \\- only in a class.'
+  return `Do not use the escape \\${next}.`
+}
+
+/** The problem of a character outside a class, or `undefined`. */
+function plainError(pattern: string, i: number): string | undefined {
+  const c = pattern[i]!
+  const known = PLAIN_ERRORS[c]
+  if (known !== undefined) return known
+  if (c === '(' && pattern[i + 1] === '?' && pattern[i + 2] !== ':') {
+    return 'Use only the groups (...) and (?:...).'
+  }
+  return undefined
+}
+
+/** The problems of the characters of a pattern, with no repeats. */
+function syntaxErrors(pattern: string): Set<string> {
   const errors = new Set<string>()
+  const add = (message: string | undefined) => {
+    if (message !== undefined) errors.add(message)
+  }
   let inClass = false
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i]!
     if (c === '\\') {
-      const next = pattern[i + 1] ?? ''
+      add(escapeError(pattern[i + 1] ?? '', inClass))
       i += 1
-      if (SYNTAX.includes(next) && next !== '') continue
-      if (inClass && 'nrt-'.includes(next) && next !== '') continue
-      if ('dwsbDWSB'.includes(next) && next !== '') {
-        errors.add(`Do not use \\${next}. Use an explicit class such as [0-9].`)
-      } else if (next === '-') {
-        errors.add('Use \\- only in a class.')
-      } else {
-        errors.add(`Do not use the escape \\${next}.`)
-      }
     } else if (inClass) {
       if (c === ']') inClass = false
     } else if (c === '[') {
       inClass = true
       if (pattern[i + 1] === '^') i += 1
-    } else if (c === '.') {
-      errors.add('Do not use ".". Use a class such as [^\\n].')
-    } else if (c === '^' || c === '$') {
-      errors.add('Do not use the anchors ^ and $.')
-    } else if (c === '(' && pattern[i + 1] === '?' && pattern[i + 2] !== ':') {
-      errors.add('Use only the groups (...) and (?:...).')
+    } else {
+      add(plainError(pattern, i))
     }
   }
+  return errors
+}
+
+/**
+ * Checks that a custom redaction pattern is in the portable subset of OBSERVE.md section 4.4.
+ * It gives one message for each problem, or `[]`. The dashboard form and the API use it.
+ */
+export function checkPattern(pattern: string): string[] {
+  const errors = syntaxErrors(pattern)
   if (errors.size > 0) return [...errors]
   let re: RegExp
   try {

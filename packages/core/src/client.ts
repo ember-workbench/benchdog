@@ -72,6 +72,51 @@ export interface Benchdog<D extends FlagDeclarations> {
   close(): void
 }
 
+/** In Node, a timer must not keep the process alive. Browsers return a number, so they skip it. */
+function unrefTimer(timer: unknown): void {
+  if (timer && typeof timer === 'object' && 'unref' in timer && typeof timer.unref === 'function') {
+    timer.unref()
+  }
+}
+
+interface UsageRecorder {
+  record(key: string, variation: string | null): void
+  flush(): Promise<void>
+  timer: ReturnType<typeof setInterval> | undefined
+}
+
+/** The usage counts of the evaluations, and the timer that writes them to the usage store. */
+function createUsageRecorder(options: BenchdogOptions<FlagDeclarations>): UsageRecorder {
+  const { environment, clock } = options
+  const counts = new Map<string, UsageEntry>()
+  const record = (key: string, variation: string | null) => {
+    const now = new Date((clock ?? Date.now)()).toISOString()
+    counts.set(
+      key,
+      mergeUsage(counts.get(key), {
+        flag: key,
+        lastEvaluatedAt: now,
+        lastVariation: variation,
+        count: 1,
+      }),
+    )
+  }
+  const flush = async () => {
+    if (!options.usage || counts.size === 0) return
+    const entries = [...counts.values()]
+    counts.clear()
+    await options.usage.store.record(environment, entries)
+  }
+  const timer = options.usage
+    ? setInterval(
+        () => void flush().catch(() => undefined),
+        options.usage.flushIntervalMs ?? 60_000,
+      )
+    : undefined
+  unrefTimer(timer)
+  return { record, flush, timer }
+}
+
 /**
  * Creates a client for one environment:
  *
@@ -105,53 +150,11 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
     options.pollIntervalMs === undefined
       ? undefined
       : setInterval(() => void refresh(), options.pollIntervalMs)
-  // In Node, a poll timer must not keep the process alive. Browsers return a number.
-  const handle: unknown = timer
-  if (
-    handle &&
-    typeof handle === 'object' &&
-    'unref' in handle &&
-    typeof handle.unref === 'function'
-  ) {
-    handle.unref()
-  }
+  unrefTimer(timer)
 
   const evaluateOptions = { groups, ...(clock ? { clock } : {}), ...(random ? { random } : {}) }
 
-  const counts = new Map<string, UsageEntry>()
-  const record = (key: string, variation: string | null) => {
-    const now = new Date((clock ?? Date.now)()).toISOString()
-    counts.set(
-      key,
-      mergeUsage(counts.get(key), {
-        flag: key,
-        lastEvaluatedAt: now,
-        lastVariation: variation,
-        count: 1,
-      }),
-    )
-  }
-  const flushUsage = async () => {
-    if (!options.usage || counts.size === 0) return
-    const entries = [...counts.values()]
-    counts.clear()
-    await options.usage.store.record(environment, entries)
-  }
-  const flushTimer = options.usage
-    ? setInterval(
-        () => void flushUsage().catch(() => undefined),
-        options.usage.flushIntervalMs ?? 60_000,
-      )
-    : undefined
-  const flushHandle: unknown = flushTimer
-  if (
-    flushHandle &&
-    typeof flushHandle === 'object' &&
-    'unref' in flushHandle &&
-    typeof flushHandle.unref === 'function'
-  ) {
-    flushHandle.unref()
-  }
+  const usage = createUsageRecorder(options)
 
   const details = <K extends keyof D & string>(
     key: K,
@@ -169,7 +172,7 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
         expectedType: flags?.[key]?.type,
       },
     )
-    if (options.usage && result.reason !== 'ERROR') record(key, result.variation)
+    if (options.usage && result.reason !== 'ERROR') usage.record(key, result.variation)
     options.onEvaluation?.(key, result.variation, actor)
     return result
   }
@@ -194,11 +197,11 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    flushUsage,
+    flushUsage: usage.flush,
     close() {
       unsubscribe?.()
       if (timer) clearInterval(timer)
-      if (flushTimer) clearInterval(flushTimer)
+      if (usage.timer) clearInterval(usage.timer)
     },
   }
 }

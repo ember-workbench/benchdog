@@ -215,15 +215,19 @@ function matches(selector: string, element: ReplayElement): boolean {
   })
 }
 
-/** Must replay mask the text and value of the last element of `path`? */
-export function replayMasked(unmask: string[], path: ReplayElement[]): boolean {
-  const element = path.at(-1)
-  if (!element) return true
+/** Does replay always mask this element: a password input, or a card field? */
+function alwaysMasked(element: ReplayElement): boolean {
   const { attrs } = element
   if (asciiLower(element.tag) === 'input' && asciiLower(attrs.type ?? '') === 'password') {
     return true
   }
-  if ((attrs.autocomplete ?? '').startsWith('cc-')) return true
+  return (attrs.autocomplete ?? '').startsWith('cc-')
+}
+
+/** Must replay mask the text and value of the last element of `path`? */
+export function replayMasked(unmask: string[], path: ReplayElement[]): boolean {
+  const element = path.at(-1)
+  if (!element || alwaysMasked(element)) return true
   for (const e of [...path].reverse()) {
     if (Object.hasOwn(e.attrs, 'data-benchdog-mask')) return true
     if (Object.hasOwn(e.attrs, 'data-benchdog-unmask') || unmask.some(s => matches(s, e))) {
