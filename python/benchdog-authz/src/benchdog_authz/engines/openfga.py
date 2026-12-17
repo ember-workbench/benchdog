@@ -184,17 +184,14 @@ def _rule_condition(i: int, rule: Rule) -> dict[str, Any]:
     }
 
 
-_THIS: Final[dict[str, Any]] = {"this": {}}
-
-
-def _inherited(relation: str) -> dict[str, Any]:
+def _inherited(relation: str, this: dict[str, Any]) -> dict[str, Any]:
     from_parent = {
         "tupleToUserset": {
             "tupleset": {"relation": "parent"},
             "computedUserset": {"relation": relation},
         }
     }
-    return {"union": {"child": [_THIS, from_parent]}}
+    return {"union": {"child": [this, from_parent]}}
 
 
 def _either(a: str, b: str) -> dict[str, Any]:
@@ -208,9 +205,9 @@ def _either(a: str, b: str) -> dict[str, Any]:
     }
 
 
-def _permission_type() -> dict[str, Any]:
+def _permission_type(this: dict[str, Any]) -> dict[str, Any]:
     relations: dict[str, Any] = {
-        r: _THIS if r == "parent" else _inherited(r) for r in _PERMISSION_RELATIONS
+        r: this if r == "parent" else _inherited(r, this) for r in _PERMISSION_RELATIONS
     }
     # A check gives the resource, so it uses all the rules.
     relations["check_granted"] = _either("granted", "granted_r")
@@ -240,20 +237,20 @@ def _permission_type() -> dict[str, Any]:
     }
 
 
-def _role_type() -> dict[str, Any]:
+def _role_type(this: dict[str, Any]) -> dict[str, Any]:
     return {
         "type": "role",
-        "relations": {"assignee": _THIS},
+        "relations": {"assignee": this},
         "metadata": {
             "relations": {"assignee": {"directly_related_user_types": [{"type": "user"}]}}
         },
     }
 
 
-def _rule_type(active: list[dict[str, Any]]) -> dict[str, Any]:
+def _rule_type(active: list[dict[str, Any]], this: dict[str, Any]) -> dict[str, Any]:
     return {
         "type": "rule",
-        "relations": {"active": _THIS, "linked": _THIS},
+        "relations": {"active": this, "linked": this},
         "metadata": {
             "relations": {
                 "active": {"directly_related_user_types": active},
@@ -285,13 +282,15 @@ def open_fga_model(policy: Policy) -> OpenFgaModel:
         conditions[name] = _rule_condition(i, rule)
         active.append({"type": "user", "wildcard": {}, "condition": name})
         tuples.extend(_rule_tuples(i, rule))
+    # One `this` for each model, shared by its types.
+    this: dict[str, Any] = {"this": {}}
     model: dict[str, Any] = {
         "schema_version": "1.1",
         "type_definitions": [
             {"type": "user"},
-            _role_type(),
-            _rule_type(active),
-            _permission_type(),
+            _role_type(this),
+            _rule_type(active, this),
+            _permission_type(this),
         ],
         "conditions": conditions,
     }
