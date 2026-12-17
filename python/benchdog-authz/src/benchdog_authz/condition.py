@@ -43,6 +43,43 @@ def _value(x: Operand, scope: Scope) -> Any:
     return _read(scope, x["ref"]) if is_ref(x) else x
 
 
+def _list_equal(a: Any, b: Any) -> bool:
+    return (
+        isinstance(a, list)
+        and isinstance(b, list)
+        and len(a) == len(b)
+        and all(json_equal(x, y) for x, y in zip(a, b, strict=True))
+    )
+
+
+def _dict_equal(a: Any, b: Any) -> bool:
+    return (
+        isinstance(a, dict)
+        and isinstance(b, dict)
+        and sorted(a) == sorted(b)
+        and all(json_equal(a[k], b[k]) for k in a)
+    )
+
+
+def _scalar_equal(a: Any, b: Any) -> bool:
+    for kind in (_is_bool, is_number, _is_none, _is_str):
+        if kind(a) or kind(b):
+            return kind(a) and kind(b) and a == b
+    return False
+
+
+def _is_bool(x: object) -> bool:
+    return isinstance(x, bool)
+
+
+def _is_none(x: object) -> bool:
+    return x is None
+
+
+def _is_str(x: object) -> bool:
+    return isinstance(x, str)
+
+
 def json_equal(a: Any, b: Any) -> bool:
     """JSON equality (SPEC 11.3.1).
 
@@ -50,26 +87,18 @@ def json_equal(a: Any, b: Any) -> bool:
     to a number. Python says ``True == 1``, so this function checks the types first.
     """
     if isinstance(a, list) or isinstance(b, list):
-        return (
-            isinstance(a, list)
-            and isinstance(b, list)
-            and len(a) == len(b)
-            and all(json_equal(x, y) for x, y in zip(a, b, strict=True))
-        )
+        return _list_equal(a, b)
     if isinstance(a, dict) or isinstance(b, dict):
-        return (
-            isinstance(a, dict)
-            and isinstance(b, dict)
-            and sorted(a) == sorted(b)
-            and all(json_equal(a[k], b[k]) for k in a)
-        )
-    if isinstance(a, bool) or isinstance(b, bool):
-        return isinstance(a, bool) and isinstance(b, bool) and a == b
-    if is_number(a) or is_number(b):
-        return is_number(a) and is_number(b) and a == b
-    if a is None or b is None:
-        return a is None and b is None
-    return isinstance(a, str) and isinstance(b, str) and a == b
+        return _dict_equal(a, b)
+    return _scalar_equal(a, b)
+
+
+_ORDER: Final = {
+    "lt": lambda a, b: a < b,
+    "lte": lambda a, b: a <= b,
+    "gt": lambda a, b: a > b,
+    "gte": lambda a, b: a >= b,
+}
 
 
 def _compare(op: str, a: Any, b: Any) -> bool:
@@ -81,15 +110,9 @@ def _compare(op: str, a: Any, b: Any) -> bool:
         return isinstance(b, list) and any(json_equal(a, x) for x in b)
     if not is_number(a) or not is_number(b):
         return False
-    if op == "lt":
-        return bool(a < b)
-    if op == "lte":
-        return bool(a <= b)
-    if op == "gt":
-        return bool(a > b)
-    if op == "gte":
-        return bool(a >= b)
-    raise ValueError(f'Authz: "{op}" is not a condition of SPEC 11.3.')
+    if op not in _ORDER:
+        raise ValueError(f'Authz: "{op}" is not a condition of SPEC 11.3.')
+    return bool(_ORDER[op](a, b))
 
 
 def op_of(c: dict[str, Any]) -> str:
