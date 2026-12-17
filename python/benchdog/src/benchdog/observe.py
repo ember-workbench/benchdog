@@ -69,24 +69,31 @@ def _enum_ok(schema: dict[str, Any], value: Any) -> bool:
     return "enum" not in schema or any(_json_equal(item, value) for item in schema["enum"])
 
 
-def _children(
-    schema: dict[str, Any], value: Any, path: str, errors: _Errors
-) -> Iterator[tuple[dict[str, Any], Any, str]]:
+_Child = tuple[dict[str, Any], Any, str]
+
+
+def _object_children(
+    schema: dict[str, Any], value: dict[str, Any], path: str, errors: _Errors
+) -> Iterator[_Child]:
+    for key in schema.get("required", []):
+        if key not in value:
+            errors.append({"path": _pointer(path, key), "code": "REQUIRED"})
+    properties = schema.get("properties", {})
+    for key, v in value.items():
+        if key in properties:
+            yield properties[key], v, _pointer(path, key)
+        elif schema.get("additionalProperties") is False:
+            errors.append({"path": _pointer(path, key), "code": "ADDITIONAL"})
+
+
+def _children(schema: dict[str, Any], value: Any, path: str, errors: _Errors) -> Iterator[_Child]:
     """The schema, the value and the path of each part of ``value`` that is checked next.
 
     It adds the errors of an object (``REQUIRED``, ``ADDITIONAL``) as it goes. It does not
     call ``_check_value``: a level of the value costs one stack frame.
     """
     if isinstance(value, dict):
-        for key in schema.get("required", []):
-            if key not in value:
-                errors.append({"path": _pointer(path, key), "code": "REQUIRED"})
-        properties = schema.get("properties", {})
-        for key, v in value.items():
-            if key in properties:
-                yield properties[key], v, _pointer(path, key)
-            elif schema.get("additionalProperties") is False:
-                errors.append({"path": _pointer(path, key), "code": "ADDITIONAL"})
+        yield from _object_children(schema, value, path, errors)
     if isinstance(value, list) and "items" in schema:
         for i, v in enumerate(value):
             yield schema["items"], v, _pointer(path, i)
