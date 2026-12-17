@@ -1,4 +1,5 @@
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -144,3 +145,32 @@ def test_redact_raises_for_a_key_that_is_not_a_string_when_no_key_rule_is_there(
 ) -> None:
     with pytest.raises(TypeError, match="expected string or bytes-like object"):
         observe.redact({key: "x"}, rules)
+
+
+def _stack_depth() -> int:
+    frame: Any = sys._getframe()
+    depth = 0
+    while frame is not None:
+        depth += 1
+        frame = frame.f_back
+    return depth
+
+
+def test_validate_event_costs_one_stack_frame_for_each_level_of_objects() -> None:
+    levels = 300
+    schema: dict[str, Any] = {"type": "string"}
+    properties: Any = "x"
+    for _ in range(levels):
+        schema = {"type": "object", "properties": {"a": schema}}
+        properties = {"a": properties}
+    file = {"events": {"deep": schema}}
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(_stack_depth() + levels + 30)
+    try:
+        assert observe.validate_event(file, "deep", properties) == {"valid": True}
+        assert observe.validate_event(file, "deep", {"a": 1}) == {
+            "valid": False,
+            "errors": [{"path": "/a", "code": "TYPE"}],
+        }
+    finally:
+        sys.setrecursionlimit(limit)
