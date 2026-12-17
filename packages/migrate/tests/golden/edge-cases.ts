@@ -16,6 +16,7 @@ import { sameTableStatements } from '../../src/compiler/statements.js'
 import { crossStoreStatements } from '../../src/compiler/statements-cross.js'
 import { twoTableStatements } from '../../src/compiler/statements-two.js'
 import { compilePlan } from '../../src/compiler/index.js'
+import { splitSql } from '../../src/explain.js'
 import { exprColumns, parseExpr, renderExpr } from '../../src/expr.js'
 import { gateOpen, transition } from '../../src/phases.js'
 import { validatePlan, verifyPolicy } from '../../src/plan.js'
@@ -253,3 +254,114 @@ for (const [name, call] of [
     return call(plan, expressions)
   })
 }
+
+// A key that is not a string must not find an entry of a table.
+const ONE = { t: 'num', v: '1' }
+const CALLS: [string, unknown, string][] = [
+  ['length-array', ['length'], 'mysql'],
+  ['split_part-array', ['split_part'], 'mysql'],
+  ['right-array', ['right'], 'sqlite'],
+]
+for (const [label, fn, dialect] of CALLS) {
+  add(`call:${label}`, () =>
+    renderExpr(as({ t: 'call', fn, args: [ONE] }), as({ dialect, columns: [] })),
+  )
+}
+add('call:dialect-array-mysql', () =>
+  renderExpr(as({ t: 'call', fn: 'length', args: [ONE] }), as({ dialect: ['mysql'], columns: [] })),
+)
+add('call:dialect-array-sqlite', () =>
+  renderExpr(as({ t: 'call', fn: 'ceil', args: [ONE] }), as({ dialect: ['sqlite'], columns: [] })),
+)
+for (const [index, migrator] of [
+  ['rails'],
+  new String('rails'),
+  ['django'],
+  ['alembic'],
+].entries()) {
+  add(`migrator-boxed:${index}`, () => {
+    const { plan, expressions } = load('sql_normalize_email')
+    const manifest = buildManifest(as(plan), expressions, {}, as({}))
+    return cleanupChecklist({ ...manifest, migrator: as(migrator) })
+  })
+}
+
+// A sparse list.
+const OPTIONS = { dialect: 'postgres', columns: ['a'] } as const
+const SPARSE: unknown[] = []
+SPARSE[1] = ONE
+add('sparse:in', () => renderExpr(as({ t: 'in', e: ONE, list: SPARSE }), OPTIONS))
+add('sparse:call', () => renderExpr(as({ t: 'call', fn: 'lower', args: SPARSE }), OPTIONS))
+add('sparse:left', () =>
+  renderExpr(as({ t: 'call', fn: 'left', args: SPARSE }), { dialect: 'sqlite', columns: [] }),
+)
+add('sparse:case', () => renderExpr(as({ t: 'case', whens: new Array(1), else: null }), OPTIONS))
+const WHENS: unknown[] = [{ when: ONE, then: ONE }]
+WHENS.length = 2
+add('sparse:case-pair', () => renderExpr(as({ t: 'case', whens: WHENS, else: ONE }), OPTIONS))
+add('sparse:columns', () => exprColumns(as({ t: 'in', e: ONE, list: SPARSE })))
+
+// A function in the place of a node is a value, not a task.
+add('function:render', () => renderExpr(as({ t: 'un', op: 'NOT', e: () => [ONE] }), OPTIONS))
+add('function:columns', () =>
+  exprColumns(as({ t: 'un', op: 'NOT', e: () => [{ t: 'col', name: 'x' }] })),
+)
+add('function:render-list', () =>
+  renderExpr(as({ t: 'call', fn: 'lower', args: [() => [ONE]] }), OPTIONS),
+)
+
+// A value that holds itself stops with a RangeError.
+add('cycle:render', () => {
+  const node: Json = { t: 'un', op: 'NOT' }
+  node.e = node
+  return renderExpr(as(node), OPTIONS)
+})
+add('cycle:render-bin', () => {
+  const node: Json = { t: 'bin', op: '+' }
+  node.l = node
+  node.r = node
+  return renderExpr(as(node), OPTIONS)
+})
+add('cycle:columns', () => {
+  const node: Json = { t: 'un', op: 'NOT' }
+  node.e = node
+  return exprColumns(as(node))
+})
+add('cycle:compare-array', () => {
+  const a: unknown[] = []
+  a[0] = a
+  const b: unknown[] = []
+  b[0] = b
+  return compareValues(a, b)
+})
+add('cycle:compare-object', () => {
+  const a: Json = {}
+  a.a = a
+  const b: Json = {}
+  b.a = b
+  return compareValues(a, b)
+})
+for (const depth of [2150]) {
+  add(`compare:array:${depth}`, () =>
+    compareValues(
+      NEST(depth, v => [v]),
+      NEST(depth, v => [v]),
+    ),
+  )
+  add(`compare:object:${depth}`, () =>
+    compareValues(
+      NEST(depth, v => ({ a: v })),
+      NEST(depth, v => ({ a: v })),
+    ),
+  )
+}
+
+// The text of an error names the same value as before.
+add('splitSql:array', () => splitSql(as([1, 2])))
+add('validatePlan:order-of-reads', () => {
+  const { plan } = load('sql_normalize_email')
+  set(plan, ['backfill'], { batch: 1n })
+  set(plan, ['source', 'store'], 'nope')
+  set(plan, ['sync'], { mode: 'trigger' })
+  return validatePlan(as(plan))
+})
