@@ -16,14 +16,17 @@ const orNull = (parent: string, key: string) => {
   return `(has(${parent}.${key}) ? ${parent}.${key} : null)`
 }
 
+/** The CEL of `id` for a root. */
+const idCel = (root: 'principal' | 'resource') =>
+  root === 'principal' ? 'P.id' : '(R.attr.bd_has_id == true ? R.id : null)'
+
 /** A reference to `principal` or `resource`, or undefined when the path is not one. */
 function entityRef(root: 'principal' | 'resource', rest: string[], key: string) {
   const attr = root === 'principal' ? 'P.attr' : 'R.attr'
-  if (rest.length === 1 && key === 'id')
-    return root === 'principal' ? 'P.id' : '(R.attr.bd_has_id == true ? R.id : null)'
-  if (rest.length === 1 && key === 'tenant') return orNull(attr, 'bd_tenant')
   if (rest.length === 2 && rest[0] === 'attributes') return orNull(attr, key)
-  return undefined
+  if (rest.length !== 1) return undefined
+  if (key === 'id') return idCel(root)
+  return key === 'tenant' ? orNull(attr, 'bd_tenant') : undefined
 }
 
 /** A reference of SPEC 11.3 as CEL. A missing value is null (SPEC 11.3). */
