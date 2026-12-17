@@ -30,6 +30,31 @@ const fail = (message: string): never => {
   process.exit(2)
 }
 
+/** The `--path` flags as paths under the root. Stops with a message for a bad path. */
+function searchPaths(root: string, flags: string[] | undefined): string[] {
+  return (flags ?? ['.']).map(path => {
+    const rel = relative(root, resolve(root, path))
+    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+      fail(`--path ${path} is not under ${root}`)
+    if (!statSync(resolve(root, path), { throwIfNoEntry: false })?.isDirectory())
+      fail(`--path ${path} is not a directory`)
+    return rel || '.'
+  })
+}
+
+/** Prints the references of each key as text. */
+function printReferences(keys: string[], found: Awaited<ReturnType<typeof findReferences>>) {
+  for (const key of keys) {
+    const list = found[key]!
+    if (list.length === 0) {
+      process.stdout.write(`${key}  not used in code\n`)
+      continue
+    }
+    process.stdout.write(`${key}  ${list.length} reference${list.length === 1 ? '' : 's'}\n`)
+    for (const r of list) process.stdout.write(`    ${r.file}:${r.line}  ${r.text}\n`)
+  }
+}
+
 async function refs(argv: string[]) {
   const { values } = parseArgs({
     args: argv,
@@ -43,31 +68,14 @@ async function refs(argv: string[]) {
   })
   if (!values.flags) fail('refs needs --flags <flagset.json>')
   const root = resolve(values.dir!)
-  const paths = (values.path ?? ['.']).map(path => {
-    const rel = relative(root, resolve(root, path))
-    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
-      fail(`--path ${path} is not under ${root}`)
-    if (!statSync(resolve(root, path), { throwIfNoEntry: false })?.isDirectory())
-      fail(`--path ${path} is not a directory`)
-    return rel || '.'
-  })
+  const paths = searchPaths(root, values.path)
   const keys = await flagKeys(values.flags!)
   const found = await findReferences(root, keys, paths)
   const unused = keys.filter(key => found[key]!.length === 0).length
   if (values.json) {
     const report = { root, generatedAt: new Date().toISOString(), references: found }
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
-  } else {
-    for (const key of keys) {
-      const list = found[key]!
-      if (list.length === 0) {
-        process.stdout.write(`${key}  not used in code\n`)
-      } else {
-        process.stdout.write(`${key}  ${list.length} reference${list.length === 1 ? '' : 's'}\n`)
-        for (const r of list) process.stdout.write(`    ${r.file}:${r.line}  ${r.text}\n`)
-      }
-    }
-  }
+  } else printReferences(keys, found)
   if (values.check && unused > 0) process.exit(1)
 }
 
@@ -302,9 +310,9 @@ async function sourcemaps(argv: string[]) {
       environment: values.env!,
       release: values.release!,
       dir: values.dir!,
-      ...(values.prefix ? { prefix: values.prefix } : {}),
-      ...(values.token ? { token: values.token } : {}),
-      ...(values.reason ? { reason: values.reason } : {}),
+      ...optional('prefix', values.prefix),
+      ...optional('token', values.token),
+      ...optional('reason', values.reason),
     })
     process.stdout.write(`Uploaded ${files.length} source maps for ${values.release}.\n`)
   } catch (e) {
@@ -426,12 +434,7 @@ async function migrateLintOf(values: MigratePlanFlags, dir: string) {
   return result
 }
 
-function migrateCompileOf(
-  sub: string,
-  values: MigratePlanFlags,
-  dir: string,
-  plan: string | undefined,
-) {
+function migrateCompileOf({ sub, values, dir, plan }: PlanRun) {
   if (!plan) fail(`migrate ${sub} needs a plan file`)
   return migrateCompile({
     dir,
@@ -463,16 +466,18 @@ const MIGRATE_PLAN_OPTIONS = {
   head: { type: 'string' },
 } as const
 
-type PlanCommand = (
-  sub: string,
-  values: MigratePlanFlags,
-  dir: string,
-  plan: string | undefined,
-) => Promise<{ code: number; output: string }>
+interface PlanRun {
+  sub: string
+  values: MigratePlanFlags
+  dir: string
+  plan: string | undefined
+}
+
+type PlanCommand = (run: PlanRun) => Promise<{ code: number; output: string }>
 
 const MIGRATE_PLAN_RUNNERS = new Map<string, PlanCommand>([
-  ['init', (_sub, values, dir) => migrateInitOf(values, dir)],
-  ['lint', (_sub, values, dir) => migrateLintOf(values, dir)],
+  ['init', ({ values, dir }) => migrateInitOf(values, dir)],
+  ['lint', ({ values, dir }) => migrateLintOf(values, dir)],
   ['compile', migrateCompileOf],
   ['check', migrateCompileOf],
 ])
@@ -486,7 +491,7 @@ async function migratePlans(argv: string[]) {
   })
   const run = MIGRATE_PLAN_RUNNERS.get(sub)
   if (!run) return fail('migrate needs a command: init, compile, check or lint')
-  const result = await run(sub, values, resolve(values.dir!), positionals[0])
+  const result = await run({ sub, values, dir: resolve(values.dir!), plan: positionals[0] })
   process.stdout.write(result.output)
   if (result.code) process.exit(result.code)
 }

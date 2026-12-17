@@ -100,23 +100,28 @@ async function issueNames(
   return `${plural(l.errors, 'error')} in ${plural(l.issues.length, 'issue')}${names.length ? `: ${names.join(', ')}` : ''}`
 }
 
+/** What the sections of the output show: the file, its data and the days. */
+interface View {
+  file: string
+  data: CodeData
+  days: number
+}
+
 /** The lines of the output for one line of a file. */
 async function lineSection(
   l: Line,
-  file: string,
-  data: CodeData,
+  view: View,
   context: Parameters<typeof issueNames>[1],
 ): Promise<string[]> {
-  const out = [
-    `${file}:${l.line} ${l.function} (${l.service || data.service}, last ${context.options.days} days)`,
-  ]
+  const { file, data, days } = view
+  const out = [`${file}:${l.line} ${l.function} (${l.service || data.service}, last ${days} days)`]
   if (l.errors) out.push(await issueNames(l, context))
   out.push(`${plural(l.spans, 'span')}, ${plural(sumLogs(l), 'log')}`)
   return out
 }
 
 /** The lines of the output for a whole file. */
-function fileSection(lines: Line[], file: string, data: CodeData, days: number): string[] {
+function fileSection(lines: Line[], { file, data, days }: View): string[] {
   const out = [`${file} (${data.service}, last ${days} days)`]
   for (const l of lines) {
     const p95 = l.spans ? ` (p95 ${Math.round(l.p95Ms)} ms)` : ''
@@ -182,10 +187,11 @@ export async function codeTelemetry(options: CodeCommandOptions): Promise<Result
   const lines = line === undefined ? data.lines : data.lines.filter(l => l.line === line)
   if (!lines.length) return { code: 0, output: `${NONE(options.days)}\n` }
 
+  const view: View = { file, data, days: options.days }
   const out =
     line === undefined
-      ? fileSection(lines, file, data, options.days)
-      : await lineSection(lines[0]!, file, data, { send, base, headers, options })
+      ? fileSection(lines, view)
+      : await lineSection(lines[0]!, view, { send, base, headers, options })
   out.push(dashboardLink(base, file, line))
   return { code: 0, output: `${out.join('\n')}\n` }
 }
