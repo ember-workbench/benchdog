@@ -61,6 +61,10 @@ def _or_null(parent: str, key: str) -> str:
     return f"(has({parent}.{key}) ? {parent}.{key} : null)"
 
 
+def _id_cel(root: str) -> str:
+    return "P.id" if root == "principal" else "(R.attr.bd_has_id == true ? R.id : null)"
+
+
 def ref_cel(path: str) -> str:
     """A reference of SPEC 11.3 as CEL. A missing value is null (SPEC 11.3)."""
     root, *rest = path.split(".")
@@ -69,9 +73,9 @@ def ref_cel(path: str) -> str:
     if root == "context" and len(rest) == 1:
         return _or_null("P.attr.bd_context", key)
     if root in ("principal", "resource"):
-        if len(rest) == 1 and key == "id":
-            return "P.id" if root == "principal" else "(R.attr.bd_has_id == true ? R.id : null)"
-        if len(rest) == 1 and key == "tenant":
+        if rest == ["id"]:
+            return _id_cel(root)
+        if rest == ["tenant"]:
             return _or_null(attr, "bd_tenant")
         if len(rest) == 2 and rest[0] == "attributes":
             return _or_null(attr, key)
@@ -115,6 +119,71 @@ def _any_matches(patterns: list[str]) -> str:
     return f"{_cel(patterns)}.exists(p, {_matches('p')})"
 
 
+def _role_rules(policy: Policy) -> list[dict[str, Any]]:
+    return [
+        {
+            "name": f"bd_role_{i}",
+            "actions": [action_of(p) for p in policy["roles"][role]["permissions"]],
+            "effect": "EFFECT_ALLOW",
+            "roles": [role],
+        }
+        for i, role in enumerate(sorted(policy["roles"]))
+    ]
+
+
+def _permission_rule() -> dict[str, Any]:
+    return {
+        "name": "bd_permissions",
+        "actions": ["*"],
+        "effect": "EFFECT_ALLOW",
+        "roles": ["*"],
+        "condition": {"match": {"expr": f"P.attr.bd_permissions.exists(p, {_matches('p')})"}},
+    }
+
+
+def _policy_rules(policy: Policy) -> list[dict[str, Any]]:
+    return [
+        {
+            "name": f"bd_rule_{i}",
+            "actions": [action_of(p) for p in rule["permissions"]],
+            "effect": "EFFECT_DENY" if rule["effect"] == "deny" else "EFFECT_ALLOW",
+            "roles": ["*"],
+            "condition": {"match": {"expr": condition_cel(rule["when"])}},
+        }
+        for i, rule in enumerate(policy["rules"])
+    ]
+
+
+def _named(policy: Policy, effect: str) -> str:
+    """A CEL list of the names of the rules of one effect that match, and that are true."""
+    items = [
+        f'({_any_matches(r["permissions"])} && {condition_cel(r["when"])}) ? {_cel(r["name"])} : ""'
+        for r in policy["rules"]
+        if r["effect"] == effect
+    ]
+    return "[" + ", ".join(items) + '].filter(n, n != "")'
+
+
+def _explain_output(policy: Policy) -> str:
+    roles = _cel({name: role["permissions"] for name, role in policy["roles"].items()})
+    return (
+        f'{{"deny": {_named(policy, "deny")}, '
+        f'"role": P.roles.filter(r, r in {roles} && {roles}[r].exists(p, {_matches("p")})), '
+        f'"permission": P.attr.bd_permissions.filter(p, {_matches("p")}), '
+        f'"allow": {_named(policy, "allow")}}}'
+    )
+
+
+def _explain_rule(policy: Policy) -> dict[str, Any]:
+    return {
+        "name": "bd_explain",
+        "actions": [EXPLAIN_ACTION],
+        "effect": "EFFECT_ALLOW",
+        "roles": ["*"],
+        "output": {"when": {"ruleActivated": _explain_output(policy)}},
+    }
+
+
 def cerbos_policies(
     policy: Policy, *, resource_kind: str = "benchdog", version: str = "default"
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -129,51 +198,7 @@ def cerbos_policies(
     """
     if ANY_ROLE in policy["roles"]:
         raise ValueError(f'Cerbos: the role name "{ANY_ROLE}" is for the adapter.')
-    rules: list[dict[str, Any]] = [
-        {
-            "name": f"bd_role_{i}",
-            "actions": [action_of(p) for p in policy["roles"][role]["permissions"]],
-            "effect": "EFFECT_ALLOW",
-            "roles": [role],
-        }
-        for i, role in enumerate(sorted(policy["roles"]))
-    ]
-    rules.append(
-        {
-            "name": "bd_permissions",
-            "actions": ["*"],
-            "effect": "EFFECT_ALLOW",
-            "roles": ["*"],
-            "condition": {"match": {"expr": f"P.attr.bd_permissions.exists(p, {_matches('p')})"}},
-        }
-    )
-    for i, rule in enumerate(policy["rules"]):
-        rules.append(
-            {
-                "name": f"bd_rule_{i}",
-                "actions": [action_of(p) for p in rule["permissions"]],
-                "effect": "EFFECT_DENY" if rule["effect"] == "deny" else "EFFECT_ALLOW",
-                "roles": ["*"],
-                "condition": {"match": {"expr": condition_cel(rule["when"])}},
-            }
-        )
-
-    def named(effect: str) -> str:
-        items = [
-            f"({_any_matches(r['permissions'])} && {condition_cel(r['when'])}) "
-            f'? {_cel(r["name"])} : ""'
-            for r in policy["rules"]
-            if r["effect"] == effect
-        ]
-        return "[" + ", ".join(items) + '].filter(n, n != "")'
-
-    roles = _cel({name: role["permissions"] for name, role in policy["roles"].items()})
-    explain = (
-        f'{{"deny": {named("deny")}, '
-        f'"role": P.roles.filter(r, r in {roles} && {roles}[r].exists(p, {_matches("p")})), '
-        f'"permission": P.attr.bd_permissions.filter(p, {_matches("p")}), '
-        f'"allow": {named("allow")}}}'
-    )
+    rules = [*_role_rules(policy), _permission_rule(), *_policy_rules(policy)]
     return (
         {
             "apiVersion": "api.cerbos.dev/v1",
@@ -184,15 +209,7 @@ def cerbos_policies(
             "resourcePolicy": {
                 "version": version,
                 "resource": f"{resource_kind}_explain",
-                "rules": [
-                    {
-                        "name": "bd_explain",
-                        "actions": [EXPLAIN_ACTION],
-                        "effect": "EFFECT_ALLOW",
-                        "roles": ["*"],
-                        "output": {"when": {"ruleActivated": explain}},
-                    }
-                ],
+                "rules": [_explain_rule(policy)],
             },
         },
     )
@@ -338,6 +355,63 @@ def _reads_null(test: PlanNode) -> bool:
     return test["operator"] == "eq" and "name" in first and str(first["name"]).endswith("bd_has_id")
 
 
+def _translate_if(operands: list[PlanNode]) -> _Out:
+    """``has(x) ? x : null`` and ``bd_has_id == true ? R.id : null`` read a missing value
+    as null."""
+    test, then, otherwise = operands
+    out = _translate(then)
+    if (
+        _reads_null(test)
+        and "value" in otherwise
+        and otherwise["value"] is None
+        and isinstance(out, _Value)
+    ):
+        return out
+    raise _unsupported("a conditional value")
+
+
+def _translate_or(args: list[_Out]) -> _Out:
+    # `type(x) == int || type(x) == uint || type(x) == double` is one number guard.
+    guards = [a for a in args if isinstance(a, _Guard)]
+    if len(guards) == len(args) and len({_key(g.x) for g in guards}) == 1:
+        return next((g for g in guards if g.guard == "number"), guards[0])
+    return _Cond(combine("or", [_as_condition(a) for a in args]))
+
+
+def _translate_equal(operator: str, args: list[_Out]) -> _Out:
+    a, b = args
+    if isinstance(a, _TypeOf) and isinstance(b, _TypeName) and operator == "eq":
+        if b.name in ("int", "uint", "double"):
+            return _Guard("number", a.x)
+        if b.name == "list":
+            return _Guard("list", a.x)
+    return _Cond({operator: [_operand_of(a), _operand_of(b)]})
+
+
+def _translate_binary(name: str, args: list[_Out]) -> _Out:
+    return _Cond({name: [_operand_of(args[0]), _operand_of(args[1])]})
+
+
+def _translate_operator(operator: str, operands: list[PlanNode]) -> _Out:
+    if operator == "if":
+        return _translate_if(operands)
+    args = [_translate(n) for n in operands]
+    if operator == "or":
+        return _translate_or(args)
+    if operator == "not":
+        return _Cond(negate(_as_condition(args[0])))
+    if operator == "type":
+        return _TypeOf(_operand_of(args[0]))
+    if operator in ("eq", "ne"):
+        return _translate_equal(operator, args)
+    if operator == "in":
+        return _translate_binary("in", args)
+    compare = _PLAN_COMPARE.get(operator)
+    if compare is None:
+        raise _unsupported(f"the operator {operator}")
+    return _translate_binary(compare, args)
+
+
 def _translate(node: PlanNode) -> _Out:
     if "name" in node:
         return _variable(node["name"])
@@ -345,47 +419,9 @@ def _translate(node: PlanNode) -> _Out:
         return _value(node["value"])
     if not _is_op(node):
         raise _unsupported("an unknown node")
-    operator: str = node["operator"]
-    operands: list[PlanNode] = node["operands"]
-    if operator == "and":
+    if node["operator"] == "and":
         return _Cond(_and_of([_translate(n) for n in _conjuncts(node)]))
-    if operator == "if":
-        # `has(x) ? x : null` and `bd_has_id == true ? R.id : null` read a missing value as null.
-        test, then, otherwise = operands
-        out = _translate(then)
-        if (
-            _reads_null(test)
-            and "value" in otherwise
-            and otherwise["value"] is None
-            and isinstance(out, _Value)
-        ):
-            return out
-        raise _unsupported("a conditional value")
-    args = [_translate(n) for n in operands]
-    if operator == "or":
-        # `type(x) == int || type(x) == uint || type(x) == double` is one number guard.
-        guards = [a for a in args if isinstance(a, _Guard)]
-        if len(guards) == len(args) and len({_key(g.x) for g in guards}) == 1:
-            return next((g for g in guards if g.guard == "number"), guards[0])
-        return _Cond(combine("or", [_as_condition(a) for a in args]))
-    if operator == "not":
-        return _Cond(negate(_as_condition(args[0])))
-    if operator == "type":
-        return _TypeOf(_operand_of(args[0]))
-    if operator in ("eq", "ne"):
-        a, b = args
-        if isinstance(a, _TypeOf) and isinstance(b, _TypeName) and operator == "eq":
-            if b.name in ("int", "uint", "double"):
-                return _Guard("number", a.x)
-            if b.name == "list":
-                return _Guard("list", a.x)
-        return _Cond({operator: [_operand_of(a), _operand_of(b)]})
-    if operator == "in":
-        return _Cond({"in": [_operand_of(args[0]), _operand_of(args[1])]})
-    compare = _PLAN_COMPARE.get(operator)
-    if compare is not None:
-        return _Cond({compare: [_operand_of(args[0]), _operand_of(args[1])]})
-    raise _unsupported(f"the operator {operator}")
+    return _translate_operator(node["operator"], node["operands"])
 
 
 def _implied(part: Condition, g: _Guard) -> bool:
@@ -508,6 +544,17 @@ class CerbosEngine:
         results: list[dict[str, Any]] = response.get("results") or []
         return results
 
+    def _explain(self, results: list[dict[str, Any]]) -> dict[str, Any]:
+        """The ``val`` of the explain output. Raises when the response has none."""
+        explain = results[1] if len(results) > 1 else None
+        outputs = (explain or {}).get("outputs") or []
+        output = next((o for o in outputs if o.get("action") == EXPLAIN_ACTION), None)
+        if output is None or output.get("error") or not isinstance(output.get("val"), dict):
+            error = (output or {}).get("error", "")
+            raise RuntimeError(f"Cerbos: no explain output for {self.kind}_explain. {error}")
+        val: dict[str, Any] = output["val"]
+        return val
+
     def check(
         self,
         principal: Principal,
@@ -522,20 +569,11 @@ class CerbosEngine:
             self._resource(resource),
             cerbos_action,
         )
-        decision = results[0] if results else None
-        explain = results[1] if len(results) > 1 else None
-        outputs = (explain or {}).get("outputs") or []
-        output = next((o for o in outputs if o.get("action") == EXPLAIN_ACTION), None)
-        if (
-            decision is None
-            or output is None
-            or output.get("error")
-            or not isinstance(output.get("val"), dict)
-        ):
-            error = (output or {}).get("error", "")
-            raise RuntimeError(f"Cerbos: no explain output for {self.kind}_explain. {error}")
-        allowed = (decision.get("actions") or {}).get(cerbos_action) == "EFFECT_ALLOW"
-        return _decision_of(allowed, output["val"])
+        if not results:
+            raise RuntimeError(f"Cerbos: no explain output for {self.kind}_explain. ")
+        explain = self._explain(results)
+        allowed = (results[0].get("actions") or {}).get(cerbos_action) == "EFFECT_ALLOW"
+        return _decision_of(allowed, explain)
 
     def check_many(
         self, principal: Principal, checks: list[Check], context: Context | None = None
