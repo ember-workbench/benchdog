@@ -43,51 +43,70 @@ export function writeCsv(
   return `${lines.join('\n')}\n`
 }
 
+interface CsvState {
+  rows: string[][]
+  row: string[]
+  value: string
+  quoted: boolean
+  /** True when the current row has a character or a separator. */
+  started: boolean
+}
+
+function endRow(state: CsvState): void {
+  state.row.push(state.value)
+  state.rows.push(state.row)
+  state.row = []
+  state.value = ''
+  state.started = false
+}
+
+/** Reads one character inside a quoted value. It returns the index of the last character used. */
+function readQuoted(state: CsvState, text: string, index: number): number {
+  if (text[index] !== '"') state.value += text[index]
+  else if (text[index + 1] === '"') {
+    state.value += '"'
+    return index + 1
+  } else state.quoted = false
+  return index
+}
+
+/** Reads one character outside a quoted value. It returns the index of the last character used. */
+function readPlain(state: CsvState, text: string, index: number): number {
+  const char = text[index]
+  if (char === '"') {
+    state.quoted = true
+    state.started = true
+  } else if (char === ',') {
+    state.row.push(state.value)
+    state.value = ''
+    state.started = true
+  } else if (char === '\n' || char === '\r') {
+    const last = char === '\r' && text[index + 1] === '\n' ? index + 1 : index
+    endRow(state)
+    return last
+  } else {
+    state.value += char
+    state.started = true
+  }
+  return index
+}
+
 /**
  * Reads CSV into rows of text. It reads LF and CRLF line ends, quoted values, and a quote as
  * two quotes. The first row is the header. It does not change the values.
  */
 export function parseCsv(text: string): string[][] {
-  const rows: string[][] = []
-  let row: string[] = []
-  let value = ''
-  let quoted = false
-  // True when the current row has a character or a separator.
-  let started = false
+  const state: CsvState = { rows: [], row: [], value: '', quoted: false, started: false }
   let index = text.charCodeAt(0) === 0xfeff ? 1 : 0
   for (; index < text.length; index++) {
-    const char = text[index]
-    if (quoted) {
-      if (char !== '"') value += char
-      else if (text[index + 1] === '"') {
-        value += '"'
-        index++
-      } else quoted = false
-    } else if (char === '"') {
-      quoted = true
-      started = true
-    } else if (char === ',') {
-      row.push(value)
-      value = ''
-      started = true
-    } else if (char === '\n' || char === '\r') {
-      if (char === '\r' && text[index + 1] === '\n') index++
-      row.push(value)
-      rows.push(row)
-      row = []
-      value = ''
-      started = false
-    } else {
-      value += char
-      started = true
-    }
+    index = state.quoted ? readQuoted(state, text, index) : readPlain(state, text, index)
   }
-  if (quoted) throw new OptionError('The CSV ends in a quoted value.')
-  if (started) {
-    row.push(value)
-    rows.push(row)
+  if (state.quoted) throw new OptionError('The CSV ends in a quoted value.')
+  if (state.started) {
+    state.row.push(state.value)
+    state.rows.push(state.row)
   }
-  return rows
+  return state.rows
 }
 
 /** Reads CSV into one record for each row after the header: the values by header name. */

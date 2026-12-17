@@ -339,4 +339,57 @@ describe.each(ENGINES)('destination on $engine', ({ engine, skip }) => {
     org.limits = { DailyApiRequests: { Max: 1000, Remaining: 200 } }
     expect(await relay({ ...options, throttle })).toMatchObject({ paused: false, done: 1 })
   })
+
+  it('records a job that the org no longer has, and sends the rows again', async () => {
+    await save(1, 'One')
+    org.fault = request =>
+      request.method === 'GET' && /\/jobs\/ingest\/\w+$/.test(request.path) ? 500 : null
+    await expect(relay(options)).rejects.toThrow(/HTTP 500/)
+    const jobId = (await outbox())[0]!.job_id as string
+    org.fault = null
+    org.ingestJobs.delete(jobId)
+
+    const result = await relay(options)
+    expect(result.jobs[0]).toEqual({
+      id: jobId,
+      operation: 'unknown',
+      state: 'Missing',
+      resumed: true,
+    })
+    expect(result.jobs[1]).toMatchObject({ operation: 'upsert', state: 'JobComplete' })
+    expect(result).toMatchObject({ done: 1, unprocessed: 1 })
+    expect((await db.sql('SELECT state FROM bdm_sf_jobs ORDER BY created_at, job_id')).length).toBe(
+      2,
+    )
+  })
+
+  it('sends nothing when another relay took a row', async () => {
+    await save(1, 'One')
+    let taken = false
+    org.fault = request => {
+      if (request.method === 'POST' && /\/jobs\/ingest$/.test(request.path) && !taken) {
+        taken = true
+        void db.sql("UPDATE bdm_sf_outbox SET job_id = 'other'")
+      }
+      return null
+    }
+    const result = await relay(options)
+    expect(result.jobs).toEqual([])
+    expect(uploads()).toBe(0)
+    expect(org.ingestJobs.size).toBe(1)
+    expect([...org.ingestJobs.values()][0]!.state).toBe('Aborted')
+    expect((await outbox())[0]).toMatchObject({ job_id: 'other', done_at: null })
+  })
+
+  it('refuses a mapping that is empty or that uses a field two times', async () => {
+    await expect(relay({ ...options, mapping: {} })).rejects.toThrow(
+      'The mapping of the relay is empty.',
+    )
+    await expect(relay({ ...options, mapping: { name: 'Name', other: 'name' } })).rejects.toThrow(
+      'The mapping of the relay uses a field two times.',
+    )
+    await expect(relay({ ...options, parentField: 'Missing__c' })).rejects.toThrow(
+      'The parentField of the relay is not in the mapping.',
+    )
+  })
 })
