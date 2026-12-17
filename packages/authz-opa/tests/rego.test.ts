@@ -1,6 +1,7 @@
 import { UnsupportedPlanError } from '@benchdog-ts/authz'
 import { describe, expect, it } from 'vitest'
 
+import { compileRego } from '../src/rego.js'
 import { conditionFromCompile, regoModule } from '../src/index.js'
 import type { CompileResult, Term } from '../src/index.js'
 
@@ -163,5 +164,260 @@ describe('conditionFromCompile', () => {
       result: { queries: [[{ index: 0, terms: [op('startswith'), get('name'), s('a')] }]] },
     }
     expect(() => conditionFromCompile(result)).toThrow(UnsupportedPlanError)
+  })
+})
+
+describe('regoModule: full output', () => {
+  const policy = {
+    roles: { viewer: { permissions: ['invoice.read'] }, admin: { permissions: ['*'] } },
+    rules: [
+      {
+        name: 'big',
+        effect: 'deny' as const,
+        permissions: ['invoice.approve'],
+        when: {
+          and: [
+            { gt: [{ ref: 'resource.attributes.amount' }, 10000] },
+            { not: { eq: [{ ref: 'principal.id' }, 'u1'] } },
+          ],
+        },
+      },
+      {
+        name: 'own',
+        effect: 'allow' as const,
+        permissions: ['invoice.*'],
+        when: {
+          or: [
+            { eq: [{ ref: 'resource.tenant' }, { ref: 'principal.tenant' }] },
+            { in: [{ ref: 'context.ip' }, ['a', 'b']] },
+            { ne: [{ ref: 'principal.attributes.team' }, 'x'] },
+            { lt: [1, 2] },
+            { lte: [1, 2] },
+            { gte: [1, 2] },
+            true,
+            false,
+          ],
+        },
+      },
+    ],
+  }
+
+  it('writes the same module as before', () => {
+    expect(regoModule(policy, 'benchdog.authz')).toMatchSnapshot()
+  })
+
+  it('names the Rego rule of each policy rule', () => {
+    expect(compileRego(policy, 'p').names.when).toEqual(
+      new Map([
+        ['big', 'bd_c0'],
+        ['own', expect.stringMatching(/^bd_c\d+$/)],
+      ]),
+    )
+  })
+
+  it('rejects a condition that SPEC 11.3 does not define', () => {
+    const bad = {
+      roles: {},
+      rules: [{ name: 'x', effect: 'allow' as const, permissions: ['*'], when: { like: [1, 2] } }],
+    }
+    expect(() => regoModule(bad as never, 'p')).toThrow(
+      'Authz: "like" is not a condition of SPEC 11.3.',
+    )
+  })
+
+  it('writes each kind of reference', () => {
+    const mod = regoModule(
+      {
+        roles: {},
+        rules: [
+          {
+            name: 'r',
+            effect: 'allow' as const,
+            permissions: ['*'],
+            when: {
+              and: [
+                { eq: [{ ref: 'context.ip' }, 'a'] },
+                { eq: [{ ref: 'principal.attributes.team' }, 'a'] },
+                { eq: [{ ref: 'resource.id' }, 'a'] },
+              ],
+            },
+          },
+        ],
+      },
+      'p',
+    )
+    expect(mod).toContain('object.get(input.context, "ip", null)')
+    expect(mod).toContain('object.get(input.principal.attributes, "team", null)')
+    expect(mod).toContain('object.get(input.resource, "id", null)')
+  })
+
+  it.each(['context.a.b', 'principal.name', 'resource.attributes', 'other.id', 'principal'])(
+    'rejects the reference %s',
+    path => {
+      const bad = {
+        roles: {},
+        rules: [
+          {
+            name: 'x',
+            effect: 'allow' as const,
+            permissions: ['*'],
+            when: { eq: [{ ref: path }, 1] },
+          },
+        ],
+      }
+      expect(() => regoModule(bad, 'p')).toThrow(
+        `Authz: "${path}" is not a reference of SPEC 11.3.`,
+      )
+    },
+  )
+})
+
+describe('conditionFromCompile: more cases', () => {
+  const q = (...terms: Term[][]): CompileResult => ({
+    result: { queries: [terms.map((t, index) => ({ index, terms: t }))] },
+  })
+  const unsupported = (r: CompileResult) => () => conditionFromCompile(r)
+
+  it('reads a boolean term', () => {
+    expect(
+      conditionFromCompile({
+        result: { queries: [[{ index: 0, terms: { type: 'boolean', value: false } }]] },
+      }),
+    ).toBe(false)
+  })
+
+  it('rejects a term that is not a rule', () => {
+    const r = { result: { queries: [[{ index: 0, terms: s('x') }]] } }
+    expect(unsupported(r)).toThrow(UnsupportedPlanError)
+    const r2 = { result: { queries: [[{ index: 0, terms: ref('data', 'nope') }]] } }
+    expect(unsupported(r2)).toThrow(/the term/)
+  })
+
+  it('reads eq of two values, and drops it when a side is free', () => {
+    expect(conditionFromCompile(q([op('eq'), s('a'), n(1)]))).toEqual({ eq: ['a', 1] })
+    expect(conditionFromCompile(q([op('equal'), v('x'), v('y')]))).toBe(true)
+  })
+
+  it('reads comparison operators', () => {
+    for (const name of ['lt', 'lte', 'gt', 'gte'])
+      expect(conditionFromCompile(q([op(name), n(1), n(2)]))).toEqual({ [name]: [1, 2] })
+    expect(conditionFromCompile(q([op('neq'), n(1), n(2)]))).toEqual({ ne: [1, 2] })
+  })
+
+  it('rejects a free variable in a comparison', () => {
+    expect(unsupported(q([op('gt'), v('x'), n(2)]))).toThrow(
+      'OPA: the plan has a free variable, which a query plan cannot hold.',
+    )
+  })
+
+  it('reads object.get with a free output as no condition', () => {
+    expect(conditionFromCompile(q([...(get('a').value as Term[]), v('z')]))).toBe(true)
+  })
+
+  it('reads a list of literals and rejects other lists', () => {
+    expect(
+      conditionFromCompile(
+        q([
+          op('internal.member_2'),
+          s('a'),
+          { type: 'array', value: [s('a'), { type: 'null', value: null }] },
+        ]),
+      ),
+    ).toEqual({ in: ['a', ['a', null]] })
+    expect(
+      unsupported(q([op('internal.member_2'), s('a'), { type: 'array', value: [v('x')] }])),
+    ).toThrow('a list that is not of literals')
+  })
+
+  it('rejects a term that has no value form', () => {
+    expect(unsupported(q([op('eq'), { type: 'object', value: [] }, n(1)]))).toThrow(/the term/)
+    expect(
+      unsupported(
+        q([
+          op('eq'),
+          {
+            type: 'call',
+            value: [op('count'), ref('input', 'x'), s('k'), { type: 'null', value: null }],
+          },
+          n(1),
+        ]),
+      ),
+    ).toThrow(/the term/)
+  })
+
+  it('rejects a reference outside input.resource', () => {
+    expect(unsupported(q([op('eq'), ref('input', 'principal', 'id'), n(1)]))).toThrow(
+      'the reference input.principal.id',
+    )
+    expect(unsupported(q([op('eq'), ref('input', 'resource', 'x', 'y'), n(1)]))).toThrow(
+      /the reference/,
+    )
+    expect(conditionFromCompile(q([op('eq'), ref('input', 'resource', 'id'), s('a')]))).toEqual({
+      eq: [{ ref: 'resource.id' }, 'a'],
+    })
+  })
+
+  it('keeps an is_array guard only when in uses the value', () => {
+    const a = get('team')
+    expect(
+      conditionFromCompile(q([op('is_array'), a], [op('internal.member_2'), s('a'), a])),
+    ).toEqual({ in: ['a', { ref: 'resource.attributes.team' }] })
+    expect(unsupported(q([op('is_array'), a]))).toThrow('a type test (is_array)')
+  })
+
+  it('writes a number guard as a tautology when no comparison uses the value', () => {
+    expect(conditionFromCompile(q([op('is_number'), get('amount')]))).toEqual({
+      or: [
+        { lt: [{ ref: 'resource.attributes.amount' }, 0] },
+        { gte: [{ ref: 'resource.attributes.amount' }, 0] },
+      ],
+    })
+  })
+
+  it('rejects a number guard of a free variable', () => {
+    expect(unsupported(q([op('is_number'), v('x')]))).toThrow('a type test (is_number)')
+  })
+
+  it('reads a negated type test', () => {
+    const neg = (name: string, t: Term): CompileResult => ({
+      result: { queries: [[{ index: 0, negated: true, terms: [op(name), t] }]] },
+    })
+    expect(conditionFromCompile(neg('is_number', get('amount')))).toEqual({
+      not: {
+        or: [
+          { lt: [{ ref: 'resource.attributes.amount' }, 0] },
+          { gte: [{ ref: 'resource.attributes.amount' }, 0] },
+        ],
+      },
+    })
+    expect(unsupported(neg('is_array', get('amount')))).toThrow('a type test (is_array)')
+    expect(unsupported(neg('is_number', v('x')))).toThrow('a type test (is_number)')
+  })
+
+  it('binds a variable with assign and uses it in either order', () => {
+    expect(
+      conditionFromCompile(q([op('assign'), v('x'), s('a')], [op('eq'), get('k'), v('x')])),
+    ).toEqual({
+      eq: [{ ref: 'resource.attributes.k' }, 'a'],
+    })
+    expect(
+      conditionFromCompile(q([op('eq'), s('a'), v('x')], [op('eq'), get('k'), v('x')])),
+    ).toEqual({
+      eq: [{ ref: 'resource.attributes.k' }, 'a'],
+    })
+  })
+
+  it('does not bind from a negated expression', () => {
+    expect(
+      unsupported({
+        result: { queries: [[{ index: 0, negated: true, terms: [op('eq'), v('x'), s('a')] }]] },
+      }),
+    ).not.toThrow()
+  })
+
+  it('rejects an unknown built-in', () => {
+    expect(unsupported(q([op('sum'), n(1)]))).toThrow(
+      'OPA: the plan has the built-in sum, which a query plan cannot hold.',
+    )
   })
 })
