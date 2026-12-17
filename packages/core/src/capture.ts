@@ -134,21 +134,20 @@ export function cutText(text: string, max: number): string {
  * are valid. The JSON Schema checks the types; this checks the rules that it cannot.
  */
 export function captureErrors(capture: CaptureRules | undefined): string[] {
-  const errors: string[] = []
-  for (const name of capture?.headers ?? []) {
-    if (DENIED_HEADERS.includes(asciiLower(name))) errors.push(`${name} is never recorded`)
-  }
-  for (const pattern of capture?.networkAllow ?? []) {
-    if (!urlPatternValid(pattern)) {
-      errors.push(
-        `${pattern} is not a URL pattern. Use an http or https URL with no query, and * only as a whole path segment.`,
-      )
-    }
-  }
-  for (const level of capture?.console ?? []) {
-    if (!CONSOLE_LEVELS.includes(level)) errors.push(`${level} is not a console level`)
-  }
-  return errors
+  return [
+    ...(capture?.headers ?? [])
+      .filter(name => DENIED_HEADERS.includes(asciiLower(name)))
+      .map(name => `${name} is never recorded`),
+    ...(capture?.networkAllow ?? [])
+      .filter(pattern => !urlPatternValid(pattern))
+      .map(
+        pattern =>
+          `${pattern} is not a URL pattern. Use an http or https URL with no query, and * only as a whole path segment.`,
+      ),
+    ...(capture?.console ?? [])
+      .filter(level => !CONSOLE_LEVELS.includes(level))
+      .map(level => `${level} is not a console level`),
+  ]
 }
 
 /**
@@ -281,13 +280,17 @@ export interface ReplayChunkSummary {
   activeMs: number
 }
 
-/** Adds one event to the counts of the Benchdog events and of the console errors. */
-function tally(summary: ReplayChunkSummary, event: ReplayEvent): void {
-  const b = benchdogEvent(event)
+/** Adds one Benchdog event (a request, a signal or an error) to the counts. */
+function tallyBenchdog(summary: ReplayChunkSummary, b: ReturnType<typeof benchdogEvent>): void {
   if (b?.kind === 'error') summary.errors++
   if (b?.kind === 'request' && failedStatus(b.status)) summary.failedRequests++
   if (b?.kind === 'signal' && b.signal === 'rage') summary.rageClicks++
   if (b?.kind === 'signal' && b.signal === 'dead') summary.deadClicks++
+}
+
+/** Adds one event to the counts of the Benchdog events and of the console errors. */
+function tally(summary: ReplayChunkSummary, event: ReplayEvent): void {
+  tallyBenchdog(summary, benchdogEvent(event))
   if (consoleLevel(event) === 'error') summary.consoleErrors++
 }
 
@@ -384,11 +387,10 @@ function rageSignals(clicks: readonly ClickInput[]): {
   return { signals, inRage }
 }
 
-/** Is a click on a control, outside a rage click, with no change for 7 s and the record long enough? */
-function isDeadClick(click: ClickInput, wasRage: boolean, changes: number[], end: number): boolean {
+/** Is a click on a control with no change for 7 s, and the record long enough? */
+function isDeadClick(click: ClickInput, changes: number[], end: number): boolean {
   return (
     click.control &&
-    !wasRage &&
     end - click.time >= SIGNAL_LIMITS.deadMs &&
     !changes.some(t => t >= click.time && t - click.time <= SIGNAL_LIMITS.deadMs)
   )
@@ -409,7 +411,7 @@ export function frustrationSignals(
 
   const { signals: out, inRage } = rageSignals(clicks)
   for (const [n, click] of clicks.entries()) {
-    if (isDeadClick(click, inRage.has(n), changes, end)) {
+    if (!inRage.has(n) && isDeadClick(click, changes, end)) {
       out.push({ signal: 'dead', selector: click.selector, time: click.time, count: 1 })
     }
     if (errors.some(t => t >= click.time && t - click.time <= SIGNAL_LIMITS.errorMs)) {
