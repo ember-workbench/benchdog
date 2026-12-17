@@ -48,34 +48,28 @@ def target_store(plan: Plan) -> StoreName:
     return plan["adapter"]["store"] if store is None else store
 
 
-def validate_plan(plan: Plan) -> list[PlanCode]:
-    """The rules that the JSON Schema cannot state.
-
-    The input is a plan that the schema accepts. The result is the codes of the rules that the
-    plan breaks, in a fixed order.
-    """
-    codes: list[PlanCode] = []
-    source = source_store(plan)
-    target = target_store(plan)
+def _shape_codes(plan: Plan, source: StoreName, target: StoreName) -> list[PlanCode]:
     shape = plan["shape"]
-    cross = shape == "cross_store"
-    source_names = plan["source"]["columns"]
-    target_names = [column["name"] for column in plan["target"]["columns"]]
-    forward = _columns(plan["transform"]["forward"])
-    reverse = _columns(plan["transform"]["reverse"])
-    sync = plan.get("sync")
-    trigger = sync is not None and (sync.get("mode") == "trigger" or sync.get("triggerNet") is True)
-
+    codes: list[PlanCode] = []
     same_table = plan["source"]["table"] == plan["target"]["table"]
     if shape == "same_table" and not same_table:
         codes.append("shape_table")
     if shape in ("move_field", "table_rewrite") and same_table:
         codes.append("shape_table")
-    if cross == (source == target):
+    if (shape == "cross_store") == (source == target):
         codes.append("shape_store")
     if shape == "move_field" and "joinKey" not in plan["target"]:
         codes.append("join_key")
-    if shape == "same_table" and any(name in source_names for name in target_names):
+    return codes
+
+
+def _column_codes(plan: Plan) -> list[PlanCode]:
+    codes: list[PlanCode] = []
+    source_names = plan["source"]["columns"]
+    target_names = [column["name"] for column in plan["target"]["columns"]]
+    forward = _columns(plan["transform"]["forward"])
+    reverse = _columns(plan["transform"]["reverse"])
+    if plan["shape"] == "same_table" and any(name in source_names for name in target_names):
         codes.append("column_collision")
     if len(set(target_names)) != len(target_names):
         codes.append("column_duplicate")
@@ -83,24 +77,60 @@ def validate_plan(plan: Plan) -> list[PlanCode]:
         codes.append("forward_columns")
     if reverse is not None and not _same_set(list(reverse), source_names):
         codes.append("reverse_columns")
-    if trigger and (forward is None or reverse is None):
-        codes.append("hook_trigger")
-    if trigger and (cross or not CAPABILITIES[source]["triggerSync"]):
-        codes.append("trigger_unsupported")
+    return codes
 
+
+def _trigger_codes(plan: Plan, source: StoreName) -> list[PlanCode]:
+    sync = plan.get("sync")
+    trigger = sync is not None and (sync.get("mode") == "trigger" or sync.get("triggerNet") is True)
+    if not trigger:
+        return []
+    codes: list[PlanCode] = []
+    if _columns(plan["transform"]["forward"]) is None or (
+        _columns(plan["transform"]["reverse"]) is None
+    ):
+        codes.append("hook_trigger")
+    if plan["shape"] == "cross_store" or not CAPABILITIES[source]["triggerSync"]:
+        codes.append("trigger_unsupported")
+    return codes
+
+
+def _ramp_codes(plan: Plan) -> list[PlanCode]:
     verify = plan.get("verify")
     shadow = None if verify is None else verify.get("shadowReads")
     ramp = None if shadow is None else shadow.get("ramp")
-    if ramp is not None:
-        ascending = all(index == 0 or step > ramp[index - 1] for index, step in enumerate(ramp))
-        if not ascending or not ramp or ramp[-1] != 100:
-            codes.append("ramp_order")
+    if ramp is None:
+        return []
+    ascending = all(index == 0 or step > ramp[index - 1] for index, step in enumerate(ramp))
+    if not ascending or not ramp or ramp[-1] != 100:
+        return ["ramp_order"]
+    return []
+
+
+def _backfill_codes(plan: Plan, source: StoreName) -> list[PlanCode]:
+    codes: list[PlanCode] = []
     config = backfill_config(plan)
     if config["minBatch"] > config["batch"] or config["batch"] > config["maxBatch"]:
         codes.append("batch_bounds")
     if any(name not in CAPABILITIES[source]["throttle"] for name in config["throttle"]):
         codes.append("throttle_unsupported")
     return codes
+
+
+def validate_plan(plan: Plan) -> list[PlanCode]:
+    """The rules that the JSON Schema cannot state.
+
+    The input is a plan that the schema accepts. The result is the codes of the rules that the
+    plan breaks, in a fixed order.
+    """
+    source = source_store(plan)
+    return [
+        *_shape_codes(plan, source, target_store(plan)),
+        *_column_codes(plan),
+        *_trigger_codes(plan, source),
+        *_ramp_codes(plan),
+        *_backfill_codes(plan, source),
+    ]
 
 
 def backfill_config(plan: Plan) -> BackfillConfig:
