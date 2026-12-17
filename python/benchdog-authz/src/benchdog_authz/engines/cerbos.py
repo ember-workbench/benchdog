@@ -549,7 +549,13 @@ class CerbosEngine:
         explain = results[1] if len(results) > 1 else None
         outputs = (explain or {}).get("outputs") or []
         output = next((o for o in outputs if o.get("action") == EXPLAIN_ACTION), None)
-        if output is None or output.get("error") or not isinstance(output.get("val"), dict):
+        if (
+            not results
+            or results[0] is None
+            or output is None
+            or output.get("error")
+            or not isinstance(output.get("val"), dict)
+        ):
             error = (output or {}).get("error", "")
             raise RuntimeError(f"Cerbos: no explain output for {self.kind}_explain. {error}")
         val: dict[str, Any] = output["val"]
@@ -569,8 +575,6 @@ class CerbosEngine:
             self._resource(resource),
             cerbos_action,
         )
-        if not results:
-            raise RuntimeError(f"Cerbos: no explain output for {self.kind}_explain. ")
         explain = self._explain(results)
         allowed = (results[0].get("actions") or {}).get(cerbos_action) == "EFFECT_ALLOW"
         return _decision_of(allowed, explain)

@@ -518,3 +518,17 @@ def test_loaded_is_true_only_when_cerbos_matches_both_policies() -> None:
     assert engine.loaded(PRINCIPAL) is False
     engine, _ = engine_with({"results": [result("benchdog", None)]})
     assert engine.loaded(PRINCIPAL) is False
+
+
+def test_check_raises_when_the_first_result_is_null() -> None:
+    explain: Any = {"action": "explain", "val": NAMES}
+    for response in (
+        {"results": [None, {"outputs": [explain]}]},
+        {"results": [None, {"outputs": [{**explain, "error": "boom"}]}]},
+    ):
+        engine, _ = engine_with(response)
+        with pytest.raises(RuntimeError, match="no explain output for benchdog_explain"):
+            engine.check(PRINCIPAL, "read", RESOURCE)
+    engine, _ = engine_with({"results": [None, {"outputs": [{**explain, "error": "boom"}]}]})
+    with pytest.raises(RuntimeError, match="boom"):
+        engine.check(PRINCIPAL, "read", RESOURCE)
