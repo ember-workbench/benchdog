@@ -1,0 +1,704 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`openFgaModel shape > has only the entry point when the policy has no rules 1`] = `
+{
+  "model": {
+    "conditions": {},
+    "schema_version": "1.1",
+    "type_definitions": [
+      {
+        "type": "user",
+      },
+      {
+        "metadata": {
+          "relations": {
+            "assignee": {
+              "directly_related_user_types": [
+                {
+                  "type": "user",
+                },
+              ],
+            },
+          },
+        },
+        "relations": {
+          "assignee": {
+            "this": {},
+          },
+        },
+        "type": "role",
+      },
+      {
+        "metadata": {
+          "relations": {
+            "active": {
+              "directly_related_user_types": [
+                {
+                  "type": "user",
+                  "wildcard": {},
+                },
+              ],
+            },
+            "linked": {
+              "directly_related_user_types": [
+                {
+                  "type": "user",
+                  "wildcard": {},
+                },
+              ],
+            },
+          },
+        },
+        "relations": {
+          "active": {
+            "this": {},
+          },
+          "linked": {
+            "this": {},
+          },
+        },
+        "type": "rule",
+      },
+      {
+        "metadata": {
+          "relations": {
+            "denied": {
+              "directly_related_user_types": [
+                {
+                  "relation": "active",
+                  "type": "rule",
+                },
+              ],
+            },
+            "denied_r": {
+              "directly_related_user_types": [
+                {
+                  "relation": "active",
+                  "type": "rule",
+                },
+              ],
+            },
+            "denied_r_any": {
+              "directly_related_user_types": [
+                {
+                  "relation": "linked",
+                  "type": "rule",
+                },
+              ],
+            },
+            "granted": {
+              "directly_related_user_types": [
+                {
+                  "type": "user",
+                },
+                {
+                  "relation": "assignee",
+                  "type": "role",
+                },
+                {
+                  "relation": "active",
+                  "type": "rule",
+                },
+              ],
+            },
+            "granted_r": {
+              "directly_related_user_types": [
+                {
+                  "relation": "active",
+                  "type": "rule",
+                },
+              ],
+            },
+            "granted_r_any": {
+              "directly_related_user_types": [
+                {
+                  "relation": "linked",
+                  "type": "rule",
+                },
+              ],
+            },
+            "parent": {
+              "directly_related_user_types": [
+                {
+                  "type": "permission",
+                },
+              ],
+            },
+          },
+        },
+        "relations": {
+          "check_denied": {
+            "union": {
+              "child": [
+                {
+                  "computedUserset": {
+                    "relation": "denied",
+                  },
+                },
+                {
+                  "computedUserset": {
+                    "relation": "denied_r",
+                  },
+                },
+              ],
+            },
+          },
+          "check_granted": {
+            "union": {
+              "child": [
+                {
+                  "computedUserset": {
+                    "relation": "granted",
+                  },
+                },
+                {
+                  "computedUserset": {
+                    "relation": "granted_r",
+                  },
+                },
+              ],
+            },
+          },
+          "denied": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "denied",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "denied_r": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "denied_r",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "denied_r_any": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "denied_r_any",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "granted": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "granted",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "granted_r": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "granted_r",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "granted_r_any": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "granted_r_any",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "parent": {
+            "this": {},
+          },
+        },
+        "type": "permission",
+      },
+    ],
+  },
+  "tuples": [],
+}
+`;
+
+exports[`openFgaModel shape > has the same model and tuples as before for a policy with a role and two rules 1`] = `
+{
+  "model": {
+    "conditions": {
+      "bd_rule_0": {
+        "expression": "(dyn("id" in resource ? resource["id"] : null) == "q")",
+        "name": "bd_rule_0",
+        "parameters": {
+          "context": {
+            "generic_types": [
+              {
+                "type_name": "TYPE_NAME_ANY",
+              },
+            ],
+            "type_name": "TYPE_NAME_MAP",
+          },
+          "principal": {
+            "generic_types": [
+              {
+                "type_name": "TYPE_NAME_ANY",
+              },
+            ],
+            "type_name": "TYPE_NAME_MAP",
+          },
+          "resource": {
+            "generic_types": [
+              {
+                "type_name": "TYPE_NAME_ANY",
+              },
+            ],
+            "type_name": "TYPE_NAME_MAP",
+          },
+        },
+      },
+      "bd_rule_1": {
+        "expression": "(dyn("k" in context ? context["k"] : null) == 1)",
+        "name": "bd_rule_1",
+        "parameters": {
+          "context": {
+            "generic_types": [
+              {
+                "type_name": "TYPE_NAME_ANY",
+              },
+            ],
+            "type_name": "TYPE_NAME_MAP",
+          },
+          "principal": {
+            "generic_types": [
+              {
+                "type_name": "TYPE_NAME_ANY",
+              },
+            ],
+            "type_name": "TYPE_NAME_MAP",
+          },
+          "resource": {
+            "generic_types": [
+              {
+                "type_name": "TYPE_NAME_ANY",
+              },
+            ],
+            "type_name": "TYPE_NAME_MAP",
+          },
+        },
+      },
+    },
+    "schema_version": "1.1",
+    "type_definitions": [
+      {
+        "type": "user",
+      },
+      {
+        "metadata": {
+          "relations": {
+            "assignee": {
+              "directly_related_user_types": [
+                {
+                  "type": "user",
+                },
+              ],
+            },
+          },
+        },
+        "relations": {
+          "assignee": {
+            "this": {},
+          },
+        },
+        "type": "role",
+      },
+      {
+        "metadata": {
+          "relations": {
+            "active": {
+              "directly_related_user_types": [
+                {
+                  "type": "user",
+                  "wildcard": {},
+                },
+                {
+                  "condition": "bd_rule_0",
+                  "type": "user",
+                  "wildcard": {},
+                },
+                {
+                  "condition": "bd_rule_1",
+                  "type": "user",
+                  "wildcard": {},
+                },
+              ],
+            },
+            "linked": {
+              "directly_related_user_types": [
+                {
+                  "type": "user",
+                  "wildcard": {},
+                },
+              ],
+            },
+          },
+        },
+        "relations": {
+          "active": {
+            "this": {},
+          },
+          "linked": {
+            "this": {},
+          },
+        },
+        "type": "rule",
+      },
+      {
+        "metadata": {
+          "relations": {
+            "denied": {
+              "directly_related_user_types": [
+                {
+                  "relation": "active",
+                  "type": "rule",
+                },
+              ],
+            },
+            "denied_r": {
+              "directly_related_user_types": [
+                {
+                  "relation": "active",
+                  "type": "rule",
+                },
+              ],
+            },
+            "denied_r_any": {
+              "directly_related_user_types": [
+                {
+                  "relation": "linked",
+                  "type": "rule",
+                },
+              ],
+            },
+            "granted": {
+              "directly_related_user_types": [
+                {
+                  "type": "user",
+                },
+                {
+                  "relation": "assignee",
+                  "type": "role",
+                },
+                {
+                  "relation": "active",
+                  "type": "rule",
+                },
+              ],
+            },
+            "granted_r": {
+              "directly_related_user_types": [
+                {
+                  "relation": "active",
+                  "type": "rule",
+                },
+              ],
+            },
+            "granted_r_any": {
+              "directly_related_user_types": [
+                {
+                  "relation": "linked",
+                  "type": "rule",
+                },
+              ],
+            },
+            "parent": {
+              "directly_related_user_types": [
+                {
+                  "type": "permission",
+                },
+              ],
+            },
+          },
+        },
+        "relations": {
+          "check_denied": {
+            "union": {
+              "child": [
+                {
+                  "computedUserset": {
+                    "relation": "denied",
+                  },
+                },
+                {
+                  "computedUserset": {
+                    "relation": "denied_r",
+                  },
+                },
+              ],
+            },
+          },
+          "check_granted": {
+            "union": {
+              "child": [
+                {
+                  "computedUserset": {
+                    "relation": "granted",
+                  },
+                },
+                {
+                  "computedUserset": {
+                    "relation": "granted_r",
+                  },
+                },
+              ],
+            },
+          },
+          "denied": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "denied",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "denied_r": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "denied_r",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "denied_r_any": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "denied_r_any",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "granted": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "granted",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "granted_r": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "granted_r",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "granted_r_any": {
+            "union": {
+              "child": [
+                {
+                  "this": {},
+                },
+                {
+                  "tupleToUserset": {
+                    "computedUserset": {
+                      "relation": "granted_r_any",
+                    },
+                    "tupleset": {
+                      "relation": "parent",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          "parent": {
+            "this": {},
+          },
+        },
+        "type": "permission",
+      },
+    ],
+  },
+  "tuples": [
+    {
+      "object": "permission:x.y",
+      "relation": "granted",
+      "user": "role:a%20b#assignee",
+    },
+    {
+      "object": "permission:%2A",
+      "relation": "granted",
+      "user": "role:a%20b#assignee",
+    },
+    {
+      "condition": {
+        "name": "bd_rule_0",
+      },
+      "object": "rule:0",
+      "relation": "active",
+      "user": "user:*",
+    },
+    {
+      "object": "rule:0",
+      "relation": "linked",
+      "user": "user:*",
+    },
+    {
+      "object": "permission:x.%2A",
+      "relation": "denied_r",
+      "user": "rule:0#active",
+    },
+    {
+      "object": "permission:x.%2A",
+      "relation": "denied_r_any",
+      "user": "rule:0#linked",
+    },
+    {
+      "object": "permission:z",
+      "relation": "denied_r",
+      "user": "rule:0#active",
+    },
+    {
+      "object": "permission:z",
+      "relation": "denied_r_any",
+      "user": "rule:0#linked",
+    },
+    {
+      "condition": {
+        "name": "bd_rule_1",
+      },
+      "object": "rule:1",
+      "relation": "active",
+      "user": "user:*",
+    },
+    {
+      "object": "rule:1",
+      "relation": "linked",
+      "user": "user:*",
+    },
+    {
+      "object": "permission:z",
+      "relation": "granted",
+      "user": "rule:1#active",
+    },
+  ],
+}
+`;
