@@ -39,6 +39,44 @@ const tupleKey = (t: TupleKey) => `${t.user}|${t.relation}|${t.object}|${t.condi
 /** The OpenFGA write limit for one request. */
 const BATCH = 100
 
+type Client = ReturnType<typeof clientOf>
+
+const isPolicyObject = (object: string) => /^(role|rule|permission):/.test(object)
+
+/** The policy tuples (on `role`, `rule` and `permission` objects) that the store has. */
+async function readPolicyTuples(client: Client): Promise<TupleKey[]> {
+  const existing: TupleKey[] = []
+  let token: string | undefined
+  do {
+    const page = await client.read(
+      {},
+      { pageSize: 100, ...(token ? { continuationToken: token } : {}) },
+    )
+    for (const { key } of page.tuples)
+      if (isPolicyObject(key.object))
+        existing.push({
+          user: key.user,
+          relation: key.relation,
+          object: key.object,
+          ...(key.condition ? { condition: { name: key.condition.name } } : {}),
+        })
+    token = page.continuation_token || undefined
+  } while (token)
+  return existing
+}
+
+/** Sends the deletes, then the writes, in batches of `BATCH`. */
+async function applyChanges(client: Client, deletes: TupleKey[], writes: TupleKey[]) {
+  for (let i = 0; i < deletes.length; i += BATCH)
+    await client.write({
+      deletes: deletes
+        .slice(i, i + BATCH)
+        .map(({ user, relation, object }) => ({ user, relation, object })),
+    })
+  for (let i = 0; i < writes.length; i += BATCH)
+    await client.write({ writes: writes.slice(i, i + BATCH) })
+}
+
 /**
  * The sync: writes the default model of the policy, and makes the policy tuples in the store
  * equal to the tuples of the model. It deletes the old policy tuples (on `role`, `rule` and
@@ -51,37 +89,19 @@ export async function syncOpenFga(
   const { model, tuples } = openFgaModel(policy)
   const client = clientOf(options)
   const { authorization_model_id: modelId } = await client.writeAuthorizationModel(model)
-  const existing: TupleKey[] = []
-  let token: string | undefined
-  do {
-    const page = await client.read(
-      {},
-      { pageSize: 100, ...(token ? { continuationToken: token } : {}) },
-    )
-    for (const { key } of page.tuples)
-      if (/^(role|rule|permission):/.test(key.object))
-        existing.push({
-          user: key.user,
-          relation: key.relation,
-          object: key.object,
-          ...(key.condition ? { condition: { name: key.condition.name } } : {}),
-        })
-    token = page.continuation_token || undefined
-  } while (token)
+  const existing = await readPolicyTuples(client)
   const want = new Set(tuples.map(tupleKey))
   const have = new Set(existing.map(tupleKey))
   const deletes = existing.filter(t => !want.has(tupleKey(t)))
   const writes = tuples.filter(t => !have.has(tupleKey(t)))
-  const withModel = clientOf({ ...options, modelId })
-  for (let i = 0; i < deletes.length; i += BATCH)
-    await withModel.write({
-      deletes: deletes
-        .slice(i, i + BATCH)
-        .map(({ user, relation, object }) => ({ user, relation, object })),
-    })
-  for (let i = 0; i < writes.length; i += BATCH)
-    await withModel.write({ writes: writes.slice(i, i + BATCH) })
+  await applyChanges(clientOf({ ...options, modelId }), deletes, writes)
   return { modelId, written: writes.length, deleted: deletes.length }
+}
+
+interface PermissionQuery {
+  principal: Principal
+  permission: string
+  context: object
 }
 
 export interface OpenFgaEngineOptions extends OpenFgaOptions {
@@ -125,22 +145,18 @@ export function openFgaEngine(options: OpenFgaEngineOptions): PolicyEngine {
     context: ctx,
   })
 
-  async function has(
-    relation: string,
-    p: Principal,
-    permission: string,
-    context: object,
-  ): Promise<boolean> {
+  async function has(relation: string, q: PermissionQuery): Promise<boolean> {
     const { allowed } = await client.check({
-      user: userOf(p),
+      user: userOf(q.principal),
       relation,
-      object: `permission:${objectId(permission)}`,
-      contextualTuples: contextual(p, permission),
-      context,
+      object: `permission:${objectId(q.permission)}`,
+      contextualTuples: contextual(q.principal, q.permission),
+      context: q.context,
     })
     return allowed === true
   }
 
+  // skillsaw-exempt CQ-PARAM: Public API. The PolicyEngine interface sets the parameters.
   async function check(
     p: Principal,
     action: string,
@@ -148,10 +164,10 @@ export function openFgaEngine(options: OpenFgaEngineOptions): PolicyEngine {
     ctx: Context = {},
   ): Promise<Decision> {
     const permission = `${r.kind}.${action}`
-    const context = facts(p, r, ctx)
+    const query = { principal: p, permission, context: facts(p, r, ctx) }
     const [denied, granted] = await Promise.all([
-      has('check_denied', p, permission, context),
-      has('check_granted', p, permission, context),
+      has('check_denied', query),
+      has('check_granted', query),
     ])
     if (denied) return { allow: false, reason: 'DENY' }
     return granted ? { allow: true, reason: 'ALLOW' } : { allow: false, reason: 'NO_MATCH' }
@@ -164,14 +180,15 @@ export function openFgaEngine(options: OpenFgaEngineOptions): PolicyEngine {
     // OpenFGA has no partial evaluation, and ListObjects gives only ids. The plan uses the
     // rules that do not read the resource. When a rule that reads the resource can change the
     // result, the plan cannot hold it (SPEC 11.7).
+    // skillsaw-exempt CQ-PARAM: Public API. The PolicyEngine interface sets the parameters.
     async plan(p, action, kind, ctx = {}): Promise<QueryPlan> {
       const permission = `${kind}.${action}`
-      const context = facts(p, { attributes: {} }, ctx)
+      const query = { principal: p, permission, context: facts(p, { attributes: {} }, ctx) }
       const [denied, granted, grantedByResource, deniedByResource] = await Promise.all([
-        has('denied', p, permission, context),
-        has('granted', p, permission, context),
-        has('granted_r_any', p, permission, context),
-        has('denied_r_any', p, permission, context),
+        has('denied', query),
+        has('granted', query),
+        has('granted_r_any', query),
+        has('denied_r_any', query),
       ])
       if (denied || (!granted && !grantedByResource)) return 'never'
       if (granted && !deniedByResource) return 'always'
