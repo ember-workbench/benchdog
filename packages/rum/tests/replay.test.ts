@@ -325,6 +325,45 @@ class ReplayHarness extends ComponentHarness {
     return this.stopped
   }
 
+  async pagehide(): Promise<void> {
+    globalThis.dispatchEvent(new Event('pagehide'))
+  }
+
+  /** Puts a fake `PerformanceObserver` in place. It records the types and the disconnect. */
+  observer: FakeObserver | undefined
+  async fakePerformanceObserver(): Promise<void> {
+    globalThis.PerformanceObserver = class extends FakeObserver {
+      constructor(callback: PerformanceObserverCallback) {
+        super(callback)
+        ReplayHarness.current!.observer = this
+      }
+    } as unknown as typeof PerformanceObserver
+    ReplayHarness.current = this
+  }
+  static current: ReplayHarness | undefined
+
+  /** The resource entries that the fake observer sends to the replay. */
+  async observe(...names: string[]): Promise<void> {
+    this.observer!.report(
+      names.map(
+        name =>
+          ({
+            name,
+            initiatorType: 'img',
+            startTime: 5,
+            duration: 10,
+            encodedBodySize: 99,
+          }) as unknown as PerformanceEntry,
+      ),
+    )
+  }
+
+  /** The types that the fake observer watches, and `disconnected` after the stop. */
+  async observerState(): Promise<string> {
+    const o = this.observer
+    return o ? `${o.types.join(',')}${o.disconnected ? ' disconnected' : ''}` : 'none'
+  }
+
   private logs(): Log[] {
     return this.sent.flatMap(b =>
       ((b.resourceLogs ?? []) as { scopeLogs: { logRecords: Log[] }[] }[]).flatMap(r =>
@@ -374,8 +413,26 @@ Harness({ host: testId('benchdog-replay-masks') as Selector })(
   undefined as never,
 )
 
+/** A `PerformanceObserver` that does not measure: the test sends the entries. */
+class FakeObserver {
+  types: string[] = []
+  disconnected = false
+  constructor(private readonly callback: PerformanceObserverCallback) {}
+  observe(options: { type: string }): void {
+    this.types.push(options.type)
+  }
+  disconnect(): void {
+    this.disconnected = true
+  }
+  report(entries: PerformanceEntry[]): void {
+    this.callback({ getEntries: () => entries } as PerformanceObserverEntryList, this as never)
+  }
+}
+
+const realObserver = globalThis.PerformanceObserver
 let h: ReplayHarness | undefined
 afterEach(() => {
+  globalThis.PerformanceObserver = realObserver
   localStorage.clear()
   h?.replay?.stop()
   h?.rum.stop()
@@ -828,5 +885,41 @@ describe('SignalDetector (OBSERVE.md section 8.3)', () => {
       await d.change(at + 5)
     }
     await d.signalsAt(10_000).should.eql([])
+  })
+})
+
+describe('the page hide, the default Resource Timing and the signals option', () => {
+  it('sends the events that wait when the page hides', async () => {
+    h = ReplayHarness.create()
+    await h.start()
+    await h.emit({ type: 2, timestamp: 1 })
+    await h.pagehide()
+    await h.chunks().should.eql(['replay-1 0 [{"type":2,"timestamp":1}]'])
+  })
+
+  it('observes the resources and the navigation with a PerformanceObserver by default', async () => {
+    h = ReplayHarness.create()
+    await h.fakePerformanceObserver()
+    await h.start(0.05, { observeResources: undefined })
+    await h.observe('http://localhost:3000/logo.png')
+    await h.observerState().should.equal('resource,navigation')
+    await h.flush()
+    await h
+      .requests()
+      .should.eql([
+        'GET http://localhost:3000/logo.png 200 img not-allowed ids=no req=- res=- body=-|-',
+      ])
+    h.replay?.stop()
+    await h.observerState().should.equal('resource,navigation disconnected')
+  })
+
+  it('writes no frustration signal with signals: false', async () => {
+    h = ReplayHarness.create()
+    await h.start(0.05, { signals: false })
+    await h.setPage('<button data-test-place-order>Place order</button>')
+    await h.clickMany('[data-test-place-order]', 5, 350)
+    await h.wait(2100)
+    await h.flush()
+    await h.benchdogEvents('signal').should.eql([])
   })
 })
