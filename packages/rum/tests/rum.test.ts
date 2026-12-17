@@ -586,9 +586,11 @@ describe('XHR, navigation, submit and the default transport', () => {
     rum = RumHarness.start()
     rum.listenForRequests()
     await rum.xhr('/api/cart', 201, { 'X-Test': 'a' })
-    await rum.signalList().should.eql([
-      'POST xhr 201 size=4/5 headers={"x-test":"a","traceparent":"00-00000000000000000000000000000001-0000000000000002-01"}/{"content-type":"text/plain","x-id":"7"}',
-    ])
+    await rum
+      .signalList()
+      .should.eql([
+        'POST xhr 201 size=4/5 headers={"x-test":"a","traceparent":"00-00000000000000000000000000000001-0000000000000002-01"}/{"content-type":"text/plain","x-id":"7"}',
+      ])
   })
 
   it('ends a fetch span as an error when the network refuses it', async () => {
@@ -603,7 +605,9 @@ describe('XHR, navigation, submit and the default transport', () => {
     await rum.popState()
     await rum.throwError('boom')
     await rum.breadcrumbs().should.eql(['navigate /'])
-    await rum.logList(['url.path'], 'page_view').should.eql(['page_view url.path=/', 'page_view url.path=/'])
+    await rum
+      .logList(['url.path'], 'page_view')
+      .should.eql(['page_view url.path=/', 'page_view url.path=/'])
     await rum.signalList().should.eql(['navigation http://localhost:3000/'])
   })
 
@@ -631,6 +635,8 @@ describe('XHR, navigation, submit and the default transport', () => {
     harness.rum.flush()
     await harness.popState()
     await harness.pagehide()
-    await harness.transports().should.eql(['fetch http://collector.test/v1/logs', 'beacon http://collector.test/v1/logs'])
+    await harness
+      .transports()
+      .should.eql(['fetch http://collector.test/v1/logs', 'beacon http://collector.test/v1/logs'])
   })
 })
