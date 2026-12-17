@@ -59,6 +59,7 @@ import { checkPlan, parsePlanText, planHash } from '../src/compiler/load.js'
 import { outcome, revive } from './golden/digest.js'
 import { FILES, STATEMENTS, STATEMENT_LISTS } from './golden/explain-corpus.js'
 import { EXPRESSIONS } from './golden/expr-corpus.js'
+import { EDGE_CASES } from './golden/edge-cases.js'
 import { MISC_CASES } from './golden/misc-cases.js'
 import { PHASE_CASES } from './golden/phase-cases.js'
 
@@ -69,16 +70,8 @@ const FUNCTIONS: Record<string, Fn> = {
   'behaviour/behaviour': behaviour as Fn,
   'compare/compareValues': compareValues as Fn,
   'compiler/checklist/cleanupChecklist': cleanupChecklist as Fn,
-  'compiler/django/djangoContractMigration': ((
-    plan,
-    hash,
-    options,
-    previous,
-    expand,
-    triggers = null,
-  ) => djangoContractMigration({ plan, hash, options, previous, expand, triggers })) as Fn,
-  'compiler/django/djangoExpandMigration': ((plan, hash, options, previous, triggers = null) =>
-    djangoExpandMigration({ plan, hash, options, previous, triggers })) as Fn,
+  'compiler/django/djangoContractMigration': djangoContractMigration as Fn,
+  'compiler/django/djangoExpandMigration': djangoExpandMigration as Fn,
   'compiler/django/djangoLedgerFiles': djangoLedgerFiles as Fn,
   'compiler/django/djangoModelOf': djangoModelOf as Fn,
   'compiler/index/compilePlan': compilePlan as Fn,
@@ -90,19 +83,15 @@ const FUNCTIONS: Record<string, Fn> = {
   'compiler/load/planHash': planHash as Fn,
   'compiler/manifest/buildManifest': buildManifest as Fn,
   'compiler/manifest/dialectOf': dialectOf as Fn,
-  'compiler/rails/railsContractMigration': ((plan, hash, options, previous, triggers = null) =>
-    railsContractMigration({ plan, hash, options, previous, triggers })) as Fn,
-  'compiler/rails/railsExpandMigration': ((plan, hash, options, previous, triggers = null) =>
-    railsExpandMigration({ plan, hash, options, previous, triggers })) as Fn,
+  'compiler/rails/railsContractMigration': railsContractMigration as Fn,
+  'compiler/rails/railsExpandMigration': railsExpandMigration as Fn,
   'compiler/rails/railsLedgerMigration': railsLedgerMigration as Fn,
   'compiler/rails/railsModelName': railsModelName as Fn,
   'compiler/rails/railsVersion': railsVersion as Fn,
   'compiler/sql/contractSql': contractSql as Fn,
   'compiler/sql/expandSql': expandSql as Fn,
-  'compiler/sql/sqlContractMigration': ((plan, hash, dialect, options, previous, triggers = null) =>
-    sqlContractMigration({ plan, hash, dialect, options, previous, triggers })) as Fn,
-  'compiler/sql/sqlExpandMigration': ((plan, hash, dialect, options, previous, triggers = null) =>
-    sqlExpandMigration({ plan, hash, dialect, options, previous, triggers })) as Fn,
+  'compiler/sql/sqlContractMigration': sqlContractMigration as Fn,
+  'compiler/sql/sqlExpandMigration': sqlExpandMigration as Fn,
   'compiler/sql/sqlLedgerMigration': sqlLedgerMigration as Fn,
   'compiler/statements/sameTableStatements': sameTableStatements as Fn,
   'compiler/statements-cross/checkCrossStore': checkCrossStore as Fn,
@@ -185,6 +174,7 @@ function calls(): [string, () => string][] {
   })
   PHASE_CASES.forEach(([label, run]) => list.push([`phase:${label}`, () => outcome(run)]))
   MISC_CASES.forEach(([label, run]) => list.push([`misc:${label}`, () => outcome(run)]))
+  EDGE_CASES.forEach(([label, run]) => list.push([`edge:${label}`, () => outcome(run)]))
   readFileSync(RECORDED_FILE, 'utf8')
     .split('\n')
     .filter(line => line !== '')
