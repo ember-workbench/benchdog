@@ -135,3 +135,12 @@ def test_release_code_falls_back_when_the_repository_url_is_not_https() -> None:
         "repositoryUrl": "https://gitlab.com/o/r"
     }
     assert observe.release_code({"GITHUB_SHA": "zz"}) == {}
+
+
+@pytest.mark.parametrize("key", [2.5, None, True, 1])
+@pytest.mark.parametrize("rules", [{"redact": [{"action": "mask", "pattern": "x"}]}, {}])
+def test_redact_raises_for_a_key_that_is_not_a_string_when_no_key_rule_is_there(
+    key: Any, rules: dict[str, Any]
+) -> None:
+    with pytest.raises(TypeError, match="expected string or bytes-like object"):
+        observe.redact({key: "x"}, rules)

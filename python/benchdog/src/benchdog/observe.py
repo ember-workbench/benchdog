@@ -203,8 +203,8 @@ def _value_patterns(rule: dict[str, Any]) -> list[tuple[re.Pattern[str], bool]]:
     return [(p, n == "card") for n, p in _DETECTORS.items() if n in rule["detect"]]
 
 
-def _key_matches(key: str, entries: list[str]) -> bool:
-    lower = _ascii_lower(key)
+def _key_matches(lower: str, entries: list[str]) -> bool:
+    """``lower`` is a key in lower case."""
     for k in entries:
         entry = _ascii_lower(k)
         if lower == entry or lower.endswith(f".{entry}"):
@@ -225,8 +225,9 @@ class _Redactor:
         return _replace(rule, self.salt, text)
 
     def key_rule(self, key: str) -> dict[str, Any] | None:
+        lower = _ascii_lower(key)  # Read for each key, also when there is no key rule.
         for r in self.key_rules:
-            if _key_matches(key, r["keys"]):
+            if _key_matches(lower, r["keys"]):
                 return r
         return None
 
