@@ -283,6 +283,19 @@ describe.each(ENGINES)('the runtime on $engine', ({ engine, skip }) => {
       expect(await count('first_name IS NULL')).toBe(0)
     })
 
+    it('runs the reverse diff on the rows of a table', async () => {
+      await db.executor.query("INSERT INTO customers (name) VALUES ('A B'), ('C D')")
+      await toBackfilling()
+      expect(await runtime.backfillRunner(id, noSleep).run()).toBe('done')
+      const clean = await runtime.verifier(id).run('reverse')
+      expect(clean).toMatchObject([
+        { kind: 'full_diff', direction: 'reverse', rowsCompared: 2, mismatches: 0, sampleKeys: [] },
+      ])
+      await db.executor.query("UPDATE customers SET first_name = 'Z' WHERE name = 'C D'")
+      const dirty = await runtime.verifier(id).run('reverse')
+      expect(dirty[0]).toMatchObject({ mismatches: 1, sampleKeys: [2] })
+    })
+
     it('does not count a writer that does no dual write, and rolls back', async () => {
       await control.register(ana)
       await runSqlMigrations(db.executor, db.dir, { phase: 'pre' })

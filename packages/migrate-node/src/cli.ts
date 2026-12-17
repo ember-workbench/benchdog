@@ -422,6 +422,20 @@ async function execute(setup: Setup): Promise<number> {
   return 0
 }
 
+/** Writes the message of an error that the command line knows, and gives its exit code. */
+function exitCodeOf(error: unknown, out: (line: string) => void): number {
+  if (error instanceof Refused) {
+    const gates = error.missing.length > 0 ? ` (closed gates: ${error.missing.join(', ')})` : ''
+    out(`Refused: ${error.code}${gates}`)
+    return 1
+  }
+  if (error instanceof MigrateError || (error instanceof TypeError && 'code' in error)) {
+    out(`Error: ${error.message}`)
+    return 2
+  }
+  throw error
+}
+
 /**
  * The command line of the runtime: `benchdog-migrate <command> [id]`. It gives the exit code:
  * 0, 1 for an action that the phase machine refused, 2 for an error.
@@ -435,16 +449,7 @@ export async function runCli(argv: readonly string[], options: CliOptions = {}):
     const cwd = options.cwd ?? process.cwd()
     return await execute({ options, values, positionals, env, cwd, out, state })
   } catch (error) {
-    if (error instanceof Refused) {
-      const gates = error.missing.length > 0 ? ` (closed gates: ${error.missing.join(', ')})` : ''
-      out(`Refused: ${error.code}${gates}`)
-      return 1
-    }
-    if (error instanceof MigrateError || (error instanceof TypeError && 'code' in error)) {
-      out(`Error: ${error.message}`)
-      return 2
-    }
-    throw error
+    return exitCodeOf(error, out)
   } finally {
     await state.close?.()
   }
