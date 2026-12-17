@@ -43,13 +43,14 @@ export function nextBatch(
   signals: BackfillSignals,
 ): BatchDecision {
   const uses = (name: Throttle): boolean => config.throttle.includes(name)
+  const { limits } = config
   if (uses('observe_guard') && signals.observeGuard === 'harm') {
     return { action: 'pause', reason: 'observe_guard' }
   }
-  for (const [reason, isOver] of LIMIT_CHECKS) {
-    if (uses(reason) && isOver(signals, config.limits)) {
-      return { action: 'wait', reason, sleepMs: config.backoffMs }
-    }
+  // Each limit is read before the throttles are tested, as the first version did.
+  const over = LIMIT_CHECKS.map(([reason, isOver]) => [reason, isOver(signals, limits)] as const)
+  for (const [reason, isOver] of over) {
+    if (uses(reason) && isOver) return { action: 'wait', reason, sleepMs: config.backoffMs }
   }
   const batchSize = adaptSize(job.batchSize, signals.lastBatchMs, config)
   return { action: 'run', batchSize, sleepMs: uses('fixed') ? config.sleepMs : 0 }

@@ -91,19 +91,12 @@ interface Same {
 function sameContext(plan: Plan, options: StatementOptions): Same {
   const { dialect } = options
   const q = (name: string): string => quoteName(name, dialect)
-  const all = [
-    q(plan.source.key ?? 'id'),
-    ...plan.source.columns.map(q),
-    ...plan.target.columns.map(column => q(column.name)),
-  ].join(', ')
-  return {
-    options,
-    q,
-    table: q(plan.source.table),
-    key: q(plan.source.key ?? 'id'),
-    all,
-    out: {},
-  }
+  const table = q(plan.source.table)
+  const key = q(plan.source.key ?? 'id')
+  const sources = plan.source.columns
+  const targets = plan.target.columns.map(column => column.name)
+  const all = [key, ...sources.map(q), ...targets.map(q)]
+  return { options, q, table, key, all: all.join(', '), out: {} }
 }
 
 const make = (c: Same, name: string, build: Build): void => {

@@ -30,27 +30,31 @@ function compareNumbers(a: number, b: number, rules: CompareRules): boolean {
   return Math.abs(a - b) < 0.5 / 10 ** rules.numericScale
 }
 
-function compareArrays(a: unknown, b: unknown, rules: CompareRules): boolean {
-  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
-  return a.every((item, index) => compareValues(item, b[index], rules))
-}
-
-function compareObjects(a: object, b: object, rules: CompareRules): boolean {
-  const left = a as Record<string, unknown>
-  const right = b as Record<string, unknown>
-  const keys = Object.keys(left)
-  if (keys.length !== Object.keys(right).length) return false
-  return keys.every(key => key in right && compareValues(left[key], right[key], rules))
-}
-
 const normalOf = (value: unknown, rules: CompareRules): unknown =>
   typeof value === 'string' ? normalString(value, rules) : value
+
+/**
+ * The result for two values that need no look at their parts: a missing value, numbers, values
+ * of different kinds, and containers of a different shape. It gives null for two arrays of the
+ * same length, or two objects with the same keys.
+ */
+function compareShallow(a: unknown, b: unknown, rules: CompareRules): boolean | null {
+  if (a == null || b == null) return a == null && b == null
+  if (typeof a === 'number' && typeof b === 'number') return compareNumbers(a, b, rules)
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length ? null : false
+  }
+  if (typeof a !== 'object' || typeof b !== 'object') return a === b
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length ? null : false
+}
 
 /**
  * True when two values are the same under the rules. The verifier and the shadow reads use it
  * to compare the old side with the new side.
  *
  * Objects compare by key, in any order. Arrays compare in order. A boolean is not a number.
+ * The recursion uses as few frames for each level as the first version did.
  */
 export function compareValues(
   expected: unknown,
@@ -59,18 +63,12 @@ export function compareValues(
 ): boolean {
   const a = normalOf(expected, rules)
   const b = normalOf(actual, rules)
-  if (a == null || b == null) return a == null && b == null
-  return compareDefined(a, b, rules)
-}
-
-/** The comparison of two values that are not null. */
-function compareDefined(
-  a: NonNullable<unknown>,
-  b: NonNullable<unknown>,
-  rules: CompareRules,
-): boolean {
-  if (typeof a === 'number' && typeof b === 'number') return compareNumbers(a, b, rules)
-  if (Array.isArray(a) || Array.isArray(b)) return compareArrays(a, b, rules)
-  if (typeof a === 'object' && typeof b === 'object') return compareObjects(a, b, rules)
-  return a === b
+  const shallow = compareShallow(a, b, rules)
+  if (shallow !== null) return shallow
+  if (Array.isArray(a)) {
+    return a.every((item, index) => compareValues(item, (b as unknown[])[index], rules))
+  }
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  return Object.keys(left).every(key => key in right && compareValues(left[key], right[key], rules))
 }

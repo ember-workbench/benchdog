@@ -102,6 +102,8 @@ const GATE_CHECKS: Record<Gate, GateCheck> = {
 
 /** True when the facts open the gate. A fact that is not there closes it. */
 export function gateOpen(gate: Gate, facts: Facts, policy: VerifyPolicy): boolean {
+  // A gate that is not in the table has no result, as the switch of the first version gave.
+  if (typeof gate !== 'string' || !Object.hasOwn(GATE_CHECKS, gate)) return undefined as never
   return GATE_CHECKS[gate](facts, policy)
 }
 
@@ -196,6 +198,8 @@ const ACTIONS: Record<Action, (step: Step) => TransitionResult> = {
   retry: reactivate('failed'),
 }
 
+const ACTION_NAMES: readonly string[] = Object.keys(ACTIONS)
+
 /**
  * The phase machine. It is pure: the caller reads the facts and writes the result.
  *
@@ -212,7 +216,7 @@ export function transition(
   if (!ALL_PHASES.includes(phase) || !(STATUSES as readonly string[]).includes(status)) {
     return refuse('unknown_phase')
   }
-  if (!Object.hasOwn(ACTIONS, action)) return refuse('unknown_action')
+  if (!ACTION_NAMES.includes(action)) return refuse('unknown_action')
   if (TERMINAL.includes(phase)) return refuse('terminal')
   return ACTIONS[action]({ state, request, policy, person: actor.kind === 'person' })
 }

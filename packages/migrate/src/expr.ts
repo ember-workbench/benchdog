@@ -375,8 +375,15 @@ export function parseExpr(text: string): Expr {
   return new Parser(tokens(text)).parse()
 }
 
-/** The parts of an expression, in the order that the columns are read. */
-function children(node: Expr): Expr[] {
+/**
+ * A part of an expression that is not read yet: an expression, or a function that reads the
+ * parts of a node when its turn comes. A function keeps the order of the reads, so a malformed
+ * node fails at the same step as in a recursive walk.
+ */
+type Todo = Expr | (() => Todo[])
+
+/** The parts of a node, in the order that the columns are read. */
+function columnParts(node: Expr): Todo[] {
   switch (node.t) {
     case 'un':
     case 'isnull':
@@ -385,24 +392,54 @@ function children(node: Expr): Expr[] {
     case 'bin':
       return [node.l, node.r]
     case 'in':
-      return [node.e, ...node.list]
+      return [
+        node.e,
+        () => {
+          const parts: Todo[] = []
+          node.list.forEach(item => parts.push(item))
+          return parts
+        },
+      ]
     case 'call':
-      return node.args
+      return [
+        () => {
+          const parts: Todo[] = []
+          node.args.forEach(arg => parts.push(arg))
+          return parts
+        },
+      ]
     case 'case':
-      return [...node.whens.flatMap(w => [w.when, w.then]), ...(node.else ? [node.else] : [])]
+      return [
+        () => {
+          const parts: Todo[] = []
+          node.whens.forEach(w => parts.push(() => [w.when, w.then]))
+          return parts
+        },
+        () => (node.else ? [node.else] : []),
+      ]
     default:
       return []
   }
 }
 
-/** The names of the columns that an expression reads. */
+/** Puts the parts on a stack, so that the first part is the next one to leave it. */
+function pushParts(stack: Todo[], parts: Todo[]): void {
+  for (let i = parts.length - 1; i >= 0; i--) stack.push(parts[i]!)
+}
+
+/** The names of the columns that an expression reads. It uses no recursion, so depth is free. */
 export function exprColumns(e: Expr): string[] {
   const out = new Set<string>()
-  const walk = (node: Expr): void => {
-    if (node.t === 'col') out.add(node.name)
-    children(node).forEach(walk)
+  const stack: Todo[] = [e]
+  while (stack.length > 0) {
+    const item = stack.pop()!
+    if (typeof item === 'function') {
+      pushParts(stack, item())
+      continue
+    }
+    if (item.t === 'col') out.add(item.name)
+    pushParts(stack, columnParts(item))
   }
-  walk(e)
   return [...out]
 }
 
@@ -460,12 +497,6 @@ export interface RenderOptions {
   percentEscape?: boolean
 }
 
-/** What the writer of a node needs: the options, and the writer of the parts. */
-interface Writer {
-  options: RenderOptions
-  go: (node: Expr) => string
-}
-
 type Node<K extends Expr['t']> = Extract<Expr, { t: K }>
 
 function literal(text: string, options: RenderOptions): string {
@@ -475,7 +506,7 @@ function literal(text: string, options: RenderOptions): string {
   return `'${body}'`
 }
 
-function writeColumn(node: Node<'col'>, { options }: Writer): string {
+function writeColumn(node: Node<'col'>, options: RenderOptions): string {
   if (!options.columns.includes(node.name)) {
     throw new ExprError('expr_column', `"${node.name}" is not a column of the expression`)
   }
@@ -483,17 +514,18 @@ function writeColumn(node: Node<'col'>, { options }: Writer): string {
   return options.qualifier ? `${quoteName(options.qualifier, options.dialect)}.${name}` : name
 }
 
-function writeBinary(node: Node<'bin'>, { options, go }: Writer): string {
-  const l = go(node.l)
-  const r = go(node.r)
+function writeBinary(node: Node<'bin'>, [l, r]: string[], options: RenderOptions): string {
   if (node.op === '||' && options.dialect === 'mysql') return `CONCAT(${l}, ${r})`
   if (node.op === '%' && options.percentEscape) return `(${l} %% ${r})`
   return `(${l} ${node.op} ${r})`
 }
 
-function writeCase(node: Node<'case'>, { go }: Writer): string {
-  const whens = node.whens.map(w => `WHEN ${go(w.when)} THEN ${go(w.then)}`).join(' ')
-  return `(CASE ${whens}${node.else ? ` ELSE ${go(node.else)}` : ''} END)`
+/** The parts of a CASE are the pairs of `WHEN` and `THEN`, then the `ELSE` when there is one. */
+function writeCase(node: Node<'case'>, done: string[]): string {
+  const pairs = node.else ? done.length - 1 : done.length
+  const whens: string[] = []
+  for (let i = 0; i < pairs; i += 2) whens.push(`WHEN ${done[i]} THEN ${done[i + 1]}`)
+  return `(CASE ${whens.join(' ')}${node.else ? ` ELSE ${done[pairs]}` : ''} END)`
 }
 
 /** The name of a function in a dialect, when it is not the name of the grammar. */
@@ -506,49 +538,116 @@ const RENAMES: Partial<Record<FunctionName, Partial<Record<Dialect, string>>>> =
 }
 
 /** The functions that a dialect does not have. */
-const MISSING: Partial<Record<FunctionName, Dialect[]>> = {
-  split_part: ['mysql', 'sqlite'],
-  right: ['sqlite'],
+const MISSING: Partial<Record<FunctionName, (dialect: Dialect) => boolean>> = {
+  split_part: dialect => dialect !== 'postgres',
+  right: dialect => dialect === 'sqlite',
 }
 
-function writeCall(node: Node<'call'>, { options, go }: Writer): string {
+/** The own entry of a table. A key such as `toString` has no entry. */
+function own<T>(table: Partial<Record<string, T>> | undefined, key: string): T | undefined {
+  return table && Object.hasOwn(table, key) ? table[key] : undefined
+}
+
+function writeCall(node: Node<'call'>, args: string[], options: RenderOptions): string {
   const { dialect } = options
-  const args = node.args.map(go)
-  if (MISSING[node.fn]?.includes(dialect)) {
+  if (own(MISSING, node.fn)?.(dialect)) {
     throw new ExprError('expr_unsupported', `${node.fn} is not available on ${dialect}`)
   }
   if (node.fn === 'left' && dialect === 'sqlite') return `substr(${args[0]}, 1, ${args[1]})`
-  return `${RENAMES[node.fn]?.[dialect] ?? node.fn}(${args.join(', ')})`
+  const name = own(own(RENAMES, node.fn), dialect)
+  return `${name ?? node.fn}(${args.join(', ')})`
 }
 
-/** The writer of each kind of node. */
-const WRITERS: { [K in Expr['t']]: (node: Node<K>, writer: Writer) => string } = {
+/** The text of each kind of node, from the text of its parts. */
+const WRITERS: {
+  [K in Expr['t']]: (node: Node<K>, done: string[], options: RenderOptions) => string
+} = {
   num: node => node.v,
-  str: (node, { options }) => literal(node.v, options),
+  str: (node, _done, options) => literal(node.v, options),
   null: () => 'NULL',
-  bool: (node, { options }) => {
+  bool: (node, _done, options) => {
     if (options.dialect === 'sqlite') return node.v ? '1' : '0'
     return node.v ? 'TRUE' : 'FALSE'
   },
-  col: writeColumn,
-  un: (node, { go }) => (node.op === 'NOT' ? `(NOT ${go(node.e)})` : `(-${go(node.e)})`),
+  col: (node, _done, options) => writeColumn(node, options),
+  un: (node, [e]) => (node.op === 'NOT' ? `(NOT ${e})` : `(-${e})`),
   bin: writeBinary,
-  isnull: (node, { go }) => `(${go(node.e)} IS ${node.not ? 'NOT ' : ''}NULL)`,
-  in: (node, { go }) =>
-    `(${go(node.e)} ${node.not ? 'NOT ' : ''}IN (${node.list.map(go).join(', ')}))`,
-  cast: (node, { options, go }) => `CAST(${go(node.e)} AS ${CASTS[options.dialect][node.type]})`,
+  isnull: (node, [e]) => `(${e} IS ${node.not ? 'NOT ' : ''}NULL)`,
+  in: (node, [e, ...list]) => `(${e} ${node.not ? 'NOT ' : ''}IN (${list.join(', ')}))`,
+  cast: (node, [e], options) => `CAST(${e} AS ${CASTS[options.dialect][node.type]})`,
   case: writeCase,
   call: writeCall,
 }
 
+/** The parts of a node that make its text, in the order that the text reads them. */
+function renderParts(node: Expr): Todo[] {
+  switch (node.t) {
+    case 'un':
+    case 'isnull':
+    case 'cast':
+      return [node.e]
+    case 'bin':
+      return [node.l, node.r]
+    case 'in':
+      return [node.e, () => node.list.map(item => item)]
+    case 'call':
+      return [() => node.args.map(arg => arg)]
+    case 'case':
+      return [
+        () => node.whens.map(w => (): Todo[] => [w.when, w.then]),
+        () => (node.else ? [node.else] : []),
+      ]
+    default:
+      return []
+  }
+}
+
+/** A node on the stack of the writer, with the parts that wait and the text of the parts done. */
+interface Open {
+  node: Expr
+  known: boolean
+  waiting: Todo[]
+  done: string[]
+}
+
+/** Opens a node. A node of a kind that is not known has no parts and no text. */
+function open(node: Expr): Open {
+  const kind: unknown = node.t
+  const known = typeof kind === 'string' && Object.hasOwn(WRITERS, kind)
+  const waiting: Todo[] = []
+  if (known) pushParts(waiting, renderParts(node))
+  return { node, known, waiting, done: [] }
+}
+
+/** The text of a node, from the text of its parts. The text of an unknown node is undefined. */
+function close({ node, known, done }: Open, options: RenderOptions): string {
+  if (!known) return undefined as never
+  const write = WRITERS[node.t] as (node: Expr, done: string[], options: RenderOptions) => string
+  return write(node, done, options)
+}
+
 /**
  * Writes the SQL of an expression for a store. Each binary operation has its own
- * parentheses, so the result does not depend on the operator order of the store.
+ * parentheses, so the result does not depend on the operator order of the store. It uses no
+ * recursion: an expression of any depth has text.
  */
 export function renderExpr(e: Expr, options: RenderOptions): string {
-  const writer: Writer = {
-    options,
-    go: node => (WRITERS[node.t] as (node: Expr, writer: Writer) => string)(node, writer),
+  // The options are read first: a call with no options fails here.
+  const { dialect } = options
+  void dialect
+  const stack: Open[] = [open(e)]
+  for (;;) {
+    const top = stack[stack.length - 1]!
+    if (top.waiting.length > 0) {
+      const next = top.waiting.pop()!
+      if (typeof next === 'function') pushParts(top.waiting, next())
+      else stack.push(open(next))
+      continue
+    }
+    const text = close(top, options)
+    stack.pop()
+    const parent = stack[stack.length - 1]
+    if (!parent) return text
+    parent.done.push(text)
   }
-  return writer.go(e)
 }

@@ -107,12 +107,14 @@ const reverseOf = (c: Sync): Direction => ({
 })
 
 function syncContext(plan: Plan, dialect: Dialect, forward: Exprs, reverse: Exprs): Sync {
+  const table = quoteName(plan.source.table, dialect)
+  const key = plan.source.key ?? 'id'
   const sources = plan.source.columns
   const targets = plan.target.columns.map(column => column.name)
   const c: Sync = {
     dialect,
-    table: quoteName(plan.source.table, dialect),
-    key: plan.source.key ?? 'id',
+    table,
+    key,
     sources,
     targets,
     name: `bdm_${plan.id}`.slice(0, 50),

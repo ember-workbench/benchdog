@@ -12,6 +12,10 @@ const READ: Record<string, string> = {
   alembic: '`benchdog_migrate.sqlalchemy.read`',
 }
 
+/** The own entry of a table. A migrator such as `toString` has no entry. */
+const own = (table: Record<string, string>, key: string): string | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined
+
 /** The old columns, or the old table of a table rewrite. */
 function oldParts(manifest: Manifest): string {
   // A table rewrite removes the old table. The other shapes remove the old columns.
@@ -44,8 +48,8 @@ function contractedStep(manifest: Manifest, old: string, cli: string): string {
 /** The cleanup checklist of a migration, as Markdown. A person follows it after the soak. */
 export function cleanupChecklist(manifest: Manifest): string {
   const old = oldParts(manifest)
-  const cli = CLI[manifest.migrator] ?? 'npx benchdog-migrate'
-  const read = READ[manifest.migrator] ?? '`runtime.read`'
+  const cli = own(CLI, manifest.migrator) ?? 'npx benchdog-migrate'
+  const read = own(READ, manifest.migrator) ?? '`runtime.read`'
   const ignore = ignoreStep(manifest, old)
   const last =
     manifest.migrator === 'rails'

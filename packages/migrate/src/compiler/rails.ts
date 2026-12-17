@@ -173,7 +173,7 @@ const railsExpandBody = (plan: Plan): string =>
  * The pre-deploy migration: it adds the target columns of a same-table plan, and the sync
  * triggers when the plan has them.
  */
-export function railsExpandMigration(input: MigrationInput<RailsOptions>): {
+function railsExpand(input: MigrationInput<RailsOptions>): {
   ref: MigrationRef
   content: string
 } {
@@ -224,7 +224,7 @@ const railsRemoves = (plan: Plan): string[] =>
  * The post-deploy migration: it removes the source columns. It starts with the ledger guard,
  * so it fails when the migration is not in the `cleanup_merged` phase.
  */
-export function railsContractMigration(input: MigrationInput<RailsOptions>): {
+function railsContract(input: MigrationInput<RailsOptions>): {
   ref: MigrationRef
   content: string
 } {
@@ -238,6 +238,7 @@ export function railsContractMigration(input: MigrationInput<RailsOptions>): {
     ? `    # The sync triggers go before the old columns go.\n${executes(triggers.drop, '    ')}\n`
     : ''
   const rewrite = plan.shape === 'table_rewrite'
+  const removes = railsRemoves(plan)
   const content = `${header([
     `Benchdog Migrate: ${plan.id}, contract (post-deploy). Benchdog wrote this file from the plan.`,
     `Plan hash: ${hash}`,
@@ -250,7 +251,7 @@ class ${camel(name)} < ActiveRecord::Migration[${options.railsVersion}]
     # The ledger guard: this migration fails when the phase is not cleanup_merged.
     Benchdog::Migrate.guard!("${plan.id}", phase: "cleanup_merged", plan_hash: "${hash}")
 ${drops}${notNull.length > 0 ? `${notNull.join('\n')}\n` : ''}    benchdog_safety_assured do
-${railsRemoves(plan).join('\n')}
+${removes.join('\n')}
     end
     Benchdog::Migrate.contracted!("${plan.id}")
   end
@@ -268,4 +269,24 @@ ${railsRemoves(plan).join('\n')}
 end
 `
   return { ref: migration, content }
+}
+
+export function railsExpandMigration(
+  plan: Plan,
+  hash: string,
+  options: RailsOptions,
+  previous: MigrationRef | null,
+  triggers: TriggerSql | null = null,
+): { ref: MigrationRef; content: string } {
+  return railsExpand({ plan, hash, options, previous, triggers })
+}
+
+export function railsContractMigration(
+  plan: Plan,
+  hash: string,
+  options: RailsOptions,
+  previous: MigrationRef | null,
+  triggers: TriggerSql | null = null,
+): { ref: MigrationRef; content: string } {
+  return railsContract({ plan, hash, options, previous, triggers })
 }

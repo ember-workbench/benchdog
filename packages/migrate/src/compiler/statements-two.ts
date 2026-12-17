@@ -61,6 +61,9 @@ function selectLock(dialect: Dialect, q: (name: string) => string): string {
 function twoContext(plan: Plan, options: StatementOptions, out: Record<string, Statement>): Two {
   const { dialect } = options
   const q = (name: string): string => quoteName(name, dialect)
+  const rewrite = plan.shape === 'table_rewrite'
+  const S = q(plan.source.table)
+  const T = q(plan.target.table)
   const keyName = plan.source.key ?? 'id'
   const key = q(keyName)
   const link = q(linkOf(plan))
@@ -69,13 +72,11 @@ function twoContext(plan: Plan, options: StatementOptions, out: Record<string, S
   if (targets.includes(keyName) || sources.includes(keyName)) {
     throw new ExprError('expr_column', `"${keyName}" is the key. It cannot be a column of a side.`)
   }
-  const S = q(plan.source.table)
-  const T = q(plan.target.table)
   const sKey = `${q('s')}.${key}`
   return {
     dialect,
     q,
-    rewrite: plan.shape === 'table_rewrite',
+    rewrite,
     keyName,
     S,
     T,
@@ -299,8 +300,8 @@ function rewriteStatements(c: Two): void {
 }
 
 /** An invariant of a plan with two tables reads the new side: the target columns and the key. */
-function invariantStatements(c: Two, invariants: readonly Expr[]): void {
-  invariants.forEach((e, index) => {
+function invariantStatements(c: Two, expressions: PlanExpressions): void {
+  expressions.invariants.forEach((e, index) => {
     const sql = render(c, e, c.targets, 't')
     c.make(`invariant${index + 1}`, () => `SELECT count(*) AS n FROM ${c.tSide} WHERE NOT ${sql}`)
     c.make(
@@ -330,9 +331,10 @@ export function twoTableStatements(
   const c = twoContext(plan, options, out)
   readStatements(c)
   writeStatements(c)
-  if (expressions.forward) forwardStatements(c, expressions.forward)
-  if (expressions.reverse) reverseStatements(c, expressions.reverse)
+  const { forward, reverse } = expressions
+  if (forward) forwardStatements(c, forward)
+  if (reverse) reverseStatements(c, reverse)
   if (c.rewrite) rewriteStatements(c)
-  invariantStatements(c, expressions.invariants)
+  invariantStatements(c, expressions)
   return out
 }

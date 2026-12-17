@@ -226,23 +226,17 @@ function railsFiles(input: NativeInput): NativeFiles {
     now: options.now ?? new Date(),
     taken: options.taken ?? [],
   }
-  const expand = railsExpandMigration({
+  const expand = railsExpandMigration(
     plan,
     hash,
-    options: rails,
-    previous: sameRef(previous?.migrations.expand),
+    rails,
+    sameRef(previous?.migrations.expand),
     triggers,
-  })
+  )
   const files: OutputFile[] = [fileOf(expand)]
   let contractRef = sameRef(previous?.migrations.contract)
   if (options.contract) {
-    const contract = railsContractMigration({
-      plan,
-      hash,
-      options: rails,
-      previous: contractRef,
-      triggers,
-    })
+    const contract = railsContractMigration(plan, hash, rails, contractRef, triggers)
     contractRef = contract.ref
     files.push(fileOf(contract))
   }
@@ -288,26 +282,26 @@ function djangoFiles(input: NativeInput): NativeFiles {
   const django = djangoOptions(input)
   // The dependency of a migration that is there stays as it is.
   const kept = sameRef(previous?.migrations.expand)
-  const expand = djangoExpandMigration({
+  const expand = djangoExpandMigration(
     plan,
     hash,
-    options: kept ? { ...django, latest: orNull(previous?.host.expandAfter) } : django,
-    previous: kept,
+    kept ? { ...django, latest: orNull(previous?.host.expandAfter) } : django,
+    kept,
     triggers,
-  })
+  )
   const files: OutputFile[] = [fileOf(expand)]
   let contractRef = sameRef(previous?.migrations.contract)
   let contractAfter = previous?.host.contractAfter
   if (options.contract) {
     const after = contractRef ? orNull(contractAfter) : django.latest
-    const contract = djangoContractMigration({
+    const contract = djangoContractMigration(
       plan,
       hash,
-      options: { ...django, latest: after },
-      previous: contractRef,
-      expand: expand.ref,
+      { ...django, latest: after },
+      contractRef,
+      expand.ref,
       triggers,
-    })
+    )
     contractRef = contract.ref
     contractAfter = after ?? ''
     files.push(fileOf(contract))
@@ -335,27 +329,27 @@ function sqlFiles(input: NativeInput, migrator: SqlMigrator): NativeFiles {
   // The parent revision of a migration that is there stays as it is. Only Alembic uses it.
   const kept = sameRef(previous?.migrations.expand)
   const expandAfter = kept ? orNull(previous?.host.expandAfter) : sql.latest
-  const expand = sqlExpandMigration({
+  const expand = sqlExpandMigration(
     plan,
     hash,
     dialect,
-    options: { ...sql, latest: expandAfter },
-    previous: kept,
+    { ...sql, latest: expandAfter },
+    kept,
     triggers,
-  })
+  )
   const files: OutputFile[] = [fileOf(expand)]
   let contractRef = sameRef(previous?.migrations.contract)
   let contractAfter = previous?.host.contractAfter
   if (options.contract) {
     const after = contractRef ? orNull(contractAfter) : sqlHead(sql, expandAfter, expand.ref)
-    const contract = sqlContractMigration({
+    const contract = sqlContractMigration(
       plan,
       hash,
       dialect,
-      options: { ...sql, latest: after },
-      previous: contractRef,
+      { ...sql, latest: after },
+      contractRef,
       triggers,
-    })
+    )
     contractRef = contract.ref
     contractAfter = after ?? ''
     files.push(fileOf(contract))

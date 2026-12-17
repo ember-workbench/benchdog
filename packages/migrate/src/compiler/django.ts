@@ -97,7 +97,7 @@ const djangoSyncBlock = (triggers: TriggerSql | null): string =>
     : ''
 
 /** The pre-deploy migration: it adds the target columns of a same-table plan. */
-export function djangoExpandMigration(input: MigrationInput<DjangoOptions>): {
+function djangoExpand(input: MigrationInput<DjangoOptions>): {
   ref: MigrationRef
   content: string
 } {
@@ -136,6 +136,7 @@ const pythonQuote = (name: string): string => quoteName(name, 'postgres').replac
 interface ContractTarget {
   plan: Plan
   model: string
+  postgres: boolean
   table: string
 }
 
@@ -144,13 +145,13 @@ interface ContractTarget {
  * without a scan under a strong lock.
  */
 function djangoNotNull(target: ContractTarget, column: TargetColumn): string {
-  const { plan, model, table } = target
+  const { plan, model, postgres, table } = target
   const alter = `migrations.AlterField(
                     model_name="${model}",
                     name="${column.name}",
                     field=${djangoField(column, false)},
                 ),`
-  if (plan.adapter.store !== 'postgres') return `        ${alter.replaceAll('\n        ', '\n')}`
+  if (!postgres) return `        ${alter.replaceAll('\n        ', '\n')}`
   const constraint = pythonQuote(`bdm_${plan.id}_${column.name}_not_null`.slice(0, 63))
   const name = pythonQuote(column.name)
   return `        migrations.SeparateDatabaseAndState(
@@ -184,7 +185,8 @@ function djangoContractOperations(
   model: string,
   triggers: TriggerSql | null,
 ): string[] {
-  const target = { plan, model, table: pythonQuote(plan.target.table) }
+  const postgres = plan.adapter.store === 'postgres'
+  const target = { plan, model, postgres, table: pythonQuote(plan.target.table) }
   const notNull = plan.target.columns
     .filter(column => column.nullable === false)
     .map(column => djangoNotNull(target, column))
@@ -204,9 +206,10 @@ function djangoContractOperations(
  * The post-deploy migration: it removes the source columns. It starts with the ledger guard,
  * so it fails when the migration is not in the `cleanup_merged` phase.
  */
-export function djangoContractMigration(
-  input: MigrationInput<DjangoOptions> & { expand: MigrationRef },
-): { ref: MigrationRef; content: string } {
+function djangoContract(input: MigrationInput<DjangoOptions> & { expand: MigrationRef }): {
+  ref: MigrationRef
+  content: string
+} {
   const { plan, hash, options, previous, expand } = input
   // The contract comes after the expand, and after each migration that the app has now.
   const latest =
@@ -381,4 +384,25 @@ ${creates.join('\n')}
 `,
     },
   ]
+}
+
+export function djangoExpandMigration(
+  plan: Plan,
+  hash: string,
+  options: DjangoOptions,
+  previous: MigrationRef | null,
+  triggers: TriggerSql | null = null,
+): { ref: MigrationRef; content: string } {
+  return djangoExpand({ plan, hash, options, previous, triggers })
+}
+
+export function djangoContractMigration(
+  plan: Plan,
+  hash: string,
+  options: DjangoOptions,
+  previous: MigrationRef | null,
+  expand: MigrationRef,
+  triggers: TriggerSql | null = null,
+): { ref: MigrationRef; content: string } {
+  return djangoContract({ plan, hash, options, previous, expand, triggers })
 }

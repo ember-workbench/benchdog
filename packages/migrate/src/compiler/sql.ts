@@ -168,29 +168,37 @@ export function sqlType(column: TargetColumn, dialect: Dialect): string {
 
 type SqlSteps = { up: string[]; down: string[] }
 
+/** The plan, the dialect and the quoted target table of the expand step. */
+interface ExpandTarget {
+  plan: Plan
+  dialect: Dialect
+  table: string
+}
+
 /** A new table: the key column first, then each target column as nullable. */
 function createTableSteps(
-  plan: Plan,
-  dialect: Dialect,
+  { plan, dialect, table }: ExpandTarget,
   keyColumn: (q: (name: string) => string) => string,
-  extra: SqlSteps = { up: [], down: [] },
+  extra: () => SqlSteps = () => ({ up: [], down: [] }),
 ): SqlSteps {
   const q = (name: string): string => quoteName(name, dialect)
-  const table = q(plan.target.table)
   const columns = [
     keyColumn(q),
     ...plan.target.columns.map(column => `${q(column.name)} ${sqlType(column, dialect)} NULL`),
   ]
+  const more = extra()
   return {
-    up: [`CREATE TABLE ${table} (\n  ${columns.join(',\n  ')}\n)`, ...extra.up],
-    down: [...extra.down, `DROP TABLE ${table}`],
+    up: [`CREATE TABLE ${table} (\n  ${columns.join(',\n  ')}\n)`, ...more.up],
+    down: [...more.down, `DROP TABLE ${table}`],
   }
 }
 
 /** The expand step adds each column as nullable. The contract step sets NOT NULL. */
-function addColumnSteps(plan: Plan, dialect: Dialect, triggers: TriggerSql | null): SqlSteps {
+function addColumnSteps(
+  { plan, dialect, table }: ExpandTarget,
+  triggers: TriggerSql | null,
+): SqlSteps {
   const q = (name: string): string => quoteName(name, dialect)
-  const table = q(plan.target.table)
   const adds = plan.target.columns.map(
     column => `ALTER TABLE ${table} ADD COLUMN ${q(column.name)} ${sqlType(column, dialect)} NULL`,
   )
@@ -209,20 +217,23 @@ export function expandSql(
   dialect: Dialect,
   triggers: TriggerSql | null,
 ): { up: string[]; down: string[] } {
+  const target = { plan, dialect, table: quoteName(plan.target.table, dialect) }
   if (plan.shape === 'cross_store') {
     // The key of a Redis hash is text. The outbox holds the writes after the cut over.
     const key = (q: (name: string) => string): string =>
       `${q(plan.target.key ?? plan.source.key ?? 'id')} varchar(255) NOT NULL PRIMARY KEY`
-    const outbox = outboxSql(plan.id, dialect)
-    return createTableSteps(plan, dialect, key, { up: outbox.create, down: outbox.drop })
+    return createTableSteps(target, key, () => {
+      const outbox = outboxSql(plan.id, dialect)
+      return { up: outbox.create, down: outbox.drop }
+    })
   }
   if (plan.shape === 'table_rewrite') {
     // The new table has the key of the old table. Each column is nullable until the contract.
     const key = (q: (name: string) => string): string =>
       `${q(linkOf(plan))} bigint NOT NULL PRIMARY KEY`
-    return createTableSteps(plan, dialect, key)
+    return createTableSteps(target, key)
   }
-  return addColumnSteps(plan, dialect, triggers)
+  return addColumnSteps(target, triggers)
 }
 
 /**
@@ -299,12 +310,12 @@ export function contractSql(
   triggers: TriggerSql | null,
 ): string[] {
   const notNull = notNullSql(plan, dialect)
-  const guard = guardSql(plan.id, hash, dialect)
   // A cross-store plan removes the outbox. The runtime removes the keys of the old store.
   if (plan.shape === 'cross_store') {
-    return [...guard, ...notNull, ...outboxSql(plan.id, dialect).drop]
+    return [...guardSql(plan.id, hash, dialect), ...notNull, ...outboxSql(plan.id, dialect).drop]
   }
-  return [...guard, ...(triggers?.drop ?? []), ...notNull, ...removeSql(plan, dialect)]
+  const removes = removeSql(plan, dialect)
+  return [...guardSql(plan.id, hash, dialect), ...(triggers?.drop ?? []), ...notNull, ...removes]
 }
 
 /** The first version at or after the time that the app does not have. */
@@ -405,11 +416,12 @@ interface FileSpec {
   dialect: Dialect
   header: string[]
   migration: MigrationRef
+  latest: string | null
   up: string[]
   down: string[] | string
 }
 
-function file({ options, dialect, header, migration, up, down }: FileSpec): string {
+function file({ options, dialect, header, migration, latest, up, down }: FileSpec): string {
   if (options.migrator === 'kysely') return kyselyFile(header, up, down)
   if (options.migrator === 'alembic') {
     // The drivers of PostgreSQL and MySQL read `%` as the start of a parameter. SQLite does not.
@@ -418,7 +430,7 @@ function file({ options, dialect, header, migration, up, down }: FileSpec): stri
     return alembicFile({
       header,
       revision: migration.version,
-      downRevision: options.latest,
+      downRevision: latest,
       up: up.map(escape),
       down: downSql,
     })
@@ -427,10 +439,10 @@ function file({ options, dialect, header, migration, up, down }: FileSpec): stri
 }
 
 /** What the writer of a SQL migration reads: the input of every migrator, and the dialect. */
-export type SqlMigrationInput = MigrationInput<SqlOptions> & { dialect: Dialect }
+type SqlMigrationInput = MigrationInput<SqlOptions> & { dialect: Dialect }
 
 /** The pre-deploy migration of a SQL migrator. */
-export function sqlExpandMigration(input: SqlMigrationInput): {
+function sqlExpand(input: SqlMigrationInput): {
   ref: MigrationRef
   content: string
 } {
@@ -442,28 +454,36 @@ export function sqlExpandMigration(input: SqlMigrationInput): {
     `Plan hash: ${hash}`,
     'Do not edit it. Change the plan, then run `benchdog migrate compile` again.',
   ]
-  return { ref: migration, content: file({ options, dialect, header, migration, up, down }) }
+  return {
+    ref: migration,
+    content: file({ options, dialect, header, migration, latest: options.latest, up, down }),
+  }
 }
 
+/** What the contract step removes. */
+const removedOf = (plan: Plan): string => (plan.shape === 'table_rewrite' ? 'table' : 'columns')
+
 /** The post-deploy migration of a SQL migrator. It starts with the ledger guard. */
-export function sqlContractMigration(input: SqlMigrationInput): {
+function sqlContract(input: SqlMigrationInput): {
   ref: MigrationRef
   content: string
 } {
   const { plan, hash, dialect, options, previous } = input
   const migration =
     previous ?? ref(options, freeVersion(options, 1), `benchdog_${plan.id}_contract`)
-  const removed = plan.shape === 'table_rewrite' ? 'table' : 'columns'
   const header = [
     `Benchdog Migrate: ${plan.id}, contract (post-deploy). Benchdog wrote this file from the plan.`,
     'benchdog:phase post',
     `Plan hash: ${hash}`,
     'It starts with the ledger guard: it fails when the phase is not cleanup_merged.',
-    `It removes the old ${removed}. There is no way back from it without a restore.`,
+    `It removes the old ${removedOf(plan)}. There is no way back from it without a restore.`,
   ]
   const up = contractSql(plan, hash, dialect, input.triggers ?? null)
-  const down = `Benchdog Migrate: ${plan.id} removed the old ${removed}.`
-  return { ref: migration, content: file({ options, dialect, header, migration, up, down }) }
+  const down = `Benchdog Migrate: ${plan.id} removed the old ${removedOf(plan)}.`
+  return {
+    ref: migration,
+    content: file({ options, dialect, header, migration, latest: options.latest, up, down }),
+  }
 }
 
 /** The migration that makes the ledger tables, for `benchdog migrate init`. */
@@ -482,6 +502,28 @@ export function sqlLedgerMigration(
     .map(table => `DROP TABLE ${quoteName(table.name, dialect)}`)
   return {
     ref: migration,
-    content: file({ options, dialect, header, migration, up, down }),
+    content: file({ options, dialect, header, migration, latest: options.latest, up, down }),
   }
+}
+
+export function sqlExpandMigration(
+  plan: Plan,
+  hash: string,
+  dialect: Dialect,
+  options: SqlOptions,
+  previous: MigrationRef | null,
+  triggers: TriggerSql | null,
+): { ref: MigrationRef; content: string } {
+  return sqlExpand({ plan, hash, dialect, options, previous, triggers })
+}
+
+export function sqlContractMigration(
+  plan: Plan,
+  hash: string,
+  dialect: Dialect,
+  options: SqlOptions,
+  previous: MigrationRef | null,
+  triggers: TriggerSql | null,
+): { ref: MigrationRef; content: string } {
+  return sqlContract({ plan, hash, dialect, options, previous, triggers })
 }

@@ -63,16 +63,12 @@ export function crossStoreStatements(
 ): Record<string, Statement> {
   const { dialect } = options
   const q = (name: string): string => quoteName(name, dialect)
+  const T = q(plan.target.table)
   const link = q(plan.target.key ?? plan.source.key ?? 'id')
   const targets = plan.target.columns.map(column => column.name)
-  const side: Side = {
-    q,
-    T: q(plan.target.table),
-    link,
-    targets,
-    columns: [link, ...targets.map(q)].join(', '),
-    outbox: q(outboxTable(plan.id)),
-  }
+  const outbox = q(outboxTable(plan.id))
+  const columns = [link, ...targets.map(q)].join(', ')
+  const side: Side = { q, T, link, targets, columns, outbox }
   const upsert = upsertClause(side, dialect)
   const out: Record<string, Statement> = {}
   const made = [...targetBuilds(side, upsert), ...outboxBuilds(side)]

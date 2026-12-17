@@ -24,8 +24,11 @@ export const targetStore = (plan: Plan): StoreName => plan.target.store ?? plan.
 interface PlanFacts {
   plan: Plan
   from: StoreName
+  to: StoreName
   cross: boolean
   targetNames: string[]
+  forward: Transform
+  reverse: Transform
   trigger: boolean
   config: BackfillConfig
 }
@@ -50,29 +53,28 @@ function rampBroken({ plan }: PlanFacts): boolean {
 const columnsBroken = (transform: Transform, names: readonly string[]): boolean =>
   !isHook(transform) && !sameSet(Object.keys(transform.columns), names)
 
-const hasHook = ({ plan }: PlanFacts): boolean =>
-  isHook(plan.transform.forward) || isHook(plan.transform.reverse)
+const hasHook = ({ forward, reverse }: PlanFacts): boolean => isHook(forward) || isHook(reverse)
 
 /** The rules, in the order of their codes in the result. */
 const PLAN_RULES: [PlanCode, (facts: PlanFacts) => boolean][] = [
   ['shape_table', shapeTableBroken],
-  ['shape_store', f => f.cross === (f.from === targetStore(f.plan))],
-  ['join_key', f => f.plan.shape === 'move_field' && f.plan.target.joinKey === undefined],
+  ['shape_store', f => f.cross === (f.from === f.to)],
+  ['join_key', ({ plan }) => plan.shape === 'move_field' && plan.target.joinKey === undefined],
   [
     'column_collision',
-    f =>
-      f.plan.shape === 'same_table' && f.targetNames.some(n => f.plan.source.columns.includes(n)),
+    ({ plan, targetNames }) =>
+      plan.shape === 'same_table' && targetNames.some(name => plan.source.columns.includes(name)),
   ],
   ['column_duplicate', f => new Set(f.targetNames).size !== f.targetNames.length],
-  ['forward_columns', f => columnsBroken(f.plan.transform.forward, [...new Set(f.targetNames)])],
-  ['reverse_columns', f => columnsBroken(f.plan.transform.reverse, f.plan.source.columns)],
+  ['forward_columns', f => columnsBroken(f.forward, [...new Set(f.targetNames)])],
+  ['reverse_columns', f => columnsBroken(f.reverse, f.plan.source.columns)],
   ['hook_trigger', f => f.trigger && hasHook(f)],
   ['trigger_unsupported', f => f.trigger && (f.cross || !CAPABILITIES[f.from].triggerSync)],
   ['ramp_order', rampBroken],
   ['batch_bounds', f => f.config.minBatch > f.config.batch || f.config.batch > f.config.maxBatch],
   [
     'throttle_unsupported',
-    f => f.config.throttle.some(name => !CAPABILITIES[f.from].throttle.includes(name)),
+    ({ config, from }) => config.throttle.some(name => !CAPABILITIES[from].throttle.includes(name)),
   ],
 ]
 
@@ -81,12 +83,21 @@ const PLAN_RULES: [PlanCode, (facts: PlanFacts) => boolean][] = [
  * The result is the codes of the rules that the plan breaks, in a fixed order.
  */
 export function validatePlan(plan: Plan): PlanCode[] {
+  const from = sourceStore(plan)
+  const to = targetStore(plan)
+  const cross = plan.shape === 'cross_store'
+  const targetNames = plan.target.columns.map(column => column.name)
+  const { forward, reverse } = plan.transform
+  const trigger = plan.sync?.mode === 'trigger' || plan.sync?.triggerNet === true
   const facts: PlanFacts = {
     plan,
-    from: sourceStore(plan),
-    cross: plan.shape === 'cross_store',
-    targetNames: plan.target.columns.map(column => column.name),
-    trigger: plan.sync?.mode === 'trigger' || plan.sync?.triggerNet === true,
+    from,
+    to,
+    cross,
+    targetNames,
+    forward,
+    reverse,
+    trigger,
     config: backfillConfig(plan),
   }
   return PLAN_RULES.filter(([, broken]) => broken(facts)).map(([code]) => code)
