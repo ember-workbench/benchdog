@@ -1,5 +1,6 @@
 import { bucket } from './bucket.js'
 import { evaluateExpression, truthy } from './expression.js'
+import type { ExpressionScope } from './expression.js'
 import type {
   Actor,
   Context,
@@ -13,6 +14,7 @@ import type {
   GroupRegistry,
   Json,
   Reason,
+  Rule,
   ScheduleStep,
   Serve,
   Variation,
@@ -83,74 +85,134 @@ export function applySchedule(flag: Flag, now: number): { flag: Flag; applied: S
   }
 }
 
-function decide(flag: Flag, run: Run, visiting: Set<string>): Omit<EvaluationResult, 'value'> {
+type Outcome = Omit<EvaluationResult, 'value'>
+type Hit = readonly [Reason, Gate]
+
+function pick(flag: Flag, variation: string, reason: Reason, gate: Gate, ruleId?: string): Outcome {
   const variations = flag.variations ?? BOOLEAN_VARIATIONS
+  if (!variations.some(v => v.key === variation)) throw new InvalidFlag(variation)
+  return { variation, reason, gate, ...(ruleId === undefined ? {} : { ruleId }) }
+}
+
+interface ServeInput {
+  flag: Flag
+  run: Run
+  target: Serve
+  gate: 'rule' | 'fallthrough'
+  salt: string
+  ruleId?: string
+}
+
+function serve({ flag, run, target, gate, salt, ruleId }: ServeInput): Outcome {
+  if ('variation' in target) {
+    return pick(
+      flag,
+      target.variation,
+      gate === 'rule' ? 'TARGETING_MATCH' : 'DEFAULT',
+      gate,
+      ruleId,
+    )
+  }
   const off = flag.offVariation ?? 'off'
-  const on = flag.onVariation ?? 'on'
-  const result = (variation: string, reason: Reason, gate: Gate, ruleId?: string) => {
-    if (!variations.some(v => v.key === variation)) throw new InvalidFlag(variation)
-    return { variation, reason, gate, ...(ruleId === undefined ? {} : { ruleId }) }
+  if (!run.actor) return pick(flag, off, 'DEFAULT', gate, ruleId)
+  const b = bucket(`${flag.key}:${salt}${run.actor.id}`)
+  let sum = 0
+  for (const item of target.rollout) {
+    sum += item.weight * 1000
+    if (b < sum) return pick(flag, item.variation, 'SPLIT', gate, ruleId)
   }
-  const serve = (target: Serve, gate: 'rule' | 'fallthrough', salt: string, ruleId?: string) => {
-    if ('variation' in target) {
-      return result(target.variation, gate === 'rule' ? 'TARGETING_MATCH' : 'DEFAULT', gate, ruleId)
-    }
-    if (!run.actor) return result(off, 'DEFAULT', gate, ruleId)
-    const b = bucket(`${flag.key}:${salt}${run.actor.id}`)
-    let sum = 0
-    for (const item of target.rollout) {
-      sum += item.weight * 1000
-      if (b < sum) return result(item.variation, 'SPLIT', gate, ruleId)
-    }
-    return result(target.rollout[target.rollout.length - 1]!.variation, 'SPLIT', gate, ruleId)
-  }
+  return pick(flag, target.rollout[target.rollout.length - 1]!.variation, 'SPLIT', gate, ruleId)
+}
 
-  if (flag.enabled === false) return result(off, 'DISABLED', 'disabled')
-
-  for (const prerequisite of flag.prerequisites ?? []) {
+function prerequisitesMet(flag: Flag, run: Run, visiting: Set<string>): boolean {
+  return (flag.prerequisites ?? []).every(prerequisite => {
     const other = run.set.flags[prerequisite.flag]
-    const met =
+    return (
       other !== undefined &&
       !visiting.has(prerequisite.flag) &&
       inner(other, run, new Set([...visiting, prerequisite.flag])).variation ===
         prerequisite.variation
-    if (!met) return result(off, 'PREREQUISITE_FAILED', 'prerequisite')
+    )
+  })
+}
+
+function listedGate(gates: Gates, run: Run, scope: ExpressionScope): Hit | undefined {
+  const { actor } = run
+  if (gates.boolean === true) return ['STATIC', 'boolean']
+  if (actor && gates.actors?.includes(actor.id)) return ['TARGETING_MATCH', 'actor']
+  if (actor && gates.groups?.some(name => run.groups[name]?.(actor) === true)) {
+    return ['TARGETING_MATCH', 'group']
+  }
+  if (gates.expression != null && truthy(evaluateExpression(gates.expression, scope))) {
+    return ['TARGETING_MATCH', 'expression']
+  }
+  return undefined
+}
+
+function percentageGate(flag: Flag, gates: Gates, run: Run): Hit | undefined {
+  const { actor } = run
+  if (actor && bucket(flag.key + actor.id) < (gates.percentageOfActors ?? 0) * 1000) {
+    return ['SPLIT', 'percentageOfActors']
+  }
+  if (run.random < (gates.percentageOfTime ?? 0) / 100) return ['SPLIT', 'percentageOfTime']
+  return undefined
+}
+
+function matchingRule(flag: Flag, scope: ExpressionScope): Rule | undefined {
+  return (flag.rules ?? []).find(rule => truthy(evaluateExpression(rule.expression, scope)))
+}
+
+function decide(flag: Flag, run: Run, visiting: Set<string>): Outcome {
+  const off = flag.offVariation ?? 'off'
+  const on = flag.onVariation ?? 'on'
+
+  if (flag.enabled === false) return pick(flag, off, 'DISABLED', 'disabled')
+  if (!prerequisitesMet(flag, run, visiting)) {
+    return pick(flag, off, 'PREREQUISITE_FAILED', 'prerequisite')
   }
 
   const gates: Gates = flag.gates ?? {}
-  const { actor } = run
-  const scope = { flagKey: flag.key, actor, now: run.now / 1000, segments: run.set.segments ?? {} }
+  const scope = {
+    flagKey: flag.key,
+    actor: run.actor,
+    now: run.now / 1000,
+    segments: run.set.segments ?? {},
+  }
 
-  if (gates.boolean === true) return result(on, 'STATIC', 'boolean')
-  if (actor && gates.actors?.includes(actor.id)) return result(on, 'TARGETING_MATCH', 'actor')
-  if (actor && gates.groups?.some(name => run.groups[name]?.(actor) === true)) {
-    return result(on, 'TARGETING_MATCH', 'group')
-  }
-  if (gates.expression != null && truthy(evaluateExpression(gates.expression, scope))) {
-    return result(on, 'TARGETING_MATCH', 'expression')
-  }
-  for (const rule of flag.rules ?? []) {
-    if (truthy(evaluateExpression(rule.expression, scope))) {
-      return serve(rule.serve, 'rule', rule.id, rule.id)
-    }
-  }
-  if (actor && bucket(flag.key + actor.id) < (gates.percentageOfActors ?? 0) * 1000) {
-    return result(on, 'SPLIT', 'percentageOfActors')
-  }
-  if (run.random < (gates.percentageOfTime ?? 0) / 100) {
-    return result(on, 'SPLIT', 'percentageOfTime')
-  }
-  return serve(flag.fallthrough ?? { variation: off }, 'fallthrough', 'variant')
+  const listed = listedGate(gates, run, scope)
+  if (listed) return pick(flag, on, ...listed)
+  const rule = matchingRule(flag, scope)
+  if (rule)
+    return serve({ flag, run, target: rule.serve, gate: 'rule', salt: rule.id, ruleId: rule.id })
+  const percentage = percentageGate(flag, gates, run)
+  if (percentage) return pick(flag, on, ...percentage)
+  const target = flag.fallthrough ?? { variation: off }
+  return serve({ flag, run, target, gate: 'fallthrough', salt: 'variant' })
 }
 
 function inner(flag: Flag, run: Run, visiting: Set<string>): Omit<EvaluationResult, 'value'> {
   return decide(applySchedule(flag, run.now).flag, run, visiting)
 }
 
+function buildRun(flagSet: FlagSet, context: Context, options: EvaluateOptions): Run {
+  const now = context.now === undefined ? (options.clock ?? Date.now)() : Date.parse(context.now)
+  return {
+    set: flagSet,
+    actor: context.actor,
+    now,
+    random: context.random ?? (options.random ?? Math.random)(),
+    // With `memberOf` in the context, only that list counts (SPEC section 5.5).
+    groups: context.memberOf
+      ? Object.fromEntries(context.memberOf.map(name => [name, () => true]))
+      : (options.groups ?? {}),
+  }
+}
+
 /**
  * Evaluates one flag for a context (SPEC section 5). It never throws: a problem gives
  * `defaultValue` with the reason `ERROR`.
  */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export function evaluate<T = Json>(
   flagSet: FlagSet,
   key: string,
@@ -164,17 +226,7 @@ export function evaluate<T = Json>(
   if (options.expectedType && options.expectedType !== type) {
     return error(defaultValue, 'TYPE_MISMATCH')
   }
-  const now = context.now === undefined ? (options.clock ?? Date.now)() : Date.parse(context.now)
-  const run: Run = {
-    set: flagSet,
-    actor: context.actor,
-    now,
-    random: context.random ?? (options.random ?? Math.random)(),
-    // With `memberOf` in the context, only that list counts (SPEC section 5.5).
-    groups: context.memberOf
-      ? Object.fromEntries(context.memberOf.map(name => [name, () => true]))
-      : (options.groups ?? {}),
-  }
+  const run = buildRun(flagSet, context, options)
   try {
     const decision = inner(flag, run, new Set([key]))
     const variation = (flag.variations ?? BOOLEAN_VARIATIONS).find(
