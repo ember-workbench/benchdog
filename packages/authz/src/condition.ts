@@ -58,7 +58,7 @@ function compare(op: string, a: unknown, b: unknown): boolean {
       return Array.isArray(b) && b.some(x => jsonEqual(a, x))
   }
   if (typeof a !== 'number' || typeof b !== 'number') return false
-  return (ORDER[op] ?? ORDER.gte!)(a, b)
+  return (Object.hasOwn(ORDER, op) ? ORDER[op]! : ORDER.gte!)(a, b)
 }
 
 const opOf = (c: Exclude<Condition, boolean>): string => Object.keys(c)[0]!

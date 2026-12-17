@@ -143,26 +143,46 @@ const grantOf = (subject: string, role: string, tenant: string | undefined) => (
   ...(tenant ? { tenant } : {}),
 })
 
+/** An event with the reads that each event needs: the organization and the role of the group. */
+interface ParsedEvent {
+  event: string
+  data: DirectorySyncEvent['data']
+  tenant: string | undefined
+  role: string | undefined
+}
+
+/** These reads run for each event, as before: a body with no `data` fails here. */
+function parseEvent(payload: string, options: DirectorySyncWebhookOptions): ParsedEvent {
+  const event = JSON.parse(payload) as DirectorySyncEvent
+  const { data } = event
+  const tenant = data.organization_id
+  const role = data.group ? options.groupRoles[data.group.name] : undefined
+  return { event: event.event, data, tenant, role }
+}
+
+/** A user joins or leaves a group. `subjectOf` runs only for an event that this handles. */
 async function applyGroupChange(
   options: DirectorySyncWebhookOptions,
   subjectOf: SubjectOf,
-  { event, data }: DirectorySyncEvent,
+  { event, data, tenant, role }: ParsedEvent,
 ): Promise<void> {
-  const role = data.group ? options.groupRoles[data.group.name] : undefined
   if (!data.user || !role) return
-  const grant = grantOf(subjectOf(data.user), role, data.organization_id)
-  if (event === 'dsync.group.user_added') await options.store.grant(grant, AUDIT)
-  if (event === 'dsync.group.user_removed') await options.store.revoke(grant, AUDIT)
+  if (event === 'dsync.group.user_added') {
+    await options.store.grant(grantOf(subjectOf(data.user), role, tenant), AUDIT)
+  }
+  if (event === 'dsync.group.user_removed') {
+    await options.store.revoke(grantOf(subjectOf(data.user), role, tenant), AUDIT)
+  }
 }
 
 async function revokeDeletedUser(
   options: DirectorySyncWebhookOptions,
   subjectOf: SubjectOf,
-  { data }: DirectorySyncEvent,
+  { data, tenant }: ParsedEvent,
 ): Promise<void> {
   if (!data.id) return
   for (const g of await options.store.grantsFor(subjectOf({ id: data.id })))
-    if (g.tenant === data.organization_id) await options.store.revoke(g, AUDIT)
+    if (g.tenant === tenant) await options.store.revoke(g, AUDIT)
 }
 
 async function isSignatureValid(
@@ -194,9 +214,9 @@ export function directorySyncWebhook(options: DirectorySyncWebhookOptions) {
     const payload = await request.text()
     if (!(await isSignatureValid(options, request, payload)))
       return Response.json({ error: 'invalid signature' }, { status: 401 })
-    const event = JSON.parse(payload) as DirectorySyncEvent
-    if (event.event === 'dsync.user.deleted') await revokeDeletedUser(options, subjectOf, event)
-    else await applyGroupChange(options, subjectOf, event)
+    const parsed = parseEvent(payload, options)
+    if (parsed.event === 'dsync.user.deleted') await revokeDeletedUser(options, subjectOf, parsed)
+    else await applyGroupChange(options, subjectOf, parsed)
     return Response.json({ received: true })
   }
 }

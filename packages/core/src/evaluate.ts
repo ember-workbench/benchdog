@@ -119,18 +119,6 @@ function serve({ flag, run, target, gate, salt, ruleId }: ServeInput): Outcome {
   return pick(flag, target.rollout[target.rollout.length - 1]!.variation, ['SPLIT', gate], ruleId)
 }
 
-function prerequisitesMet(flag: Flag, run: Run, visiting: Set<string>): boolean {
-  return (flag.prerequisites ?? []).every(prerequisite => {
-    const other = run.set.flags[prerequisite.flag]
-    return (
-      other !== undefined &&
-      !visiting.has(prerequisite.flag) &&
-      inner(other, run, new Set([...visiting, prerequisite.flag])).variation ===
-        prerequisite.variation
-    )
-  })
-}
-
 function listedGate(gates: Gates, run: Run, scope: ExpressionScope): Hit | undefined {
   const { actor } = run
   if (gates.boolean === true) return ['STATIC', 'boolean']
@@ -154,13 +142,26 @@ function percentageGate(flag: Flag, gates: Gates, run: Run): Hit | undefined {
 }
 
 function matchingRule(flag: Flag, scope: ExpressionScope): Rule | undefined {
-  return (flag.rules ?? []).find(rule => truthy(evaluateExpression(rule.expression, scope)))
+  // `for...of`, so that a string or a Set of rules acts as before.
+  for (const rule of flag.rules ?? []) {
+    if (truthy(evaluateExpression(rule.expression, scope))) return rule
+  }
+  return undefined
 }
 
 /** Why the flag serves the off variation before any gate: it is off, or a prerequisite fails. */
 function blockedBy(flag: Flag, run: Run, visiting: Set<string>): Hit | undefined {
   if (flag.enabled === false) return ['DISABLED', 'disabled']
-  if (!prerequisitesMet(flag, run, visiting)) return ['PREREQUISITE_FAILED', 'prerequisite']
+  // This loop calls `decide` itself: a chain of prerequisites uses two stack frames a level.
+  for (const prerequisite of flag.prerequisites ?? []) {
+    const other = run.set.flags[prerequisite.flag]
+    const met =
+      other !== undefined &&
+      !visiting.has(prerequisite.flag) &&
+      decide(applySchedule(other, run.now).flag, run, new Set([...visiting, prerequisite.flag]))
+        .variation === prerequisite.variation
+    if (!met) return ['PREREQUISITE_FAILED', 'prerequisite']
+  }
   return undefined
 }
 

@@ -4,7 +4,7 @@ import { ComponentHarness, Harness, testId } from '@harnessed-ts/core'
 import type { EnvConfig, Selector } from '@harnessed-ts/core'
 import { createConsent } from '@benchdog-ts/client'
 import type { Consent } from '@benchdog-ts/client'
-import { afterEach, describe, it } from 'vitest'
+import { afterEach, describe, it, vi } from 'vitest'
 
 import { createRum } from '../src/index.js'
 import type { Rum, RumOptions } from '../src/index.js'
@@ -202,6 +202,38 @@ class RumHarness extends ComponentHarness {
     const target = document.body.querySelector<HTMLElement>('[data-click]')!
     target.addEventListener('click', payHandler)
     target.click()
+    await this.flush()
+  }
+
+  /** The types of the listeners that `createRum` adds to the global when it has no document. */
+  async listenersWithoutDocument(): Promise<string[]> {
+    const added: string[] = []
+    const real = Object.getOwnPropertyDescriptor(globalThis, 'document')!
+    const add = vi.spyOn(globalThis, 'addEventListener').mockImplementation(type => {
+      added.push(type)
+    })
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: undefined })
+    try {
+      RumHarness.start().rum.stop()
+    } finally {
+      Object.defineProperty(globalThis, 'document', real)
+      add.mockRestore()
+    }
+    return added
+  }
+
+  /** Clicks a button with this handler, and keeps only `limit` frames of each stack. */
+  async clickWith(handler: () => void, limit: number): Promise<void> {
+    document.body.innerHTML = '<button data-test-pay data-click>Pay</button>'
+    const target = document.body.querySelector<HTMLElement>('[data-click]')!
+    target.addEventListener('click', handler)
+    const before = Error.stackTraceLimit
+    Error.stackTraceLimit = limit
+    try {
+      target.click()
+    } finally {
+      Error.stackTraceLimit = before
+    }
     await this.flush()
   }
 
@@ -555,6 +587,42 @@ describe('the code origin of an interaction (FR-12)', () => {
     rum = RumHarness.start({ codeOrigin: false })
     await rum.clickPay()
     await rum.codeOrigin('click [data-test-pay]').should.equal('none')
+  })
+})
+
+describe('the stack of the code origin', () => {
+  // The code origin comes from the first 10 frames of the stack. Each frame that the RUM core
+  // adds between the handler and the capture can hide the handler: keep the same frame count.
+  const origin = (name: string) => rum!.codeOrigin(name)
+
+  it('keeps the handler in the stack of a fetch, an XHR and a route', async () => {
+    globalThis.XMLHttpRequest = FakeXhr as unknown as typeof XMLHttpRequest
+    rum = RumHarness.start()
+    await rum.clickWith(payHandler, 4)
+    await origin('click [data-test-pay]').should.match(/payHandler /)
+    rum.rum.stop()
+    rum = RumHarness.start()
+    await rum.clickWith(function payXhr() {
+      const request = new XMLHttpRequest()
+      request.open('get', '/api/x')
+      request.send()
+    }, 4)
+    await origin('click [data-test-pay]').should.match(/payXhr /)
+    rum.rum.stop()
+    rum = RumHarness.start()
+    const routing = rum
+    await rum.clickWith(function goRoute() {
+      routing.rum.route('/next')
+    }, 3)
+    await origin('click [data-test-pay]').should.match(/goRoute /)
+  })
+})
+
+describe('createRum with no document', () => {
+  it('adds no visibilitychange listener to the global', async () => {
+    await new RumHarness({ driver: 'none' })
+      .listenersWithoutDocument()
+      .should.eql(['click', 'submit', 'error', 'unhandledrejection', 'popstate', 'pagehide'])
   })
 })
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MemoryObserveStore, otlpJson } from '../src/index.js'
-import type { OtlpKeyValue, OtlpLogRecord, OtlpSpan } from '../src/index.js'
+import type { OtlpKeyValue, OtlpValue, OtlpLogRecord, OtlpSpan } from '../src/index.js'
 
 const BASE = Date.parse('2026-01-01T00:00:00.000Z')
 const ns = (ms: number) => `${BigInt(BASE + ms) * 1_000_000n}`
@@ -327,7 +327,21 @@ describe('the replay summaries of the memory store', () => {
   })
 })
 
+describe('a log record that is wrong in two ways', () => {
+  it('gives the error of the attributes before the error of the time', () => {
+    const bad = { timeUnixNano: '9'.repeat(30), attributes: 'x' } as unknown as OtlpLogRecord
+    expect(() => withLogs([bad])).toThrow(TypeError)
+  })
+})
+
 describe('otlpJson', () => {
+  it('holds a list that is nested as deep as before', () => {
+    // Each level uses the same number of stack frames as before the health refactor.
+    let value: OtlpValue = { stringValue: 'x' }
+    for (let i = 0; i < 2000; i++) value = { kvlistValue: { values: [{ key: 'k', value }] } }
+    expect(otlpJson(value)).toBeTypeOf('object')
+  })
+
   it('gives null for no value, and for a value with no field', () => {
     expect(otlpJson(undefined)).toBeNull()
     expect(otlpJson({})).toBeNull()

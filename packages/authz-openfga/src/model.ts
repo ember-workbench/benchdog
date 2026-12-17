@@ -152,13 +152,11 @@ function ruleTuples(rule: Policy['rules'][number], i: number, name: string): Tup
   return out
 }
 
-const self = { this: {} }
-
 const fromParent = (relation: string) => ({
   tupleToUserset: { tupleset: { relation: 'parent' }, computedUserset: { relation } },
 })
 
-const inherited = (relation: string): Userset => ({
+const inherited = (self: Userset, relation: string): Userset => ({
   union: { child: [self, fromParent(relation)] },
 })
 
@@ -175,11 +173,12 @@ const INHERITED_RELATIONS = [
   'denied_r_any',
 ]
 
-const ACTIVE_ONLY = [{ type: 'rule', relation: 'active' }]
-const LINKED_ONLY = [{ type: 'rule', relation: 'linked' }]
+const activeOnly = (): RelationReference[] => [{ type: 'rule', relation: 'active' }]
+const linkedOnly = (): RelationReference[] => [{ type: 'rule', relation: 'linked' }]
 
 /** The type definitions of the model. `active` lists the user types of `rule#active`. */
 function typeDefinitions(active: RelationReference[]): TypeDefinition[] {
+  const self = { this: {} }
   return [
     { type: 'user' },
     {
@@ -197,16 +196,16 @@ function typeDefinitions(active: RelationReference[]): TypeDefinition[] {
         },
       },
     },
-    permissionType(),
+    permissionType(self),
   ]
 }
 
-function permissionType(): TypeDefinition {
+function permissionType(self: Userset): TypeDefinition {
   return {
     type: 'permission',
     relations: {
       parent: self,
-      ...Object.fromEntries(INHERITED_RELATIONS.map(r => [r, inherited(r)])),
+      ...Object.fromEntries(INHERITED_RELATIONS.map(r => [r, inherited(self, r)])),
       // A check gives the resource, so it uses all the rules.
       check_granted: either('granted', 'granted_r'),
       check_denied: either('denied', 'denied_r'),
@@ -218,14 +217,14 @@ function permissionType(): TypeDefinition {
           directly_related_user_types: [
             { type: 'user' },
             { type: 'role', relation: 'assignee' },
-            ...ACTIVE_ONLY,
+            ...activeOnly(),
           ],
         },
-        denied: { directly_related_user_types: ACTIVE_ONLY },
-        granted_r: { directly_related_user_types: ACTIVE_ONLY },
-        denied_r: { directly_related_user_types: ACTIVE_ONLY },
-        granted_r_any: { directly_related_user_types: LINKED_ONLY },
-        denied_r_any: { directly_related_user_types: LINKED_ONLY },
+        denied: { directly_related_user_types: activeOnly() },
+        granted_r: { directly_related_user_types: activeOnly() },
+        denied_r: { directly_related_user_types: activeOnly() },
+        granted_r_any: { directly_related_user_types: linkedOnly() },
+        denied_r_any: { directly_related_user_types: linkedOnly() },
       },
     },
   }

@@ -291,8 +291,8 @@ interface LineAcc {
   at: bigint
   traceAt: bigint
   replayAt: bigint
-  newestTraceId?: string
-  newestReplayId?: string
+  /** The newest trace and replay ids. A key is added when its first row comes, as before. */
+  newest: { newestTraceId?: string; newestReplayId?: string }
 }
 
 const newLineAcc = (line: number): LineAcc => ({
@@ -306,6 +306,7 @@ const newLineAcc = (line: number): LineAcc => ({
   at: -1n,
   traceAt: -1n,
   replayAt: -1n,
+  newest: {},
 })
 
 /** The line of a row (it starts empty), with the function, service, trace and replay of the newest. */
@@ -320,11 +321,11 @@ function lineAcc(lines: Map<number, LineAcc>, r: LineRow): LineAcc {
   }
   if (r.trace && BigInt(r.traceAt) > line.traceAt) {
     line.traceAt = BigInt(r.traceAt)
-    line.newestTraceId = r.trace
+    line.newest.newestTraceId = r.trace
   }
   if (r.replay && BigInt(r.replayAt) > line.replayAt) {
     line.replayAt = BigInt(r.replayAt)
-    line.newestReplayId = r.replay
+    line.newest.newestReplayId = r.replay
   }
   return line
 }
@@ -376,8 +377,7 @@ function finishLines(lines: Map<number, LineAcc>, { issues, errors }: LineErrors
           .sort((a, b) => b.n - a.n || (a.print < b.print ? -1 : 1))
           .map(i => i.print),
         logs: acc.logs,
-        ...(acc.newestTraceId ? { newestTraceId: acc.newestTraceId } : {}),
-        ...(acc.newestReplayId ? { newestReplayId: acc.newestReplayId } : {}),
+        ...acc.newest,
         ...(context ? { context } : {}),
       }
     })
@@ -1510,6 +1510,17 @@ const CONFIG_KIND_OF_CHANGE: Partial<Record<ObserveConfigChange['kind'], keyof O
   alertState: 'alerts',
 }
 
+/** The row `Kind` of a change, or `undefined` for a change that writes no config. */
+function configKindOf(kind: unknown): keyof ObserveConfig | undefined {
+  if (kind === 'subjectDeleted' || kind === 'subjectExported' || kind === 'sourceMap') {
+    return undefined
+  }
+  if (typeof kind === 'string' && Object.hasOwn(CONFIG_KIND_OF_CHANGE, kind)) {
+    return CONFIG_KIND_OF_CHANGE[kind as ObserveConfigChange['kind']]
+  }
+  return 'alerts'
+}
+
 /**
  * The {@link ObserveConfigStore} in ClickHouse: `bd_config` and `bd_config_audit`.
  * shortcut: two writers at the same time can give two entries the same `seq`, because ClickHouse
@@ -1557,7 +1568,8 @@ export class ClickHouseObserveConfigStore implements ObserveConfigStore {
       { Environment: environment, Seq: entry.seq, Entry: JSON.stringify(entry) },
     ])
     // The audit entries of a source map, a subject delete and a subject export change no config.
-    const kind = CONFIG_KIND_OF_CHANGE[change.kind]
+    // A kind that the table does not own gives `alerts`, as before (also a name of Object.prototype).
+    const kind = configKindOf(change.kind)
     if (kind) {
       await this.client.insert('bd_config', [
         {

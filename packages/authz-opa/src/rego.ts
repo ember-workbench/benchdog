@@ -38,18 +38,17 @@ class Conditions {
   add(c: Condition): string {
     const name = `bd_c${this.next++}`
     const rule = (body: string) => this.lines.push(`${name} if ${body}`)
-    if (typeof c === 'boolean') rule(String(c))
-    else this.addNode(c, rule)
-    return name
-  }
-
-  private addNode(c: Exclude<Condition, boolean>, rule: (body: string) => void): void {
+    if (typeof c === 'boolean') {
+      rule(String(c))
+      return name
+    }
     const op = Object.keys(c)[0]!
     if (op === 'and')
       rule(`{ ${(c as { and: Condition[] }).and.map(x => this.add(x)).join('; ')} }`)
     else if (op === 'or') for (const x of (c as { or: Condition[] }).or) rule(this.add(x))
     else if (op === 'not') rule(`not ${this.add((c as { not: Condition }).not)}`)
     else rule(comparison(op, (c as Record<string, [Operand, Operand]>)[op]!.map(operand)))
+    return name
   }
 }
 

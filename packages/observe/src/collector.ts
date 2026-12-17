@@ -262,11 +262,16 @@ function unknownEventCheck(names: string[]): string {
 }
 
 /** The statements for one property of an event: it is required, has a type, or has an enum. */
-function propertyChecks(is: string, prop: string, schema: EventSchema): string[] {
+function propertyChecks(
+  is: string,
+  prop: string,
+  schema: EventSchema,
+  required: Set<string>,
+): string[] {
   const a = `log.attributes[${ottlString(prop)}]`
   const sub = schema.properties?.[prop]
   const statements: string[] = []
-  if (schema.required?.includes(prop)) {
+  if (required.has(prop)) {
     statements.push(setReject(`REQUIRED ${pointer(prop)}`, `${is} and ${a} == nil`))
   }
   const checks = (sub?.type === undefined ? [] : [sub.type].flat()).flatMap(t => IS[t])
@@ -285,8 +290,10 @@ function propertyChecks(is: string, prop: string, schema: EventSchema): string[]
 /** The statements for one event name of the events file, for its properties in order. */
 function eventNameChecks(name: string, schema: EventSchema): string[] {
   const is = `log.event_name == ${ottlString(name)} and log.attributes["${REJECT_ATTRIBUTE}"] == nil`
-  const props = [...new Set([...Object.keys(schema.properties ?? {}), ...(schema.required ?? [])])]
-  return props.sort(byCodeUnit).flatMap(prop => propertyChecks(is, prop, schema))
+  // A Set, as before: a `required` that is a text gives its characters.
+  const required = new Set(schema.required ?? [])
+  const props = [...new Set([...Object.keys(schema.properties ?? {}), ...required])]
+  return props.sort(byCodeUnit).flatMap(prop => propertyChecks(is, prop, schema, required))
 }
 
 /**
