@@ -23,7 +23,7 @@ import type {
 } from '@benchdog-ts/migrate/compiler'
 
 import { inspectSchema, tableStatistics } from './catalog.js'
-import type { SchemaInfo, TableStatistics } from './catalog.js'
+import type { SchemaInfo, TableInfo, TableStatistics } from './catalog.js'
 import { ToolError, dialectOfUrl, openConn } from './db.js'
 import type { Conn } from './db.js'
 
@@ -226,80 +226,18 @@ const SQL_STORES = new Set(['postgres', 'mysql', 'sqlite'])
  */
 export function checkAgainstSchema(plan: Plan, schema: SchemaInfo): PlanProblem[] {
   const problems: PlanProblem[] = []
-  const add = (code: string, message: string): void => void problems.push({ code, message })
+  const add: AddProblem = (code, message) => void problems.push({ code, message })
   const table = (name: string) => schema.tables.find(item => item.name === name)
   const key = plan.source.key ?? 'id'
   // The source of a cross-store plan is not in this database.
   const sourceInSql =
     SQL_STORES.has(plan.source.store ?? plan.adapter.store) && plan.shape !== 'cross_store'
   const source = table(plan.source.table)
-  if (sourceInSql) {
-    if (!source) {
-      add('source_table_missing', `The source table ${plan.source.table} is not in the database.`)
-    } else {
-      const names = new Set(source.columns.map(column => column.name))
-      for (const column of plan.source.columns) {
-        if (!names.has(column)) {
-          add(
-            'source_column_missing',
-            `The source column ${plan.source.table}.${column} is not in the database.`,
-          )
-        }
-      }
-      if (!names.has(key)) {
-        add(
-          'key_missing',
-          `The key ${plan.source.table}.${key} is not in the database. Set source.key.`,
-        )
-      } else if (
-        !(source.primaryKey.length === 1 && source.primaryKey[0] === key) &&
-        !source.indexes.some(
-          index => index.unique && index.columns.length === 1 && index.columns[0] === key,
-        )
-      ) {
-        add(
-          'key_not_unique',
-          `The key ${plan.source.table}.${key} has no primary key and no unique index.`,
-        )
-      }
-    }
-  }
+  if (sourceInSql) checkSource(plan, source, key, add)
   const target = table(plan.target.table)
   const targetColumns = new Set(target?.columns.map(column => column.name) ?? [])
-  if (plan.shape === 'same_table' && source) {
-    for (const column of plan.target.columns) {
-      if (targetColumns.has(column.name)) {
-        add(
-          'target_column_exists',
-          `The target column ${plan.target.table}.${column.name} is in the database.`,
-        )
-      }
-    }
-  }
-  if (plan.shape === 'move_field') {
-    if (!target) {
-      add(
-        'target_table_missing',
-        `The target table ${plan.target.table} is not in the database. A move_field plan needs it.`,
-      )
-    } else {
-      const joinKey = plan.target.joinKey ?? key
-      if (!targetColumns.has(joinKey)) {
-        add(
-          'join_key_missing',
-          `The join key ${plan.target.table}.${joinKey} is not in the database.`,
-        )
-      }
-      for (const column of plan.target.columns) {
-        if (targetColumns.has(column.name)) {
-          add(
-            'target_column_exists',
-            `The target column ${plan.target.table}.${column.name} is in the database.`,
-          )
-        }
-      }
-    }
-  }
+  if (plan.shape === 'same_table' && source) checkNewColumns(plan, targetColumns, add)
+  if (plan.shape === 'move_field') checkMoveTarget(plan, target, targetColumns, key, add)
   if ((plan.shape === 'table_rewrite' || plan.shape === 'cross_store') && target) {
     add(
       'target_table_exists',
@@ -307,6 +245,84 @@ export function checkAgainstSchema(plan: Plan, schema: SchemaInfo): PlanProblem[
     )
   }
   return problems
+}
+
+type AddProblem = (code: string, message: string) => void
+
+/** The source table, its columns and its key are in the database. */
+function checkSource(
+  plan: Plan,
+  source: TableInfo | undefined,
+  key: string,
+  add: AddProblem,
+): void {
+  if (!source) {
+    add('source_table_missing', `The source table ${plan.source.table} is not in the database.`)
+    return
+  }
+  const names = new Set(source.columns.map(column => column.name))
+  for (const column of plan.source.columns) {
+    if (!names.has(column)) {
+      add(
+        'source_column_missing',
+        `The source column ${plan.source.table}.${column} is not in the database.`,
+      )
+    }
+  }
+  if (!names.has(key)) {
+    add(
+      'key_missing',
+      `The key ${plan.source.table}.${key} is not in the database. Set source.key.`,
+    )
+  } else if (!isUniqueKey(source, key)) {
+    add(
+      'key_not_unique',
+      `The key ${plan.source.table}.${key} has no primary key and no unique index.`,
+    )
+  }
+}
+
+/** The key is the whole primary key, or the only column of a unique index. */
+function isUniqueKey(source: TableInfo, key: string): boolean {
+  return (
+    (source.primaryKey.length === 1 && source.primaryKey[0] === key) ||
+    source.indexes.some(
+      index => index.unique && index.columns.length === 1 && index.columns[0] === key,
+    )
+  )
+}
+
+/** A new target column must not be in the database yet. */
+function checkNewColumns(plan: Plan, targetColumns: Set<string>, add: AddProblem): void {
+  for (const column of plan.target.columns) {
+    if (targetColumns.has(column.name)) {
+      add(
+        'target_column_exists',
+        `The target column ${plan.target.table}.${column.name} is in the database.`,
+      )
+    }
+  }
+}
+
+function checkMoveTarget(
+  plan: Plan,
+  target: TableInfo | undefined,
+  targetColumns: Set<string>,
+  key: string,
+  add: AddProblem,
+): void {
+  if (!target) {
+    add(
+      'target_table_missing',
+      `The target table ${plan.target.table} is not in the database. A move_field plan needs it.`,
+    )
+    return
+  }
+  const joinKey = plan.target.joinKey ?? key
+  if (!targetColumns.has(joinKey)) {
+    add('join_key_missing', `The join key ${plan.target.table}.${joinKey} is not in the database.`)
+  }
+  checkNewColumns(plan, targetColumns, add)
 }
 
 export type ProposeResult =
