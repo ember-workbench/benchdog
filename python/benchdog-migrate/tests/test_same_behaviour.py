@@ -22,26 +22,33 @@ POLICY: Any = {
 }
 
 
-def depth() -> int:
-    frame: Any = sys._getframe()
-    count = 0
-    while frame is not None:
-        count += 1
-        frame = frame.f_back
-    return count
-
-
-def test_a_deep_value_takes_two_frames_for_each_level() -> None:
-    levels = 200
+def frames(levels: int) -> int:
+    """The most Python frames that `compare_values` has open for a list that is `levels` deep."""
     value: Any = 1
     for _ in range(levels):
         value = [value]
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(depth() + 2 * levels + 40)
+    open_frames = 0
+    deepest = 0
+
+    def profile(frame: Any, event: str, arg: Any) -> None:
+        nonlocal open_frames, deepest
+        if event == "call":
+            open_frames += 1
+            deepest = max(deepest, open_frames)
+        elif event == "return":
+            open_frames -= 1
+
+    sys.setprofile(profile)
     try:
         assert compare_values(value, value) is True
     finally:
-        sys.setrecursionlimit(limit)
+        sys.setprofile(None)
+    return deepest
+
+
+def test_a_deep_value_takes_two_frames_for_each_level() -> None:
+    # The function and the generator of its `all` call.
+    assert frames(30) - frames(10) == 2 * 20
 
 
 def test_a_request_with_no_actor_raises_before_the_phase_checks() -> None:
