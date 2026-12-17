@@ -63,12 +63,14 @@ function samePair([expected, actual, depth]: Pair, rules: CompareRules, pairs: P
   const b = normalOf(actual, rules)
   if (a == null || b == null) return a == null && b == null
   if (typeof a === 'number' && typeof b === 'number') return compareNumbers(a, b, rules)
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && pushItems(a, b, pairs, depth + 1)
-  }
+  if (Array.isArray(a) || Array.isArray(b)) return pushParts(a, b, pairs, depth + 1)
   if (typeof a === 'object' && typeof b === 'object') return pushValues(a, b, pairs, depth + 1)
   return a === b
 }
+
+/** Two values of which one is an array: both must be arrays, with the same length. */
+const pushParts = (a: unknown, b: unknown, pairs: Pair[], depth: number): boolean =>
+  Array.isArray(a) && Array.isArray(b) && pushItems(a, b, pairs, depth)
 
 /**
  * True when two values are the same under the rules. The verifier and the shadow reads use it

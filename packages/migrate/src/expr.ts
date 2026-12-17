@@ -676,11 +676,7 @@ export function renderExpr(e: Expr, options: RenderOptions): string {
   for (;;) {
     const top = stack[stack.length - 1]!
     if (top.waiting.length > 0) {
-      const [next] = top.waiting.pop()!
-      if (next instanceof Step) pushParts(top.waiting, next.parts(), 0)
-      else if (next === HOLE) top.done.push(undefined as never)
-      else stack.push(open(next))
-      if (stack.length > WALK_LIMIT) throw tooDeep()
+      readNext(top, stack)
       continue
     }
     const text = close(top, options)
@@ -689,4 +685,13 @@ export function renderExpr(e: Expr, options: RenderOptions): string {
     if (!parent) return text
     parent.done.push(text)
   }
+}
+
+/** Reads the next part of a node: it runs a step, notes a hole, or opens a node. */
+function readNext(top: Open, stack: Open[]): void {
+  const [next] = top.waiting.pop()!
+  if (next instanceof Step) pushParts(top.waiting, next.parts(), 0)
+  else if (next === HOLE) top.done.push(undefined as never)
+  else stack.push(open(next))
+  if (stack.length > WALK_LIMIT) throw tooDeep()
 }
