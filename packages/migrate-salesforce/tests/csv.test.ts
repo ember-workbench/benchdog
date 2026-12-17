@@ -66,6 +66,13 @@ describe('csv', () => {
     ])
   })
 
+  it('ends a row at a CR with no LF', () => {
+    expect(parseCsv('a,b\r1,2\r')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ])
+  })
+
   it('refuses a quote with no end', () => {
     expect(() => parseCsv('a\n"open')).toThrow(OptionError)
   })

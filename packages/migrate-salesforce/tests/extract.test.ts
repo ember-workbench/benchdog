@@ -186,4 +186,41 @@ describe.each(ENGINES)('extract on $engine', ({ engine, skip }) => {
     await extract({ ...options, convert: { Name: text => text.toLowerCase() } })
     expect(await names()).toEqual(['a', 'b', 'c', 'd', 'e'])
   })
+
+  it('refuses a where condition that is empty and a name that is too long', async () => {
+    await expect(extract({ ...options, where: '  ' })).rejects.toThrow(
+      'The where option of the extract is empty.',
+    )
+    await expect(extract({ ...options, name: 'x'.repeat(256) })).rejects.toThrow(
+      'The name of the checkpoint is too long.',
+    )
+    await expect(extract({ ...options, pageSize: 0 })).rejects.toThrow(/pageSize/)
+  })
+
+  it('clears the job of the checkpoint when the job does not complete', async () => {
+    org.fault = request => {
+      if (request.method === 'GET' && /\/jobs\/query\/\w+$/.test(request.path)) {
+        for (const job of org.queryJobs.values()) job.state = 'Failed'
+      }
+      return null
+    }
+    await expect(extract(options)).rejects.toThrow(/ended in the state Failed/)
+    expect(await readCheckpoint(db.executor, 'Account:sf_accounts')).toMatchObject({
+      jobId: null,
+      locator: null,
+    })
+  })
+
+  it('refuses a page that does not have a mapped field', async () => {
+    org.fault = request => {
+      if (request.method === 'GET' && /\/jobs\/query\/\w+$/.test(request.path)) {
+        for (const job of org.queryJobs.values()) {
+          job.header = ['Id', 'Name']
+          job.rows = job.rows.map(row => row.slice(0, 2))
+        }
+      }
+      return null
+    }
+    await expect(extract(options)).rejects.toThrow(/do not have the field Industry/)
+  })
 })
