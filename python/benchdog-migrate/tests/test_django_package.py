@@ -89,3 +89,31 @@ def test_the_app_reads_its_settings_and_adds_the_hooks_of_each_manifest() -> Non
         assert not hooks.installed(manifest)
     finally:
         reset_runtime()
+
+
+def test_the_app_reads_the_environment_and_the_callables_of_its_settings(tmp_path: Path) -> None:
+    def signals(manifest: object) -> None:
+        return None
+
+    options = {
+        "MANIFEST_DIR": tmp_path,
+        "ENVIRONMENT": "staging",
+        "ROLE_FOR": "shop.transforms.split_name",
+        "SIGNALS": signals,
+        "HEARTBEAT": False,
+    }
+    config = apps.get_app_config("benchdog_migrate")
+    try:
+        reset_runtime()
+        with override_settings(BENCHDOG_MIGRATE=options, SETTINGS_MODULE="shop_site.settings"):
+            config.ready()
+        settings = runtime().config
+        assert settings.environment == "staging"
+        assert settings.manifest_dir == tmp_path
+        assert settings.signals is signals
+        assert getattr(settings.role_for, "__name__", None) == "split_name"
+        # With no SERVICE, the service is the first part of the settings module.
+        assert settings.service == "shop_site"
+        assert settings.enqueue is None
+    finally:
+        reset_runtime()
