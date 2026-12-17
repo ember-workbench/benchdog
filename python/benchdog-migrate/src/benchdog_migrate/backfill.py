@@ -1,6 +1,13 @@
 """The pace of the backfill."""
 
-from .types import BackfillConfig, BackfillJob, BackfillSignals, BatchDecision, Throttle
+from .types import (
+    BackfillConfig,
+    BackfillJob,
+    BackfillLimits,
+    BackfillSignals,
+    BatchDecision,
+    Throttle,
+)
 
 
 def next_batch(job: BackfillJob, config: BackfillConfig, signals: BackfillSignals) -> BatchDecision:
@@ -10,9 +17,10 @@ def next_batch(job: BackfillJob, config: BackfillConfig, signals: BackfillSignal
     not there does not stop the run.
     """
     throttle = config["throttle"]
+    limits = config["limits"]
     if "observe_guard" in throttle and signals.get("observeGuard") == "harm":
         return {"action": "pause", "reason": "observe_guard"}
-    for reason in _over_limits(config, signals):
+    for reason in _over_limits(limits, signals):
         if reason in throttle:
             return {"action": "wait", "reason": reason, "sleepMs": config["backoffMs"]}
     return {
@@ -22,9 +30,8 @@ def next_batch(job: BackfillJob, config: BackfillConfig, signals: BackfillSignal
     }
 
 
-def _over_limits(config: BackfillConfig, signals: BackfillSignals) -> list[Throttle]:
+def _over_limits(limits: BackfillLimits, signals: BackfillSignals) -> list[Throttle]:
     """The signals that are over their limit, in the order of the checks."""
-    limits = config["limits"]
     lag = signals.get("replicationLagMs")
     lock_waits = signals.get("lockWaits")
     load = signals.get("load")

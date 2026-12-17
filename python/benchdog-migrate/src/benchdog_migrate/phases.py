@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Final
 
+from ._lookup import find
 from .types import (
     PHASES,
     STATUSES,
@@ -185,7 +186,7 @@ _GATE_RULES: Final[Mapping[str, _GateRule]] = {
 
 def gate_open(gate: Gate, facts: Facts, policy: VerifyPolicy) -> bool:
     """True when the facts open the gate. A fact that is not there, or is None, closes it."""
-    rule = _GATE_RULES.get(gate)
+    rule = find(_GATE_RULES, gate)
     return False if rule is None else rule(facts, policy)
 
 
@@ -295,11 +296,12 @@ def transition(
     phase = state.get("phase")
     status = state.get("status")
     action = request.get("action")
+    actor = request["actor"]
     if phase is None or status is None or phase not in _ALL_PHASES or status not in STATUSES:
         return _refuse("unknown_phase")
     if action not in _ACTIONS:
         return _refuse("unknown_action")
     if phase in _TERMINAL:
         return _refuse("terminal")
-    person = request["actor"]["kind"] == "person"
+    person = actor["kind"] == "person"
     return _HANDLERS[action](_Context(phase, status, request, policy, person))

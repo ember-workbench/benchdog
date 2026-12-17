@@ -63,18 +63,24 @@ def _compare_numbers(a: float, b: float, rules: CompareRules) -> bool:
     return a == b if scale is None else _within(a, b, scale)
 
 
-def _compare_sequences(a: object, b: object, rules: CompareRules) -> bool:
-    if not isinstance(a, list | tuple) or not isinstance(b, list | tuple) or len(a) != len(b):
-        return False
-    return all(compare_values(item, other, rules) for item, other in zip(a, b, strict=True))
+_MISSING: Final = object()
+"""The value of a key that the other map does not have."""
 
 
-def _compare_mappings(
-    a: dict[object, object], b: dict[object, object], rules: CompareRules
-) -> bool:
-    if len(a) != len(b):
-        return False
-    return all(key in b and compare_values(a[key], b[key], rules) for key in a)
+def _children(a: object, b: object) -> list[tuple[object, object]] | bool | None:
+    """The pairs of the children to compare, a result, or None for values that have no children.
+
+    It gives the pairs and does not compare them, so a deep value takes two frames for each level.
+    """
+    if isinstance(a, list | tuple) or isinstance(b, list | tuple):
+        if not isinstance(a, list | tuple) or not isinstance(b, list | tuple) or len(a) != len(b):
+            return False
+        return list(zip(a, b, strict=True))
+    if isinstance(a, dict) and isinstance(b, dict):
+        if len(a) != len(b):
+            return False
+        return [(a[key], b.get(key, _MISSING)) for key in a]
+    return None
 
 
 def compare_values(expected: object, actual: object, rules: CompareRules | None = None) -> bool:
@@ -92,9 +98,10 @@ def compare_values(expected: object, actual: object, rules: CompareRules | None 
         return a is None and b is None
     if _number(a) and _number(b):
         return _compare_numbers(a, b, rules)
-    if isinstance(a, list | tuple) or isinstance(b, list | tuple):
-        return _compare_sequences(a, b, rules)
-    if isinstance(a, dict) and isinstance(b, dict):
-        return _compare_mappings(a, b, rules)
-    # No coercion: a boolean is equal only to a boolean, and a string only to a string.
-    return _same_scalar(a, b)
+    children = _children(a, b)
+    if children is None:
+        # No coercion: a boolean is equal only to a boolean, and a string only to a string.
+        return _same_scalar(a, b)
+    if isinstance(children, bool):
+        return children
+    return all(compare_values(item, other, rules) for item, other in children)

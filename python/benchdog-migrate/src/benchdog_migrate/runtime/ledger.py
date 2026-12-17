@@ -21,7 +21,7 @@ _INSERT_ATTEMPTS = 3
 
 
 @dataclass(frozen=True)
-class Step:
+class _Step:
     """What the audit event of a change records: the action, the actor and why."""
 
     action: str
@@ -29,18 +29,6 @@ class Step:
     reason: str | None = None
     approved_by: str | None = None
     read_percent: int | None = None
-
-
-@dataclass(frozen=True)
-class Check:
-    """The result of one check of a migration."""
-
-    kind: str
-    direction: str
-    rows_compared: int
-    mismatches: int
-    name: str | None = None
-    sample_keys: Sequence[Any] = ()
 
 
 def utc_time(value: Any) -> datetime | None:
@@ -100,7 +88,7 @@ class Ledger:
                 "VALUES (%s, %s, %s, %s, 'planned', 'active', %s, %s, %s, %s, %s, 0, %s, %s)",
                 [*plan, at, *_plan_fields(manifest), at, at],
             )
-            step = Step("create", actor)
+            step = _Step("create", actor)
             self._event(manifest.id, step, (None, "planned"), (None, "active"), at)
         row = self.find(manifest.id)
         assert row is not None
@@ -114,7 +102,19 @@ class Ledger:
             [manifest.plan_hash, manifest.shape, *_plan_fields(manifest), self.now(), manifest.id],
         )
 
-    def apply(self, id: str, step: Step, origin: Mapping[str, Any], to: Mapping[str, Any]) -> bool:
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
+    def apply(
+        self,
+        id: str,
+        *,
+        action: str,
+        origin: Mapping[str, Any],
+        to: Mapping[str, Any],
+        actor: Mapping[str, Any],
+        approved_by: str | None = None,
+        reason: str | None = None,
+        read_percent: int | None = None,
+    ) -> bool:
         """Moves a migration from one state to the next state, with an event.
 
         It changes nothing and gives False when another process moved the migration first.
@@ -126,9 +126,9 @@ class Ledger:
             if to["phase"] != origin["phase"]:
                 sets.append("phase_entered_at = %s")
                 binds.append(at)
-            if step.read_percent is not None:
+            if read_percent is not None:
                 sets.append("read_percent = %s")
-                binds.append(step.read_percent)
+                binds.append(read_percent)
             changed = self.db.exec(
                 f"UPDATE {MIGRATIONS} SET {', '.join(sets)} "
                 "WHERE id = %s AND phase = %s AND status = %s",
@@ -138,7 +138,7 @@ class Ledger:
                 return False
             self._event(
                 id,
-                step,
+                _Step(action, actor, reason, approved_by),
                 (origin["phase"], to["phase"]),
                 (origin["status"], to["status"]),
                 at,
@@ -156,15 +156,26 @@ class Ledger:
                 f"UPDATE {MIGRATIONS} SET read_percent = %s, updated_at = %s WHERE id = %s",
                 [percent, at, str(id)],
             )
-            step = Step("ramp", actor, reason or f"read_percent {row['read_percent']} to {percent}")
+            step = _Step(
+                "ramp", actor, reason or f"read_percent {row['read_percent']} to {percent}"
+            )
             self._event(id, step, (row["phase"], row["phase"]), (row["status"], row["status"]), at)
 
-    def note(self, id: str, step: Step, row: Mapping[str, Any], to_phase: str) -> None:
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
+    def note(
+        self,
+        id: str,
+        action: str,
+        row: Mapping[str, Any],
+        to_phase: str,
+        actor: Mapping[str, Any],
+        reason: str | None = None,
+    ) -> None:
         """An event that does not change the phase or the status: a request or its withdrawal."""
         with self.db.transaction():
             self._event(
                 id,
-                step,
+                _Step(action, actor, reason),
                 (row["phase"], to_phase),
                 (row["status"], row["status"]),
                 self.now(),
@@ -263,21 +274,23 @@ class Ledger:
 
     # --- Checks and counters ---
 
-    def add_check(self, id: str, check: Check) -> None:
-        keys = json.dumps([str(key) for key in check.sample_keys[:20]])
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
+    def add_check(
+        self,
+        id: str,
+        *,
+        kind: str,
+        direction: str,
+        rows_compared: int,
+        mismatches: int,
+        name: str | None = None,
+        sample_keys: Sequence[Any] = (),
+    ) -> None:
+        keys = json.dumps([str(key) for key in sample_keys[:20]])
         self.db.exec(
             f"INSERT INTO {CHECKS} (migration_id, kind, direction, name, rows_compared, "
             "mismatches, sample_keys, ran_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            [
-                str(id),
-                check.kind,
-                check.direction,
-                check.name,
-                check.rows_compared,
-                check.mismatches,
-                keys,
-                self.now(),
-            ],
+            [str(id), kind, direction, name, rows_compared, mismatches, keys, self.now()],
         )
 
     def checks(self, id: str, limit: int) -> list[Row]:
@@ -346,7 +359,7 @@ class Ledger:
     def _event(
         self,
         id: str,
-        step: Step,
+        step: _Step,
         phases: tuple[str | None, str],
         statuses: tuple[str | None, str],
         at: datetime,

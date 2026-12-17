@@ -1,6 +1,7 @@
 """The rules of a plan, and the settings that come from it."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import TypeVar
 
 from .capabilities import CAPABILITIES
@@ -48,49 +49,69 @@ def target_store(plan: Plan) -> StoreName:
     return plan["adapter"]["store"] if store is None else store
 
 
-def _shape_codes(plan: Plan, source: StoreName, target: StoreName) -> list[PlanCode]:
+@dataclass(frozen=True)
+class _Read:
+    """What `validate_plan` reads from a plan before it tests a rule, in the order of the rules."""
+
+    source: StoreName
+    target: StoreName
+    shape: str
+    source_names: list[str]
+    target_names: list[str]
+    forward: dict[str, str] | None
+    reverse: dict[str, str] | None
+    trigger: bool
+
+
+def _read(plan: Plan) -> _Read:
+    source = source_store(plan)
+    target = target_store(plan)
     shape = plan["shape"]
-    codes: list[PlanCode] = []
-    same_table = plan["source"]["table"] == plan["target"]["table"]
-    if shape == "same_table" and not same_table:
-        codes.append("shape_table")
-    if shape in ("move_field", "table_rewrite") and same_table:
-        codes.append("shape_table")
-    if (shape == "cross_store") == (source == target):
-        codes.append("shape_store")
-    if shape == "move_field" and "joinKey" not in plan["target"]:
-        codes.append("join_key")
-    return codes
-
-
-def _column_codes(plan: Plan) -> list[PlanCode]:
-    codes: list[PlanCode] = []
     source_names = plan["source"]["columns"]
     target_names = [column["name"] for column in plan["target"]["columns"]]
     forward = _columns(plan["transform"]["forward"])
     reverse = _columns(plan["transform"]["reverse"])
-    if plan["shape"] == "same_table" and any(name in source_names for name in target_names):
+    sync = plan.get("sync")
+    trigger = sync is not None and (sync.get("mode") == "trigger" or sync.get("triggerNet") is True)
+    return _Read(source, target, shape, source_names, target_names, forward, reverse, trigger)
+
+
+def _shape_codes(plan: Plan, read: _Read) -> list[PlanCode]:
+    codes: list[PlanCode] = []
+    same_table = plan["source"]["table"] == plan["target"]["table"]
+    if read.shape == "same_table" and not same_table:
+        codes.append("shape_table")
+    if read.shape in ("move_field", "table_rewrite") and same_table:
+        codes.append("shape_table")
+    if (read.shape == "cross_store") == (read.source == read.target):
+        codes.append("shape_store")
+    if read.shape == "move_field" and "joinKey" not in plan["target"]:
+        codes.append("join_key")
+    return codes
+
+
+def _column_codes(read: _Read) -> list[PlanCode]:
+    codes: list[PlanCode] = []
+    source_names = read.source_names
+    target_names = read.target_names
+    if read.shape == "same_table" and any(name in source_names for name in target_names):
         codes.append("column_collision")
     if len(set(target_names)) != len(target_names):
         codes.append("column_duplicate")
-    if forward is not None and not _same_set(list(forward), _unique(target_names)):
+    if read.forward is not None and not _same_set(list(read.forward), _unique(target_names)):
         codes.append("forward_columns")
-    if reverse is not None and not _same_set(list(reverse), source_names):
+    if read.reverse is not None and not _same_set(list(read.reverse), source_names):
         codes.append("reverse_columns")
     return codes
 
 
-def _trigger_codes(plan: Plan, source: StoreName) -> list[PlanCode]:
-    sync = plan.get("sync")
-    trigger = sync is not None and (sync.get("mode") == "trigger" or sync.get("triggerNet") is True)
-    if not trigger:
+def _trigger_codes(read: _Read) -> list[PlanCode]:
+    if not read.trigger:
         return []
     codes: list[PlanCode] = []
-    if _columns(plan["transform"]["forward"]) is None or (
-        _columns(plan["transform"]["reverse"]) is None
-    ):
+    if read.forward is None or read.reverse is None:
         codes.append("hook_trigger")
-    if plan["shape"] == "cross_store" or not CAPABILITIES[source]["triggerSync"]:
+    if read.shape == "cross_store" or not CAPABILITIES[read.source]["triggerSync"]:
         codes.append("trigger_unsupported")
     return codes
 
@@ -123,13 +144,13 @@ def validate_plan(plan: Plan) -> list[PlanCode]:
     The input is a plan that the schema accepts. The result is the codes of the rules that the
     plan breaks, in a fixed order.
     """
-    source = source_store(plan)
+    read = _read(plan)
     return [
-        *_shape_codes(plan, source, target_store(plan)),
-        *_column_codes(plan),
-        *_trigger_codes(plan, source),
+        *_shape_codes(plan, read),
+        *_column_codes(read),
+        *_trigger_codes(read),
         *_ramp_codes(plan),
-        *_backfill_codes(plan, source),
+        *_backfill_codes(plan, read.source),
     ]
 
 

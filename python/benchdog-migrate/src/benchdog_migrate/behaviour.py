@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from typing import Final, Literal
 
+from ._lookup import find
 from .types import Behaviour, Phase, ReadMode, Status
 
 _Write = Literal["old", "both", "new"]
@@ -56,7 +57,7 @@ def behaviour(phase: Phase, status: Status, variant: str | None) -> Behaviour:
     The phase sets the write mode. The flag only selects the read mode, and only in the phases
     that have a choice. With no answer from the flag, the app reads the old side.
     """
-    write, authority = _MODES.get(phase, ("new", "new"))
+    write, authority = find(_MODES, phase) or ("new", "new")
     return {
         "write": write,
         "authority": authority,

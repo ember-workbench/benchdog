@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
 from .. import GATES, gate_open, next_phase
+from .._lookup import find
 from .backfill import BackfillRunner
 from .control import AUTOMATION, Control
 from .errors import MigrateError
@@ -65,6 +66,7 @@ class _Call:
     id: str | None
     extra: str | None
     actor: Mapping[str, str]
+    reason: str | None
 
 
 class Commands:
@@ -81,10 +83,13 @@ class Commands:
         self._write = write
 
     def run(self, command: str, id: str | None, extra: str | None) -> None:
-        handler = _COMMANDS.get(command)
+        # The reason and the actor come first: a bad option fails before any work.
+        reason = self._options["reason"]
+        actor = self._actor()
+        handler = find(_COMMANDS, command)
         if handler is None:
             raise MigrateError(f"Unknown command {command}.")
-        handler(self, _Call(command, id, extra, self._actor()))
+        handler(self, _Call(command, id, extra, actor, reason))
 
     def _plan(self, call: "_Call") -> None:
         for manifest in self._runtime.manifests.values():
@@ -102,7 +107,7 @@ class Commands:
             call.actor,
             approval=self._options["approved_by"],
             attest=self._attest(),
-            reason=self._options["reason"],
+            reason=call.reason,
         )
         self._moved(result)
 
@@ -110,21 +115,19 @@ class Commands:
         if not self._options["to"]:
             raise MigrateError("Give the phase with --to.")
         control = self._control(call.id)
-        self._moved(
-            control.retreat(self._options["to"], call.actor, reason=self._options["reason"])
-        )
+        self._moved(control.retreat(self._options["to"], call.actor, reason=call.reason))
 
     def _rollback(self, call: "_Call") -> None:
         control = self._control(call.id)
-        self._moved(control.rollback(call.actor, reason=self._options["reason"]))
+        self._moved(control.rollback(call.actor, reason=call.reason))
 
     def _change(self, call: "_Call") -> None:
         control = self._control(call.id)
-        self._moved(control.change(call.command, call.actor, reason=self._options["reason"]))
+        self._moved(control.change(call.command, call.actor, reason=call.reason))
 
     def _ramp(self, call: "_Call") -> None:
         control = self._control(call.id)
-        percent = control.ramp(_percent(call.extra), call.actor, reason=self._options["reason"])
+        percent = control.ramp(_percent(call.extra), call.actor, reason=call.reason)
         self._write(f"{call.id}: read percent {percent}")
 
     def _on_backfill(self, call: "_Call") -> None:
