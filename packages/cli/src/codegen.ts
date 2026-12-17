@@ -188,7 +188,7 @@ function pyType(schema: EventSchema): string {
   return list
     .map(t => {
       if (t === 'array') return `list[${schema.items ? pyType(schema.items) : 'Any'}]`
-      return PY_SCALARS[t] ?? 'dict[str, Any]'
+      return Object.hasOwn(PY_SCALARS, t) ? PY_SCALARS[t]! : 'dict[str, Any]'
     })
     .join(' | ')
 }
