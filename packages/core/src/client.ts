@@ -79,44 +79,6 @@ function unrefTimer(timer: unknown): void {
   }
 }
 
-interface UsageRecorder {
-  record(key: string, variation: string | null): void
-  flush(): Promise<void>
-  timer: ReturnType<typeof setInterval> | undefined
-}
-
-/** The usage counts of the evaluations, and the timer that writes them to the usage store. */
-function createUsageRecorder(options: BenchdogOptions<FlagDeclarations>): UsageRecorder {
-  const { environment, clock } = options
-  const counts = new Map<string, UsageEntry>()
-  const record = (key: string, variation: string | null) => {
-    const now = new Date((clock ?? Date.now)()).toISOString()
-    counts.set(
-      key,
-      mergeUsage(counts.get(key), {
-        flag: key,
-        lastEvaluatedAt: now,
-        lastVariation: variation,
-        count: 1,
-      }),
-    )
-  }
-  const flush = async () => {
-    if (!options.usage || counts.size === 0) return
-    const entries = [...counts.values()]
-    counts.clear()
-    await options.usage.store.record(environment, entries)
-  }
-  const timer = options.usage
-    ? setInterval(
-        () => void flush().catch(() => undefined),
-        options.usage.flushIntervalMs ?? 60_000,
-      )
-    : undefined
-  unrefTimer(timer)
-  return { record, flush, timer }
-}
-
 /**
  * Creates a client for one environment:
  *
@@ -154,7 +116,32 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
 
   const evaluateOptions = { groups, ...(clock ? { clock } : {}), ...(random ? { random } : {}) }
 
-  const usage = createUsageRecorder(options)
+  const counts = new Map<string, UsageEntry>()
+  const record = (key: string, variation: string | null) => {
+    const now = new Date((clock ?? Date.now)()).toISOString()
+    counts.set(
+      key,
+      mergeUsage(counts.get(key), {
+        flag: key,
+        lastEvaluatedAt: now,
+        lastVariation: variation,
+        count: 1,
+      }),
+    )
+  }
+  const flushUsage = async () => {
+    if (!options.usage || counts.size === 0) return
+    const entries = [...counts.values()]
+    counts.clear()
+    await options.usage.store.record(environment, entries)
+  }
+  const flushTimer = options.usage
+    ? setInterval(
+        () => void flushUsage().catch(() => undefined),
+        options.usage.flushIntervalMs ?? 60_000,
+      )
+    : undefined
+  unrefTimer(flushTimer)
 
   const details = <K extends keyof D & string>(
     key: K,
@@ -172,7 +159,7 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
         expectedType: flags?.[key]?.type,
       },
     )
-    if (options.usage && result.reason !== 'ERROR') usage.record(key, result.variation)
+    if (options.usage && result.reason !== 'ERROR') record(key, result.variation)
     options.onEvaluation?.(key, result.variation, actor)
     return result
   }
@@ -197,11 +184,11 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    flushUsage: usage.flush,
+    flushUsage,
     close() {
       unsubscribe?.()
       if (timer) clearInterval(timer)
-      if (usage.timer) clearInterval(usage.timer)
+      if (flushTimer) clearInterval(flushTimer)
     },
   }
 }

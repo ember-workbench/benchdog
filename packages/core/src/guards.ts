@@ -178,6 +178,21 @@ export function lastExposureChange(log: readonly AuditEntry[], key: string): num
 /** 24 hours: how long a flag holds at 100% before `rollout.completed`. */
 export const ROLLOUT_HOLD_MS = 86_400_000
 
+interface Hold {
+  reached: number | undefined
+  completed: boolean
+}
+
+/** Updates the hold of a rollout with one audit entry. */
+function trackHold(hold: Hold, e: AuditEntry): void {
+  if (exposure(e.after) < 1 || e.action === 'rollout.halted') hold.reached = undefined
+  else if (exposure(e.before) < 1) {
+    hold.reached = Date.parse(e.at)
+    hold.completed = false
+  }
+  if (e.action === 'rollout.completed') hold.completed = true
+}
+
 /**
  * Is the rollout of a flag complete at `now`? The flag reached an exposure of 1, kept it for
  * `holdMs` with no drop and no halt, and the log has no `rollout.completed` since it reached 1.
@@ -188,15 +203,8 @@ export function rolloutComplete(
   now: number,
   holdMs: number = ROLLOUT_HOLD_MS,
 ): boolean {
-  let reached: number | undefined
-  let completed = false
-  for (const e of entriesOf(log, key)) {
-    if (exposure(e.after) < 1 || e.action === 'rollout.halted') reached = undefined
-    else if (exposure(e.before) < 1) {
-      reached = Date.parse(e.at)
-      completed = false
-    }
-    if (e.action === 'rollout.completed') completed = true
-  }
+  const hold: Hold = { reached: undefined, completed: false }
+  for (const e of entriesOf(log, key)) trackHold(hold, e)
+  const { reached, completed } = hold
   return reached !== undefined && !completed && now - reached >= holdMs
 }
