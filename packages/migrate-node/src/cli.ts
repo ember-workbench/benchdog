@@ -370,48 +370,55 @@ const COMMANDS: Record<string, Command> = {
   migrate,
 }
 
+/** What a run knows before it has a runtime. */
+interface Setup {
+  options: CliOptions
+  values: Values
+  positionals: string[]
+  env: Record<string, string | undefined>
+  cwd: string
+  out: (line: string) => void
+  state: Closer
+}
+
 /** Gives the runtime of the run: the one of the options, or a new one from the environment. */
-async function prepareRuntime(
-  options: CliOptions,
-  values: Values,
-  env: Record<string, string | undefined>,
-  cwd: string,
-  state: Closer,
-): Promise<Runtime> {
+async function prepareRuntime(setup: Setup): Promise<Runtime> {
+  const { options, values, env, cwd, state } = setup
   const runtime = options.runtime ?? (await openRuntime(values, env, cwd, state))
   if (runtime.manifests.size === 0) runtime.loadManifests()
   await attachRedis(runtime, env, state)
   return runtime
 }
 
+/** Reads the words of the command line and makes the context of the command. */
+function contextOf(setup: Setup, live: Runtime): Context {
+  const { values, positionals, env, cwd, out } = setup
+  const [, id, extra] = positionals
+  const attest = attestOf(values, live)
+  const direction = directionOf(values)
+  const reason = values.reason ?? null
+  const actor = actorOf(values, env)
+  return { live, out, id, extra, values, attest, actor, reason, direction, cwd }
+}
+
 /** Runs the command that the words name. It gives the exit code 0. */
-async function execute(
-  options: CliOptions,
-  values: Values,
-  positionals: string[],
-  state: Closer,
-): Promise<number> {
-  const out = options.out ?? ((line: string) => void process.stdout.write(`${line}\n`))
-  const env = options.env ?? process.env
-  const cwd = options.cwd ?? process.cwd()
-  const [command, id, extra] = positionals
+async function execute(setup: Setup): Promise<number> {
+  const { values, positionals, out } = setup
+  const command = positionals[0]
   if (command === undefined || command === 'help' || values.help) {
     out(USAGE)
     return 0
   }
-  const live = await prepareRuntime(options, values, env, cwd, state)
+  const live = await prepareRuntime(setup)
   if (command !== 'migrate' && !(await live.ledger.installed())) {
     throw new MigrateError(
       'The ledger tables are not in the database. Run the migration of `benchdog migrate init`.',
     )
   }
-  const attest = attestOf(values, live)
-  const direction = directionOf(values)
-  const reason = values.reason ?? null
-  const actor = actorOf(values, env)
+  const context = contextOf(setup, live)
   const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined
   if (!run) throw new MigrateError(`Unknown command ${command}.`)
-  await run({ live, out, id, extra, values, attest, actor, reason, direction, cwd })
+  await run(context)
   return 0
 }
 
@@ -424,7 +431,9 @@ export async function runCli(argv: readonly string[], options: CliOptions = {}):
   const state: Closer = {}
   try {
     const { values, positionals } = parse(argv)
-    return await execute(options, values, positionals, state)
+    const env = options.env ?? process.env
+    const cwd = options.cwd ?? process.cwd()
+    return await execute({ options, values, positionals, env, cwd, out, state })
   } catch (error) {
     if (error instanceof Refused) {
       const gates = error.missing.length > 0 ? ` (closed gates: ${error.missing.join(', ')})` : ''
