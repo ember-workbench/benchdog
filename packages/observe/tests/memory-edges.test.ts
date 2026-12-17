@@ -341,6 +341,14 @@ describe('otlpJson', () => {
     expect(otlpJson({ bytesValue: 'AQI=' })).toBe('AQI=')
   })
 
+  it('uses the first field of a value that has more than one', () => {
+    expect(otlpJson({ stringValue: 'a', boolValue: true })).toBe('a')
+    expect(otlpJson({ boolValue: false, intValue: '1' })).toBe(false)
+    expect(otlpJson({ intValue: '1', doubleValue: 2 })).toBe(1)
+    expect(otlpJson({ doubleValue: 2, bytesValue: 'AQI=' })).toBe(2)
+    expect(otlpJson({ bytesValue: 'AQI=', arrayValue: { values: [{ intValue: 1 }] } })).toBe('AQI=')
+  })
+
   it('gives the lists and the maps, with nested values', () => {
     expect(otlpJson({ arrayValue: {} })).toEqual([])
     expect(otlpJson({ kvlistValue: {} })).toEqual({})

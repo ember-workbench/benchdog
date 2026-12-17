@@ -84,15 +84,14 @@ function otlpComposite(value: OtlpValue): unknown {
   )
 }
 
+const SCALAR_KEYS = ['stringValue', 'boolValue', 'intValue', 'doubleValue', 'bytesValue'] as const
+
 /** The JSON value of an OTLP value. */
 export function otlpJson(value: OtlpValue | undefined): unknown {
   if (!value) return null
-  if (value.stringValue !== undefined) return value.stringValue
-  if (value.boolValue !== undefined) return value.boolValue
-  if (value.intValue !== undefined) return Number(value.intValue)
-  if (value.doubleValue !== undefined) return value.doubleValue
-  if (value.bytesValue !== undefined) return value.bytesValue
-  return otlpComposite(value)
+  const key = SCALAR_KEYS.find(k => value[k] !== undefined)
+  if (key === undefined) return otlpComposite(value)
+  return key === 'intValue' ? Number(value.intValue) : value[key]
 }
 
 /** The string of a value, as the ClickHouse exporter writes it in a `Map(String, String)`. */

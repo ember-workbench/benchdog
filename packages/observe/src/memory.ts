@@ -125,6 +125,13 @@ interface LineTotals {
   error?: { nanos: bigint; frames: string | undefined; file: string }
 }
 
+/** `true` when a log record passes the filters of a log search (not the range). */
+const logMatches = (record: LogRecord, query: LogQuery, text: string | undefined): boolean =>
+  (text === undefined || record.body.toLowerCase().includes(text)) &&
+  (query.traceId === undefined || record.traceId === query.traceId) &&
+  (query.spanId === undefined || record.spanId === query.spanId) &&
+  codeIs(recordCode(record.attributes), query.codeFile, query.codeLine)
+
 const orEmpty = (value: string | undefined): string => value ?? ''
 
 /** The row of an OTLP log record. */
@@ -173,18 +180,26 @@ function spanRow(span: OtlpSpan, resourceMap: Record<string, string>): Row<SpanR
 
 const unitOf = (a: Record<string, string>) => a['user.id'] || a['benchdog.anonymous_id'] || ''
 
+/** The unit of an exposure row to the flag of the query, before `to`, or `''` for another row. */
+function exposureUnit({ nanos, record }: Row<LogRecord>, flag: string, to: bigint): string {
+  const a = record.attributes
+  const exposed =
+    record.eventName === EXPOSURE_EVENT && nanos < to && a['feature_flag.key'] === flag
+  return exposed ? unitOf(a) : ''
+}
+
 /** The first exposure of each unit to the flag of the query, before the end of its range. */
 function firstExposures(rows: Row<LogRecord>[], query: ExperimentQuery) {
   const to = isoToNanos(query.to)
   const first = new Map<string, { variant: string; nanos: bigint }>()
-  for (const { nanos, record } of rows) {
-    const a = record.attributes
-    const unit = unitOf(a)
-    if (record.eventName !== EXPOSURE_EVENT || nanos >= to) continue
-    if (a['feature_flag.key'] !== query.flag || !unit) continue
+  for (const row of rows) {
+    const unit = exposureUnit(row, query.flag, to)
     const known = first.get(unit)
-    if (!known || nanos < known.nanos) {
-      first.set(unit, { variant: a['feature_flag.result.variant'] ?? '', nanos })
+    if (unit && (!known || row.nanos < known.nanos)) {
+      first.set(unit, {
+        variant: row.record.attributes['feature_flag.result.variant'] ?? '',
+        nanos: row.nanos,
+      })
     }
   }
   return first
@@ -534,10 +549,7 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
           env === environment &&
           !record.eventName &&
           inRange(nanos, query) &&
-          (text === undefined || record.body.toLowerCase().includes(text)) &&
-          (query.traceId === undefined || record.traceId === query.traceId) &&
-          (query.spanId === undefined || record.spanId === query.spanId) &&
-          codeIs(recordCode(record.attributes), query.codeFile, query.codeLine),
+          logMatches(record, query, text),
       )
       .sort((a, b) => (a.nanos > b.nanos ? -1 : a.nanos < b.nanos ? 1 : 0))
       .slice(0, query.limit)
