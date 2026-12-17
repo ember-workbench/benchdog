@@ -349,13 +349,14 @@ function rowValues(
 async function writePage(
   context: Context,
   checkpoint: Checkpoint,
-  page: { csv: string; locator: string | null },
-  jobId: string,
+  page: { csv: string; locator: string | null; jobId: string },
 ): Promise<{ checkpoint: Checkpoint; rows: number }> {
   const { db } = context
   const [header = [], ...rows] = parseCsv(page.csv)
   const places =
-    rows.length > 0 ? locateFields(context, header, jobId) : { idAt: -1, fieldAt: [], stampAt: -1 }
+    rows.length > 0
+      ? locateFields(context, header, page.jobId)
+      : { idAt: -1, fieldAt: [], stampAt: -1 }
   const insert = insertStatement(context)
   let pending = checkpoint.pendingHighWater
   const next: Checkpoint = { ...checkpoint }
@@ -403,7 +404,7 @@ export async function extract(options: ExtractOptions): Promise<ExtractResult> {
       locator: checkpoint.locator,
       maxRecords: options.pageSize,
     })
-    const written = await writePage(context, checkpoint, page, jobId)
+    const written = await writePage(context, checkpoint, { ...page, jobId })
     checkpoint = written.checkpoint
     result.rows += written.rows
     result.totalRows = checkpoint.rowsDone
