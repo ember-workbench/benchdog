@@ -164,6 +164,13 @@ function blockedBy(flag: Flag, run: Run, visiting: Set<string>): Hit | undefined
   return undefined
 }
 
+const scopeOf = (flag: Flag, run: Run): ExpressionScope => ({
+  flagKey: flag.key,
+  actor: run.actor,
+  now: run.now / 1000,
+  segments: run.set.segments ?? {},
+})
+
 function decide(flag: Flag, run: Run, visiting: Set<string>): Outcome {
   const off = flag.offVariation ?? 'off'
   const on = flag.onVariation ?? 'on'
@@ -172,12 +179,7 @@ function decide(flag: Flag, run: Run, visiting: Set<string>): Outcome {
   if (blocked) return pick(flag, off, blocked)
 
   const gates: Gates = flag.gates ?? {}
-  const scope = {
-    flagKey: flag.key,
-    actor: run.actor,
-    now: run.now / 1000,
-    segments: run.set.segments ?? {},
-  }
+  const scope = scopeOf(flag, run)
 
   const listed = listedGate(gates, run, scope)
   if (listed) return pick(flag, on, listed)

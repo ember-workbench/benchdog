@@ -284,6 +284,11 @@ export function applyObserveChange(
     const others = config.releases.filter(r => !sameRelease(r, change.release))
     return { ...config, releases: [...others, change.release] }
   }
+  return applyAlertChange(config, change)
+}
+
+/** The config after a change of an alert rule, a channel or a state. */
+function applyAlertChange(config: ObserveConfig, change: ObserveConfigChange): ObserveConfig {
   const { alerts } = config
   if (change.kind === 'alertRule') {
     const others = alerts.rules.filter(r => r.id !== change.rule.id)
