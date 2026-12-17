@@ -70,6 +70,17 @@ const uniform = (set: FlagSet, key: string): boolean => {
   return !TARGETING.some(targets => targets(flag))
 }
 
+const usageOf = (u: UsageEntry | undefined, reason: string | undefined): FlagUsage => {
+  const base = {
+    lastEvaluatedAt: u?.lastEvaluatedAt ?? null,
+    lastVariation: u?.lastVariation ?? null,
+    count: u?.count ?? 0,
+  }
+  return reason === undefined
+    ? { ...base, stale: false }
+    : { ...base, stale: true, staleReason: reason }
+}
+
 const staleReason = (sameForAll: boolean, unused: boolean, days: number): string | undefined => {
   if (sameForAll) return `The same for everyone for ${days} days`
   if (unused) return `Not evaluated for ${days} days`
@@ -94,18 +105,10 @@ export function staleFlags(
   const result: Record<string, FlagUsage> = {}
   for (const key of Object.keys(set.flags)) {
     const u = byFlag.get(key)
-    const base = {
-      lastEvaluatedAt: u?.lastEvaluatedAt ?? null,
-      lastVariation: u?.lastVariation ?? null,
-      count: u?.count ?? 0,
-    }
     const changed = lastChanged[key] ? Date.parse(lastChanged[key]) : now
     const lastUse = u ? Date.parse(u.lastEvaluatedAt) : changed
     const reason = staleReason(uniform(set, key) && changed < limit, lastUse < limit, days)
-    result[key] =
-      reason === undefined
-        ? { ...base, stale: false }
-        : { ...base, stale: true, staleReason: reason }
+    result[key] = usageOf(u, reason)
   }
   return result
 }

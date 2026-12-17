@@ -88,7 +88,7 @@ export function applySchedule(flag: Flag, now: number): { flag: Flag; applied: S
 type Outcome = Omit<EvaluationResult, 'value'>
 type Hit = readonly [Reason, Gate]
 
-function pick(flag: Flag, variation: string, reason: Reason, gate: Gate, ruleId?: string): Outcome {
+function pick(flag: Flag, variation: string, [reason, gate]: Hit, ruleId?: string): Outcome {
   const variations = flag.variations ?? BOOLEAN_VARIATIONS
   if (!variations.some(v => v.key === variation)) throw new InvalidFlag(variation)
   return { variation, reason, gate, ...(ruleId === undefined ? {} : { ruleId }) }
@@ -105,23 +105,18 @@ interface ServeInput {
 
 function serve({ flag, run, target, gate, salt, ruleId }: ServeInput): Outcome {
   if ('variation' in target) {
-    return pick(
-      flag,
-      target.variation,
-      gate === 'rule' ? 'TARGETING_MATCH' : 'DEFAULT',
-      gate,
-      ruleId,
-    )
+    const reason = gate === 'rule' ? 'TARGETING_MATCH' : 'DEFAULT'
+    return pick(flag, target.variation, [reason, gate], ruleId)
   }
   const off = flag.offVariation ?? 'off'
-  if (!run.actor) return pick(flag, off, 'DEFAULT', gate, ruleId)
+  if (!run.actor) return pick(flag, off, ['DEFAULT', gate], ruleId)
   const b = bucket(`${flag.key}:${salt}${run.actor.id}`)
   let sum = 0
   for (const item of target.rollout) {
     sum += item.weight * 1000
-    if (b < sum) return pick(flag, item.variation, 'SPLIT', gate, ruleId)
+    if (b < sum) return pick(flag, item.variation, ['SPLIT', gate], ruleId)
   }
-  return pick(flag, target.rollout[target.rollout.length - 1]!.variation, 'SPLIT', gate, ruleId)
+  return pick(flag, target.rollout[target.rollout.length - 1]!.variation, ['SPLIT', gate], ruleId)
 }
 
 function prerequisitesMet(flag: Flag, run: Run, visiting: Set<string>): boolean {
@@ -162,14 +157,19 @@ function matchingRule(flag: Flag, scope: ExpressionScope): Rule | undefined {
   return (flag.rules ?? []).find(rule => truthy(evaluateExpression(rule.expression, scope)))
 }
 
+/** Why the flag serves the off variation before any gate: it is off, or a prerequisite fails. */
+function blockedBy(flag: Flag, run: Run, visiting: Set<string>): Hit | undefined {
+  if (flag.enabled === false) return ['DISABLED', 'disabled']
+  if (!prerequisitesMet(flag, run, visiting)) return ['PREREQUISITE_FAILED', 'prerequisite']
+  return undefined
+}
+
 function decide(flag: Flag, run: Run, visiting: Set<string>): Outcome {
   const off = flag.offVariation ?? 'off'
   const on = flag.onVariation ?? 'on'
 
-  if (flag.enabled === false) return pick(flag, off, 'DISABLED', 'disabled')
-  if (!prerequisitesMet(flag, run, visiting)) {
-    return pick(flag, off, 'PREREQUISITE_FAILED', 'prerequisite')
-  }
+  const blocked = blockedBy(flag, run, visiting)
+  if (blocked) return pick(flag, off, blocked)
 
   const gates: Gates = flag.gates ?? {}
   const scope = {
@@ -180,12 +180,12 @@ function decide(flag: Flag, run: Run, visiting: Set<string>): Outcome {
   }
 
   const listed = listedGate(gates, run, scope)
-  if (listed) return pick(flag, on, ...listed)
+  if (listed) return pick(flag, on, listed)
   const rule = matchingRule(flag, scope)
   if (rule)
     return serve({ flag, run, target: rule.serve, gate: 'rule', salt: rule.id, ruleId: rule.id })
   const percentage = percentageGate(flag, gates, run)
-  if (percentage) return pick(flag, on, ...percentage)
+  if (percentage) return pick(flag, on, percentage)
   const target = flag.fallthrough ?? { variation: off }
   return serve({ flag, run, target, gate: 'fallthrough', salt: 'variant' })
 }
