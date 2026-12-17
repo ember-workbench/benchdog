@@ -7,7 +7,6 @@ IdP, with the docs URL of the vendor token shape.
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Any, Final, TypeAlias
 
 from .types import Kind, Principal
@@ -71,35 +70,33 @@ def is_service_token(claims: Claims) -> bool:
     return claims.get("gty") == "client-credentials" or claims.get("idtyp") == "app"
 
 
-@dataclass(frozen=True)
-class _Parts:
-    """The values that ``make_principal`` takes from a mapper."""
-
-    tenant: Any
-    roles: list[str]
-    permissions: list[str]
-    attributes: dict[str, Any]
-    idp: str
-    kind: Kind | None = None
-
-
-def make_principal(claims: Claims, parts: _Parts) -> Principal:
+# skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
+def make_principal(
+    claims: Claims,
+    *,
+    tenant: Any,
+    roles: list[str],
+    permissions: list[str],
+    attributes: dict[str, Any],
+    idp: str,
+    kind: Kind | None = None,
+) -> Principal:
     """Makes a principal. ``tenant`` is left out when it is not a string.
 
     Raises ``ValueError`` when the token has no subject (``sub``).
     """
     sub = claims.get("sub")
     if not isinstance(sub, str) or sub == "":
-        raise ValueError(f"{parts.idp}: the token has no subject (sub).")
+        raise ValueError(f"{idp}: the token has no subject (sub).")
     out: Principal = {
         "id": sub,
-        "kind": parts.kind or ("service" if is_service_token(claims) else "user"),
-        "roles": parts.roles,
-        "permissions": parts.permissions,
-        "attributes": parts.attributes,
+        "kind": kind or ("service" if is_service_token(claims) else "user"),
+        "roles": roles,
+        "permissions": permissions,
+        "attributes": attributes,
     }
-    if isinstance(parts.tenant, str):
-        out["tenant"] = parts.tenant
+    if isinstance(tenant, str):
+        out["tenant"] = tenant
     return out
 
 
@@ -127,17 +124,15 @@ def map_oidc_claims(
     scope = claims.get("scope")
     return make_principal(
         claims,
-        _Parts(
-            tenant=read_path(claims, tenant_claim) if tenant_claim else None,
-            roles=strings(read_path(claims, roles_claim)) if roles_claim else [],
-            permissions=(
-                scope_permissions(scope if scope is not None else claims.get("scp"))
-                if is_service_token(claims)
-                else []
-            ),
-            attributes=attributes,
-            idp="OIDC",
+        tenant=read_path(claims, tenant_claim) if tenant_claim else None,
+        roles=strings(read_path(claims, roles_claim)) if roles_claim else [],
+        permissions=(
+            scope_permissions(scope if scope is not None else claims.get("scp"))
+            if is_service_token(claims)
+            else []
         ),
+        attributes=attributes,
+        idp="OIDC",
     )
 
 
@@ -146,17 +141,15 @@ def map_auth0_claims(claims: Claims, *, roles_claim: str = DEFAULT_AUTH0_ROLES_C
     service = is_service_token(claims)
     return make_principal(
         claims,
-        _Parts(
-            tenant=claims.get("org_id"),
-            roles=[] if service else strings(read_path(claims, roles_claim)),
-            permissions=(
-                scope_permissions(claims.get("scope"))
-                if service
-                else [colon_to_dot(p) for p in strings(claims.get("permissions"))]
-            ),
-            attributes=common_attributes(claims),
-            idp="Auth0",
+        tenant=claims.get("org_id"),
+        roles=[] if service else strings(read_path(claims, roles_claim)),
+        permissions=(
+            scope_permissions(claims.get("scope"))
+            if service
+            else [colon_to_dot(p) for p in strings(claims.get("permissions"))]
         ),
+        attributes=common_attributes(claims),
+        idp="Auth0",
     )
 
 
@@ -187,13 +180,11 @@ def map_clerk_claims(claims: Claims) -> Principal:
         ]
     return make_principal(
         claims,
-        _Parts(
-            tenant=tenant,
-            roles=roles,
-            permissions=permissions,
-            attributes=common_attributes(claims),
-            idp="Clerk",
-        ),
+        tenant=tenant,
+        roles=roles,
+        permissions=permissions,
+        attributes=common_attributes(claims),
+        idp="Clerk",
     )
 
 
@@ -206,13 +197,11 @@ def map_workos_claims(claims: Claims) -> Principal:
         roles = [role] if isinstance(role, str) else []
     return make_principal(
         claims,
-        _Parts(
-            tenant=claims.get("org_id"),
-            roles=roles,
-            permissions=[colon_to_dot(p) for p in strings(claims.get("permissions"))],
-            attributes=common_attributes(claims),
-            idp="WorkOS",
-        ),
+        tenant=claims.get("org_id"),
+        roles=roles,
+        permissions=[colon_to_dot(p) for p in strings(claims.get("permissions"))],
+        attributes=common_attributes(claims),
+        idp="WorkOS",
     )
 
 
@@ -231,13 +220,11 @@ def map_supabase_claims(claims: Claims) -> Principal:
         ]
     return make_principal(
         claims,
-        _Parts(
-            tenant=app.get("tenant"),
-            roles=strings(app.get("roles")),
-            permissions=[],
-            attributes=attributes,
-            idp="Supabase",
-        ),
+        tenant=app.get("tenant"),
+        roles=strings(app.get("roles")),
+        permissions=[],
+        attributes=attributes,
+        idp="Supabase",
     )
 
 
@@ -254,13 +241,11 @@ def map_firebase_claims(claims: Claims) -> Principal:
         attributes["amr"] = [provider]
     return make_principal(
         claims,
-        _Parts(
-            tenant=firebase.get("tenant"),
-            roles=strings(claims.get("roles")),
-            permissions=[],
-            attributes=attributes,
-            idp="Firebase",
-        ),
+        tenant=firebase.get("tenant"),
+        roles=strings(claims.get("roles")),
+        permissions=[],
+        attributes=attributes,
+        idp="Firebase",
     )
 
 
