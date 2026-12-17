@@ -139,19 +139,13 @@ class _SpanScope:
         self,
         otel: BenchdogOtel | None,
         name: str,
-        kind: SpanKind = SpanKind.INTERNAL,
         attributes: dict[str, Any] | None = None,
-        parent: context.Context | None = None,
-        links: Sequence[Link] = (),
     ) -> None:
         self.otel = otel
         tracer: Tracer = otel.tracer if otel else trace.get_tracer("benchdog")
         self.inner = tracer.start_as_current_span(
             name,
-            context=parent,
-            kind=kind,
             attributes=attributes,
-            links=links,
             record_exception=False,
             set_status_on_exception=False,
         )
@@ -295,6 +289,7 @@ class BenchdogOtel:
         if self.options.code_origin and span.is_recording():
             span.set_attributes(function_origin(fn, self.options.project_root))
 
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
     def emit(
         self,
         severity: SeverityNumber,
@@ -380,6 +375,47 @@ class BenchdogOtel:
                 raise
 
 
+def _release_code(repository_url: str | None, commit: str | None) -> dict[str, str]:
+    """The release code of the environment, then of the given values."""
+    given = {"BENCHDOG_REPOSITORY_URL": repository_url, "BENCHDOG_COMMIT": commit}
+    return {
+        **release_code(dict(os.environ)),
+        **release_code({k: v for k, v in given.items() if v}),
+    }
+
+
+def _resource(
+    service: str, environment: str, release: str | None, code: dict[str, str]
+) -> Resource:
+    attributes = {"service.name": service, "deployment.environment.name": environment}
+    if release:
+        attributes["service.version"] = release
+    if "repositoryUrl" in code:
+        attributes["vcs.repository.url.full"] = code["repositoryUrl"]
+    if "commit" in code:
+        attributes["vcs.ref.head.revision"] = code["commit"]
+    return Resource.create(attributes)
+
+
+def _tracer_provider(resource: Resource, exporter: SpanExporter, batch: bool) -> TracerProvider:
+    provider = TracerProvider(resource=resource)
+    provider.add_span_processor(
+        BatchSpanProcessor(exporter) if batch else SimpleSpanProcessor(exporter)
+    )
+    return provider
+
+
+def _logger_provider(
+    resource: Resource, exporter: LogRecordExporter, batch: bool
+) -> LoggerProvider:
+    provider = LoggerProvider(resource=resource)
+    provider.add_log_record_processor(
+        BatchLogRecordProcessor(exporter) if batch else SimpleLogRecordProcessor(exporter)
+    )
+    return provider
+
+
+# skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 def configure(
     *,
     service: str,
@@ -405,32 +441,13 @@ def configure(
     ``BENCHDOG_COMMIT`` and the CI variables), and ``project_root`` to the current folder.
     """
     global _active
-    attributes = {"service.name": service, "deployment.environment.name": environment}
-    if release:
-        attributes["service.version"] = release
-    given = {"BENCHDOG_REPOSITORY_URL": repository_url, "BENCHDOG_COMMIT": commit}
-    code = {
-        **release_code(dict(os.environ)),
-        **release_code({k: v for k, v in given.items() if v}),
-    }
-    if "repositoryUrl" in code:
-        attributes["vcs.repository.url.full"] = code["repositoryUrl"]
-    if "commit" in code:
-        attributes["vcs.ref.head.revision"] = code["commit"]
-    resource = Resource.create(attributes)
+    rules = rules or {}
+    resource = _resource(service, environment, release, _release_code(repository_url, commit))
     base = endpoint.rstrip("/")
-    redacting = RedactingSpanExporter(
-        exporter or OTLPSpanExporter(endpoint=f"{base}/v1/traces"), rules or {}
-    )
-    provider = TracerProvider(resource=resource)
-    provider.add_span_processor(
-        BatchSpanProcessor(redacting) if batch else SimpleSpanProcessor(redacting)
-    )
+    spans = RedactingSpanExporter(exporter or OTLPSpanExporter(endpoint=f"{base}/v1/traces"), rules)
     logs = log_exporter or OTLPLogExporter(endpoint=f"{base}/v1/logs")
-    logger_provider = LoggerProvider(resource=resource)
-    logger_provider.add_log_record_processor(
-        BatchLogRecordProcessor(logs) if batch else SimpleLogRecordProcessor(logs)
-    )
+    provider = _tracer_provider(resource, spans, batch)
+    logger_provider = _logger_provider(resource, logs, batch)
     if install:
         trace.set_tracer_provider(provider)
         _logs.set_logger_provider(logger_provider)
@@ -439,7 +456,7 @@ def configure(
         log_code_origin=log_code_origin,
         context_lines=context_lines,
         project_root=os.path.abspath(project_root or os.getcwd()),
-        rules=rules or {},
+        rules=rules,
     )
     _active = BenchdogOtel(provider, logger_provider, options)
     return _active
@@ -479,20 +496,25 @@ class TraceFilter(logging.Filter):
         self.log_code_origin = log_code_origin
         self.project_root = project_root
 
+    def _level(self, options: CodeOptions | None) -> LogCodeOrigin:
+        if self.log_code_origin is not None:
+            return self.log_code_origin
+        return options.log_code_origin if options is not None else "warn"
+
+    def _root(self, options: CodeOptions | None) -> str:
+        return self.project_root or (options.project_root if options else os.getcwd())
+
     def filter(self, record: logging.LogRecord) -> bool:
         fields = log_fields()
         record.trace_id = fields.get("trace_id", "")
         record.span_id = fields.get("span_id", "")
         options = _active.options if _active is not None else None
-        level = self.log_code_origin
-        if level is None:
-            level = options.log_code_origin if options is not None else "warn"
+        level = self._level(options)
         if level == "all" or (level == "warn" and record.levelno >= logging.WARNING):
-            root = self.project_root or (options.project_root if options else os.getcwd())
             record.__dict__.update(
                 {
                     "code.function.name": record.funcName,
-                    "code.file.path": relative(record.pathname, root),
+                    "code.file.path": relative(record.pathname, self._root(options)),
                     "code.line.number": record.lineno,
                 }
             )
