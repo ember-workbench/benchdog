@@ -68,29 +68,45 @@ def acting_as(principal: Principal | None) -> Iterator[None]:
         _CURRENT.reset(token)
 
 
-def _as_principal(value: Any) -> Principal | None:
-    """The principal of a header value, or ``None`` when the value is not a principal."""
+def _load_object(value: Any) -> dict[str, Any] | None:
+    """The object of a header value (JSON text or an object), or ``None``."""
     if isinstance(value, str):
         try:
             value = json.loads(value)
         except ValueError:
             return None
-    if not isinstance(value, dict):
-        return None
-    if not isinstance(value.get("id"), str) or value.get("kind") not in ("user", "service"):
-        return None
-    if not isinstance(value.get("roles"), list) or not isinstance(value.get("attributes"), dict):
+    return value if isinstance(value, dict) else None
+
+
+def _has_principal_shape(value: dict[str, Any]) -> bool:
+    """True when the object has an id, a kind, a list of roles and a map of attributes."""
+    return (
+        isinstance(value.get("id"), str)
+        and value.get("kind") in ("user", "service")
+        and isinstance(value.get("roles"), list)
+        and isinstance(value.get("attributes"), dict)
+    )
+
+
+def _strings(items: list[Any]) -> list[str]:
+    return [item for item in items if isinstance(item, str)]
+
+
+def _as_principal(value: Any) -> Principal | None:
+    """The principal of a header value, or ``None`` when the value is not a principal."""
+    found = _load_object(value)
+    if found is None or not _has_principal_shape(found):
         return None
     principal: Principal = {
-        "id": value["id"],
-        "kind": value["kind"],
-        "roles": [r for r in value["roles"] if isinstance(r, str)],
-        "attributes": value["attributes"],
+        "id": found["id"],
+        "kind": found["kind"],
+        "roles": _strings(found["roles"]),
+        "attributes": found["attributes"],
     }
-    if isinstance(value.get("tenant"), str):
-        principal["tenant"] = value["tenant"]
-    if isinstance(value.get("permissions"), list):
-        principal["permissions"] = [p for p in value["permissions"] if isinstance(p, str)]
+    if isinstance(found.get("tenant"), str):
+        principal["tenant"] = found["tenant"]
+    if isinstance(found.get("permissions"), list):
+        principal["permissions"] = _strings(found["permissions"])
     return principal
 
 
