@@ -201,75 +201,87 @@ async function sqliteSchema(conn: Conn, tables: string[] | null): Promise<TableI
     .map(row => text(row.name))
     .filter(name => tables === null || tables.includes(name))
   const out: TableInfo[] = []
-  for (const name of names) {
-    const info = emptyTable(name)
-    const columns = (
-      await conn.query(
-        'SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info(?) ORDER BY cid',
-        [name],
-      )
-    ).rows
-    for (const row of columns) {
-      info.columns.push({
-        name: text(row.name),
-        type: text(row.type),
-        nullable: !flag(row.notnull),
-        default: row.dflt_value == null ? null : text(row.dflt_value),
-      })
-    }
-    info.primaryKey = columns
-      .filter(row => Number(row.pk) > 0)
-      .sort((a, b) => Number(a.pk) - Number(b.pk))
-      .map(row => text(row.name))
-    const indexes = (
-      await conn.query('SELECT name, "unique", origin FROM pragma_index_list(?) ORDER BY name', [
-        name,
-      ])
-    ).rows
-    for (const row of indexes) {
-      const parts = await conn.query('SELECT name FROM pragma_index_info(?) ORDER BY seqno', [
-        text(row.name),
-      ])
-      info.indexes.push({
-        name: text(row.name),
-        unique: flag(row.unique),
-        primary: row.origin === 'pk',
-        // An index on an expression has no column name.
-        columns: parts.rows.map(part => (part.name == null ? '(expression)' : text(part.name))),
-      })
-    }
-    const keys = new Map<number, ForeignKeyInfo>()
-    const foreign = await conn.query(
-      'SELECT id, "table", "from", "to" FROM pragma_foreign_key_list(?) ORDER BY id, seq',
+  for (const name of names) out.push(await sqliteTable(conn, name))
+  return out
+}
+
+async function sqliteTable(conn: Conn, name: string): Promise<TableInfo> {
+  const info = emptyTable(name)
+  const columns = (
+    await conn.query(
+      'SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info(?) ORDER BY cid',
       [name],
     )
-    for (const row of foreign.rows) {
-      const id = Number(row.id)
-      let key = keys.get(id)
-      if (!key) {
-        key = {
-          name: `fk_${id}`,
-          columns: [],
-          referencedTable: text(row.table),
-          referencedColumns: [],
-        }
-        keys.set(id, key)
-      }
-      key.columns.push(text(row.from))
-      if (row.to != null) key.referencedColumns.push(text(row.to))
-    }
-    info.foreignKeys = [...keys.values()]
-    const triggers = await conn.query(
-      "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY name",
-      [name],
-    )
-    info.triggers = triggers.rows.map(row => ({
+  ).rows
+  for (const row of columns) {
+    info.columns.push({
       name: text(row.name),
-      definition: row.sql == null ? null : text(row.sql),
-    }))
-    out.push(info)
+      type: text(row.type),
+      nullable: !flag(row.notnull),
+      default: row.dflt_value == null ? null : text(row.dflt_value),
+    })
+  }
+  info.primaryKey = columns
+    .filter(row => Number(row.pk) > 0)
+    .sort((a, b) => Number(a.pk) - Number(b.pk))
+    .map(row => text(row.name))
+  info.indexes = await sqliteIndexes(conn, name)
+  info.foreignKeys = await sqliteForeignKeys(conn, name)
+  const triggers = await conn.query(
+    "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY name",
+    [name],
+  )
+  info.triggers = triggers.rows.map(row => ({
+    name: text(row.name),
+    definition: row.sql == null ? null : text(row.sql),
+  }))
+  return info
+}
+
+async function sqliteIndexes(conn: Conn, table: string): Promise<IndexInfo[]> {
+  const indexes = (
+    await conn.query('SELECT name, "unique", origin FROM pragma_index_list(?) ORDER BY name', [
+      table,
+    ])
+  ).rows
+  const out: IndexInfo[] = []
+  for (const row of indexes) {
+    const parts = await conn.query('SELECT name FROM pragma_index_info(?) ORDER BY seqno', [
+      text(row.name),
+    ])
+    out.push({
+      name: text(row.name),
+      unique: flag(row.unique),
+      primary: row.origin === 'pk',
+      // An index on an expression has no column name.
+      columns: parts.rows.map(part => (part.name == null ? '(expression)' : text(part.name))),
+    })
   }
   return out
+}
+
+async function sqliteForeignKeys(conn: Conn, table: string): Promise<ForeignKeyInfo[]> {
+  const keys = new Map<number, ForeignKeyInfo>()
+  const foreign = await conn.query(
+    'SELECT id, "table", "from", "to" FROM pragma_foreign_key_list(?) ORDER BY id, seq',
+    [table],
+  )
+  for (const row of foreign.rows) {
+    const id = Number(row.id)
+    let key = keys.get(id)
+    if (!key) {
+      key = {
+        name: `fk_${id}`,
+        columns: [],
+        referencedTable: text(row.table),
+        referencedColumns: [],
+      }
+      keys.set(id, key)
+    }
+    key.columns.push(text(row.from))
+    if (row.to != null) key.referencedColumns.push(text(row.to))
+  }
+  return [...keys.values()]
 }
 
 /** MySQL: best effort, from `information_schema`. This path has no test on a MySQL server. */
@@ -282,6 +294,16 @@ async function mysqlSchema(conn: Conn, tables: string[] | null): Promise<TableIn
     if (!info) found.set(key, (info = emptyTable(key)))
     return info
   }
+  await mysqlColumns(conn, table)
+  await mysqlIndexes(conn, table)
+  await mysqlForeignKeys(conn, table)
+  await mysqlTriggers(conn, table)
+  return [...found.values()]
+}
+
+type TableLookup = (name: unknown) => TableInfo | undefined
+
+async function mysqlColumns(conn: Conn, table: TableLookup): Promise<void> {
   const columns = await conn.query(
     `SELECT TABLE_NAME AS table_name, COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable,
             COLUMN_DEFAULT AS default_value
@@ -296,6 +318,9 @@ async function mysqlSchema(conn: Conn, tables: string[] | null): Promise<TableIn
       default: row.default_value == null ? null : text(row.default_value),
     })
   }
+}
+
+async function mysqlIndexes(conn: Conn, table: TableLookup): Promise<void> {
   const indexes = await conn.query(
     `SELECT TABLE_NAME AS table_name, INDEX_NAME AS name, NON_UNIQUE AS non_unique, COLUMN_NAME AS column_name
      FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
@@ -317,6 +342,9 @@ async function mysqlSchema(conn: Conn, tables: string[] | null): Promise<TableIn
     index.columns.push(row.column_name == null ? '(expression)' : text(row.column_name))
     if (index.primary) info.primaryKey = index.columns
   }
+}
+
+async function mysqlForeignKeys(conn: Conn, table: TableLookup): Promise<void> {
   const foreign = await conn.query(
     `SELECT TABLE_NAME AS table_name, CONSTRAINT_NAME AS name, COLUMN_NAME AS column_name,
             REFERENCED_TABLE_NAME AS referenced_table, REFERENCED_COLUMN_NAME AS referenced_column
@@ -340,6 +368,9 @@ async function mysqlSchema(conn: Conn, tables: string[] | null): Promise<TableIn
     key.columns.push(text(row.column_name))
     key.referencedColumns.push(text(row.referenced_column))
   }
+}
+
+async function mysqlTriggers(conn: Conn, table: TableLookup): Promise<void> {
   const triggers = await conn.query(
     `SELECT EVENT_OBJECT_TABLE AS table_name, TRIGGER_NAME AS name, ACTION_TIMING AS timing,
             EVENT_MANIPULATION AS event, ACTION_STATEMENT AS body
@@ -352,7 +383,6 @@ async function mysqlSchema(conn: Conn, tables: string[] | null): Promise<TableIn
       definition: `${text(row.timing)} ${text(row.event)} ${text(row.body)}`,
     })
   }
-  return [...found.values()]
 }
 
 /**

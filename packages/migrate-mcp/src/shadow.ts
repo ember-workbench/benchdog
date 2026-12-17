@@ -131,13 +131,14 @@ export function fixtureValue(column: ColumnInfo, i: number, dialect: Dialect): u
 }
 
 /** The rows of a table: `count` rows, with the key from 1. Each fifth value of a nullable column is NULL. */
-function fixtureRows(
-  table: TableInfo,
-  count: number,
-  dialect: Dialect,
-  fixed: readonly string[],
-  notes: string[],
-): { columns: string[]; rows: unknown[][] } {
+function fixtureRows(input: {
+  table: TableInfo
+  count: number
+  dialect: Dialect
+  fixed: readonly string[]
+  notes: string[]
+}): { columns: string[]; rows: unknown[][] } {
+  const { table, count, dialect, fixed, notes } = input
   const required = new Set([...table.primaryKey, ...fixed])
   // The other table of a foreign key has no rows. A nullable column of the key gets NULL.
   const foreign = new Set(
@@ -437,30 +438,7 @@ export async function shadowApplyTool(
   const setup = await setupStatements({ config, args, compiled, needed, notes })
   if (!Array.isArray(setup)) return setup
 
-  const postgres = dialect === 'postgres'
-  const hookForward = hookOf(plan, 'forward')
-  const records = explainMigration(compiled.up, { dialect }).statements
-  const state: RunState = {
-    conn: postgres
-      ? await openConn(shadowUrl, { readOnly: false })
-      : // SQLite: a database in memory. The file of the shadow URL stays as it is.
-        await openSqlite(':memory:', false),
-    compiled,
-    setup,
-    count,
-    needed,
-    notes,
-    postgres,
-    schemaName: `bdm_shadow_${randomBytes(6).toString('hex')}`,
-    records,
-    traced: records,
-    hi: null,
-    firstHash: '',
-    hookForward,
-    noForward: {
-      notChecked: `transform.forward is the hook ${hookForward}. The shadow database cannot run a hook.`,
-    },
-  }
+  const state = await newRunState({ compiled, setup, count, needed, notes, shadowUrl })
   const steps = await runSteps(state)
 
   return {
@@ -566,6 +544,38 @@ function notCheckedList(plan: Plan): string[] {
   return list
 }
 
+async function newRunState(input: {
+  compiled: Compiled
+  setup: string[]
+  count: number
+  needed: string[]
+  notes: string[]
+  shadowUrl: string
+}): Promise<RunState> {
+  const { compiled, shadowUrl, ...rest } = input
+  const postgres = compiled.dialect === 'postgres'
+  const hookForward = hookOf(compiled.plan, 'forward')
+  const records = explainMigration(compiled.up, { dialect: compiled.dialect }).statements
+  return {
+    ...rest,
+    compiled,
+    conn: postgres
+      ? await openConn(shadowUrl, { readOnly: false })
+      : // SQLite: a database in memory. The file of the shadow URL stays as it is.
+        await openSqlite(':memory:', false),
+    postgres,
+    schemaName: `bdm_shadow_${randomBytes(6).toString('hex')}`,
+    records,
+    traced: records,
+    hi: null,
+    firstHash: '',
+    hookForward,
+    noForward: {
+      notChecked: `transform.forward is the hook ${hookForward}. The shadow database cannot run a hook.`,
+    },
+  }
+}
+
 /** The state that the steps of one shadow run share. */
 interface RunState {
   conn: Conn
@@ -649,11 +659,19 @@ async function fixturesStep(state: RunState): Promise<string> {
   if (!source.columns.some(column => column.name === key)) {
     throw new Error(`The source table has no key column ${key}.`)
   }
-  await insertRows(conn, source.name, fixtureRows(source, count, dialect, [key], notes))
+  await insertRows(
+    conn,
+    source.name,
+    fixtureRows({ table: source, count, dialect, fixed: [key], notes }),
+  )
   if (plan.shape === 'move_field') {
     const target = made.tables.find(table => table.name === plan.target.table)!
     const joinKey = plan.target.joinKey ?? key
-    await insertRows(conn, target.name, fixtureRows(target, count, dialect, [joinKey], notes))
+    await insertRows(
+      conn,
+      target.name,
+      fixtureRows({ table: target, count, dialect, fixed: [joinKey], notes }),
+    )
   }
   const max = await conn.query(
     `SELECT max(${quoteIn(state, key)}) AS hi FROM ${quoteIn(state, source.name)}`,

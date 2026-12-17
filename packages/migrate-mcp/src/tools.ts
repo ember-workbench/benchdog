@@ -229,15 +229,12 @@ export function checkAgainstSchema(plan: Plan, schema: SchemaInfo): PlanProblem[
   const add: AddProblem = (code, message) => void problems.push({ code, message })
   const table = (name: string) => schema.tables.find(item => item.name === name)
   const key = plan.source.key ?? 'id'
-  // The source of a cross-store plan is not in this database.
-  const sourceInSql =
-    SQL_STORES.has(plan.source.store ?? plan.adapter.store) && plan.shape !== 'cross_store'
   const source = table(plan.source.table)
-  if (sourceInSql) checkSource(plan, source, key, add)
+  if (sourceIsInSql(plan)) checkSource(plan, source, key, add)
   const target = table(plan.target.table)
   const targetColumns = new Set(target?.columns.map(column => column.name) ?? [])
   if (plan.shape === 'same_table' && source) checkNewColumns(plan, targetColumns, add)
-  if (plan.shape === 'move_field') checkMoveTarget(plan, target, targetColumns, key, add)
+  if (plan.shape === 'move_field') checkMoveTarget({ plan, target, targetColumns, key, add })
   if ((plan.shape === 'table_rewrite' || plan.shape === 'cross_store') && target) {
     add(
       'target_table_exists',
@@ -245,6 +242,11 @@ export function checkAgainstSchema(plan: Plan, schema: SchemaInfo): PlanProblem[
     )
   }
   return problems
+}
+
+/** The source of a cross-store plan is not in this database. */
+function sourceIsInSql(plan: Plan): boolean {
+  return SQL_STORES.has(plan.source.store ?? plan.adapter.store) && plan.shape !== 'cross_store'
 }
 
 type AddProblem = (code: string, message: string) => void
@@ -304,13 +306,14 @@ function checkNewColumns(plan: Plan, targetColumns: Set<string>, add: AddProblem
   }
 }
 
-function checkMoveTarget(
-  plan: Plan,
-  target: TableInfo | undefined,
-  targetColumns: Set<string>,
-  key: string,
-  add: AddProblem,
-): void {
+function checkMoveTarget(input: {
+  plan: Plan
+  target: TableInfo | undefined
+  targetColumns: Set<string>
+  key: string
+  add: AddProblem
+}): void {
+  const { plan, target, targetColumns, key, add } = input
   if (!target) {
     add(
       'target_table_missing',
@@ -339,6 +342,34 @@ export type ProposeResult =
     }
   | { ok: false; problems: PlanProblem[]; schemaCheck: string }
 
+/** The problems of the plan against the database of the app, and the words for the result. */
+async function schemaProblems(
+  config: Config,
+  plan: Plan,
+): Promise<{ problems: PlanProblem[]; schemaCheck: string }> {
+  if (!config.databaseUrl) {
+    return { problems: [], schemaCheck: 'not checked: BENCHDOG_MIGRATE_DATABASE_URL is not set' }
+  }
+  const urlDialect = dialectOfUrl(config.databaseUrl)
+  const store =
+    plan.shape === 'cross_store' ? (plan.target.store ?? plan.adapter.store) : plan.adapter.store
+  if (urlDialect !== store) {
+    return {
+      problems: [
+        {
+          code: 'store_mismatch',
+          message: `The plan is for ${store}. The database of the app is ${urlDialect}.`,
+        },
+      ],
+      schemaCheck: 'not checked: the store of the plan is not the database of the app',
+    }
+  }
+  const schema = await withMain(config, conn =>
+    inspectSchema(conn, [...new Set([plan.source.table, plan.target.table])]),
+  )
+  return { problems: checkAgainstSchema(plan, schema), schemaCheck: 'checked' }
+}
+
 /**
  * `propose_plan`: checks the plan that the agent wrote. The steps are the JSON Schema, the
  * plan rules and the expressions, the schema of the database, then a compile. It writes no
@@ -363,26 +394,7 @@ export async function proposePlanTool(
     return { ...checked, schemaCheck: 'not checked: the plan has problems' }
   }
   const { plan } = checked
-  let schemaCheck = 'not checked: BENCHDOG_MIGRATE_DATABASE_URL is not set'
-  const problems: PlanProblem[] = []
-  if (config.databaseUrl) {
-    const urlDialect = dialectOfUrl(config.databaseUrl)
-    const store =
-      plan.shape === 'cross_store' ? (plan.target.store ?? plan.adapter.store) : plan.adapter.store
-    if (urlDialect !== store) {
-      problems.push({
-        code: 'store_mismatch',
-        message: `The plan is for ${store}. The database of the app is ${urlDialect}.`,
-      })
-      schemaCheck = 'not checked: the store of the plan is not the database of the app'
-    } else {
-      const schema = await withMain(config, conn =>
-        inspectSchema(conn, [...new Set([plan.source.table, plan.target.table])]),
-      )
-      problems.push(...checkAgainstSchema(plan, schema))
-      schemaCheck = 'checked'
-    }
-  }
+  const { problems, schemaCheck } = await schemaProblems(config, plan)
   const compiled = compilePlan(plan)
   if (!compiled.ok) problems.push(...compiled.problems)
   if (problems.length > 0 || !compiled.ok) return { ok: false, problems, schemaCheck }
