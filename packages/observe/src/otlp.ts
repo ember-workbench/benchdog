@@ -75,21 +75,23 @@ export interface OtlpTracesRequest {
   }[]
 }
 
+/** The JSON value of an array or a list of an OTLP value, or `null` for neither. */
+function otlpComposite(value: OtlpValue): unknown {
+  if (value.arrayValue) return (value.arrayValue.values ?? []).map(otlpJson)
+  if (!value.kvlistValue) return null
+  return Object.fromEntries(
+    (value.kvlistValue.values ?? []).map(kv => [kv.key, otlpJson(kv.value)]),
+  )
+}
+
+const SCALAR_KEYS = ['stringValue', 'boolValue', 'intValue', 'doubleValue', 'bytesValue'] as const
+
 /** The JSON value of an OTLP value. */
 export function otlpJson(value: OtlpValue | undefined): unknown {
   if (!value) return null
-  if (value.stringValue !== undefined) return value.stringValue
-  if (value.boolValue !== undefined) return value.boolValue
-  if (value.intValue !== undefined) return Number(value.intValue)
-  if (value.doubleValue !== undefined) return value.doubleValue
-  if (value.bytesValue !== undefined) return value.bytesValue
-  if (value.arrayValue) return (value.arrayValue.values ?? []).map(otlpJson)
-  if (value.kvlistValue) {
-    return Object.fromEntries(
-      (value.kvlistValue.values ?? []).map(kv => [kv.key, otlpJson(kv.value)]),
-    )
-  }
-  return null
+  const key = SCALAR_KEYS.find(k => value[k] !== undefined)
+  if (key === undefined) return otlpComposite(value)
+  return key === 'intValue' ? Number(value.intValue) : value[key]
 }
 
 /** The string of a value, as the ClickHouse exporter writes it in a `Map(String, String)`. */
