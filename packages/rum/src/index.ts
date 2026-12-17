@@ -292,10 +292,10 @@ function on(
   c: Core,
   type: string,
   handler: (event: never) => void,
-  { capture, target = c.win }: { capture?: boolean; target?: EventTarget | undefined } = {},
+  target: EventTarget | undefined = c.win,
 ) {
-  target?.addEventListener?.(type, handler as EventListener, capture)
-  c.cleanups.push(() => target?.removeEventListener?.(type, handler as EventListener, capture))
+  target?.addEventListener?.(type, handler as EventListener)
+  c.cleanups.push(() => target?.removeEventListener?.(type, handler as EventListener))
 }
 
 function send(c: Core, path: '/v1/traces' | '/v1/logs', body: string) {
@@ -577,20 +577,6 @@ const size = (body: unknown): number =>
       (body as { byteLength?: number } | null)?.byteLength ??
       0)
 
-/** The answer of a fetch for the listener: its size, and its headers and body when wanted. */
-function fetchAnswer(response: Response, detail: boolean) {
-  const copy = detail ? response.clone() : undefined
-  return {
-    responseSize: Number(response.headers.get('content-length') ?? 0) || 0,
-    ...(copy
-      ? {
-          responseHeaders: Object.fromEntries(response.headers),
-          responseBody: () => copy.text(),
-        }
-      : {}),
-  }
-}
-
 function installFetch(core: Core) {
   const { originalFetch } = core
   if (!originalFetch) return
@@ -613,7 +599,17 @@ function installFetch(core: Core) {
     }
     return originalFetch(input, { ...init, headers }).then(
       response => {
-        finish(core, span, response.status, { ...base, ...fetchAnswer(response, detail) })
+        const copy = detail ? response.clone() : undefined
+        finish(core, span, response.status, {
+          ...base,
+          responseSize: Number(response.headers.get('content-length') ?? 0) || 0,
+          ...(copy
+            ? {
+                responseHeaders: Object.fromEntries(response.headers),
+                responseBody: () => copy.text(),
+              }
+            : {}),
+        })
         return response
       },
       (error: unknown) => {
@@ -626,21 +622,6 @@ function installFetch(core: Core) {
   core.cleanups.push(() => {
     core.win.fetch = originalFetch
   })
-}
-
-/** The headers of `getAllResponseHeaders()`, by lower case name. */
-function xhrResponseHeaders(xhr: XMLHttpRequest) {
-  return Object.fromEntries(
-    xhr
-      .getAllResponseHeaders()
-      .trim()
-      .split(/[\r\n]+/)
-      .filter(Boolean)
-      .map(line => {
-        const at = line.indexOf(':')
-        return [line.slice(0, at).trim().toLowerCase(), line.slice(at + 1).trim()]
-      }),
-  )
 }
 
 /** Makes the span of an XHR that starts now, and ends it when the XHR ends. */
@@ -666,7 +647,17 @@ function traceXhr(
         ? {
             requestHeaders: call.headers,
             requestBody: body ?? undefined,
-            responseHeaders: xhrResponseHeaders(xhr),
+            responseHeaders: Object.fromEntries(
+              xhr
+                .getAllResponseHeaders()
+                .trim()
+                .split(/[\r\n]+/)
+                .filter(Boolean)
+                .map(line => {
+                  const at = line.indexOf(':')
+                  return [line.slice(0, at).trim().toLowerCase(), line.slice(at + 1).trim()]
+                }),
+            ),
             responseBody: async () => text,
           }
         : {}),
@@ -708,7 +699,9 @@ function installXhr(core: Core) {
 /** The listeners of the page: interactions, errors and the back button. */
 function installListeners(core: Core) {
   for (const type of ['click', 'submit']) {
-    on(core, type, (event: Event) => onInteraction(core, event), { capture: true })
+    const onClick = (event: Event) => onInteraction(core, event)
+    core.win.addEventListener?.(type, onClick, true)
+    core.cleanups.push(() => core.win.removeEventListener?.(type, onClick, true))
   }
   on(core, 'error', (event: ErrorEvent) => report(core, event.error ?? event.message))
   on(core, 'unhandledrejection', (event: PromiseRejectionEvent) => report(core, event.reason))
@@ -788,7 +781,7 @@ function installSending(core: Core, sendVitals: () => void) {
   const onVisibility = () => {
     if (core.win.document?.visibilityState === 'hidden') onHide()
   }
-  on(core, 'visibilitychange', onVisibility, { target: core.win.document })
+  on(core, 'visibilitychange', onVisibility, core.win.document)
   const every = core.options.flushIntervalMs ?? 5000
   if (every > 0) {
     const timer = setInterval(() => flush(core), every)
