@@ -28,6 +28,19 @@ const MAX_ATTEMPTS = 3
 
 const wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 
+/** What a run knows about its batches. */
+interface Progress {
+  batches: number
+  lastMs: number | null
+}
+
+/** True when the run used its batches or its time. */
+function overBudget(options: BackfillRunOptions, batches: number, started: number): boolean {
+  const { maxBatches, budgetSeconds } = options
+  if (maxBatches !== undefined && batches >= maxBatches) return true
+  return budgetSeconds !== undefined && performance.now() - started >= budgetSeconds * 1000
+}
+
 /**
  * The backfill runner. It copies the old side to the new side in key ranges. The cursor of
  * the job moves in the transaction of each batch, so a batch runs one time.
@@ -49,44 +62,14 @@ export class BackfillRunner {
    */
   async run(options: BackfillRunOptions = {}): Promise<BackfillOutcome> {
     const started = performance.now()
-    const ledger = this.#runtime.ledger
-    let batches = 0
-    let lastMs: number | null = null
+    const progress: Progress = { batches: 0, lastMs: null }
     for (;;) {
       if (!(await this.#backfillPhase())) return 'stopped'
       const job = await this.#currentJob()
       if (job.status === 'succeeded') return this.#finish()
-
-      const signals = await this.#runtime.signals(this.#manifest)
-      const decision = nextBatch({ batchSize: job.batch_size }, this.#manifest.backfill, {
-        ...signals,
-        ...(lastMs === null ? {} : { lastBatchMs: lastMs }),
-      })
-      if (decision.action === 'pause') {
-        await ledger.updateJob(job.id, { throttle_reason: decision.reason })
-        await this.#control.change('pause', {
-          actor: AUTOMATION,
-          reason: `backfill: ${decision.reason}`,
-        })
-        return 'paused'
-      }
-      if (decision.action === 'wait') {
-        await ledger.updateJob(job.id, { throttle_reason: decision.reason })
-        await this.#sleep(decision.sleepMs)
-      } else {
-        const before = performance.now()
-        const outcome = await this.#attempt(job, decision.batchSize)
-        if (outcome === 'failed') return 'failed'
-        if (outcome === 'done') return this.#finish()
-        if (outcome === 'ran') lastMs = Math.round(performance.now() - before)
-        batches += 1
-        if (decision.sleepMs > 0) await this.#sleep(decision.sleepMs)
-      }
-      const { maxBatches, budgetSeconds } = options
-      if (maxBatches !== undefined && batches >= maxBatches) return 'budget'
-      if (budgetSeconds !== undefined && performance.now() - started >= budgetSeconds * 1000) {
-        return 'budget'
-      }
+      const outcome = await this.#step(job, progress)
+      if (outcome !== null) return outcome
+      if (overBudget(options, progress.batches, started)) return 'budget'
     }
   }
 
@@ -139,6 +122,37 @@ export class BackfillRunner {
 
   get #control(): Control {
     return new Control(this.#runtime, this.#manifest)
+  }
+
+  /** One turn of the loop. It gives the outcome that ends the run, or null to go on. */
+  async #step(job: JobRow, progress: Progress): Promise<BackfillOutcome | null> {
+    const ledger = this.#runtime.ledger
+    const signals = await this.#runtime.signals(this.#manifest)
+    const decision = nextBatch({ batchSize: job.batch_size }, this.#manifest.backfill, {
+      ...signals,
+      ...(progress.lastMs === null ? {} : { lastBatchMs: progress.lastMs }),
+    })
+    if (decision.action === 'pause') {
+      await ledger.updateJob(job.id, { throttle_reason: decision.reason })
+      await this.#control.change('pause', {
+        actor: AUTOMATION,
+        reason: `backfill: ${decision.reason}`,
+      })
+      return 'paused'
+    }
+    if (decision.action === 'wait') {
+      await ledger.updateJob(job.id, { throttle_reason: decision.reason })
+      await this.#sleep(decision.sleepMs)
+      return null
+    }
+    const before = performance.now()
+    const outcome = await this.#attempt(job, decision.batchSize)
+    if (outcome === 'failed') return 'failed'
+    if (outcome === 'done') return this.#finish()
+    if (outcome === 'ran') progress.lastMs = Math.round(performance.now() - before)
+    progress.batches += 1
+    if (decision.sleepMs > 0) await this.#sleep(decision.sleepMs)
+    return null
   }
 
   async #backfillPhase(): Promise<boolean> {

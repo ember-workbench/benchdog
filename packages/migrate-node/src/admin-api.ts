@@ -164,6 +164,12 @@ interface ActCall {
   input: Record<string, unknown>
 }
 
+/** An action that only changes the status. */
+const changer =
+  (action: 'pause' | 'resume' | 'retry' | 'fail') =>
+  ({ control, actor, reason }: ActCall): Promise<unknown> =>
+    control.change(action, { actor, reason })
+
 /** The reason of an action: a text of 1 to 1000 characters that is not blank. */
 function reasonOf(reason: unknown): string {
   if (typeof reason !== 'string' || reason.trim() === '' || reason.length > 1000) {
@@ -341,12 +347,15 @@ export function adminApi(
     }
   }
 
-  /** Each action that the control runs with only the actor and the reason. */
-  const performers: Partial<Record<MigrationAction, (call: ActCall) => Promise<unknown>>> = {
+  /** What each action does in the control. */
+  const performers: Record<MigrationAction, (call: ActCall) => Promise<unknown>> = {
     advance: ({ control, actor, attest, reason }) => control.advance({ actor, attest, reason }),
     retreat: ({ control, actor, reason, input }) =>
       control.retreat({ to: String(input.to ?? '') as Phase, actor, reason }),
     rollback: ({ control, actor, reason }) => control.rollback({ actor, reason }),
+    pause: changer('pause'),
+    resume: changer('resume'),
+    retry: changer('retry'),
     ramp: ({ control, actor, reason, input }) =>
       control.ramp(input.percent as number, { actor, reason }),
     request: ({ control, actor, reason }) => control.request({ actor, reason }),
@@ -377,9 +386,7 @@ export function adminApi(
     const actor: Actor = { kind: 'person', id: String(user.id) }
     const reason = reasonOf(input.reason)
     const attest = attestOf(input.attest)
-    const perform = performers[action]
-    if (perform) await perform({ control, actor, attest, reason, input })
-    else await control.change(action, { actor, reason })
+    await performers[action]({ control, actor, attest, reason, input })
     return json(await detail(control, user))
   }
 

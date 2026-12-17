@@ -1,7 +1,7 @@
 import { PHASES } from '@benchdog-ts/migrate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AUTOMATION, MigrateError, runSqlMigrations } from '../src/index.js'
+import { AUTOMATION, BackfillRunner, MigrateError, runSqlMigrations } from '../src/index.js'
 import type { Control, Runtime } from '../src/index.js'
 import {
   ENGINES,
@@ -260,6 +260,27 @@ describe.each(ENGINES)('the runtime on $engine', ({ engine, skip }) => {
       expect(await phaseOf(runtime, id)).toEqual(['backfilling', 'paused'])
       expect((await runtime.ledger.job(id, 'backfill'))!.throttle_reason).toBe('observe_guard')
       expect(await runtime.backfillRunner(id).run()).toBe('stopped')
+    })
+
+    it('waits on a throttle signal, sleeps between batches and stops at the time budget', async () => {
+      await db.executor.query("INSERT INTO customers (name) VALUES ('A B')")
+      await toBackfilling()
+      const manifest = runtime.manifests.get(id)!
+      const throttled = {
+        ...manifest,
+        backfill: { ...manifest.backfill, throttle: ['load', 'fixed'], sleepMs: 7, backoffMs: 3 },
+      } as typeof manifest
+      const sleeps: number[] = []
+      const runner = new BackfillRunner(runtime, throttled, { sleep: ms => void sleeps.push(ms) })
+      const signals = vi.spyOn(runtime, 'signals').mockResolvedValueOnce({ load: 1e9 })
+      expect(await runner.run({ budgetSeconds: 0 })).toBe('budget')
+      expect(sleeps).toEqual([3])
+      expect((await runtime.ledger.job(id, 'backfill'))!.throttle_reason).toBe('load')
+      expect(await count('first_name IS NOT NULL')).toBe(0)
+      signals.mockResolvedValue({})
+      expect(await runner.run()).toBe('done')
+      expect(sleeps).toEqual([3, 7])
+      expect(await count('first_name IS NULL')).toBe(0)
     })
 
     it('does not count a writer that does no dual write, and rolls back', async () => {
