@@ -222,7 +222,7 @@ function countCodes(errors: ReadonlyMap<string, string>): Record<string, number>
 async function writeMarks(
   context: Context,
   jobId: string,
-  input: { parts: Parts; jobRow: unknown[] },
+  input: { parts: Parts; counts: unknown[] },
 ): Promise<void> {
   const { db } = context
   const { done, failed, left } = input.parts
@@ -243,7 +243,7 @@ async function writeMarks(
     await db.exec(
       `UPDATE ${JOBS_TABLE} SET state = ?, processed = ?, failed = ?, errors = ?, finished_at = ?
        WHERE job_id = ?`,
-      [...input.jobRow, jobId],
+      [...input.counts, timeText(context.options.now), jobId],
     )
   })
 }
@@ -273,14 +273,14 @@ export async function settle(
     knownIds,
   })
   const parts = partitionRows(rows, job, outcome)
-  const jobRow = [
+  // `finished_at` is read inside `writeMarks`, after the rows: the clock gives `done_at` first.
+  const counts = [
     job.state,
     Number(job.numberRecordsProcessed ?? successes.length + failures.length),
     Number(job.numberRecordsFailed ?? failures.length),
     JSON.stringify(countCodes(outcome.errors)),
-    timeText(context.options.now),
   ]
-  await writeMarks(context, jobId, { parts, jobRow })
+  await writeMarks(context, jobId, { parts, counts })
   const { result } = context
   result.done += parts.done.length
   result.failed += parts.failed.length

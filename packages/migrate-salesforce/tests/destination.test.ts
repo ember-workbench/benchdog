@@ -381,6 +381,16 @@ describe.each(ENGINES)('destination on $engine', ({ engine, skip }) => {
     expect((await outbox())[0]).toMatchObject({ job_id: 'other', done_at: null })
   })
 
+  it('reads the clock for done_at of the rows before it reads it for finished_at of the job', async () => {
+    await save(1, 'One')
+    let tick = Date.UTC(2026, 0, 1)
+    const now = (): Date => new Date((tick += 1000))
+    await relay({ ...options, now })
+    const [row] = await db.sql('SELECT done_at FROM bdm_sf_outbox')
+    const [job] = await db.sql('SELECT finished_at FROM bdm_sf_jobs')
+    expect(String(job!.finished_at) > String(row!.done_at)).toBe(true)
+  })
+
   it('refuses a mapping that is empty or that uses a field two times', async () => {
     await expect(relay({ ...options, mapping: {} })).rejects.toThrow(
       'The mapping of the relay is empty.',
