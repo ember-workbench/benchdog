@@ -396,16 +396,15 @@ describe('conditionFromCompile: more cases', () => {
   })
 
   it('binds a variable with assign and uses it in either order', () => {
-    expect(
-      conditionFromCompile(q([op('assign'), v('x'), s('a')], [op('eq'), get('k'), v('x')])),
-    ).toEqual({
-      eq: [{ ref: 'resource.attributes.k' }, 'a'],
-    })
-    expect(
-      conditionFromCompile(q([op('eq'), s('a'), v('x')], [op('eq'), get('k'), v('x')])),
-    ).toEqual({
-      eq: [{ ref: 'resource.attributes.k' }, 'a'],
-    })
+    const lt = [op('lt'), get('k'), v('x')]
+    for (const bind of [
+      [op('assign'), v('x'), n(5)],
+      [op('eq'), n(5), v('x')],
+      [op('equal'), v('x'), n(5)],
+    ])
+      expect(conditionFromCompile(q(bind, lt))).toEqual({
+        lt: [{ ref: 'resource.attributes.k' }, 5],
+      })
   })
 
   it('does not bind from a negated expression', () => {
