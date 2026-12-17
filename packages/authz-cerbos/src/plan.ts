@@ -83,11 +83,9 @@ const readsNull = (test: PlanNode): boolean =>
       'name' in test.operands[0]! &&
       /bd_has_id$/.test(test.operands[0].name)))
 
-function translateIf(operands: PlanNode[]): Out {
-  const [test, then, otherwise] = operands
-  const reads = readsNull(test!)
-  const out = translate(then!)
-  if (reads && 'value' in otherwise! && otherwise.value === null && 'operand' in out) return out
+/** The result of a conditional value. `out` is the translation of its `then`, so no frame is added. */
+function translateIf(reads: boolean, out: Out, otherwise: PlanNode): Out {
+  if (reads && 'value' in otherwise && otherwise.value === null && 'operand' in out) return out
   throw unsupported('a conditional value')
 }
 
@@ -136,7 +134,11 @@ function translate(node: PlanNode): Out {
   if (!isOp(node)) throw unsupported('an unknown node')
   const { operator, operands } = node
   if (operator === 'and') return { condition: andOf(conjuncts(node).map(translate)) }
-  if (operator === 'if') return translateIf(operands)
+  if (operator === 'if') {
+    // The test is read before the value, and the value is translated in this frame.
+    const reads = readsNull(operands[0]!)
+    return translateIf(reads, translate(operands[1]!), operands[2]!)
+  }
   return translateOperator(operator, operands.map(translate))
 }
 

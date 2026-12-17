@@ -268,4 +268,13 @@ describe('conditionFromPlan, more cases', () => {
     const badValue = op('if', op('has', name('R.attr.y')), name('R.attr.unknown!'), val(null))
     expect(() => conditionFromPlan(op('eq', badValue, val(1)))).toThrow(UnsupportedPlanError)
   })
+
+  it('holds conditional values that are nested as deep as before', () => {
+    // Each level of nesting uses one stack frame, as it did before the health refactor.
+    let node: PlanNode = name('R.attr.y')
+    for (let i = 0; i < 3500; i++) node = op('if', op('has', name('R.attr.y')), node, val(null))
+    expect(conditionFromPlan(op('eq', node, val(1)))).toEqual({
+      eq: [{ ref: 'resource.attributes.y' }, 1],
+    })
+  })
 })
