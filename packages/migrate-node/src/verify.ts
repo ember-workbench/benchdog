@@ -54,7 +54,12 @@ export class Verifier {
           ? []
           : (await db.run(statementOf(this.#manifest, `${name}Keys`))).rows.map(row => row.k)
       results.push(
-        await this.#record('invariant', 'forward', await this.#total(), mismatches, keys, name),
+        await this.#record(
+          'invariant',
+          'forward',
+          { rowsCompared: await this.#total(), mismatches, keys },
+          name,
+        ),
       )
     }
     return results
@@ -73,10 +78,28 @@ export class Verifier {
     }
     if (manifest.crossStore) {
       const diff = await new CrossStore(this.#runtime, manifest).diff(direction)
-      return this.#record('full_diff', direction, diff.compared, diff.keys.length, diff.keys)
+      return this.#record('full_diff', direction, {
+        rowsCompared: diff.compared,
+        mismatches: diff.keys.length,
+        keys: diff.keys,
+      })
     }
     const hook = this.#runtime.hookOf(manifest, direction)
     this.#forwardBad.clear()
+    const { compared, keys } = await this.#scan(direction)
+    // A target row with no source row is a mismatch of a table rewrite.
+    if (direction === 'forward') keys.push(...(await this.#orphans()))
+    // The database counts the mismatches of an expression transform, not the rows.
+    const rows = hook ? compared : await this.#total()
+    return this.#record('full_diff', direction, {
+      rowsCompared: rows,
+      mismatches: keys.length,
+      keys,
+    })
+  }
+
+  /** The count of the rows that the ranges hold, and the keys of the rows that do not match. */
+  async #scan(direction: Direction): Promise<{ compared: number; keys: unknown[] }> {
     let compared = 0
     const keys: unknown[] = []
     let lo: unknown = null
@@ -84,20 +107,19 @@ export class Verifier {
       const hi = await this.#rangeEnd(lo)
       if (hi == null) break
       const [count, rows] = await this.#badRows(lo, hi, direction)
-      let bad = rows
-      if (direction === 'reverse' && rows.length > 0) {
-        bad = []
-        for (const row of rows) if (await this.#forwardBadRow(row, lo, hi)) bad.push(row)
-      }
+      const bad = direction === 'reverse' ? await this.#afterForward(rows, lo, hi) : rows
       compared += count
-      for (const row of bad) keys.push(row[manifest.source.key])
+      for (const row of bad) keys.push(row[this.#manifest.source.key])
       lo = hi
     }
-    // A target row with no source row is a mismatch of a table rewrite.
-    if (direction === 'forward') keys.push(...(await this.#orphans()))
-    // The database counts the mismatches of an expression transform, not the rows.
-    const rows = hook ? compared : await this.#total()
-    return this.#record('full_diff', direction, rows, keys.length, keys)
+    return { compared, keys }
+  }
+
+  /** The rows of a reverse diff that are not as the forward transform left them. */
+  async #afterForward(rows: Row[], lo: unknown, hi: unknown): Promise<Row[]> {
+    const bad: Row[] = []
+    for (const row of rows) if (await this.#forwardBadRow(row, lo, hi)) bad.push(row)
+    return bad
   }
 
   async #orphans(): Promise<unknown[]> {
@@ -114,9 +136,11 @@ export class Verifier {
   async #record(
     kind: CheckRow['kind'],
     direction: Direction,
-    rowsCompared: number,
-    mismatches: number,
-    keys: unknown[],
+    {
+      rowsCompared,
+      mismatches,
+      keys,
+    }: { rowsCompared: number; mismatches: number; keys: unknown[] },
     name: string | null = null,
   ): Promise<CheckResult> {
     await this.#runtime.ledger.addCheck(this.#manifest.id, {

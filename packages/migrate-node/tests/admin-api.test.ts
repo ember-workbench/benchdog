@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import Ajv2020 from 'ajv/dist/2020.js'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { adminApi, runSqlMigrations } from '../src/index.js'
-import type { AdminApiOptions, AdminResponse, Control, Runtime } from '../src/index.js'
+import { Control, adminApi, runSqlMigrations } from '../src/index.js'
+import type { AdminApiOptions, AdminResponse, Runtime } from '../src/index.js'
 import { ENGINES, SCHEMA_DIR, ana, compile, makeRuntime, noSleep, openDb } from './support.js'
 import type { Compiled, TestDb } from './support.js'
 
@@ -239,6 +239,61 @@ describe.each(ENGINES)('the admin API on $engine', ({ engine, skip }) => {
       )[0],
     ).toBe(200)
     expect(started).toEqual([id])
+  })
+
+  it('gives the attest values that have the right type to the control', async () => {
+    const advance = vi.spyOn(Control.prototype, 'advance').mockResolvedValue({
+      phase: 'planned',
+      status: 'active',
+    } as never)
+    const attest = { referenceCount: 2, flagArchived: true, scaffoldingRemoved: false, extra: 1 }
+    expect((await act('advance', { attest }))[0]).toBe(200)
+    expect(advance).toHaveBeenLastCalledWith({
+      actor: { kind: 'person', id: 'ana' },
+      attest: { referenceCount: 2, flagArchived: true, scaffoldingRemoved: false },
+      reason: 'spec',
+    })
+    const wrong = { referenceCount: '2', flagArchived: 'yes', scaffoldingRemoved: 1 }
+    for (const given of [wrong, [], null, 'text']) {
+      await act('advance', { attest: given })
+      expect(advance.mock.lastCall![0]!.attest).toEqual({})
+    }
+    advance.mockRestore()
+  })
+
+  it('needs a reason of 1 to 1000 characters that is not blank', async () => {
+    for (const reason of ['', '   ', 'x'.repeat(1001), 5, null]) {
+      const [status, body] = await act('advance', { reason })
+      expect([status, body.code]).toEqual([422, 'INVALID'])
+    }
+    // A reason at the limit passes the check: the phase machine then refuses the gate.
+    expect((await act('advance', { reason: 'x'.repeat(1000) }))[0]).toBe(409)
+  })
+
+  it('gives the rollback, the verify direction and the other actions to the control', async () => {
+    const rollback = vi.spyOn(Control.prototype, 'rollback').mockResolvedValue({
+      phase: 'rolled_back',
+      status: 'active',
+    } as never)
+    expect((await act('rollback'))[0]).toBe(200)
+    expect(rollback).toHaveBeenCalledWith({ actor: { kind: 'person', id: 'ana' }, reason: 'spec' })
+    rollback.mockRestore()
+
+    const run = vi.fn().mockResolvedValue([])
+    const verifier = vi.spyOn(runtime, 'verifier').mockReturnValue({ run } as never)
+    await act('verify', { direction: 'reverse' })
+    await act('verify', { direction: 'sideways' })
+    await act('verify')
+    expect(run.mock.calls).toEqual([['reverse'], ['forward'], ['forward']])
+    verifier.mockRestore()
+
+    const change = vi.spyOn(Control.prototype, 'change')
+    await act('pause')
+    expect(change).toHaveBeenCalledWith('pause', {
+      actor: { kind: 'person', id: 'ana' },
+      reason: 'spec',
+    })
+    change.mockRestore()
   })
 
   describe('the guard of the reads', () => {
