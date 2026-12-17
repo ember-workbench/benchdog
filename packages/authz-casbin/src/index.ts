@@ -54,6 +54,31 @@ export function policyRows(policy: Policy): string[][] {
   return rows.map((row, i) => [pad(i), ...row])
 }
 
+const firstDirectPermission = (p: Principal, perm: string): string | undefined =>
+  [...(p.permissions ?? [])].filter(x => patternMatches(x, perm)).sort(byCodePoint)[0]
+
+interface PlanRequest {
+  principal: Principal
+  perm: string
+}
+
+/** The plan row for one policy row, or `undefined` when the row does not apply. */
+function planRow(
+  { principal, perm }: PlanRequest,
+  [, sub, pattern, eft]: string[],
+  conditions: Map<string, Condition>,
+): DecisionRow | undefined {
+  if (!patternMatches(pattern!, perm)) return undefined
+  const isRole = sub!.startsWith('role:')
+  if (isRole && !principal.roles.includes(sub!.slice(5))) return undefined
+  if (sub === 'permission') {
+    const name = firstDirectPermission(principal, perm)
+    return name === undefined ? undefined : { step: 'permission', name, allow: true, when: true }
+  }
+  const step = isRole ? 'role' : (eft as 'allow' | 'deny')
+  return { step, name: sub!.slice(5), allow: eft === 'allow', when: conditions.get(sub!) ?? true }
+}
+
 export interface CasbinEngineOptions {
   /** A Casbin model to use in place of the default. It must keep the request shape. */
   model?: string
@@ -81,8 +106,7 @@ export function casbinEngine(policy: Policy, options: CasbinEngineOptions = {}):
     return e
   })()
 
-  const directPermission = (p: Principal, perm: string) =>
-    [...(p.permissions ?? [])].filter(x => patternMatches(x, perm)).sort(byCodePoint)[0]!
+  const directPermission = (p: Principal, perm: string) => firstDirectPermission(p, perm)!
 
   async function check(
     p: Principal,
@@ -111,22 +135,9 @@ export function casbinEngine(policy: Policy, options: CasbinEngineOptions = {}):
     // The plan comes from the filtered policy: the rows that match the permission and the
     // subject, in priority order, with their conditions (SPEC 11.7).
     async plan(p, action, kind, ctx = {}) {
-      const perm = `${kind}.${action}`
-      const rows: DecisionRow[] = []
-      for (const [, sub, pattern, eft] of (await (await enforcer).getPolicy()) as string[][]) {
-        if (!patternMatches(pattern!, perm)) continue
-        if (sub!.startsWith('role:') && !p.roles.includes(sub!.slice(5))) continue
-        if (sub === 'permission') {
-          const name = [...(p.permissions ?? [])]
-            .filter(x => patternMatches(x, perm))
-            .sort(byCodePoint)[0]
-          if (name !== undefined) rows.push({ step: 'permission', name, allow: true, when: true })
-          continue
-        }
-        const when = conditions.get(sub!) ?? true
-        const step = sub!.startsWith('role:') ? 'role' : (eft as 'allow' | 'deny')
-        rows.push({ step, name: sub!.slice(5), allow: eft === 'allow', when })
-      }
+      const request = { principal: p, perm: `${kind}.${action}` }
+      const stored = (await (await enforcer).getPolicy()) as string[][]
+      const rows = stored.flatMap(row => planRow(request, row, conditions) ?? [])
       return planFromRows(rows, p, ctx)
     },
   }
