@@ -224,3 +224,140 @@ def test_a_reference_out_of_the_resource_raises() -> None:
     }
     with pytest.raises(UnsupportedPlanError, match=r"input\.resource\.kind"):
         condition_from_compile(result)
+
+
+def query(*exprs: Term | list[Term], negated: bool = False) -> dict[str, Any]:
+    """A compile response with one query. Each item is the ``terms`` of one expression."""
+    body = [
+        {"index": i, "negated": negated, "terms": terms}
+        if negated
+        else {"index": i, "terms": terms}
+        for i, terms in enumerate(exprs)
+    ]
+    return {"result": {"queries": [body]}}
+
+
+AMOUNT = {"ref": "resource.attributes.amount"}
+
+
+def test_a_boolean_term_is_a_constant() -> None:
+    assert condition_from_compile(query({"type": "boolean", "value": True})) is True
+    assert condition_from_compile(query({"type": "boolean", "value": False})) is False
+
+
+def test_a_term_that_no_support_rule_names_raises() -> None:
+    with pytest.raises(UnsupportedPlanError, match="the term"):
+        condition_from_compile(query(ref("data", "partial", "missing")))
+
+
+def test_an_equality_of_two_values_and_of_a_free_variable() -> None:
+    assert condition_from_compile(query([op("eq"), get("amount"), n(1)])) == {"eq": [AMOUNT, 1]}
+    assert condition_from_compile(query([op("assign"), v("x"), v("y")])) is True
+
+
+def test_object_get_with_a_free_output_variable_gives_no_condition() -> None:
+    assert condition_from_compile(query([*get("amount")["value"], v("x")])) is True
+
+
+def test_the_order_comparisons_and_member_are_conditions() -> None:
+    for name in ("lt", "lte", "gt", "gte"):
+        assert condition_from_compile(query([op(name), get("amount"), n(3)])) == {name: [AMOUNT, 3]}
+    got = condition_from_compile(
+        query([op("internal.member_2"), get("amount"), {"type": "array", "value": [n(1)]}])
+    )
+    assert got == {"in": [AMOUNT, [1]]}
+
+
+def test_a_comparison_with_a_free_variable_raises() -> None:
+    with pytest.raises(UnsupportedPlanError, match="a free variable"):
+        condition_from_compile(query([op("neq"), get("amount"), v("x")]))
+
+
+def test_a_negated_number_test_is_a_condition_and_a_negated_array_test_raises() -> None:
+    got = condition_from_compile(query([op("is_number"), get("amount")], negated=True))
+    assert got == {"not": {"or": [{"lt": [AMOUNT, 0]}, {"gte": [AMOUNT, 0]}]}}
+    with pytest.raises(UnsupportedPlanError, match="a type test"):
+        condition_from_compile(query([op("is_array"), get("amount")], negated=True))
+
+
+def test_the_is_array_guard_goes_away_with_an_in_comparison() -> None:
+    team = get("team")
+    got = condition_from_compile(
+        query(
+            [op("is_array"), team],
+            [op("internal.member_2"), n(1), team],
+        )
+    )
+    assert got == {"in": [1, {"ref": "resource.attributes.team"}]}
+
+
+def test_an_is_array_guard_alone_raises() -> None:
+    with pytest.raises(UnsupportedPlanError, match=r"a type test \(is_array\)"):
+        condition_from_compile(query([op("is_array"), get("team")]))
+
+
+def test_an_is_number_guard_of_a_free_variable_raises() -> None:
+    with pytest.raises(UnsupportedPlanError, match=r"a type test \(is_number\)"):
+        condition_from_compile(query([op("is_number"), v("x")]))
+
+
+def test_a_list_that_is_not_of_literals_raises() -> None:
+    items = {"type": "array", "value": [get("a")]}
+    with pytest.raises(UnsupportedPlanError, match="a list that is not of literals"):
+        condition_from_compile(query([op("internal.member_2"), get("amount"), items]))
+
+
+def test_a_term_that_is_not_a_value_raises() -> None:
+    other = {"type": "set", "value": []}
+    with pytest.raises(UnsupportedPlanError, match="the term"):
+        condition_from_compile(query([op("eq"), get("amount"), other]))
+    call = {"type": "call", "value": [op("object.get"), ref("input", "resource"), n(1), n(2)]}
+    with pytest.raises(UnsupportedPlanError, match="the term"):
+        condition_from_compile(query([op("eq"), get("amount"), call]))
+
+
+def test_a_variable_bound_to_a_literal_is_followed() -> None:
+    got = condition_from_compile(query([op("eq"), v("x"), s("a")], [op("eq"), get("team"), v("x")]))
+    assert got == {"eq": [{"ref": "resource.attributes.team"}, "a"]}
+
+
+def test_the_resource_references_that_a_plan_can_hold() -> None:
+    got = condition_from_compile(query([op("eq"), ref("input", "resource", "id"), s("r1")]))
+    assert got == {"eq": [{"ref": "resource.id"}, "r1"]}
+    with pytest.raises(UnsupportedPlanError, match=r"input\.principal\.id"):
+        condition_from_compile(query([op("eq"), ref("input", "principal", "id"), s("r1")]))
+
+
+def module_for(when: Any) -> str:
+    policy: Any = {
+        "roles": {},
+        "rules": [{"name": "x", "effect": "allow", "permissions": ["*"], "when": when}],
+    }
+    return rego_module(policy, "p")
+
+
+def test_each_operator_is_a_rego_rule() -> None:
+    team = {"ref": "principal.attributes.team"}
+    assert 'bd_c0 if object.get(input.principal.attributes, "team", null) != "a"' in module_for(
+        {"ne": [team, "a"]}
+    )
+    assert 'bd_c0 if bd_in(object.get(input.principal, "id", null), ["a"])' in module_for(
+        {"in": [{"ref": "principal.id"}, ["a"]]}
+    )
+    assert 'bd_c0 if bd_gte(object.get(input.context, "n", null), 3)' in module_for(
+        {"gte": [{"ref": "context.n"}, 3]}
+    )
+    assert 'bd_c0 if object.get(input.resource, "tenant", null) == "t"' in module_for(
+        {"eq": [{"ref": "resource.tenant"}, "t"]}
+    )
+
+
+def test_an_operator_that_spec_11_3_does_not_define_raises() -> None:
+    with pytest.raises(ValueError, match=r'"xx" is not a condition of SPEC 11\.3'):
+        module_for({"xx": [1, 2]})
+
+
+def test_a_reference_with_a_wrong_path_raises() -> None:
+    for path in ("context.a.b", "principal.name", "resource.attributes", "other.x"):
+        with pytest.raises(ValueError, match=r"is not a reference of SPEC 11\.3"):
+            module_for({"eq": [{"ref": path}, 1]})

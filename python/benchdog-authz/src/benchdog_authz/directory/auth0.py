@@ -28,6 +28,7 @@ class Auth0Directory:
     It keeps the token until one minute before the token expires.
     """
 
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
     def __init__(
         self,
         *,
@@ -120,13 +121,7 @@ class Auth0Directory:
 
     def set_idp_roles(self, id: str, roles: list[str], tenant: str | None = None) -> None:
         """Adds the missing roles and removes the other roles. A role name must exist."""
-        all_roles = self._api.call("GET", "/roles?per_page=100") or []
-        known = {str(r["name"]): str(r["id"]) for r in all_roles}
-        ids: list[str] = []
-        for name in roles:
-            if name not in known:
-                raise DirectoryError(f'Auth0: no role "{name}"')
-            ids.append(known[name])
+        ids = self._role_ids(roles)
         if tenant:
             path = f"/organizations/{segment(tenant)}/members/{segment(id)}/roles"
         else:
@@ -138,6 +133,15 @@ class Auth0Directory:
             self._api.call("DELETE", path, {"roles": remove})
         if add:
             self._api.call("POST", path, {"roles": add})
+
+    def _role_ids(self, roles: list[str]) -> list[str]:
+        """The Auth0 id of each role name. Raises when a role does not exist."""
+        all_roles = self._api.call("GET", "/roles?per_page=100") or []
+        known = {str(r["name"]): str(r["id"]) for r in all_roles}
+        for name in roles:
+            if name not in known:
+                raise DirectoryError(f'Auth0: no role "{name}"')
+        return [known[name] for name in roles]
 
     # The last method: in the class body, the name "list" is this method after this line.
     def list(
@@ -156,6 +160,7 @@ class Auth0Directory:
         return result
 
 
+# skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 def auth0_directory(
     *,
     domain: str,

@@ -2,12 +2,18 @@ from typing import Any
 
 import pytest
 
+from benchdog_authz import UnsupportedPlanError
+from benchdog_authz.engines import openfga
+from benchdog_authz.engines._http import JsonHttp
 from benchdog_authz.engines.openfga import (
+    OpenFgaEngine,
+    SyncResult,
     object_id,
     open_fga_model,
     pattern_chain,
     reads_resource,
     ref_cel,
+    sync_openfga,
 )
 
 POLICY: Any = {
@@ -139,3 +145,181 @@ def test_a_rule_that_reads_the_resource_is_on_the_relations_for_the_plan() -> No
         "relation": "granted_r_any",
         "object": "permission:invoice.read",
     } in tuples
+
+
+class FakeHttp(JsonHttp):
+    """Answers each ``post`` with a response that a function gives, and keeps the requests."""
+
+    def __init__(self, *responses: Any) -> None:
+        super().__init__("OpenFGA", "http://openfga.invalid")
+        self.responses = list(responses)
+        self.requests: list[tuple[str, Any]] = []
+
+    def post(self, path: str, payload: Any) -> Any:
+        self.requests.append((path, payload))
+        return self.responses.pop(0)
+
+
+def keyed(user: str, relation: str, obj: str, condition: str | None = None) -> dict[str, Any]:
+    key: dict[str, Any] = {"user": user, "relation": relation, "object": obj}
+    if condition:
+        key["condition"] = {"name": condition, "context": {}}
+    return {"key": key}
+
+
+def sync_with(monkeypatch: pytest.MonkeyPatch, fake: FakeHttp) -> SyncResult:
+    monkeypatch.setattr(openfga, "_http", lambda url, token, timeout: fake)
+    return sync_openfga(POLICY, url="http://x", store_id="s 1", token="t")
+
+
+def test_sync_writes_the_model_and_all_tuples_to_an_empty_store(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeHttp({"authorization_model_id": "m1"}, {"tuples": []}, {})
+    result = sync_with(monkeypatch, fake)
+    wanted = open_fga_model(POLICY).tuples
+    assert result == SyncResult("m1", len(wanted), 0)
+    assert [path for path, _ in fake.requests] == [
+        "/stores/s%201/authorization-models",
+        "/stores/s%201/read",
+        "/stores/s%201/write",
+    ]
+    assert fake.requests[1][1] == {"page_size": 100}
+    assert fake.requests[2][1] == {
+        "writes": {"tuple_keys": wanted},
+        "authorization_model_id": "m1",
+    }
+
+
+def test_sync_deletes_the_old_policy_tuples_and_keeps_the_grants(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wanted = open_fga_model(POLICY).tuples
+    kept = [
+        keyed(t["user"], t["relation"], t["object"], t.get("condition", {}).get("name"))
+        for t in wanted
+    ]
+    old = keyed("user:a", "granted", "permission:old")
+    grant = keyed("user:a", "assignee", "tenant:t1")
+    fake = FakeHttp(
+        {"authorization_model_id": "m2"},
+        {"tuples": [*kept[:2], old, grant], "continuation_token": "next"},
+        {"tuples": kept[2:]},
+        {},
+        {},
+    )
+    result = sync_with(monkeypatch, fake)
+    assert result == SyncResult("m2", 0, 1)
+    assert fake.requests[1][1] == {"page_size": 100}
+    assert fake.requests[2][1] == {"page_size": 100, "continuation_token": "next"}
+    assert len(fake.requests) == 4
+    assert fake.requests[3][1] == {
+        "deletes": {
+            "tuple_keys": [{"user": "user:a", "relation": "granted", "object": "permission:old"}]
+        },
+        "authorization_model_id": "m2",
+    }
+
+
+def test_sync_writes_in_batches_of_100(monkeypatch: pytest.MonkeyPatch) -> None:
+    many = [keyed("user:a", "granted", f"permission:p{i}") for i in range(250)]
+    fake = FakeHttp({"authorization_model_id": "m3"}, {"tuples": many}, *([{}] * 10))
+    result = sync_with(monkeypatch, fake)
+    assert result.deleted == 250
+    deletes = [p for path, p in fake.requests if path.endswith("/write") and "deletes" in p]
+    assert [len(p["deletes"]["tuple_keys"]) for p in deletes] == [100, 100, 50]
+    writes = [p for path, p in fake.requests if path.endswith("/write") and "writes" in p]
+    assert [len(p["writes"]["tuple_keys"]) for p in writes] == [len(open_fga_model(POLICY).tuples)]
+
+
+def engine_with(*responses: Any) -> tuple[OpenFgaEngine, FakeHttp]:
+    engine = OpenFgaEngine(url="http://x", store_id="s", model_id="m")
+    fake = FakeHttp(*responses)
+    engine._http = fake
+    return engine, fake
+
+
+PRINCIPAL: Any = {
+    "id": "u1",
+    "kind": "user",
+    "roles": ["viewer"],
+    "tenant": "t1",
+    "permissions": ["invoice.read"],
+    "attributes": {"team": "a"},
+}
+RESOURCE: Any = {"kind": "invoice", "id": "i1", "tenant": "t1", "attributes": {"amount": 1}}
+
+
+def test_check_asks_the_denied_relation_first() -> None:
+    engine, fake = engine_with({"allowed": True})
+    assert engine.check(PRINCIPAL, "read", RESOURCE, {"hour": 9}) == {
+        "allow": False,
+        "reason": "DENY",
+    }
+    path, payload = fake.requests[0]
+    assert path == "/stores/s/check"
+    assert payload["tuple_key"] == {
+        "user": "user:u1",
+        "relation": "check_denied",
+        "object": "permission:invoice.read",
+    }
+    assert payload["authorization_model_id"] == "m"
+    assert payload["context"] == {
+        "principal": {"id": "u1", "attributes": {"team": "a"}, "tenant": "t1"},
+        "resource": {"attributes": {"amount": 1}, "id": "i1", "tenant": "t1"},
+        "context": {"hour": 9},
+    }
+    contextual = payload["contextual_tuples"]["tuple_keys"]
+    assert {"user": "user:u1", "relation": "assignee", "object": "role:viewer"} in contextual
+    assert {
+        "user": "user:u1",
+        "relation": "granted",
+        "object": "permission:invoice.read",
+    } in contextual
+
+
+def test_check_allows_or_finds_no_match() -> None:
+    engine, fake = engine_with({"allowed": False}, {"allowed": True})
+    assert engine.check(PRINCIPAL, "read", RESOURCE) == {"allow": True, "reason": "ALLOW"}
+    assert [p["tuple_key"]["relation"] for _, p in fake.requests] == [
+        "check_denied",
+        "check_granted",
+    ]
+    engine, _ = engine_with({"allowed": False}, {"allowed": "yes"})
+    assert engine.check(PRINCIPAL, "read", RESOURCE) == {"allow": False, "reason": "NO_MATCH"}
+
+
+def test_check_many_checks_each_item() -> None:
+    engine, _ = engine_with({"allowed": False}, {"allowed": True}, {"allowed": True})
+    got = engine.check_many(
+        PRINCIPAL,
+        [{"action": "read", "resource": RESOURCE}, {"action": "read", "resource": RESOURCE}],
+    )
+    assert [d["allow"] for d in got] == [True, False]
+
+
+def plan_with(*allowed: bool) -> Any:
+    engine, fake = engine_with(*({"allowed": a} for a in allowed))
+    try:
+        return engine.plan(PRINCIPAL, "read", "invoice")
+    finally:
+        assert not fake.responses
+
+
+def test_plan_is_never_when_a_rule_that_does_not_read_the_resource_denies() -> None:
+    assert plan_with(True) == "never"
+
+
+def test_plan_is_never_when_nothing_grants() -> None:
+    assert plan_with(False, False, False) == "never"
+
+
+def test_plan_is_always_when_a_grant_has_no_rule_that_reads_the_resource_to_deny() -> None:
+    assert plan_with(False, True, False) == "always"
+
+
+def test_plan_raises_when_the_resource_attributes_can_change_the_result() -> None:
+    with pytest.raises(UnsupportedPlanError, match="depends on resource attributes"):
+        plan_with(False, True, True)
+    with pytest.raises(UnsupportedPlanError, match="depends on resource attributes"):
+        plan_with(False, False, True)
