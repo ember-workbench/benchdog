@@ -481,6 +481,14 @@ def _decision_of(allowed: bool, explain: Explain) -> Decision:
     raise RuntimeError("Cerbos: the decision and the explain policies do not agree.")
 
 
+def _explain_val(output: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The ``val`` object of an explain output that has no error, or None."""
+    if output is None or output.get("error"):
+        return None
+    val = output.get("val")
+    return val if isinstance(val, dict) else None
+
+
 def _reserved_check(attributes: dict[str, Any], what: str) -> dict[str, Any]:
     for name in RESERVED:
         if name in attributes:
@@ -551,16 +559,10 @@ class CerbosEngine:
         explain = results[1] if len(results) > 1 else None
         outputs = (explain or {}).get("outputs") or []
         output = next((o for o in outputs if o.get("action") == EXPLAIN_ACTION), None)
-        if (
-            not results
-            or results[0] is None
-            or output is None
-            or output.get("error")
-            or not isinstance(output.get("val"), dict)
-        ):
+        val = _explain_val(output)
+        if results[:1] == [None] or val is None:
             error = (output or {}).get("error", "")
             raise RuntimeError(f"Cerbos: no explain output for {self.kind}_explain. {error}")
-        val: dict[str, Any] = output["val"]
         return val
 
     def check(
