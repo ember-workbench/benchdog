@@ -20,20 +20,23 @@ const isKnown = (op: string, l: Operand, r: Operand): boolean =>
   (op === 'in' && !isRef(r) && !Array.isArray(r))
 
 /** A comparison, with a number type guard for each reference. */
-const writeCompare = (op: string, l: Operand, r: Operand, a: string, b: string): string => {
-  const guards = [l, r].flatMap((o, i) => (isRef(o) ? [isNumber(i === 0 ? a : b)] : []))
+const writeCompare = (op: string, operands: Operand[], texts: string[]): string => {
+  const [a, b] = texts
+  const guards = operands.flatMap((o, i) => (isRef(o) ? [isNumber(i === 0 ? a : b)] : []))
   return `(${[...guards, `${a} ${COMPARE[op]} ${b}`].join(' && ')})`
 }
 
 /** One comparison, with the references written by `ref`. */
-const writeTest = (x: Condition, op: string, l: Operand, r: Operand, ref: Ref): string => {
+const writeTest = (x: Condition, ref: Ref): string => {
+  const op = Object.keys(x)[0]!
+  const [l, r] = (x as Record<string, [Operand, Operand]>)[op]!
   if (isKnown(op, l, r)) return String(evalCondition(x, {}))
   const a = isRef(l) ? ref(l.ref) : literal(l)
   const b = isRef(r) ? ref(r.ref) : literal(r)
   if (op === 'eq') return `(${a} == ${b})`
   if (op === 'ne') return `(${a} != ${b})`
   if (op === 'in') return isRef(r) ? `(type(${b}) == list && ${a} in ${b})` : `(${a} in ${b})`
-  if (COMPARE[op]) return writeCompare(op, l, r, a, b)
+  if (COMPARE[op]) return writeCompare(op, [l, r], [a, b])
   throw new Error(`Authz: "${op}" is not a condition of SPEC 11.3.`)
 }
 
@@ -54,8 +57,7 @@ export function celCondition(c: Condition, ref: Ref): string {
       return `(${parts.join(op === 'and' ? ' && ' : ' || ')})`
     }
     if (op === 'not') return `!${write((x as { not: Condition }).not)}`
-    const [l, r] = (x as Record<string, [Operand, Operand]>)[op]!
-    return writeTest(x, op, l, r, ref)
+    return writeTest(x, ref)
   }
   return write(c)
 }

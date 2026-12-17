@@ -61,8 +61,11 @@ function equalAtom<T>(kit: Kit<T>, f: string, isEq: boolean, value: Scalar): T {
     : kit.or([b.compare(f, 'ne', value), b.compare(f, 'isNull')])
 }
 
+type Test = { op: string; value: Scalar }
+
 /** An lt, lte, gt or gte comparison of the column `f` with a scalar. */
-function orderAtom<T>(kit: Kit<T>, f: string, op: string, value: Scalar, positive: boolean): T {
+function orderAtom<T>(kit: Kit<T>, f: string, test: Test, positive: boolean): T {
+  const { op, value } = test
   const { b } = kit
   // False for a value that is not a number (SPEC 11.3).
   if (typeof value !== 'number') return positive ? b.never() : b.always()
@@ -81,7 +84,8 @@ function columnLeft(op: string, x: Operand, y: Operand) {
   }
 }
 
-function atom<T>(kit: Kit<T>, op: string, x: Operand, y: Operand, positive: boolean): T {
+function atom<T>(kit: Kit<T>, op: string, operands: [Operand, Operand], positive: boolean): T {
+  const [x, y] = operands
   if (!isRef(x) && !isRef(y))
     throw new UnsupportedPlanError('A comparison of two values is not a filter.')
   if (isRef(x) && isRef(y))
@@ -94,7 +98,7 @@ function atom<T>(kit: Kit<T>, op: string, x: Operand, y: Operand, positive: bool
   if (left.op === 'eq' || left.op === 'ne') {
     return equalAtom(kit, f, (left.op === 'eq') === positive, value)
   }
-  return orderAtom(kit, f, left.op, value, positive)
+  return orderAtom(kit, f, { op: left.op, value }, positive)
 }
 
 /**
@@ -128,7 +132,7 @@ export function buildFilter<T>(plan: QueryPlan, fields: FilterFields, b: FilterB
       return (op === 'and') === positive ? and(parts) : or(parts)
     }
     const [x, y] = (c as Record<string, [Operand, Operand]>)[op]!
-    return atom(kit, op, x, y, positive)
+    return atom(kit, op, [x, y], positive)
   }
   return walk(plan.condition, true)
 }
