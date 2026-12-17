@@ -10,9 +10,21 @@ def next_batch(job: BackfillJob, config: BackfillConfig, signals: BackfillSignal
     not there does not stop the run.
     """
     throttle = config["throttle"]
-    limits = config["limits"]
     if "observe_guard" in throttle and signals.get("observeGuard") == "harm":
         return {"action": "pause", "reason": "observe_guard"}
+    for reason in _over_limits(config, signals):
+        if reason in throttle:
+            return {"action": "wait", "reason": reason, "sleepMs": config["backoffMs"]}
+    return {
+        "action": "run",
+        "batchSize": _batch_size(job, config, signals),
+        "sleepMs": config["sleepMs"] if "fixed" in throttle else 0,
+    }
+
+
+def _over_limits(config: BackfillConfig, signals: BackfillSignals) -> list[Throttle]:
+    """The signals that are over their limit, in the order of the checks."""
+    limits = config["limits"]
     lag = signals.get("replicationLagMs")
     lock_waits = signals.get("lockWaits")
     load = signals.get("load")
@@ -23,18 +35,17 @@ def next_batch(job: BackfillJob, config: BackfillConfig, signals: BackfillSignal
         ("load", load is not None and load > limits["load"]),
         ("api_allocation", api_remaining is not None and api_remaining < limits["apiRemaining"]),
     ]
-    for reason, is_over in over:
-        if reason in throttle and is_over:
-            return {"action": "wait", "reason": reason, "sleepMs": config["backoffMs"]}
+    return [reason for reason, is_over in over if is_over]
+
+
+def _batch_size(job: BackfillJob, config: BackfillConfig, signals: BackfillSignals) -> int:
+    """The size of the next batch: half after a slow batch, one and a half after a fast one."""
     batch_size = job["batchSize"]
     last = signals.get("lastBatchMs")
-    if last is not None:
-        if last > config["targetBatchMs"]:
-            batch_size = max(config["minBatch"], batch_size // 2)
-        elif last * 2 < config["targetBatchMs"]:
-            batch_size = min(config["maxBatch"], (batch_size * 3) // 2)
-    return {
-        "action": "run",
-        "batchSize": batch_size,
-        "sleepMs": config["sleepMs"] if "fixed" in throttle else 0,
-    }
+    if last is None:
+        return batch_size
+    if last > config["targetBatchMs"]:
+        return max(config["minBatch"], batch_size // 2)
+    if last * 2 < config["targetBatchMs"]:
+        return min(config["maxBatch"], (batch_size * 3) // 2)
+    return batch_size

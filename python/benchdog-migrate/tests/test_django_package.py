@@ -117,3 +117,23 @@ def test_the_app_reads_the_environment_and_the_callables_of_its_settings(tmp_pat
         assert settings.enqueue is None
     finally:
         reset_runtime()
+
+
+@pytest.mark.parametrize(
+    ("source", "post"),
+    [
+        ('"""A post-deploy note (post-deploy)."""\nx = 1\n', True),
+        ('"""\nThe migration.\nbenchdog:phase post\n"""\nx = 1\n', True),
+        ('"""\nThe migration.\n(post-deploy)\n"""\nx = 1\n', True),
+        ('"""\nThe migration.\n"""\n# (post-deploy)\n', False),
+        ('"""The migration."""\n# (post-deploy)\n', False),
+        ('\n# A note.\n\n# (post-deploy)\nx = 1\n', True),
+        ('# A note.\nx = 1\n# (post-deploy)\n', False),
+        ('"""\nThe migration.\n', False),
+        ("", False),
+    ],
+)
+def test_the_header_of_a_migration_is_the_comments_or_the_docstring_at_the_start(
+    source: str, post: bool
+) -> None:
+    assert post_deploy_source(source) is post
