@@ -13,8 +13,8 @@ const READ: Record<string, string> = {
 }
 
 /** The own entry of a table. A migrator such as `toString` has no entry. */
-const own = (table: Record<string, string>, key: string): string | undefined =>
-  Object.hasOwn(table, key) ? table[key] : undefined
+const own = (table: Record<string, string>, key: unknown): string | undefined =>
+  typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined
 
 /** The old columns, or the old table of a table rewrite. */
 function oldParts(manifest: Manifest): string {

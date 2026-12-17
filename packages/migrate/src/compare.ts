@@ -33,25 +33,41 @@ function compareNumbers(a: number, b: number, rules: CompareRules): boolean {
 const normalOf = (value: unknown, rules: CompareRules): unknown =>
   typeof value === 'string' ? normalString(value, rules) : value
 
-/** The result for two containers: null when they have the same shape, else false. */
-function compareShape(a: object, b: object): boolean | null {
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length ? null : false
-  }
-  return Object.keys(a).length === Object.keys(b).length ? null : false
+/** A pair of values to compare, with the depth of the pair. */
+type Pair = [unknown, unknown, number]
+
+/** The stack of pairs stops a cyclic value at this depth, far above the depth of real data. */
+const COMPARE_LIMIT = 1_000_000
+
+/** Puts the pairs of two arrays on the stack, so that the first pair leaves it first. */
+function pushItems(a: unknown[], b: unknown[], pairs: Pair[], depth: number): boolean {
+  if (a.length !== b.length) return false
+  for (let i = a.length - 1; i >= 0; i--) pairs.push([a[i], b[i], depth])
+  return true
 }
 
-/**
- * The result for two values that need no look at their parts: a missing value, numbers, values
- * of different kinds, and containers of a different shape. It gives null for two arrays of the
- * same length, or two objects with the same keys.
- */
-function compareShallow(a: unknown, b: unknown, rules: CompareRules): boolean | null {
+/** Puts the pairs of the values of two objects on the stack. The keys must be the same. */
+function pushValues(a: object, b: object, pairs: Pair[], depth: number): boolean {
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = Object.keys(left)
+  if (keys.length !== Object.keys(right).length) return false
+  if (!keys.every(key => key in right)) return false
+  for (let i = keys.length - 1; i >= 0; i--) pairs.push([left[keys[i]!], right[keys[i]!], depth])
+  return true
+}
+
+/** The test of one pair of values. The pairs of their parts go on the stack. */
+function samePair([expected, actual, depth]: Pair, rules: CompareRules, pairs: Pair[]): boolean {
+  const a = normalOf(expected, rules)
+  const b = normalOf(actual, rules)
   if (a == null || b == null) return a == null && b == null
   if (typeof a === 'number' && typeof b === 'number') return compareNumbers(a, b, rules)
-  if (Array.isArray(a) || Array.isArray(b)) return compareShape(a, b as object)
-  if (typeof a !== 'object' || typeof b !== 'object') return a === b
-  return compareShape(a, b)
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && pushItems(a, b, pairs, depth + 1)
+  }
+  if (typeof a === 'object' && typeof b === 'object') return pushValues(a, b, pairs, depth + 1)
+  return a === b
 }
 
 /**
@@ -59,21 +75,19 @@ function compareShallow(a: unknown, b: unknown, rules: CompareRules): boolean | 
  * to compare the old side with the new side.
  *
  * Objects compare by key, in any order. Arrays compare in order. A boolean is not a number.
- * The recursion uses as few frames for each level as the first version did.
+ * It uses no recursion, so a value of any real depth compares. A value that holds itself
+ * stops with a RangeError.
  */
 export function compareValues(
   expected: unknown,
   actual: unknown,
   rules: CompareRules = {},
 ): boolean {
-  const a = normalOf(expected, rules)
-  const b = normalOf(actual, rules)
-  const shallow = compareShallow(a, b, rules)
-  if (shallow !== null) return shallow
-  if (Array.isArray(a)) {
-    return a.every((item, index) => compareValues(item, (b as unknown[])[index], rules))
+  const pairs: Pair[] = [[expected, actual, 0]]
+  while (pairs.length > 0) {
+    const pair = pairs.pop()!
+    if (pair[2] > COMPARE_LIMIT) throw new RangeError('Maximum call stack size exceeded')
+    if (!samePair(pair, rules, pairs)) return false
   }
-  const left = a as Record<string, unknown>
-  const right = b as Record<string, unknown>
-  return Object.keys(left).every(key => key in right && compareValues(left[key], right[key], rules))
+  return true
 }

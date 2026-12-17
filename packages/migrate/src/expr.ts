@@ -376,11 +376,24 @@ export function parseExpr(text: string): Expr {
 }
 
 /**
- * A part of an expression that is not read yet: an expression, or a function that reads the
- * parts of a node when its turn comes. A function keeps the order of the reads, so a malformed
- * node fails at the same step as in a recursive walk.
+ * A step that reads the parts of a node when its turn comes. A step keeps the order of the
+ * reads, so a malformed node fails at the same step as in a recursive walk. Only this class
+ * is a step: a value of the input is never one, whatever its type.
  */
-type Todo = Expr | (() => Todo[])
+class Step {
+  constructor(readonly parts: () => Todo[]) {}
+}
+
+/** The place of a missing item of a list. It has no node, and its text is undefined. */
+const HOLE: unique symbol = Symbol('hole')
+
+/** A part of an expression that is not read yet: a node, a step, or the place of a hole. */
+type Todo = Expr | Step | typeof HOLE
+
+/** The work stack of a walk may hold this many entries: far above the depth of a real plan. */
+const WALK_LIMIT = 1_000_000
+
+const tooDeep = (): RangeError => new RangeError('Maximum call stack size exceeded')
 
 /** The parts of a node, in the order that the columns are read. */
 function columnParts(node: Expr): Todo[] {
@@ -394,51 +407,61 @@ function columnParts(node: Expr): Todo[] {
     case 'in':
       return [
         node.e,
-        () => {
+        new Step(() => {
           const parts: Todo[] = []
           node.list.forEach(item => parts.push(item))
           return parts
-        },
+        }),
       ]
     case 'call':
       return [
-        () => {
+        new Step(() => {
           const parts: Todo[] = []
           node.args.forEach(arg => parts.push(arg))
           return parts
-        },
+        }),
       ]
     case 'case':
       return [
-        () => {
+        new Step(() => {
           const parts: Todo[] = []
-          node.whens.forEach(w => parts.push(() => [w.when, w.then]))
+          node.whens.forEach(w => parts.push(new Step(() => [w.when, w.then])))
           return parts
-        },
-        () => (node.else ? [node.else] : []),
+        }),
+        new Step(() => (node.else ? [node.else] : [])),
       ]
     default:
       return []
   }
 }
 
-/** Puts the parts on a stack, so that the first part is the next one to leave it. */
-function pushParts(stack: Todo[], parts: Todo[]): void {
-  for (let i = parts.length - 1; i >= 0; i--) stack.push(parts[i]!)
+/** A part on the stack, with the depth of the node that it belongs to. */
+type Entry = [Todo, number]
+
+/**
+ * Puts the parts on a stack, so that the first part is the next one to leave it. A hole of a
+ * sparse list has no part. The stack stops a cyclic expression with a RangeError.
+ */
+function pushParts(stack: Entry[], parts: Todo[], depth: number): void {
+  if (depth > WALK_LIMIT) throw tooDeep()
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (i in parts) stack.push([parts[i]!, depth])
+  }
 }
 
 /** The names of the columns that an expression reads. It uses no recursion, so depth is free. */
 export function exprColumns(e: Expr): string[] {
   const out = new Set<string>()
-  const stack: Todo[] = [e]
+  const stack: Entry[] = [[e, 0]]
   while (stack.length > 0) {
-    const item = stack.pop()!
-    if (typeof item === 'function') {
-      pushParts(stack, item())
+    const [item, depth] = stack.pop()!
+    if (item instanceof Step) {
+      pushParts(stack, item.parts(), depth)
       continue
     }
+    if (item === HOLE) continue
     if (item.t === 'col') out.add(item.name)
-    pushParts(stack, columnParts(item))
+    pushParts(stack, columnParts(item), depth + 1)
   }
   return [...out]
 }
@@ -520,12 +543,22 @@ function writeBinary(node: Node<'bin'>, [l, r]: string[], options: RenderOptions
   return `(${l} ${node.op} ${r})`
 }
 
-/** The parts of a CASE are the pairs of `WHEN` and `THEN`, then the `ELSE` when there is one. */
+/**
+ * The parts of a CASE are the pairs of `WHEN` and `THEN`, then the `ELSE` when there is one. A
+ * hole of the list of pairs has no text.
+ */
 function writeCase(node: Node<'case'>, done: string[]): string {
-  const pairs = node.else ? done.length - 1 : done.length
   const whens: string[] = []
-  for (let i = 0; i < pairs; i += 2) whens.push(`WHEN ${done[i]} THEN ${done[i + 1]}`)
-  return `(CASE ${whens.join(' ')}${node.else ? ` ELSE ${done[pairs]}` : ''} END)`
+  let at = 0
+  for (let i = 0; i < node.whens.length; i++) {
+    if (i in node.whens) {
+      whens.push(`WHEN ${done[at]} THEN ${done[at + 1]}`)
+      at += 2
+    } else {
+      whens.push('')
+    }
+  }
+  return `(CASE ${whens.join(' ')}${node.else ? ` ELSE ${done[at]}` : ''} END)`
 }
 
 /** The name of a function in a dialect, when it is not the name of the grammar. */
@@ -544,8 +577,8 @@ const MISSING: Partial<Record<FunctionName, (dialect: Dialect) => boolean>> = {
 }
 
 /** The own entry of a table. A key such as `toString` has no entry. */
-function own<T>(table: Partial<Record<string, T>> | undefined, key: string): T | undefined {
-  return table && Object.hasOwn(table, key) ? table[key] : undefined
+function own<T>(table: Partial<Record<string, T>> | undefined, key: unknown): T | undefined {
+  return table && typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined
 }
 
 function writeCall(node: Node<'call'>, args: string[], options: RenderOptions): string {
@@ -579,6 +612,10 @@ const WRITERS: {
   call: writeCall,
 }
 
+/** A list of parts with a place for each hole: the text of a hole is undefined. */
+const withHoles = (items: Expr[]): Todo[] =>
+  Array.from({ length: items.length }, (_, i): Todo => (i in items ? items[i]! : HOLE))
+
 /** The parts of a node that make its text, in the order that the text reads them. */
 function renderParts(node: Expr): Todo[] {
   switch (node.t) {
@@ -589,13 +626,13 @@ function renderParts(node: Expr): Todo[] {
     case 'bin':
       return [node.l, node.r]
     case 'in':
-      return [node.e, () => node.list.map(item => item)]
+      return [node.e, new Step(() => withHoles(node.list.map(item => item)))]
     case 'call':
-      return [() => node.args.map(arg => arg)]
+      return [new Step(() => withHoles(node.args.map(arg => arg)))]
     case 'case':
       return [
-        () => node.whens.map(w => (): Todo[] => [w.when, w.then]),
-        () => (node.else ? [node.else] : []),
+        new Step(() => node.whens.map(w => new Step(() => [w.when, w.then]))),
+        new Step(() => (node.else ? [node.else] : [])),
       ]
     default:
       return []
@@ -606,7 +643,7 @@ function renderParts(node: Expr): Todo[] {
 interface Open {
   node: Expr
   known: boolean
-  waiting: Todo[]
+  waiting: Entry[]
   done: string[]
 }
 
@@ -614,8 +651,8 @@ interface Open {
 function open(node: Expr): Open {
   const kind: unknown = node.t
   const known = typeof kind === 'string' && Object.hasOwn(WRITERS, kind)
-  const waiting: Todo[] = []
-  if (known) pushParts(waiting, renderParts(node))
+  const waiting: Entry[] = []
+  if (known) pushParts(waiting, renderParts(node), 0)
   return { node, known, waiting, done: [] }
 }
 
@@ -639,9 +676,11 @@ export function renderExpr(e: Expr, options: RenderOptions): string {
   for (;;) {
     const top = stack[stack.length - 1]!
     if (top.waiting.length > 0) {
-      const next = top.waiting.pop()!
-      if (typeof next === 'function') pushParts(top.waiting, next())
+      const [next] = top.waiting.pop()!
+      if (next instanceof Step) pushParts(top.waiting, next.parts(), 0)
+      else if (next === HOLE) top.done.push(undefined as never)
       else stack.push(open(next))
+      if (stack.length > WALK_LIMIT) throw tooDeep()
       continue
     }
     const text = close(top, options)

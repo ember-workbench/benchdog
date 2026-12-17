@@ -30,7 +30,8 @@ interface PlanFacts {
   forward: Transform
   reverse: Transform
   trigger: boolean
-  config: BackfillConfig
+  /** The backfill settings. The first rule that needs them reads them. */
+  config: () => BackfillConfig
 }
 
 const twoTables = (plan: Plan): boolean =>
@@ -71,10 +72,19 @@ const PLAN_RULES: [PlanCode, (facts: PlanFacts) => boolean][] = [
   ['hook_trigger', f => f.trigger && hasHook(f)],
   ['trigger_unsupported', f => f.trigger && (f.cross || !CAPABILITIES[f.from].triggerSync)],
   ['ramp_order', rampBroken],
-  ['batch_bounds', f => f.config.minBatch > f.config.batch || f.config.batch > f.config.maxBatch],
+  [
+    'batch_bounds',
+    f => {
+      const config = f.config()
+      return config.minBatch > config.batch || config.batch > config.maxBatch
+    },
+  ],
   [
     'throttle_unsupported',
-    ({ config, from }) => config.throttle.some(name => !CAPABILITIES[from].throttle.includes(name)),
+    f => {
+      const config = f.config()
+      return config.throttle.some(name => !CAPABILITIES[f.from].throttle.includes(name))
+    },
   ],
 ]
 
@@ -98,7 +108,7 @@ export function validatePlan(plan: Plan): PlanCode[] {
     forward,
     reverse,
     trigger,
-    config: backfillConfig(plan),
+    config: () => backfillConfig(plan),
   }
   return PLAN_RULES.filter(([, broken]) => broken(facts)).map(([code]) => code)
 }

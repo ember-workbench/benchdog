@@ -1958,13 +1958,13 @@ export function explainStatement(sql: string, options: ExplainOptions): Explanat
  * ---------------------------------------------------------------------------------------- */
 
 /** The index after the comment, the string or the dollar-quoted body at `i`. Null if none. */
-function skipQuoted(text: string, i: number): number | null {
-  if (text.startsWith('--', i)) return skipPast(text, i, '\n')
-  if (text.startsWith('/*', i)) return skipPast(text, i + 2, '*/')
-  const char = text[i]!
-  if (char === "'" || char === '"' || char === '`') return skipPast(text, i + 1, char)
-  const tag = char === '$' ? /^\$[A-Za-z_]*\$/.exec(text.slice(i)) : null
-  return tag ? skipPast(text, i + tag[0].length, tag[0]) : null
+function skipQuoted(rest: string, i: number): number | null {
+  if (rest.startsWith('--', i)) return skipPast(rest, i, '\n')
+  if (rest.startsWith('/*', i)) return skipPast(rest, i + 2, '*/')
+  const char = rest[i]!
+  if (char === "'" || char === '"' || char === '`') return skipPast(rest, i + 1, char)
+  const tag = char === '$' ? /^\$[A-Za-z_]*\$/.exec(rest.slice(i)) : null
+  return tag ? skipPast(rest, i + tag[0].length, tag[0]) : null
 }
 
 /** The index after the next `close` from `from`, or the end of the text. */
