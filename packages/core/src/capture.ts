@@ -280,25 +280,6 @@ export interface ReplayChunkSummary {
   activeMs: number
 }
 
-/** Adds one Benchdog event (a request, a signal or an error) to the counts. */
-function tallyBenchdog(summary: ReplayChunkSummary, b: ReturnType<typeof benchdogEvent>): void {
-  if (b?.kind === 'error') summary.errors++
-  if (b?.kind === 'request' && failedStatus(b.status)) summary.failedRequests++
-  if (b?.kind === 'signal' && b.signal === 'rage') summary.rageClicks++
-  if (b?.kind === 'signal' && b.signal === 'dead') summary.deadClicks++
-}
-
-/** Adds one event to the counts of the Benchdog events and of the console errors. */
-function tally(summary: ReplayChunkSummary, event: ReplayEvent): void {
-  tallyBenchdog(summary, benchdogEvent(event))
-  if (consoleLevel(event) === 'error') summary.consoleErrors++
-}
-
-/** The time between two inputs that counts as active, or 0 after a long pause or at the start. */
-function activeGap(last: number | null, time: number): number {
-  return last !== null && time - last <= INACTIVITY_MS ? time - last : 0
-}
-
 /** The counts of the events of one chunk, for the summary attributes of the chunk. */
 export function replayChunkSummary(events: readonly ReplayEvent[]): ReplayChunkSummary {
   const summary: ReplayChunkSummary = {
@@ -311,10 +292,18 @@ export function replayChunkSummary(events: readonly ReplayEvent[]): ReplayChunkS
   }
   let last: number | null = null
   for (const event of [...events].sort((a, b) => a.timestamp - b.timestamp)) {
-    tally(summary, event)
-    if (!isUserInput(event)) continue
-    summary.activeMs += activeGap(last, event.timestamp)
-    last = event.timestamp
+    const b = benchdogEvent(event)
+    if (b?.kind === 'error') summary.errors++
+    if (b?.kind === 'request' && failedStatus(b.status)) summary.failedRequests++
+    if (b?.kind === 'signal' && b.signal === 'rage') summary.rageClicks++
+    if (b?.kind === 'signal' && b.signal === 'dead') summary.deadClicks++
+    if (consoleLevel(event) === 'error') summary.consoleErrors++
+    if (isUserInput(event)) {
+      if (last !== null && event.timestamp - last <= INACTIVITY_MS) {
+        summary.activeMs += event.timestamp - last
+      }
+      last = event.timestamp
+    }
   }
   return summary
 }
@@ -356,14 +345,23 @@ export interface FrustrationSignal {
   count: number
 }
 
-type ClickInput = Extract<SignalInput, { kind: 'click' }>
+/**
+ * The frustration signals of a list of clicks, changes and errors (OBSERVE.md section 8.3).
+ * `end` is the time of the end of the record: a dead click needs 7 s after it. The result is
+ * sorted by time, then by signal name.
+ */
+export function frustrationSignals(
+  inputs: readonly SignalInput[],
+  end: number,
+): FrustrationSignal[] {
+  const out: FrustrationSignal[] = []
+  const clicks = inputs.filter(
+    (i): i is Extract<SignalInput, { kind: 'click' }> => i.kind === 'click' && !i.ignored,
+  )
+  const changes = inputs.filter(i => i.kind === 'change').map(i => i.time)
+  const errors = inputs.filter(i => i.kind === 'error').map(i => i.time)
 
-/** A run of clicks on one element, each within 2 s of the first click of the run. */
-function rageSignals(clicks: readonly ClickInput[]): {
-  signals: FrustrationSignal[]
-  inRage: Set<number>
-} {
-  const signals: FrustrationSignal[] = []
+  // Rage: a run of clicks on one element, each within 2 s of the first click of the run.
   const inRage = new Set<number>()
   let i = 0
   while (i < clicks.length) {
@@ -377,41 +375,21 @@ function rageSignals(clicks: readonly ClickInput[]): {
       j++
     }
     if (j - i >= SIGNAL_LIMITS.rageClicks) {
-      signals.push({ signal: 'rage', selector: first.selector, time: first.time, count: j - i })
+      out.push({ signal: 'rage', selector: first.selector, time: first.time, count: j - i })
       for (let k = i; k < j; k++) inRage.add(k)
       i = j
     } else {
       i++
     }
   }
-  return { signals, inRage }
-}
 
-/** Is a click on a control with no change for 7 s, and the record long enough? */
-function isDeadClick(click: ClickInput, changes: number[], end: number): boolean {
-  return (
-    click.control &&
-    end - click.time >= SIGNAL_LIMITS.deadMs &&
-    !changes.some(t => t >= click.time && t - click.time <= SIGNAL_LIMITS.deadMs)
-  )
-}
-
-/**
- * The frustration signals of a list of clicks, changes and errors (OBSERVE.md section 8.3).
- * `end` is the time of the end of the record: a dead click needs 7 s after it. The result is
- * sorted by time, then by signal name.
- */
-export function frustrationSignals(
-  inputs: readonly SignalInput[],
-  end: number,
-): FrustrationSignal[] {
-  const clicks = inputs.filter((i): i is ClickInput => i.kind === 'click' && !i.ignored)
-  const changes = inputs.filter(i => i.kind === 'change').map(i => i.time)
-  const errors = inputs.filter(i => i.kind === 'error').map(i => i.time)
-
-  const { signals: out, inRage } = rageSignals(clicks)
   for (const [n, click] of clicks.entries()) {
-    if (!inRage.has(n) && isDeadClick(click, changes, end)) {
+    if (
+      click.control &&
+      !inRage.has(n) &&
+      end - click.time >= SIGNAL_LIMITS.deadMs &&
+      !changes.some(t => t >= click.time && t - click.time <= SIGNAL_LIMITS.deadMs)
+    ) {
       out.push({ signal: 'dead', selector: click.selector, time: click.time, count: 1 })
     }
     if (errors.some(t => t >= click.time && t - click.time <= SIGNAL_LIMITS.errorMs)) {

@@ -195,11 +195,7 @@ interface ChangeAudit<C> {
   after: (change: C) => unknown
 }
 
-const subjectAudit = (action: ObserveAuditEntry['action']) => ({
-  action,
-  before: () => null,
-  after: (change: { subject: string }) => ({ subject: change.subject }),
-})
+const subjectAfter = (change: { subject: string }) => ({ subject: change.subject })
 
 const CHANGE_AUDIT: { [K in ChangeKind]: ChangeAudit<ChangeOf<K>> } = {
   rules: { action: 'observe.rules', before: c => c.rules, after: ch => ch.rules },
@@ -239,8 +235,8 @@ const CHANGE_AUDIT: { [K in ChangeKind]: ChangeAudit<ChangeOf<K>> } = {
     before: (c, ch) => c.alerts.active[ch.rule] ?? [],
     after: ch => ({ rule: ch.rule, active: ch.active, fired: ch.fired }),
   },
-  subjectDeleted: subjectAudit('observe.subject.delete'),
-  subjectExported: subjectAudit('observe.subject.export'),
+  subjectDeleted: { action: 'observe.subject.delete', before: () => null, after: subjectAfter },
+  subjectExported: { action: 'observe.subject.export', before: () => null, after: subjectAfter },
 }
 
 /** The audit entry for a change. A store calls this inside its write. */
