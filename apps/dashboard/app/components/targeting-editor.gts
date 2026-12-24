@@ -80,6 +80,7 @@ const isRollout = (serve: Serve) => 'rollout' in serve
 const first = (i: number) => i === 0
 const words = (node: Node | null) => (node ? inWords(node) : 'No conditions.')
 const plusOne = (i: number) => i + 1
+const negate = (value: boolean) => !value
 
 interface Signature {
   Args: {
@@ -145,7 +146,7 @@ export default class TargetingEditor extends Component<Signature> {
 
   isLast = (i: number) => i === this.model.rules.length - 1
 
-  toggleOpen = (rule: RuleDraft) => (rule.open = !rule.open)
+  setOpen = (rule: RuleDraft, open: boolean) => (rule.open = open)
 
   get off(): string {
     return this.args.flag.offVariation ?? 'off'
@@ -225,9 +226,16 @@ export default class TargetingEditor extends Component<Signature> {
                     <span class="bd-pill" data-tone={{this.tone (this.servedKey rule.serve)}} data-test-rule-serves>{{this.servedKey rule.serve}}</span>
                   {{/if}}
                 </span>
-                <Button @variant="outline" @size="sm" aria-expanded={{if rule.open "true" "false"}} aria-label="{{if rule.open 'Close' (if @readonly 'View' 'Edit')}} rule {{rule.id}}" data-test-edit-rule {{on "click" (fn this.toggleOpen rule)}}>
-                  {{if rule.open "Close" (if @readonly "View" "Edit")}}
-                </Button>
+                <span class="bd-segmented bd-rule-toggle" role="group" aria-label="Rule {{rule.id}}">
+                  <button type="button" aria-pressed={{if rule.open "false" "true"}} data-test-view-rule {{on "click" (fn this.setOpen rule false)}}>View</button>
+                  <button
+                    type="button"
+                    aria-pressed={{if rule.open "true" "false"}}
+                    aria-expanded={{if rule.open "true" "false"}}
+                    data-test-edit-rule
+                    {{on "click" (fn this.setOpen rule (negate rule.open))}}
+                  >{{if @readonly "Details" "Edit"}}</button>
+                </span>
                 {{#unless @readonly}}
                   <Button class="bd-icon-button" @variant="ghost" @size="icon-sm" aria-label="Remove rule {{rule.id}}" data-test-remove-rule {{on "click" (fn this.removeRule rule)}}>
                     <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>

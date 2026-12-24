@@ -96,9 +96,10 @@ def redact_line(line: str, rules: dict[str, Any]) -> str:
     return clean if isinstance(clean, str) else MASK
 
 
-def exception_frames(error: BaseException, options: CodeOptions) -> list[dict[str, Any]]:
-    """The frame list of the exception, innermost first (section 11.3). A Python traceback
-    starts with the outermost frame, so the list is reversed (section 6)."""
+def _traceback_frames(
+    error: BaseException, options: CodeOptions
+) -> list[tuple[dict[str, Any], str]]:
+    """The frames of the traceback with their files, innermost first."""
     found: list[tuple[dict[str, Any], str]] = []
     for frame, line in traceback.walk_tb(error.__traceback__):
         file = frame.f_code.co_filename
@@ -110,19 +111,40 @@ def exception_frames(error: BaseException, options: CodeOptions) -> list[dict[st
         }
         found.append((item, file))
     found.reverse()
+    return found
+
+
+def _context_of(file: str, line: int, options: CodeOptions) -> dict[str, Any] | None:
+    """The redacted context lines of one frame, or ``None`` when the file has no such line."""
+    lines = [text.rstrip("\r\n") for text in linecache.getlines(file)]
+    window = context_window(lines, line)
+    if window is not None:
+        rules = options.rules or {}
+        window["lines"] = [redact_line(text, rules) for text in window["lines"]]
+    return window
+
+
+def _add_context(found: list[tuple[dict[str, Any], str]], options: CodeOptions) -> None:
+    """Adds the context lines to the first in-app frames."""
+    if not options.context_lines:
+        return
     with_context = 0
     for item, file in found:
-        if not options.context_lines or with_context >= CONTEXT_FRAMES:
+        if with_context >= CONTEXT_FRAMES:
             break
         if not item["inApp"]:
             continue
         with_context += 1
-        lines = [text.rstrip("\r\n") for text in linecache.getlines(file)]
-        window = context_window(lines, item["line"])
+        window = _context_of(file, item["line"], options)
         if window is not None:
-            rules = options.rules or {}
-            window["lines"] = [redact_line(text, rules) for text in window["lines"]]
             item["context"] = window
+
+
+def exception_frames(error: BaseException, options: CodeOptions) -> list[dict[str, Any]]:
+    """The frame list of the exception, innermost first (section 11.3). A Python traceback
+    starts with the outermost frame, so the list is reversed (section 6)."""
+    found = _traceback_frames(error, options)
+    _add_context(found, options)
     return frame_list([item for item, _ in found])
 
 

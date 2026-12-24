@@ -75,6 +75,59 @@ const COMPARE: Record<string, 'lt' | 'lte' | 'gt' | 'gte'> = {
   gte: 'gte',
 }
 
+/** `has(x) ? x : null` and `bd_has_id == true ? R.id : null` read a missing value as null. */
+const readsNull = (test: PlanNode): boolean =>
+  isOp(test) &&
+  (test.operator === 'has' ||
+    (test.operator === 'eq' &&
+      'name' in test.operands[0]! &&
+      /bd_has_id$/.test(test.operands[0].name)))
+
+/** The result of a conditional value. `out` is the translation of its `then`, so no frame is added. */
+function translateIf(reads: boolean, out: Out, otherwise: PlanNode): Out {
+  if (reads && 'value' in otherwise && otherwise.value === null && 'operand' in out) return out
+  throw unsupported('a conditional value')
+}
+
+function translateOr(args: Out[]): Out {
+  // `type(x) == int || type(x) == uint || type(x) == double` is one number guard.
+  if (args.every(isGuard) && new Set(args.map(g => key(g.x))).size === 1)
+    return args.find(g => g.guard === 'number') ?? args[0]!
+  return { condition: combine('or', args.map(asCondition)) }
+}
+
+function translateEquality(operator: 'eq' | 'ne', [a, b]: [Out, Out]): Out {
+  if ('typeOf' in a && 'typeName' in b && operator === 'eq') {
+    if (['int', 'uint', 'double'].includes(b.typeName)) return { guard: 'number', x: a.typeOf }
+    if (b.typeName === 'list') return { guard: 'list', x: a.typeOf }
+  }
+  return { condition: { [operator]: [operandOf(a), operandOf(b)] } as Condition }
+}
+
+function translateBinary(operator: string, args: Out[]): Out {
+  const compare = COMPARE[operator]
+  const name = compare ?? (operator === 'in' ? 'in' : undefined)
+  if (name === undefined) throw unsupported(`the operator ${operator}`)
+  return { condition: { [name]: [operandOf(args[0]!), operandOf(args[1]!)] } as Condition }
+}
+
+/** The nodes that are an operator with operands, by the operator. */
+function translateOperator(operator: string, args: Out[]): Out {
+  switch (operator) {
+    case 'or':
+      return translateOr(args)
+    case 'not':
+      return { condition: negate(asCondition(args[0]!)) }
+    case 'type':
+      return { typeOf: operandOf(args[0]!) }
+    case 'eq':
+    case 'ne':
+      return translateEquality(operator, args as [Out, Out])
+    default:
+      return translateBinary(operator, args)
+  }
+}
+
 function translate(node: PlanNode): Out {
   if ('name' in node) return variable(node.name)
   if ('value' in node) return value(node.value)
@@ -82,46 +135,11 @@ function translate(node: PlanNode): Out {
   const { operator, operands } = node
   if (operator === 'and') return { condition: andOf(conjuncts(node).map(translate)) }
   if (operator === 'if') {
-    // `has(x) ? x : null` and `bd_has_id == true ? R.id : null` read a missing value as null.
-    const [test, then, otherwise] = operands
-    const readsNull =
-      isOp(test!) &&
-      (test.operator === 'has' ||
-        (test.operator === 'eq' &&
-          'name' in test.operands[0]! &&
-          /bd_has_id$/.test(test.operands[0].name)))
-    const out = translate(then!)
-    if (readsNull && 'value' in otherwise! && otherwise.value === null && 'operand' in out)
-      return out
-    throw unsupported('a conditional value')
+    // The test is read before the value, and the value is translated in this frame.
+    const reads = readsNull(operands[0]!)
+    return translateIf(reads, translate(operands[1]!), operands[2]!)
   }
-  const args = operands.map(translate)
-  switch (operator) {
-    case 'or':
-      // `type(x) == int || type(x) == uint || type(x) == double` is one number guard.
-      if (args.every(isGuard) && new Set(args.map(g => key(g.x))).size === 1)
-        return args.find(g => g.guard === 'number') ?? args[0]!
-      return { condition: combine('or', args.map(asCondition)) }
-    case 'not':
-      return { condition: negate(asCondition(args[0]!)) }
-    case 'type':
-      return { typeOf: operandOf(args[0]!) }
-    case 'eq':
-    case 'ne': {
-      const [a, b] = args as [Out, Out]
-      if ('typeOf' in a && 'typeName' in b && operator === 'eq') {
-        if (['int', 'uint', 'double'].includes(b.typeName)) return { guard: 'number', x: a.typeOf }
-        if (b.typeName === 'list') return { guard: 'list', x: a.typeOf }
-      }
-      return { condition: { [operator]: [operandOf(a), operandOf(b)] } as Condition }
-    }
-    case 'in':
-      return { condition: { in: [operandOf(args[0]!), operandOf(args[1]!)] } }
-  }
-  const compare = COMPARE[operator]
-  if (compare)
-    return { condition: { [compare]: [operandOf(args[0]!), operandOf(args[1]!)] } as Condition }
-  throw unsupported(`the operator ${operator}`)
+  return translateOperator(operator, operands.map(translate))
 }
 
 /**

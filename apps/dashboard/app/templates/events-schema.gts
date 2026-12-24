@@ -9,6 +9,8 @@ import type { ObserveConfig } from '@benchdog-ts/core'
 import { EventsUpload, validateEventsUpload } from '../observe.ts'
 import type ApiService from '../services/api.ts'
 import type SessionService from '../services/session.ts'
+import { concat } from '@ember/helper'
+import PageToolbar from '../components/page-toolbar.gts'
 
 export default class EventsSchemaPage extends Component<{ Args: { model: { config: ObserveConfig | null } } }> {
   @service declare api: ApiService
@@ -28,12 +30,7 @@ export default class EventsSchemaPage extends Component<{ Args: { model: { confi
   }
 
   <template>
-    <div class="bd-page-header">
-      <div>
-        <h1>Events file</h1>
-        <p class="bd-subtitle">The events of {{this.session.environment}}. The ingest rejects an event that does not match.</p>
-      </div>
-    </div>
+    <PageToolbar @title="Events file" @sub={{concat "the events of " this.session.environment " · the ingest rejects an event that does not match"}} />
     {{#if this.error}}
       <Alert @variant="destructive" data-test-error as |a|><a.Description>{{this.error}}</a.Description></Alert>
     {{/if}}

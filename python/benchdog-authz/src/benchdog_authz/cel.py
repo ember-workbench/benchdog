@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .condition import eval_condition, is_number, is_ref, op_of
-from .types import Condition
+from .types import Condition, Operand
 
 _COMPARE = {"lt": "<", "lte": "<=", "gt": ">", "gte": ">="}
 
@@ -18,6 +18,38 @@ def _literal(x: Any) -> str:
 
 def _is_number_cel(x: str) -> str:
     return f"(type({x}) == int || type({x}) == uint || type({x}) == double)"
+
+
+def _is_known(op: str, left: Operand, right: Operand) -> bool:
+    """True when the result does not need the references (see ``cel_condition``)."""
+    if not is_ref(left) and not is_ref(right):
+        return True
+    if op in _COMPARE and any(not is_ref(o) and not is_number(o) for o in (left, right)):
+        return True
+    return op == "in" and not is_ref(right) and not isinstance(right, list)
+
+
+def _write_compare(op: str, left: Operand, right: Operand, a: str, b: str) -> str:
+    guards = [_is_number_cel(x) for x, o in ((a, left), (b, right)) if is_ref(o)]
+    return "(" + " && ".join([*guards, f"{a} {_COMPARE[op]} {b}"]) + ")"
+
+
+def _write_in(right: Operand, a: str, b: str) -> str:
+    return f"(type({b}) == list && {a} in {b})" if is_ref(right) else f"({a} in {b})"
+
+
+def _write_leaf(op: str, left: Operand, right: Operand, ref: Callable[[str], str]) -> str:
+    a = ref(left["ref"]) if is_ref(left) else _literal(left)
+    b = ref(right["ref"]) if is_ref(right) else _literal(right)
+    if op == "eq":
+        return f"({a} == {b})"
+    if op == "ne":
+        return f"({a} != {b})"
+    if op == "in":
+        return _write_in(right, a, b)
+    if op in _COMPARE:
+        return _write_compare(op, left, right, a, b)
+    raise ValueError(f'Authz: "{op}" is not a condition of SPEC 11.3.')
 
 
 def cel_condition(c: Condition, ref: Callable[[str], str]) -> str:
@@ -40,26 +72,8 @@ def cel_condition(c: Condition, ref: Callable[[str], str]) -> str:
         if op == "not":
             return "!" + write(x["not"])
         left, right = x[op]
-        known = (
-            (not is_ref(left) and not is_ref(right))
-            or (op in _COMPARE and any(not is_ref(o) and not is_number(o) for o in (left, right)))
-            or (op == "in" and not is_ref(right) and not isinstance(right, list))
-        )
-        if known:
+        if _is_known(op, left, right):
             return "true" if eval_condition(x, {}) else "false"
-        a = ref(left["ref"]) if is_ref(left) else _literal(left)
-        b = ref(right["ref"]) if is_ref(right) else _literal(right)
-        if op == "eq":
-            return f"({a} == {b})"
-        if op == "ne":
-            return f"({a} != {b})"
-        if op == "in":
-            return f"(type({b}) == list && {a} in {b})" if is_ref(right) else f"({a} in {b})"
-        if op in _COMPARE:
-            guards = [
-                _is_number_cel(a if i == 0 else b) for i, o in enumerate((left, right)) if is_ref(o)
-            ]
-            return "(" + " && ".join([*guards, f"{a} {_COMPARE[op]} {b}"]) + ")"
-        raise ValueError(f'Authz: "{op}" is not a condition of SPEC 11.3.')
+        return _write_leaf(op, left, right, ref)
 
     return write(c)

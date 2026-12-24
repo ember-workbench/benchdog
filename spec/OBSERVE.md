@@ -1,6 +1,6 @@
 # Benchdog Observe specification
 
-Version 0.6. The version is also in `OBSERVE_VERSION`. Each core has an `OBSERVE_VERSION`
+Version 0.7. The version is also in `OBSERVE_VERSION`. Each core has an `OBSERVE_VERSION`
 constant, and a test checks it against that file.
 
 This file is the source of truth for the rules of Benchdog Observe that more than one language
@@ -736,6 +736,29 @@ the time of the end of the record. All times are in ms.
 The result is sorted by time, then by signal name in UTF-16 code unit order. A dead click and
 an error click have the `count` 1.
 
+### 8.4 The browser of an error record
+
+Added in 0.7. The browser SDK adds the browser of the page to each error record.
+`browserAttributes(userAgent)` makes the attributes from `navigator.userAgent`:
+
+1. Find the browser. Try these patterns in this order, and use the first that matches. The first
+   group is the major version.
+
+   - `Edge`: `/Edg(?:e|A|iOS)?\/(\d+)/`
+   - `Opera`: `/OPR\/(\d+)/`
+   - `Firefox`: `/(?:Firefox|FxiOS)\/(\d+)/`
+   - `Chrome`: `/(?:Chrome|CriOS)\/(\d+)/`
+   - `Safari`: `/Version\/(\d+)[.\d]* (?:Mobile\/\S+ )?Safari\//`
+
+2. When a pattern matches, the result has `user_agent.name` (the browser) and
+   `user_agent.version` (the major version), for example
+   `{ "user_agent.name": "Safari", "user_agent.version": "18" }`. Else the result is `{}`.
+
+The record MUST NOT have `user_agent.original` or another part of the user agent: the name and
+the major version only. The attributes go out with the record, under the same consent decision
+(section 3). A record from before 0.7 has no browser. A server shows it as no browser, and does
+not count it in the browser shares of an issue.
+
 ## 9. Vectors
 
 Each core MUST pass every file in `vectors/observe/`:
@@ -753,6 +776,9 @@ Each core MUST pass every file in `vectors/observe/`:
   states and the result of `consentMode` (sections 3.3 and 3.4).
 - `code.json`: calls of the functions of section 11, in the same form as `capture.json`. All
   three cores run it.
+- `user-agent.json`: user agents and the result of `browserAttributes` (section 8.4). Only the
+  TypeScript core runs this file, because only the browser SDK reads a user agent. The Ruby
+  and Python cores change only `OBSERVE_VERSION` for 0.7.
 - `capture.json`: calls of the capture functions of sections 5.3, 8.2 and 8.3. Each case gives
   the function name `fn`, the arguments `args` (a JSON `null` is no value) and `expect`. Only
   the TypeScript core runs this file, because only the browser SDK captures.

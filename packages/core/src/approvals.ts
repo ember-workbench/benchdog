@@ -14,6 +14,8 @@ export interface Approval {
   reason: string
   decidedBy: string | null
   decisionReason?: string
+  /** When a person approved or rejected the request. `null` or absent before the decision. */
+  decidedAt?: string | null
   change: Change
 }
 
@@ -30,7 +32,7 @@ export interface ApprovalStore {
   decide(
     environment: string,
     id: string,
-    next: Pick<Approval, 'state' | 'decidedBy' | 'decisionReason'>,
+    next: Pick<Approval, 'state' | 'decidedBy' | 'decisionReason' | 'decidedAt'>,
   ): Promise<Approval | undefined>
   /** Sets the state after a decision (for example `approved` to `applied`). */
   setState(environment: string, id: string, state: ApprovalState): Promise<void>
@@ -60,7 +62,7 @@ export class MemoryApprovalStore implements ApprovalStore {
   async decide(
     environment: string,
     id: string,
-    next: Pick<Approval, 'state' | 'decidedBy' | 'decisionReason'>,
+    next: Pick<Approval, 'state' | 'decidedBy' | 'decisionReason' | 'decidedAt'>,
   ) {
     const item = this.#items.get(this.#key(environment, id))
     if (!item || item.state !== 'pending') return undefined

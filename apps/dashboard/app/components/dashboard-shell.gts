@@ -6,6 +6,7 @@ import { modifier } from 'ember-modifier'
 import { AppShell, Badge, Collapsible, SidebarProvider } from '@ember-joinery/ember'
 
 import type { NavGroup } from '../navigation.ts'
+import CommandMenu from './command-menu.gts'
 
 /** The browser keeps the rail (FR-20) under this key, and the open groups under `.groups`. */
 const RAIL_KEY = 'benchdog.sidebar'
@@ -49,21 +50,79 @@ function readGroups(): Record<string, boolean> {
   }
 }
 
+/**
+ * F6 and Shift+F6 move the focus between the panes (NFR-1 of the console workspace PRD): the
+ * sidebar, the main content and the inspector of a list page, when it is open.
+ */
+const paneKeys = modifier((root: HTMLElement) => {
+  const keydown = (event: KeyboardEvent) => {
+    if (event.key !== 'F6') return
+    const main = root.querySelector<HTMLElement>('main')
+    // The panes do not overlap: the list of a list page is beside its inspector, both in main.
+    const panes = [
+      root.querySelector<HTMLElement>('[data-sidebar="sidebar"]'),
+      root.querySelector<HTMLElement>('[data-jn-inspector-content]') ?? main,
+      root.querySelector<HTMLElement>('[data-jn-inspector-pane]'),
+    ].filter((pane): pane is HTMLElement => Boolean(pane?.checkVisibility()))
+    if (panes.length < 2) return
+    event.preventDefault()
+    const at = panes.findIndex(pane => pane.contains(document.activeElement))
+    const next = panes[(at + (event.shiftKey ? -1 : 1) + panes.length) % panes.length]!
+    const target = next.matches('[data-jn-inspector-pane]')
+      ? next
+      : (next.querySelector<HTMLElement>('[aria-current="page"], [role="grid"], a[href], button') ?? main)
+    target?.focus()
+  }
+  document.addEventListener('keydown', keydown)
+  return () => document.removeEventListener('keydown', keydown)
+})
+
+/** An element that uses the E key for itself: a field or a menu. */
+const TYPES_KEYS = 'input, textarea, select, [contenteditable], [role="menu"], [role="listbox"]'
+
+/**
+ * E moves the focus to the environment select, and opens its list where the browser lets a
+ * script do that (FR-10 of the console workspace PRD). A field or a key with a modifier keeps E.
+ */
+const environmentKey = modifier((select: HTMLSelectElement) => {
+  const keydown = (event: KeyboardEvent) => {
+    if (event.key.toLowerCase() !== 'e' || event.defaultPrevented) return
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    if ((event.target as HTMLElement | null)?.closest?.(TYPES_KEYS)) return
+    event.preventDefault()
+    select.focus()
+    try {
+      select.showPicker()
+    } catch {
+      // The browser lets only a user action open the list: the focus is enough.
+    }
+  }
+  document.addEventListener('keydown', keydown)
+  return () => document.removeEventListener('keydown', keydown)
+})
+
+/** `⌘K` on a Mac and `Ctrl K` elsewhere, as the command menu listens for both. */
+const commandKey = () =>
+  /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘K' : 'Ctrl K'
+
 /** `data-test-nav-<id>` on a link, as the tests of the pages before FR-20 find it. */
 const testNav = modifier((element: Element, [id]: [string]) => {
   element.setAttribute(`data-test-nav-${id}`, '')
 })
 
 /**
- * The frame of the dashboard (FR-19): the Joinery `AppShell`, fullscreen, with the sidebar the
- * full height. The default block goes in `Main`, which is the one part that scrolls. A protected
- * or production environment (`@live`) gets a banner, the shell header, above the content.
+ * The frame of the dashboard (FR-19): the Joinery `AppShell`, fullscreen. The default block goes
+ * in `Main`, which is the one part that scrolls. A protected or production environment (`@live`)
+ * gets the live banner: the shell header, a solid bar across the sidebar and the page, with
+ * `@liveLine` after the name of the environment (FR-10 of the console workspace PRD).
  *
- * The sidebar (FR-20) is the Joinery `Sidebar`: the brand and the trigger, the groups of
- * `@groups`, and the environment and the user at its foot. The trigger, ⌘B (Ctrl+B) and the rail
- * collapse it to its icons, each with a tooltip. On a phone it is the off-canvas sheet. Each group
- * label opens and closes its group. The browser keeps the rail and the open groups. The group of
- * the current page and each group of the rail are always open.
+ * The sidebar (FR-20) is the Joinery `Sidebar`. At its top: the brand and the trigger, the
+ * environment (E) and the "Go to or run…" field, which opens the command menu (⌘K). Then the
+ * groups of `@groups`, with the saved views of the current page under its link, and the user at
+ * its foot. The trigger, ⌘B (Ctrl+B) and the rail collapse it to its icons, each with a tooltip.
+ * On a phone it is the off-canvas sheet. Each group label opens and closes its group. The browser
+ * keeps the rail and the open groups. The group of the current page and each group of the rail
+ * are always open.
  */
 export default class DashboardShell extends Component<{
   Element: HTMLDivElement
@@ -73,11 +132,13 @@ export default class DashboardShell extends Component<{
     userId: string | undefined
     role: string | undefined
     live: boolean
+    /** The line of the live banner after the name of the environment. */
+    liveLine?: string
     groups: readonly NavGroup[]
-    /** The URL of a route, for the `href` of its link. */
-    hrefFor: (route: string) => string
-    /** Opens the page of a route. */
-    onNavigate: (route: string) => void
+    /** The URL of a route, with the query parameters of a saved view, for the `href` of its link. */
+    hrefFor: (route: string, query?: Record<string, string>) => string
+    /** Opens the page of a route, with the query parameters of a saved view. */
+    onNavigate: (route: string, query?: Record<string, string>) => void
     onEnvironmentChange: (name: string) => void
     /** The width under which the sidebar is a sheet. Default 768, as Joinery's. */
     mobileBreakpoint?: number
@@ -86,6 +147,15 @@ export default class DashboardShell extends Component<{
 }> {
   @tracked open = read(RAIL_KEY) !== 'rail'
   @tracked groupState = readGroups()
+  @tracked commandOpen = false
+
+  setCommandOpen = (open: boolean) => {
+    this.commandOpen = open
+  }
+
+  openCommand = () => this.setCommandOpen(true)
+
+  commandKey = commandKey()
 
   setOpen = (open: boolean) => {
     this.open = open
@@ -104,12 +174,17 @@ export default class DashboardShell extends Component<{
    * A plain click opens the page in the app, and closes the sheet on a phone. A click with a
    * modifier key (a new tab) keeps the browser's own action.
    */
-  follow = (route: string, closeSheet: (open: boolean) => void, event: MouseEvent) => {
+  follow = (
+    route: string,
+    query: Record<string, string> | undefined,
+    closeSheet: (open: boolean) => void,
+    event: MouseEvent,
+  ) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
       return
     event.preventDefault()
     closeSheet(false)
-    this.args.onNavigate(route)
+    this.args.onNavigate(route, query)
   }
 
   change = (event: Event) =>
@@ -125,9 +200,12 @@ export default class DashboardShell extends Component<{
       class="bd-sidebar-provider"
       as |s|
     >
-      <AppShell @layout="alt" @fullscreen={{true}} @name="dashboard" class="bd-shell" data-live={{if @live "true"}} ...attributes as |shell|>
+      <AppShell @fullscreen={{true}} @name="dashboard" class="bd-shell" data-live={{if @live "true"}} {{paneKeys}} ...attributes as |shell|>
         {{#if @live}}
-          <shell.Header @material={{false}} @scrollEdge="none" class="bd-live-banner" data-test-live-banner>{{@environment}}</shell.Header>
+          <shell.Header @material={{false}} @scrollEdge="none" class="bd-live-banner" data-test-live-banner>
+            <span class="bd-live-env">{{@environment}}</span>
+            {{#if @liveLine}}<span class="bd-live-line">{{@liveLine}}</span>{{/if}}
+          </shell.Header>
         {{/if}}
         <shell.Sidebar @label="Main" class="bd-sidebar" data-state={{s.state}}>
           {{#if s.isMobile}}
@@ -143,10 +221,35 @@ export default class DashboardShell extends Component<{
             class="bd-sidebar-panel"
           >
             <s.Header class="bd-sidebar-head">
-              <a class="bd-brand" href="#/"><img src="./favicon.svg" alt="" width="28" height="28" /><span class="bd-brand-name">Benchdog</span></a>
-              {{#unless s.isMobile}}
-                <s.Trigger @label="Sidebar" class="bd-sidebar-trigger" />
-              {{/unless}}
+              <div class="bd-sidebar-brand-row">
+                <a class="bd-brand" href="#/"><img src="./favicon.svg" alt="" width="24" height="24" /><span class="bd-brand-name">Benchdog</span></a>
+                {{#unless s.isMobile}}
+                  <s.Trigger @label="Sidebar" class="bd-sidebar-trigger" />
+                {{/unless}}
+              </div>
+              <label class="bd-env">
+                <span class="bd-env-label">Environment</span>
+                <span class="bd-env-select">
+                  <select data-test-environment aria-keyshortcuts="E" {{environmentKey}} {{on "change" this.change}}>
+                    {{#each @environments as |name|}}
+                      <option value={{name}} selected={{if (eq name @environment) true}}>{{name}}</option>
+                    {{/each}}
+                  </select>
+                  <kbd class="bd-kbd" aria-hidden="true">E</kbd>
+                </span>
+              </label>
+              <button
+                type="button"
+                class="bd-command-field"
+                aria-keyshortcuts="Meta+K Control+K"
+                data-test-command-field
+                {{on "click" this.openCommand}}
+              >
+                <svg class="bd-nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 3a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M13 13l4 4" /></svg>
+                <span class="bd-command-text">Go to or run…</span>
+                {{! The key is in CSS content: it is not a part of the name of the button. }}
+                <kbd class="bd-kbd" data-key={{this.commandKey}} aria-hidden="true"></kbd>
+              </button>
             </s.Header>
             <s.Content class="bd-nav">
               {{#let (isRail s.state s.isMobile) as |rail|}}
@@ -176,13 +279,29 @@ export default class DashboardShell extends Component<{
                                   href={{@hrefFor item.route}}
                                   aria-current={{if item.active "page"}}
                                   {{testNav item.id}}
-                                  {{on "click" (fn this.follow item.route s.setOpenMobile)}}
+                                  {{on "click" (fn this.follow item.route undefined s.setOpenMobile)}}
                                 >
                                   <svg class="bd-nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d={{item.icon}} /></svg>
                                   <span>{{item.label}}</span>
                                 </s.MenuButton>
                                 {{#if item.count}}
                                   <s.MenuBadge role="status" aria-label={{item.countLabel}} class="bd-nav-count">{{item.count}}</s.MenuBadge>
+                                {{/if}}
+                                {{#if item.views.length}}
+                                  <s.MenuSub class="bd-nav-views">
+                                    {{#each item.views as |view|}}
+                                      <s.MenuSubItem>
+                                        <s.MenuSubButton
+                                          href={{@hrefFor item.route view.query}}
+                                          data-test-nav-view
+                                          {{on "click" (fn this.follow item.route view.query s.setOpenMobile)}}
+                                        >
+                                          <span data-test-nav-view-label>{{view.label}}</span>
+                                          <span class="bd-nav-view-count">{{view.count}}</span>
+                                        </s.MenuSubButton>
+                                      </s.MenuSubItem>
+                                    {{/each}}
+                                  </s.MenuSub>
                                 {{/if}}
                               </s.MenuItem>
                             {{/each}}
@@ -195,16 +314,6 @@ export default class DashboardShell extends Component<{
               {{/let}}
             </s.Content>
             <s.Footer class="bd-sidebar-foot">
-              <label class="bd-env">
-                <span class="bd-env-label">Environment</span>
-                <span class="bd-env-select">
-                  <select data-test-environment {{on "change" this.change}}>
-                    {{#each @environments as |name|}}
-                      <option value={{name}} selected={{if (eq name @environment) true}}>{{name}}</option>
-                    {{/each}}
-                  </select>
-                </span>
-              </label>
               <span class="bd-user" data-test-user>
                 <span class="bd-avatar" aria-hidden="true">{{initial @userId}}</span>
                 <span class="bd-user-id">{{@userId}}</span>
@@ -215,8 +324,9 @@ export default class DashboardShell extends Component<{
           </s.Sidebar>
         </shell.Sidebar>
         <shell.Main class="bd-content">
-          <div class="bd-main">{{yield}}</div>
+          <div class="bd-main" data-test-workspace>{{yield}}</div>
         </shell.Main>
+        <CommandMenu @groups={{@groups}} @open={{this.commandOpen}} @onOpenChange={{this.setCommandOpen}} />
       </AppShell>
     </SidebarProvider>
   </template>

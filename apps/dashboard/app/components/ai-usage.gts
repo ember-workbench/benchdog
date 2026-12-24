@@ -20,12 +20,12 @@ const AiUsage: TOC<{ Element: HTMLElement; Args: { models: AiModelUsage[] } }> =
       <g.Column @id="model" @label="Model" @value={{model}} @sortable={{true}} @flex={{2}} @minSize={{160}}>
         <:cell as |c|><span>{{c.data.provider}} <span class="bd-mono">{{c.data.model}}</span></span></:cell>
       </g.Column>
-      <g.Column @id="calls" @label="Calls" @value={{calls}} @sortable={{true}} @align="end" />
-      <g.Column @id="errors" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" />
-      <g.Column @id="input" @label="Input tokens" @value={{input}} @sortable={{true}} @align="end" @minSize={{112}} />
-      <g.Column @id="output" @label="Output tokens" @value={{output}} @sortable={{true}} @align="end" @minSize={{120}} />
-      <g.Column @id="cost" @label="Cost" @value={{cost}} @format={{usd}} @sortable={{true}} @align="end" />
-      <g.Column @id="latency" @label="Mean latency" @value={{latency}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{112}} />
+      <g.Column @id="calls" @label="Calls" @value={{calls}} @sortable={{true}} @align="end" @minSize={{72}} />
+      <g.Column @id="errors" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" @minSize={{72}} />
+      <g.Column @id="input" @label="Input tokens" @value={{input}} @sortable={{true}} @align="end" @minSize={{128}} />
+      <g.Column @id="output" @label="Output tokens" @value={{output}} @sortable={{true}} @align="end" @minSize={{136}} />
+      <g.Column @id="cost" @label="Cost" @value={{cost}} @format={{usd}} @sortable={{true}} @align="end" @minSize={{80}} />
+      <g.Column @id="latency" @label="Mean latency" @value={{latency}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{128}} />
     </DataGrid>
   </section>
 </template>

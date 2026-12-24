@@ -36,6 +36,7 @@ export function highlighter(): Promise<HighlighterCore> {
       import('shiki/langs/ruby.mjs'),
       import('shiki/langs/erb.mjs'),
       import('shiki/langs/jinja.mjs'),
+      import('shiki/langs/yaml.mjs'),
     ],
     engine: createOnigurumaEngine(() => import('shiki/wasm')),
   }))

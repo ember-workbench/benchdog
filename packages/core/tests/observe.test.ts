@@ -224,6 +224,17 @@ describe('spec/vectors/observe/capture.json', () => {
   }
 })
 
+describe('spec/vectors/observe/user-agent.json', () => {
+  const doc = vectors<{
+    cases: { name: string; userAgent: string; expect: Record<string, string> }[]
+  }>('user-agent.json')
+  for (const c of doc.cases) {
+    it(c.name, async () => {
+      await core.browserAttributes(c.userAgent).should.eql(c.expect)
+    })
+  }
+})
+
 describe('spec/vectors/observe/code.json', () => {
   const code = CodeCoreHarness.create()
   const doc = vectors<{ cases: { name: string; fn: string; args: unknown[]; expect: unknown }[] }>(
@@ -270,6 +281,15 @@ describe('the code of a stored record', () => {
         { function: 'f', file: 'app/a.rb', line: 3, column: 2, inApp: true },
         { file: 'node_modules/x/y.js', inApp: false },
         { module: 'app.views', inApp: false },
+      ])
+    await code
+      .call('readFrames', [
+        JSON.stringify([
+          { file: 'app/a.rb', inApp: true, context: { start: 2, hit: 3, lines: ['a', 'b'], x: 1 } },
+        ]),
+      ])
+      .should.eql([
+        { file: 'app/a.rb', inApp: true, context: { start: 2, hit: 3, lines: ['a', 'b'] } },
       ])
     await code.call('readFrames', ['not json']).should.eql([])
     await code.call('readFrames', ['{"file":"a.rb"}']).should.eql([])

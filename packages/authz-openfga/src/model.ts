@@ -4,6 +4,7 @@ import type { Condition, Policy } from '@benchdog-ts/authz'
 import type {
   Condition as FgaCondition,
   RelationReference,
+  TypeDefinition,
   Userset,
   WriteAuthorizationModelRequest,
 } from '@openfga/sdk'
@@ -12,17 +13,27 @@ import type {
 export const objectId = (id: string): string =>
   id.replace(/[%*#: ]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
 
+const getCel = (parent: string, key: string) =>
+  `dyn(${JSON.stringify(key)} in ${parent} ? ${parent}[${JSON.stringify(key)}] : null)`
+
+/** The CEL of a `principal` or `resource` reference, or undefined. */
+function ownedCel(root: string, rest: string[]): string | undefined {
+  if (rest.length === 1 && (rest[0] === 'id' || rest[0] === 'tenant')) return getCel(root, rest[0])
+  if (rest.length === 2 && rest[0] === 'attributes') return getCel(`${root}.attributes`, rest[1]!)
+  return undefined
+}
+
 /** A reference of SPEC 11.3 as CEL on the request context. A missing value is null. */
 export function refCel(path: string): string {
   const [root, ...rest] = path.split('.')
-  const get = (parent: string, key: string) =>
-    `dyn(${JSON.stringify(key)} in ${parent} ? ${parent}[${JSON.stringify(key)}] : null)`
-  if (root === 'context' && rest.length === 1) return get('context', rest[0]!)
-  if (root === 'principal' || root === 'resource') {
-    if (rest.length === 1 && (rest[0] === 'id' || rest[0] === 'tenant')) return get(root, rest[0])
-    if (rest.length === 2 && rest[0] === 'attributes') return get(`${root}.attributes`, rest[1]!)
-  }
-  throw new Error(`Authz: "${path}" is not a reference of SPEC 11.3.`)
+  const cel =
+    root === 'context' && rest.length === 1
+      ? getCel('context', rest[0]!)
+      : root === 'principal' || root === 'resource'
+        ? ownedCel(root, rest)
+        : undefined
+  if (cel === undefined) throw new Error(`Authz: "${path}" is not a reference of SPEC 11.3.`)
+  return cel
 }
 
 /** True when a condition reads the resource. */
@@ -89,96 +100,132 @@ export function openFgaModel(policy: Policy): OpenFgaModel {
   const conditions: Record<string, FgaCondition> = {}
   // `user:*` with no condition keeps an entry point when the policy has no rules.
   const active: RelationReference[] = [{ type: 'user', wildcard: {} }]
-  const tuples: TupleKey[] = []
-  const perm = (pattern: string) => `permission:${objectId(pattern)}`
-  for (const [role, { permissions }] of Object.entries(policy.roles))
-    for (const p of permissions)
-      tuples.push({ user: `role:${objectId(role)}#assignee`, relation: 'granted', object: perm(p) })
+  const tuples = roleTuples(policy)
   policy.rules.forEach((rule, i) => {
     const name = `bd_rule_${i}`
-    conditions[name] = {
-      name,
-      expression: celCondition(rule.when, refCel),
-      parameters: { principal: MAP_ANY, resource: MAP_ANY, context: MAP_ANY },
-    }
+    conditions[name] = ruleCondition(name, rule)
     active.push({ type: 'user', wildcard: {}, condition: name })
-    tuples.push({ user: 'user:*', relation: 'active', object: `rule:${i}`, condition: { name } })
-    tuples.push({ user: 'user:*', relation: 'linked', object: `rule:${i}` })
-    const relation =
-      (rule.effect === 'deny' ? 'denied' : 'granted') + (readsResource(rule.when) ? '_r' : '')
-    for (const p of rule.permissions) {
-      tuples.push({ user: `rule:${i}#active`, relation, object: perm(p) })
-      if (relation.endsWith('_r'))
-        tuples.push({ user: `rule:${i}#linked`, relation: `${relation}_any`, object: perm(p) })
-    }
-  })
-  const self = { this: {} }
-  const fromParent = (relation: string) => ({
-    tupleToUserset: { tupleset: { relation: 'parent' }, computedUserset: { relation } },
-  })
-  const inherited = (relation: string): Userset => ({
-    union: { child: [self, fromParent(relation)] },
-  })
-  const either = (a: string, b: string): Userset => ({
-    union: { child: [{ computedUserset: { relation: a } }, { computedUserset: { relation: b } }] },
+    tuples.push(...ruleTuples(rule, i, name))
   })
   const model: WriteAuthorizationModelRequest = {
     schema_version: '1.1',
-    type_definitions: [
-      { type: 'user' },
-      {
-        type: 'role',
-        relations: { assignee: self },
-        metadata: { relations: { assignee: { directly_related_user_types: [{ type: 'user' }] } } },
-      },
-      {
-        type: 'rule',
-        relations: { active: self, linked: self },
-        metadata: {
-          relations: {
-            active: { directly_related_user_types: active },
-            linked: { directly_related_user_types: [{ type: 'user', wildcard: {} }] },
-          },
-        },
-      },
-      {
-        type: 'permission',
-        relations: {
-          ...Object.fromEntries(
-            [
-              'parent',
-              'granted',
-              'denied',
-              'granted_r',
-              'denied_r',
-              'granted_r_any',
-              'denied_r_any',
-            ].map(r => [r, r === 'parent' ? self : inherited(r)]),
-          ),
-          // A check gives the resource, so it uses all the rules.
-          check_granted: either('granted', 'granted_r'),
-          check_denied: either('denied', 'denied_r'),
-        },
-        metadata: {
-          relations: {
-            parent: { directly_related_user_types: [{ type: 'permission' }] },
-            granted: {
-              directly_related_user_types: [
-                { type: 'user' },
-                { type: 'role', relation: 'assignee' },
-                { type: 'rule', relation: 'active' },
-              ],
-            },
-            denied: { directly_related_user_types: [{ type: 'rule', relation: 'active' }] },
-            granted_r: { directly_related_user_types: [{ type: 'rule', relation: 'active' }] },
-            denied_r: { directly_related_user_types: [{ type: 'rule', relation: 'active' }] },
-            granted_r_any: { directly_related_user_types: [{ type: 'rule', relation: 'linked' }] },
-            denied_r_any: { directly_related_user_types: [{ type: 'rule', relation: 'linked' }] },
-          },
-        },
-      },
-    ],
+    type_definitions: typeDefinitions(active),
     conditions,
   }
   return { model, tuples }
+}
+
+const perm = (pattern: string) => `permission:${objectId(pattern)}`
+
+/** The `granted` tuples of the roles. */
+function roleTuples(policy: Policy): TupleKey[] {
+  return Object.entries(policy.roles).flatMap(([role, { permissions }]) =>
+    permissions.map(p => ({
+      user: `role:${objectId(role)}#assignee`,
+      relation: 'granted',
+      object: perm(p),
+    })),
+  )
+}
+
+/** The CEL condition of one rule. */
+function ruleCondition(name: string, rule: Policy['rules'][number]): FgaCondition {
+  return {
+    name,
+    expression: celCondition(rule.when, refCel),
+    parameters: { principal: MAP_ANY, resource: MAP_ANY, context: MAP_ANY },
+  }
+}
+
+/** The tuples of one rule: its `active` and `linked` tuples, and its permission tuples. */
+function ruleTuples(rule: Policy['rules'][number], i: number, name: string): TupleKey[] {
+  const out: TupleKey[] = [
+    { user: 'user:*', relation: 'active', object: `rule:${i}`, condition: { name } },
+    { user: 'user:*', relation: 'linked', object: `rule:${i}` },
+  ]
+  const reads = readsResource(rule.when)
+  const relation = (rule.effect === 'deny' ? 'denied' : 'granted') + (reads ? '_r' : '')
+  for (const p of rule.permissions) {
+    out.push({ user: `rule:${i}#active`, relation, object: perm(p) })
+    if (reads) out.push({ user: `rule:${i}#linked`, relation: `${relation}_any`, object: perm(p) })
+  }
+  return out
+}
+
+const fromParent = (relation: string) => ({
+  tupleToUserset: { tupleset: { relation: 'parent' }, computedUserset: { relation } },
+})
+
+const inherited = (self: Userset, relation: string): Userset => ({
+  union: { child: [self, fromParent(relation)] },
+})
+
+const either = (a: string, b: string): Userset => ({
+  union: { child: [{ computedUserset: { relation: a } }, { computedUserset: { relation: b } }] },
+})
+
+const INHERITED_RELATIONS = [
+  'granted',
+  'denied',
+  'granted_r',
+  'denied_r',
+  'granted_r_any',
+  'denied_r_any',
+]
+
+const activeOnly = (): RelationReference[] => [{ type: 'rule', relation: 'active' }]
+const linkedOnly = (): RelationReference[] => [{ type: 'rule', relation: 'linked' }]
+
+/** The type definitions of the model. `active` lists the user types of `rule#active`. */
+function typeDefinitions(active: RelationReference[]): TypeDefinition[] {
+  const self = { this: {} }
+  return [
+    { type: 'user' },
+    {
+      type: 'role',
+      relations: { assignee: self },
+      metadata: { relations: { assignee: { directly_related_user_types: [{ type: 'user' }] } } },
+    },
+    {
+      type: 'rule',
+      relations: { active: self, linked: self },
+      metadata: {
+        relations: {
+          active: { directly_related_user_types: active },
+          linked: { directly_related_user_types: [{ type: 'user', wildcard: {} }] },
+        },
+      },
+    },
+    permissionType(self),
+  ]
+}
+
+function permissionType(self: Userset): TypeDefinition {
+  return {
+    type: 'permission',
+    relations: {
+      parent: self,
+      ...Object.fromEntries(INHERITED_RELATIONS.map(r => [r, inherited(self, r)])),
+      // A check gives the resource, so it uses all the rules.
+      check_granted: either('granted', 'granted_r'),
+      check_denied: either('denied', 'denied_r'),
+    },
+    metadata: {
+      relations: {
+        parent: { directly_related_user_types: [{ type: 'permission' }] },
+        granted: {
+          directly_related_user_types: [
+            { type: 'user' },
+            { type: 'role', relation: 'assignee' },
+            ...activeOnly(),
+          ],
+        },
+        denied: { directly_related_user_types: activeOnly() },
+        granted_r: { directly_related_user_types: activeOnly() },
+        denied_r: { directly_related_user_types: activeOnly() },
+        granted_r_any: { directly_related_user_types: linkedOnly() },
+        denied_r_any: { directly_related_user_types: linkedOnly() },
+      },
+    },
+  }
 }

@@ -14,6 +14,8 @@ Router.map(function () {
   this.route('audit')
   this.route('approvals')
   this.route('health')
+  this.route('migrations')
+  this.route('migration', { path: '/migrations/:id' })
   this.route('events')
   this.route('experiments')
   this.route('new-experiment', { path: '/experiments/new' })

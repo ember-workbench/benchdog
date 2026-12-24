@@ -26,6 +26,7 @@
     "@benchdog-ts/core": "workspace:^",
     "@benchdog-ts/dashboard": "workspace:^",
     "@benchdog-ts/express": "workspace:^",
+    "@benchdog-ts/migrate": "workspace:^",
     "@benchdog-ts/observe": "workspace:^",
     "@ember-formwright/ember": "^2.0.1",
     "@ember-joinery/ember": "^1.1.0",

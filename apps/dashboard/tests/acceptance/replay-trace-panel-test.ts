@@ -43,6 +43,25 @@ module('Acceptance | trace beside the replay', function (hooks) {
     await auditA11y(assert)
   })
 
+  test('the heading "Trace" stays on one line beside a long trace id', async function (assert) {
+    const start = ingestHeroSession(backend().observe)
+    ingestOrderTrace(backend().observe, start)
+    await visit('/replays/replay-checkout?tab=network')
+    await inspector().openTrace('Network', 'name', '/orders')
+    await panel().traceId().should.equal(HERO_TRACE)
+    // Make the panel wider, one step at a time: at each width the heading has one line.
+    const steps: string[] = []
+    for (let step = 0; step < 12; step++) {
+      steps.push(`${await panel().width()} px: ${await panel().headingLines()}`)
+      await split().pressOnHandle(1, 'ArrowLeft')
+    }
+    assert.deepEqual(
+      steps.filter(s => !s.endsWith(': 1')),
+      [],
+      `the lines of the heading at each width: ${steps.join(', ')}`,
+    )
+  })
+
   test('"Open trace" at the playhead keeps "Follow playback" on', async function () {
     const start = ingestHeroSession(backend().observe)
     ingestOrderTrace(backend().observe, start)

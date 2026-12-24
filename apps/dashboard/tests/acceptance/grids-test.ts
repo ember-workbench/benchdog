@@ -151,7 +151,7 @@ module('Acceptance | Lattice grids', function (hooks) {
     await visit('/experiments')
     await page()
       .tableRows('Experiments')
-      .should.eql(['checkout-button checkout_button conversion running'])
+      .should.eql(['checkout-button checkout_button conversion — Running'])
     await auditA11y(assert)
     await page().follow('checkout-button')
     await page().heading().should.equal('checkout-button')

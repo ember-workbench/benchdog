@@ -20,6 +20,12 @@ const RUM_BASE = 7_681
 const RUM_GROWTH = 600
 
 /**
+ * The browser of an error record (WI-5 of the console API data PRD, OBSERVE.md 0.7) adds 214
+ * bytes gzip to `createRum`. It can add 250 bytes or less, on top of {@link RUM_GROWTH}.
+ */
+const BROWSER_GROWTH = 250
+
+/**
  * The replay entry before the Replay Inspector (WI-2: rrweb and the masks, no capture), gzip
  * bytes on top of the RUM core. The capture of WI-3 can add 6 kB or less (NFR-2).
  */
@@ -78,8 +84,8 @@ it('the replay entry, with rrweb and the console plugin, grows by 6 kB gzip or l
     .should.be.below(REPLAY_BASE + REPLAY_GROWTH + 1)
 })
 
-it('the document trace and the code origin grow createRum by 600 bytes gzip or less', async () => {
+it('the document trace, the code origin and the browser of an error grow createRum by 850 bytes gzip or less', async () => {
   await BundleHarness.create()
     .gzipBytes()
-    .should.be.below(RUM_BASE + RUM_GROWTH + 1)
+    .should.be.below(RUM_BASE + RUM_GROWTH + BROWSER_GROWTH + 1)
 })

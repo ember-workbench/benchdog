@@ -511,6 +511,80 @@ export function adminApiContract(name: string, makeHost: () => Promise<Host>): v
         }),
       )
 
+      // Console API data PRD, FR-7 and DEC-7: the decided requests, with the decision time.
+      it(
+        'lists the decided requests with the decision time',
+        withHost(async host => {
+          const rejected = await request(host)
+          await call(
+            host,
+            'amy',
+            'POST',
+            `/environments/regulated/approvals/${rejected.id}/reject`,
+            {
+              reason: 'not now',
+            },
+          )
+          const r2 = await put(host, 'eve', 'regulated', { key: 'b', gates: { boolean: true } })
+          const applied = r2.json as { id: string }
+          await call(
+            host,
+            'amy',
+            'POST',
+            `/environments/regulated/approvals/${applied.id}/approve`,
+            {
+              reason: 'ok',
+            },
+          )
+          const r3 = await put(host, 'eve', 'regulated', { key: 'c', gates: { boolean: true } })
+          const waiting = r3.json as { id: string }
+          const list = async (state: string) =>
+            (await call(host, 'val', 'GET', `/environments/regulated/approvals?state=${state}`))
+              .json.approvals as Record<string, unknown>[]
+          const recent = (at: unknown) =>
+            typeof at === 'string' && Math.abs(Date.parse(at) - Date.now()) < 60_000
+
+          const pending = await list('pending')
+          expect(pending.map(a => [a.id, a.decidedAt])).toEqual([[waiting.id, null]])
+          expect(
+            (await call(host, 'val', 'GET', '/environments/regulated/approvals')).json.approvals,
+          ).toEqual(pending)
+
+          const [no] = await list('rejected')
+          expect(no).toMatchObject({
+            id: rejected.id,
+            state: 'rejected',
+            decidedBy: 'amy',
+            decisionReason: 'not now',
+          })
+          expect(recent(no!.decidedAt)).toBe(true)
+
+          const [yes] = await list('applied')
+          expect(yes).toMatchObject({ id: applied.id, state: 'applied', decidedBy: 'amy' })
+          expect(recent(yes!.decidedAt)).toBe(true)
+
+          // Two decisions can have the same millisecond, so the order is not checked here.
+          const decided = await list('decided')
+          expect(decided.map(a => a.id).sort()).toEqual([rejected.id, applied.id].sort())
+        }),
+      )
+
+      it(
+        'refuses an unknown approval state',
+        withHost(async host => {
+          for (const state of ['nope', 'approved']) {
+            const r = await call(
+              host,
+              'val',
+              'GET',
+              `/environments/regulated/approvals?state=${state}`,
+            )
+            expect(r.status).toBe(422)
+            expect(r.json.code).toBe('INVALID')
+          }
+        }),
+      )
+
       it(
         'does not hold the kill switch',
         withHost(async host => {

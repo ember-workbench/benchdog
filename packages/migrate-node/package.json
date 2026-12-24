@@ -1,0 +1,78 @@
+{
+  "name": "@benchdog-ts/migrate-node",
+  "version": "0.9.0",
+  "description": "The Node runtime of Benchdog Migrate: the ledger, the phase control, the backfill, the checks and the admin API on PostgreSQL, MySQL and SQLite.",
+  "keywords": [
+    "migrations",
+    "schema",
+    "backfill",
+    "dual-write",
+    "expand-contract",
+    "zero-downtime"
+  ],
+  "license": "MIT",
+  "author": "Joe Gaudet joe@joegaudet.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/benchdog.git",
+    "directory": "packages/migrate-node"
+  },
+  "homepage": "https://ember-workbench.dev/benchdog/",
+  "bugs": "https://github.com/ember-workbench/benchdog/issues",
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "benchdog-migrate": "./dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@benchdog-ts/migrate": "workspace:^"
+  },
+  "peerDependencies": {
+    "better-sqlite3": ">=11.0.0",
+    "mysql2": "^3.0.0",
+    "pg": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "better-sqlite3": {
+      "optional": true
+    },
+    "mysql2": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "better-sqlite3": "12.11.1",
+    "drizzle-orm": "0.45.4",
+    "ioredis": "^5.11.1",
+    "kysely": "0.29.9",
+    "pg": "^8.23.1",
+    "redis": "^5.12.4"
+  }
+}

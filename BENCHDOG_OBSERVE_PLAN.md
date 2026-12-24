@@ -53,7 +53,7 @@ allowlist, sampling and retention, alert rule, alert channel, source-map release
 ### Grids
 
 Each grid in the dashboard is a Lattice grid (`@ember-lattice/ember` 1.0, from
-[joegaudet/ember-lattice](https://github.com/joegaudet/ember-lattice); guide at
+[joegaudet/ember-lattice](https://github.com/ember-workbench/ember-lattice); guide at
 <https://ember-workbench.dev/ember-lattice/guide/>). A plain `<table>` is not used for data.
 
 - Use the Lattice theme with the Joinery tokens, so the grids match the dashboard.
@@ -1274,10 +1274,10 @@ machine, so all context is in the repo. The Phase 20 research is in
 
 **Rules for the remote session**
 
-- Read `CLAUDE.md`, `CONTRIBUTING.md`, the Observe decisions in `docs/prd/2026-12-01-benchdog-plan/index.html`, this file and
+- Read `AGENTS.md`, `CONTRIBUTING.md`, the Observe decisions in `docs/prd/2026-12-01-benchdog-plan/index.html`, this file and
   `BENCHDOG_OBSERVE_RESEARCH.md` first. Then read the code that the phase touches, and reuse its
   patterns, helpers and names.
-- The token push command in `CLAUDE.md` is for Joe's machine only. In the cloud, push with the
+- The token push command in `AGENTS.md` is for Joe's machine only. In the cloud, push with the
   GitHub access of the session.
 - One phase is one draft PR, stacked on the PR before it. The first base is
   `feature/joe/observe-spec`. Branch names: `feature/joe/observe-<N>-<slug>` (for example

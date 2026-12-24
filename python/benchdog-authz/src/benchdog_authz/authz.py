@@ -129,23 +129,36 @@ class Authz:
                 self._report(principal, c["action"], c["resource"], context, _error())
                 for c in checks
             ]
+        out: list[Decision | None] = [None] * len(checks)
+        for effective, items in self._group_by_roles(principal, grants, checks):
+            got = self._check_group(effective, [checks[i] for i in items], context)
+            for i, d in zip(items, got, strict=True):
+                c = checks[i]
+                out[i] = self._report(principal, c["action"], c["resource"], context, d)
+        return [d if d is not None else _error() for d in out]
+
+    def _group_by_roles(
+        self, principal: Principal, grants: list[Grant], checks: list[Check]
+    ) -> list[tuple[Principal, list[int]]]:
+        """Groups the indexes of the checks that have the same effective roles."""
         groups: dict[str, tuple[Principal, list[int]]] = {}
         for i, c in enumerate(checks):
             effective = self._with_roles(principal, grants, _target_of(principal, c["resource"]))
             key = "\n".join(effective["roles"])
             groups.setdefault(key, (effective, []))[1].append(i)
-        out: list[Decision | None] = [None] * len(checks)
-        for effective, items in groups.values():
-            try:
-                got = self.engine.check_many(effective, [checks[i] for i in items], context)
-                if len(got) != len(items):
-                    raise ValueError("Authz: the engine gave the wrong number of decisions.")
-            except Exception:
-                got = [_error() for _ in items]
-            for i, d in zip(items, got, strict=True):
-                c = checks[i]
-                out[i] = self._report(principal, c["action"], c["resource"], context, d)
-        return [d if d is not None else _error() for d in out]
+        return list(groups.values())
+
+    def _check_group(
+        self, effective: Principal, checks: list[Check], context: Context
+    ) -> list[Decision]:
+        """One engine call for a group. A failure gives an error decision for each check."""
+        try:
+            got = self.engine.check_many(effective, checks, context)
+            if len(got) != len(checks):
+                raise ValueError("Authz: the engine gave the wrong number of decisions.")
+        except Exception:
+            return [_error() for _ in checks]
+        return got
 
     def scope(
         self, principal: Principal, action: str, kind: str, context: Context | None = None

@@ -4,7 +4,7 @@ import { canonicalJson } from './audit.js'
  * The version of `spec/OBSERVE_VERSION` that this package follows. The Ruby and Python cores
  * have the same constant, and each test suite checks it against that file.
  */
-export const OBSERVE_VERSION = '0.6'
+export const OBSERVE_VERSION = '0.7'
 
 // UTF-16 code unit order, as for the keys of canonical JSON.
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -215,15 +215,19 @@ function matches(selector: string, element: ReplayElement): boolean {
   })
 }
 
-/** Must replay mask the text and value of the last element of `path`? */
-export function replayMasked(unmask: string[], path: ReplayElement[]): boolean {
-  const element = path.at(-1)
-  if (!element) return true
+/** Does replay always mask this element: a password input, or a card field? */
+function alwaysMasked(element: ReplayElement): boolean {
   const { attrs } = element
   if (asciiLower(element.tag) === 'input' && asciiLower(attrs.type ?? '') === 'password') {
     return true
   }
-  if ((attrs.autocomplete ?? '').startsWith('cc-')) return true
+  return (attrs.autocomplete ?? '').startsWith('cc-')
+}
+
+/** Must replay mask the text and value of the last element of `path`? */
+export function replayMasked(unmask: string[], path: ReplayElement[]): boolean {
+  const element = path.at(-1)
+  if (!element || alwaysMasked(element)) return true
   for (const e of [...path].reverse()) {
     if (Object.hasOwn(e.attrs, 'data-benchdog-mask')) return true
     if (Object.hasOwn(e.attrs, 'data-benchdog-unmask') || unmask.some(s => matches(s, e))) {

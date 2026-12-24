@@ -1,0 +1,439 @@
+{
+  "description": "compareValues(expected, actual, rules) gives match.",
+  "specVersion": 1,
+  "cases": [
+    {
+      "name": "equal strings",
+      "expected": "a",
+      "actual": "a",
+      "rules": {},
+      "match": true
+    },
+    {
+      "name": "different strings",
+      "expected": "a",
+      "actual": "b",
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "null and null",
+      "expected": null,
+      "actual": null,
+      "rules": {},
+      "match": true
+    },
+    {
+      "name": "null and an empty string",
+      "expected": null,
+      "actual": "",
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "null and an empty string, emptyIsNull",
+      "expected": null,
+      "actual": "",
+      "rules": {
+        "emptyIsNull": true
+      },
+      "match": true
+    },
+    {
+      "name": "null and spaces, emptyIsNull only",
+      "expected": null,
+      "actual": "  ",
+      "rules": {
+        "emptyIsNull": true
+      },
+      "match": false
+    },
+    {
+      "name": "null and spaces, trim and emptyIsNull",
+      "expected": null,
+      "actual": "  ",
+      "rules": {
+        "trim": true,
+        "emptyIsNull": true
+      },
+      "match": true
+    },
+    {
+      "name": "spaces at the ends",
+      "expected": " a\t",
+      "actual": "a",
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "spaces at the ends, trim",
+      "expected": " a\t\n",
+      "actual": "a",
+      "rules": {
+        "trim": true
+      },
+      "match": true
+    },
+    {
+      "name": "spaces in the middle, trim",
+      "expected": "a  b",
+      "actual": "a b",
+      "rules": {
+        "trim": true
+      },
+      "match": false
+    },
+    {
+      "name": "a no-break space, trim",
+      "expected": " a",
+      "actual": "a",
+      "rules": {
+        "trim": true
+      },
+      "match": false
+    },
+    {
+      "name": "case",
+      "expected": "Ana",
+      "actual": "ana",
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "case, caseInsensitive",
+      "expected": "Ana",
+      "actual": "ana",
+      "rules": {
+        "caseInsensitive": true
+      },
+      "match": true
+    },
+    {
+      "name": "a letter that is not ASCII, caseInsensitive",
+      "expected": "É",
+      "actual": "é",
+      "rules": {
+        "caseInsensitive": true
+      },
+      "match": false
+    },
+    {
+      "name": "an integer and a float",
+      "expected": 1,
+      "actual": 1.0,
+      "rules": {},
+      "match": true
+    },
+    {
+      "name": "a number and a string",
+      "expected": 1,
+      "actual": "1",
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "a number and a string, numericStrings",
+      "expected": 1,
+      "actual": "1",
+      "rules": {
+        "numericStrings": true
+      },
+      "match": true
+    },
+    {
+      "name": "a decimal string, numericStrings",
+      "expected": "10.50",
+      "actual": 10.5,
+      "rules": {
+        "numericStrings": true
+      },
+      "match": true
+    },
+    {
+      "name": "a string that is not a number, numericStrings",
+      "expected": "1e3",
+      "actual": 1000,
+      "rules": {
+        "numericStrings": true
+      },
+      "match": false
+    },
+    {
+      "name": "a negative string, numericStrings",
+      "expected": "-2",
+      "actual": -2,
+      "rules": {
+        "numericStrings": true
+      },
+      "match": true
+    },
+    {
+      "name": "true and 1",
+      "expected": true,
+      "actual": 1,
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "false and 0",
+      "expected": false,
+      "actual": 0,
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "false and null",
+      "expected": false,
+      "actual": null,
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "true and the string true",
+      "expected": true,
+      "actual": "true",
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "numbers that differ",
+      "expected": 1.25,
+      "actual": 1.26,
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "numbers within the scale",
+      "expected": 1.251,
+      "actual": 1.254,
+      "rules": {
+        "numericScale": 2
+      },
+      "match": true
+    },
+    {
+      "name": "numbers outside the scale",
+      "expected": 1.25,
+      "actual": 1.26,
+      "rules": {
+        "numericScale": 2
+      },
+      "match": false
+    },
+    {
+      "name": "numbers at scale 0",
+      "expected": 10.2,
+      "actual": 10.4,
+      "rules": {
+        "numericScale": 0
+      },
+      "match": true
+    },
+    {
+      "name": "numbers at scale 0 that differ",
+      "expected": 10,
+      "actual": 11,
+      "rules": {
+        "numericScale": 0
+      },
+      "match": false
+    },
+    {
+      "name": "timestamps with different precision",
+      "expected": "2026-12-11T10:00:00.123456Z",
+      "actual": "2026-12-11T10:00:00.123Z",
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "timestamps with different precision, ms",
+      "expected": "2026-12-11T10:00:00.123456Z",
+      "actual": "2026-12-11T10:00:00.123Z",
+      "rules": {
+        "timestampPrecision": "ms"
+      },
+      "match": true
+    },
+    {
+      "name": "timestamps with different precision, us",
+      "expected": "2026-12-11T10:00:00.123456Z",
+      "actual": "2026-12-11T10:00:00.123Z",
+      "rules": {
+        "timestampPrecision": "us"
+      },
+      "match": false
+    },
+    {
+      "name": "a timestamp with a space and no zone, s",
+      "expected": "2026-12-11 10:00:00",
+      "actual": "2026-12-11T10:00:00.999Z",
+      "rules": {
+        "timestampPrecision": "s"
+      },
+      "match": true
+    },
+    {
+      "name": "a timestamp with a +00:00 zone, ms",
+      "expected": "2026-12-11T10:00:00+00:00",
+      "actual": "2026-12-11T10:00:00.000Z",
+      "rules": {
+        "timestampPrecision": "ms"
+      },
+      "match": true
+    },
+    {
+      "name": "a timestamp with another zone, ms",
+      "expected": "2026-12-11T10:00:00+02:00",
+      "actual": "2026-12-11T08:00:00Z",
+      "rules": {
+        "timestampPrecision": "ms"
+      },
+      "match": false
+    },
+    {
+      "name": "a date is not a timestamp",
+      "expected": "2026-12-11",
+      "actual": "2026-12-11T00:00:00Z",
+      "rules": {
+        "timestampPrecision": "s"
+      },
+      "match": false
+    },
+    {
+      "name": "arrays",
+      "expected": [
+        1,
+        "a",
+        null
+      ],
+      "actual": [
+        1,
+        "a",
+        null
+      ],
+      "rules": {},
+      "match": true
+    },
+    {
+      "name": "arrays in another order",
+      "expected": [
+        1,
+        2
+      ],
+      "actual": [
+        2,
+        1
+      ],
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "arrays with another length",
+      "expected": [
+        1
+      ],
+      "actual": [
+        1,
+        1
+      ],
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "an array and null",
+      "expected": [],
+      "actual": null,
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "objects with another key order",
+      "expected": {
+        "a": 1,
+        "b": [
+          1,
+          2
+        ]
+      },
+      "actual": {
+        "b": [
+          1,
+          2
+        ],
+        "a": 1
+      },
+      "rules": {},
+      "match": true
+    },
+    {
+      "name": "objects with another key",
+      "expected": {
+        "a": 1
+      },
+      "actual": {
+        "b": 1
+      },
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "an object with one more key",
+      "expected": {
+        "a": 1
+      },
+      "actual": {
+        "a": 1,
+        "b": null
+      },
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "an object and an array",
+      "expected": {},
+      "actual": [],
+      "rules": {},
+      "match": false
+    },
+    {
+      "name": "rules inside an object",
+      "expected": {
+        "n": " Ana "
+      },
+      "actual": {
+        "n": "ana"
+      },
+      "rules": {
+        "trim": true,
+        "caseInsensitive": true
+      },
+      "match": true
+    },
+    {
+      "name": "rules inside an array",
+      "expected": [
+        "",
+        2.001
+      ],
+      "actual": [
+        null,
+        2.004
+      ],
+      "rules": {
+        "emptyIsNull": true,
+        "numericScale": 2
+      },
+      "match": true
+    },
+    {
+      "name": "every string rule",
+      "expected": "  12.0 ",
+      "actual": 12,
+      "rules": {
+        "trim": true,
+        "numericStrings": true
+      },
+      "match": true
+    }
+  ]
+}

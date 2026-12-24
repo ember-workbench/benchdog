@@ -53,6 +53,27 @@ export class ObserveStoreHarness extends ComponentHarness {
     )
   }
 
+  /** The users of each issue as `<fingerprint 1 char> <users>`, with `-` for `null`. */
+  async issueUsers(range: TimeRange): Promise<string[]> {
+    return (await this.store.issues(this.prefix + 'errors', range)).map(
+      i => `${i.fingerprint[0]} ${i.users ?? '-'}`,
+    )
+  }
+
+  /** The error records of each issue by hour, as `<fingerprint 1 char> <bucket ISO> <count>`. */
+  async issueHours(range: TimeRange): Promise<string[]> {
+    return (await this.store.issueHours(this.prefix + 'errors', range)).map(
+      h => `${h.fingerprint[0]} ${new Date(h.bucket * 1000).toISOString()} ${h.count}`,
+    )
+  }
+
+  /** The browsers of one issue as `<browser> <count>` (FR-6 of the console API data PRD). */
+  async issueBrowsers(fingerprint: string, range: TimeRange): Promise<string[]> {
+    return (await this.store.issueBrowsers(this.prefix + 'errors', { ...range, fingerprint })).map(
+      b => `${b.browser} ${b.count}`,
+    )
+  }
+
   /** Each trace as `<trace id 4 chars> <root> <root service> <spans> <errors> <duration ms>`. */
   async searchTraces(environment: string, query: TraceQuery): Promise<string[]> {
     const traces = await this.store.searchTraces(this.prefix + environment, query)
@@ -241,6 +262,18 @@ export class ObserveStoreHarness extends ComponentHarness {
     return counts.map(c => `${c.bucket} ${c.name} ${c.count}`)
   }
 
+  /** Each exposure count of `experiment` as `<flag> <bucket ISO> <count>`. */
+  async exposureCounts(range: TimeRange): Promise<string[]> {
+    const counts = await this.store.exposureCounts(this.prefix + 'experiment', range)
+    return counts.map(c => `${c.flag} ${new Date(c.bucket * 1000).toISOString()} ${c.count}`)
+  }
+
+  /** The users of each event name as `<name> <users>`, with `-` for a name with no identity. */
+  async eventUsers(environment: string, range: TimeRange): Promise<string[]> {
+    const users = await this.store.eventUsers(this.prefix + environment, range)
+    return users.map(u => `${u.name} ${u.users ?? '-'}`)
+  }
+
   /** Each reject count as `<name> <reason> <count>`. */
   async rejectCounts(environment: string, query: TimeRange): Promise<string[]> {
     const counts = await this.store.rejectCounts(this.prefix + environment, query)
@@ -313,6 +346,12 @@ export class ObserveStoreHarness extends ComponentHarness {
         .sort()
         .join(',')
     return `services ${counts(f.services)} ok${f.status.ok} error${f.status.error} releases ${counts(f.releases)} d${f.durationsMs.join(',')} p${f.p50Ms}/${f.p95Ms}/${f.p99Ms}`
+  }
+
+  /** The hours of the facets (WI-3 of the console API data PRD) as `<bucket ISO> <traces> <errors>`. */
+  async traceHours(query: TraceQuery, environment = 'code'): Promise<string[]> {
+    const f = await this.store.traceFacets(this.prefix + environment, this.service(query))
+    return f.hours.map(h => `${new Date(h.bucket * 1000).toISOString()} ${h.traces} ${h.errors}`)
   }
 
   /** The query with the run prefix on its service. */
@@ -584,6 +623,19 @@ export function observeStoreContract(
         .should.equal('services  ok0 error0 releases  d p0/0/0')
     })
 
+    it('counts the traces of a search by hour, with the traces that have an error span', async () => {
+      const limit = 1
+      await store.traceHours({ ...range, limit }, 'traces').should.eql([`${at(10)} 2 1`])
+      await store
+        .traceHours({ ...range, service: 'db', release: '2.0', limit }, 'traces')
+        .should.eql([`${at(10)} 1 1`])
+      await store.traceHours({ ...range, release: '3.0', limit }, 'traces').should.eql([])
+      // A range of more than 7 days gives no hours (NFR-2).
+      await store
+        .traceHours({ from: at(10 - 7 * 24 - 1), to: at(12), limit }, 'traces')
+        .should.eql([])
+    })
+
     it('gives the units of an experiment: the first variation, the metric after and before', async () => {
       await store
         .units('sum', range)
@@ -611,6 +663,24 @@ export function observeStoreContract(
         ])
     })
 
+    it('counts the exposures of each flag by hour', async () => {
+      await store.exposureCounts(range).should.eql([`checkout ${at(10)} 5`, `search ${at(11)} 1`])
+      await store
+        .exposureCounts({ from: at(10, 5), to: at(12) })
+        .should.eql([`checkout ${at(10)} 1`, `search ${at(11)} 1`])
+      await store.exposureCounts({ from: at(12), to: at(13) }).should.eql([])
+    })
+
+    it('counts the users of each event name, and null for a name with no identity', async () => {
+      await store
+        .eventUsers('experiment', range)
+        .should.eql(['feature_flag.evaluation 5', 'page.viewed -', 'purchase 3'])
+      await store
+        .eventUsers('experiment', { from: at(10, 6), to: at(12) })
+        .should.eql(['feature_flag.evaluation 2', 'purchase 2'])
+      await store.eventUsers('staging', range).should.eql([])
+    })
+
     it('counts only the units with a first exposure in the range', async () => {
       await store
         .units('count', { from: at(10, 1), to: at(12) })
@@ -631,6 +701,27 @@ export function observeStoreContract(
           'b RangeError Bad page 1 10:01:30-10:01:30 ',
           'a TypeError No user 1 1 10:01:00-10:01:00 1.0@10:01:00-10:01:00',
         ])
+    })
+
+    it('counts the users of each issue, and null for an issue with no identity', async () => {
+      await store.issueUsers(range).should.eql(['a 2', 'b -'])
+      await store.issueUsers({ from: at(10, 2), to: at(11) }).should.eql(['a 1'])
+    })
+
+    it('counts the error records of each issue by hour', async () => {
+      await store.issueHours(range).should.eql([`a ${at(10)} 3`, `b ${at(10)} 2`])
+      await store
+        .issueHours({ from: at(10, 1), to: at(10, 2) })
+        .should.eql([`a ${at(10)} 1`, `b ${at(10)} 1`])
+      await store.issueHours({ from: at(11), to: at(12) }).should.eql([])
+    })
+
+    it('counts the error records of an issue by browser, with no record that has no browser', async () => {
+      await store.issueBrowsers('a'.repeat(64), range).should.eql(['Safari 18 2', 'Chrome 131 1'])
+      await store
+        .issueBrowsers('a'.repeat(64), { from: at(10, 2), to: at(11) })
+        .should.eql(['Chrome 131 1'])
+      await store.issueBrowsers('b'.repeat(64), range).should.eql([])
     })
 
     it('gives the error records of an issue, newest first', async () => {

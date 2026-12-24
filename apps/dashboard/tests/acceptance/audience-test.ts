@@ -49,6 +49,7 @@ module('Acceptance | audience', function (hooks) {
   test('says that a saved audience is a segment, with a link', async function (assert) {
     await visit('/audience')
     assert.dom('[data-test-groups-empty]').exists()
+    await visit('/audience?view=lists')
     assert.dom('[data-test-lists-empty]').exists()
     assert.dom('[data-test-lists-note]').includesText('An actor list is a segment')
     await click('[data-test-segments-link]')
@@ -57,7 +58,7 @@ module('Acceptance | audience', function (hooks) {
 
   test('lists the actor types, and says if the lookup works', async function (assert) {
     backend().audience.actorTypes = [{ type: 'user', label: 'A person' }, { type: 'device' }]
-    await visit('/audience')
+    await visit('/audience?view=types')
     assert.deepEqual(
       findAll('[data-test-actor-type]').map(row => row.textContent!.replace(/\s+/g, ' ').trim()),
       ['user A person Ids only', 'device Ids only'],
@@ -66,7 +67,7 @@ module('Acceptance | audience', function (hooks) {
 
     backend().audience.lookupActors = () => []
     await visit('/')
-    await visit('/audience')
+    await visit('/audience?view=types')
     assert.dom('[data-test-actor-type="user"]').includesText('Lookup works')
   })
 
@@ -87,7 +88,7 @@ module('Acceptance | audience', function (hooks) {
       key: 'a',
       gates: { expression: { Segment: 'partners' } },
     })
-    await visit('/audience')
+    await visit('/audience?view=lists')
 
     assert.deepEqual(lists(), [
       ['partners', '2 actors', '1 flag: a'],
@@ -100,7 +101,7 @@ module('Acceptance | audience', function (hooks) {
   })
 
   test('starts a new actor list on the Segments page', async function (assert) {
-    await visit('/audience')
+    await visit('/audience?view=lists')
     await click('[data-test-new-list]')
     assert.strictEqual(currentURL(), '/segments?new=list')
     assert
@@ -111,7 +112,7 @@ module('Acceptance | audience', function (hooks) {
   test('a viewer sees the actor lists, with no button for a new one', async function (assert) {
     backend().user = { id: 'val' }
     await backend().seedSegment('development', 'partners', PARTNERS)
-    await visit('/audience')
+    await visit('/audience?view=lists')
     assert.deepEqual(lists(), [['partners', '2 actors', 'Not used']])
     assert.dom('[data-test-new-list]').doesNotExist()
   })

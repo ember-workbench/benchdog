@@ -28,13 +28,15 @@ The header shows the name of the request, its status and error count, the total 
 service counts, the release, the trace id and "Watch the replay". The legend shows the exec time
 of each service. Each service has the same colour on each page.
 
-The trace page has three views. The browser keeps the view of your last visit.
+The trace page has three views. The View switch in the top bar selects one. The browser keeps the
+view of your last visit, and the `view` param of the URL (`waterfall`, `flame` or `list`) opens a
+view.
 
-- **Flame graph** (the default): one row for each depth, and each span at its time. A double click
-  on a span zooms to it; a drag on the axis, Ctrl and the wheel, `+` and `-` zoom too. Escape
-  resets. The zoom is in the URL (`from` and `to`).
-- **Waterfall**: each child under its parent, with a time axis. Collapse a span, or use "Collapse
-  all" and "Expand all". Above 200 spans, only the rows in view are in the page.
+- **Waterfall** (the default): each child under its parent, with a time axis. Collapse a span, or
+  use "Collapse all" and "Expand all". Above 200 spans, only the rows in view are in the page.
+- **Flame graph**: one row for each depth, and each span at its time. A double click on a span
+  zooms to it; a drag on the axis, Ctrl and the wheel, `+` and `-` zoom too. Escape resets. The
+  zoom is in the URL (`from` and `to`).
 - **Span list**: one row for each service and span name, with the count, the mean and the exec
   time.
 

@@ -1,5 +1,12 @@
 import { evaluate } from '@benchdog-ts/core'
-import type { Benchdog, FlagDeclarations, FlagType, GroupRegistry, Json } from '@benchdog-ts/core'
+import type {
+  Benchdog,
+  EvaluationResult,
+  FlagDeclarations,
+  FlagType,
+  GroupRegistry,
+  Json,
+} from '@benchdog-ts/core'
 import type { BrowserClient } from '@benchdog-ts/client'
 import { ErrorCode } from '@openfeature/core'
 import type { EvaluationContext, JsonValue, ResolutionDetails } from '@openfeature/core'
@@ -16,6 +23,35 @@ function actorOf(context: EvaluationContext) {
   return targetingKey
     ? { actor: { id: targetingKey, attributes: attributes as Record<string, Json> } }
     : {}
+}
+
+interface ServerRequest<T> {
+  key: string
+  defaultValue: T
+  context: EvaluationContext
+  type: FlagType
+}
+
+/** The details of an evaluation that ended with an error. */
+function errorDetails<T>(defaultValue: T, result: EvaluationResult<T>): ResolutionDetails<T> {
+  return {
+    value: defaultValue,
+    reason: 'ERROR',
+    errorCode: ERRORS[result.errorCode ?? ''] ?? ErrorCode.GENERAL,
+  }
+}
+
+/** The details of an evaluation that did not end with an error. */
+function detailsOf<T>(result: EvaluationResult<T>): ResolutionDetails<T> {
+  return {
+    value: result.value,
+    reason: result.reason,
+    ...(result.variation ? { variant: result.variation } : {}),
+    flagMetadata: {
+      gate: result.gate ?? '',
+      ...(result.ruleId ? { ruleId: result.ruleId } : {}),
+    },
+  }
 }
 
 /**
@@ -41,44 +77,25 @@ export class BenchdogServerProvider {
     return this.#benchdog.ready()
   }
 
-  #resolve<T>(
-    key: string,
-    defaultValue: T,
-    context: EvaluationContext,
-    type: FlagType,
-  ): ResolutionDetails<T> {
+  #resolve<T>(request: ServerRequest<T>): ResolutionDetails<T> {
+    const { key, defaultValue, context, type } = request
     const result = evaluate(this.#benchdog.snapshot, key, actorOf(context), defaultValue, {
       expectedType: type,
       groups: this.#groups,
     })
-    if (result.reason === 'ERROR') {
-      return {
-        value: defaultValue,
-        reason: 'ERROR',
-        errorCode: ERRORS[result.errorCode ?? ''] ?? ErrorCode.GENERAL,
-      }
-    }
-    return {
-      value: result.value,
-      reason: result.reason,
-      ...(result.variation ? { variant: result.variation } : {}),
-      flagMetadata: {
-        gate: result.gate ?? '',
-        ...(result.ruleId ? { ruleId: result.ruleId } : {}),
-      },
-    }
+    return result.reason === 'ERROR' ? errorDetails(defaultValue, result) : detailsOf(result)
   }
 
   resolveBooleanEvaluation(key: string, defaultValue: boolean, context: EvaluationContext) {
-    return Promise.resolve(this.#resolve(key, defaultValue, context, 'boolean'))
+    return Promise.resolve(this.#resolve({ key, defaultValue, context, type: 'boolean' }))
   }
 
   resolveStringEvaluation(key: string, defaultValue: string, context: EvaluationContext) {
-    return Promise.resolve(this.#resolve(key, defaultValue, context, 'string'))
+    return Promise.resolve(this.#resolve({ key, defaultValue, context, type: 'string' }))
   }
 
   resolveNumberEvaluation(key: string, defaultValue: number, context: EvaluationContext) {
-    return Promise.resolve(this.#resolve(key, defaultValue, context, 'number'))
+    return Promise.resolve(this.#resolve({ key, defaultValue, context, type: 'number' }))
   }
 
   resolveObjectEvaluation<T extends JsonValue>(
@@ -86,16 +103,23 @@ export class BenchdogServerProvider {
     defaultValue: T,
     context: EvaluationContext,
   ) {
-    return Promise.resolve(this.#resolve(key, defaultValue, context, 'object'))
+    return Promise.resolve(this.#resolve({ key, defaultValue, context, type: 'object' }))
   }
 }
 
+const PRIMITIVE_TYPES: readonly FlagType[] = ['boolean', 'string', 'number']
+
 const typeOf = (value: unknown): FlagType | undefined => {
-  if (typeof value === 'boolean') return 'boolean'
-  if (typeof value === 'string') return 'string'
-  if (typeof value === 'number') return 'number'
-  if (value !== null && typeof value === 'object') return 'object'
-  return undefined
+  if (value === null) return undefined
+  const found = PRIMITIVE_TYPES.find(type => type === typeof value)
+  if (found) return found
+  return typeof value === 'object' ? 'object' : undefined
+}
+
+interface WebRequest<T> {
+  key: string
+  defaultValue: T
+  type: FlagType
 }
 
 /**
@@ -115,11 +139,11 @@ export class BenchdogWebProvider {
     return this.#client.ready()
   }
 
-  #resolve<T>(key: string, defaultValue: T, type: FlagType): ResolutionDetails<T> {
+  #resolve<T>(request: WebRequest<T>): ResolutionDetails<T> {
+    const { key, defaultValue, type } = request
     const entry = this.#client.payload?.flags[key]
     if (!entry) return { value: defaultValue, reason: 'ERROR', errorCode: ErrorCode.FLAG_NOT_FOUND }
-    const overrides = this.#client.overrides()
-    const value: unknown = key in overrides ? overrides[key] : entry.value
+    const value = this.#valueOf(key, entry.value)
     if (typeOf(value) !== type)
       return { value: defaultValue, reason: 'ERROR', errorCode: ErrorCode.TYPE_MISMATCH }
     return {
@@ -129,19 +153,25 @@ export class BenchdogWebProvider {
     }
   }
 
+  /** The override of a flag if there is one, else the value of the payload. */
+  #valueOf(key: string, served: unknown): unknown {
+    const overrides = this.#client.overrides()
+    return key in overrides ? overrides[key] : served
+  }
+
   resolveBooleanEvaluation(key: string, defaultValue: boolean) {
-    return this.#resolve(key, defaultValue, 'boolean')
+    return this.#resolve({ key, defaultValue, type: 'boolean' })
   }
 
   resolveStringEvaluation(key: string, defaultValue: string) {
-    return this.#resolve(key, defaultValue, 'string')
+    return this.#resolve({ key, defaultValue, type: 'string' })
   }
 
   resolveNumberEvaluation(key: string, defaultValue: number) {
-    return this.#resolve(key, defaultValue, 'number')
+    return this.#resolve({ key, defaultValue, type: 'number' })
   }
 
   resolveObjectEvaluation<T extends JsonValue>(key: string, defaultValue: T) {
-    return this.#resolve(key, defaultValue, 'object')
+    return this.#resolve({ key, defaultValue, type: 'object' })
   }
 }

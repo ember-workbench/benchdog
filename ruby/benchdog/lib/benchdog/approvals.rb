@@ -3,7 +3,7 @@
 module Benchdog
   # Approval requests in memory: a change in a protected environment that waits for a second
   # person. An approval is a JSON hash with "id", "environment", "state", "requestedBy",
-  # "requestedAt", "reason", "decidedBy" and "change".
+  # "requestedAt", "reason", "decidedBy", "decidedAt" (the time of the decision) and "change".
   class MemoryApprovalStore
     def initialize
       @items = {}

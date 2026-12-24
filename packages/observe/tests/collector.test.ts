@@ -37,6 +37,14 @@ class CollectorConfigHarness extends ComponentHarness {
     return collectorConfig(options).processors[name] ?? null
   }
 
+  /** True when the statements of the event checks hold the text. */
+  async statementsHave(options: CollectorOptions, text: string): Promise<boolean> {
+    const processor = collectorConfig(options).processors['transform/benchdog_events'] as {
+      log_statements: { statements: string[] }[]
+    }
+    return processor.log_statements.some(group => group.statements.join('\n').includes(text))
+  }
+
   async connector(options: CollectorOptions, name: string): Promise<unknown> {
     return collectorConfig(options).connectors[name] ?? null
   }
@@ -336,6 +344,15 @@ describe('the events file', () => {
         },
       ],
     })
+  })
+
+  it('reads a required list that is a text as a set of its characters, as before', async () => {
+    const odd = {
+      events: { e: { properties: { pl: {} }, required: 'plan' } },
+    } as unknown as CollectorOptions['events']
+    const options = { clickhouse, events: odd }
+    await compiler.statementsHave(options, 'REQUIRED /p"').should.equal(true)
+    await compiler.statementsHave(options, 'REQUIRED /pl').should.equal(false)
   })
 
   it('rejects each event with an empty events file', async () => {

@@ -194,6 +194,24 @@ describe('GET /flags/:key/check', () => {
     expect(await check('off', 'user:1')).toEqual({ enabled: false, reason: 'The flag is off' })
   })
 
+  it('names the rule that matches', async () => {
+    const ruled: Flag = {
+      key: 'ruled',
+      rules: [
+        {
+          id: 'fives',
+          expression: { Equal: [{ Property: ['flipper_id'] }, 'user:5'] },
+          serve: { variation: 'on' },
+        },
+      ],
+    }
+    const get = await setup(options, [ruled])
+    const check = async (actor: string) =>
+      (await get(`/flags/ruled/check?environment=production&actor=${actor}`)).json
+    expect(await check('user:5')).toEqual({ enabled: true, reason: 'The rule "fives" matches' })
+    expect(await check('user:6')).toEqual({ enabled: false, reason: 'No gate matches' })
+  })
+
   it('refuses bad input', async () => {
     const get = await setup(options, flags)
     expect((await get('/flags/search/check?environment=production')).status).toBe(422)

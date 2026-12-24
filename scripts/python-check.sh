@@ -4,7 +4,7 @@
 # `pnpm install` and `pnpm build` first.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
-for package in benchdog benchdog-authz benchdog-django benchdog-fastapi benchdog-flask benchdog-celery benchdog-otel; do
+for package in benchdog benchdog-authz benchdog-migrate benchdog-django benchdog-fastapi benchdog-flask benchdog-celery benchdog-otel; do
   cd "$root/python/$package"
   uv run ruff check
   uv run ruff format --check

@@ -694,6 +694,31 @@ export async function seedObserve(now = Date.now()) {
     if (rand.next() < 0.04)
       addEvent('payment_failed', at + MIN, { reason: 'card_declined' }, { actor, session })
   }
+  // ---- Exposures of the last 24 hours (WI-1 of the console API data PRD) ----
+  // Records, not totals: each one is one exposure in a new session. A unit of the experiment
+  // keeps its variant, so the results of the experiment do not change. A generator of its own
+  // keeps the records after this block the same.
+  const recent = generator(20261209)
+  for (let i = 0; i < 120; i++) {
+    const unit = recent.int(0, units - 1)
+    addEvent(
+      'feature_flag.evaluation',
+      now - 5 * MIN - recent.next() * 23 * HOUR,
+      {
+        'feature_flag.key': 'new-checkout',
+        'feature_flag.result.variant': unit % 2 === 0 ? 'off' : 'on',
+      },
+      { actor: `user:${1000 + unit}`, session: `s-${recent.hex(6)}` },
+    )
+  }
+  for (let i = 0; i < 40; i++) {
+    addEvent(
+      'feature_flag.evaluation',
+      now - 5 * MIN - recent.next() * 23 * HOUR,
+      { 'feature_flag.key': 'search-v2', 'feature_flag.result.variant': 'on' },
+      { anonymousId: `anon-${recent.hex(4)}`, session: `s-${recent.hex(6)}` },
+    )
+  }
   // Anonymous page views, and events that the events file rejects.
   for (let i = 0; i < 180; i++) {
     const at = now - 30 * MIN - rand.next() * 6 * DAY

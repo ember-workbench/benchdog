@@ -38,6 +38,11 @@ def _user(u: Any, now: float) -> DirectoryUser:
     return user
 
 
+def _has_email(user: dict[str, Any], query: str | None) -> bool:
+    """True when there is no query, or the email of the user has the query in it."""
+    return not query or query in (user.get("email") or "")
+
+
 class SupabaseDirectory:
     """The Supabase Auth admin API as a directory. Make it with ``supabase_directory``."""
 
@@ -116,7 +121,7 @@ class SupabaseDirectory:
         got = self._api.call("GET", f"/admin/users?page={page}&per_page={size}") or {}
         users = got.get("users") or []
         now = self._clock()
-        found = [u for u in users if not query or query in (u.get("email") or "")]
+        found = [u for u in users if _has_email(u, query)]
         result: DirectoryPage = {"users": [_user(u, now) for u in found]}
         if len(users) == size:
             result["next"] = str(page + 1)

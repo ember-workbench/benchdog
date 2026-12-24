@@ -1,5 +1,60 @@
 # @benchdog-ts/cli
 
+## 0.9.0
+
+### Minor Changes
+
+- 6521364: Add the Migrate compiler (`@benchdog-ts/migrate/compiler`) and the commands
+  `benchdog migrate init`, `benchdog migrate compile` and `benchdog migrate check`. The compiler
+  checks a plan, parses its expressions with a closed grammar, and writes the Rails migrations,
+  the manifest and the cleanup checklist of a same-table plan on PostgreSQL.
+- ea213c3: The Migrate compiler writes Django migrations: the expand and the contract migration of a
+  same-table plan, with the ledger guard. `benchdog migrate compile` reads the migrations of the
+  Django app and takes the next number. Add `benchdog migrate lint`: a data change in the
+  migration chain is an error, a schema change with a data change in one migration is an error,
+  and a removal or a rename that is not a post-deploy migration is an error. It checks that
+  strong_migrations (Rails) or django-migration-linter (Django) is in the app.
+- a15c129: The Migrate compiler writes migrations for the migrators `sql`, `prisma`, `drizzle`, `kysely`
+  and `alembic`. The contract migration starts with a SQL form of the ledger guard. `benchdog
+migrate init` writes the ledger tables as SQL for PostgreSQL, MySQL or SQLite. New options:
+  `--store`, `--migrations-dir` and `--head`.
+
+### Patch Changes
+
+- Updated dependencies [6521364]
+- Updated dependencies [ed17310]
+- Updated dependencies [baa7e4a]
+- Updated dependencies [ea213c3]
+- Updated dependencies [8237a36]
+- Updated dependencies [2170644]
+- Updated dependencies [5f30af2]
+- Updated dependencies [a15c129]
+  - @benchdog-ts/migrate@0.9.0
+  - @benchdog-ts/core@0.9.0
+  - @benchdog-ts/observe@0.9.0
+
+## 0.8.0
+
+### Minor Changes
+
+- 01af7c6: Add `benchdog deploy railway`: it prints a Railyard spec for ClickHouse and the OTel Collector on
+  Railway. Add `benchdog migrate --url`: it applies the Observe schema and the retention over the
+  ClickHouse HTTP interface, or prints them with `--sql` for `clickhouse-client` in a private network.
+  ClickHouse is private by default (`--public-clickhouse` adds a public domain), and `--repo` sets
+  the repository of the Collector. The guide has a new page, "Deploy on Railway".
+
+### Patch Changes
+
+- Updated dependencies [8e73103]
+- Updated dependencies [1922838]
+- Updated dependencies [4b1d738]
+- Updated dependencies [7e11daf]
+- Updated dependencies [cebeb9a]
+- Updated dependencies [9ceea7c]
+- Updated dependencies [fc87774]
+  - @benchdog-ts/core@0.8.0
+  - @benchdog-ts/observe@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

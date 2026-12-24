@@ -1,0 +1,55 @@
+{
+  "name": "@benchdog-ts/migrate",
+  "version": "0.9.0",
+  "description": "Stateful schema and data migrations: a plan, a ledger and a phase machine beside the migrator that the app already has.",
+  "keywords": [
+    "migrations",
+    "schema",
+    "backfill",
+    "dual-write",
+    "expand-contract",
+    "zero-downtime"
+  ],
+  "license": "MIT",
+  "author": "Joe Gaudet joe@joegaudet.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/benchdog.git",
+    "directory": "packages/migrate"
+  },
+  "homepage": "https://ember-workbench.dev/benchdog/",
+  "bugs": "https://github.com/ember-workbench/benchdog/issues",
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./compiler": {
+      "types": "./dist/compiler/index.d.ts",
+      "default": "./dist/compiler/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "yaml": "^2.9.1"
+  }
+}

@@ -117,6 +117,7 @@ def apply_change(flag_set: dict[str, Any], change: dict[str, Any]) -> dict[str, 
     return {**flag_set, "flags": flags, "segments": segments}
 
 
+# skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 def next_audit_entry(
     environment: str,
     last: dict[str, Any] | None,

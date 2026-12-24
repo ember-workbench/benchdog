@@ -125,6 +125,7 @@ module Benchdog
     SOURCES: Array[String]
     ROUTES: Array[[String, Regexp, Symbol]]
     CHECK_REASONS: Hash[String, String]
+    APPROVAL_STATES: Hash[String, Array[String]]
 
     @options: Hash[Symbol, untyped]
     @store: _Store

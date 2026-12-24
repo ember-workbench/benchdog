@@ -33,6 +33,7 @@ const text = (r: ReplayRow) => r.text
 const trace = (r: ReplayRow) => r.traceId ?? ''
 
 const rowId = (r: ReplayRow) => r.id
+const isError = (r: ReplayRow) => r.kind === 'error'
 
 /** The Activity tab (FR-6): one list of all events, with a text search and kind filters. */
 export default class ReplayActivity extends Component<{ Args: PanelArgs }> {
@@ -83,7 +84,11 @@ export default class ReplayActivity extends Component<{ Args: PanelArgs }> {
         <g.Column @id="time" @label="Time" @value={{time}} @format={{clock}} @minSize={{96}} @cellKind="cheap">
           <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
         </g.Column>
-        <g.Column @id="event" @label="Event" @value={{text}} @flex={{4}} @minSize={{200}} />
+        <g.Column @id="event" @label="Event" @value={{text}} @flex={{4}} @minSize={{200}}>
+          <:cell as |c|>
+            {{#if (isError c.data)}}<span class="bd-activity-error" data-test-activity-error>{{c.text}}</span>{{else}}{{c.text}}{{/if}}
+          </:cell>
+        </g.Column>
         <g.Column @id="trace" @label="Trace" @value={{trace}} @minSize={{124}}>
           <:cell as |c|><TraceLinkCell @row={{c.data}} /></:cell>
         </g.Column>

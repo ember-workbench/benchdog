@@ -1,0 +1,808 @@
+{
+  "description": "nextBatch(job, config, signals) gives expect.",
+  "specVersion": 1,
+  "cases": [
+    {
+      "name": "no signals",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {},
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "no fixed throttle",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {},
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 0
+      }
+    },
+    {
+      "name": "a slow batch",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "lastBatchMs": 1001
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 500,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a batch at the target",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "lastBatchMs": 1000
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a fast batch",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "lastBatchMs": 499
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1500,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a batch at half the target",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "lastBatchMs": 500
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a slow batch at the minimum",
+      "job": {
+        "batchSize": 150
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "lastBatchMs": 3000
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 100,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a fast batch at the maximum",
+      "job": {
+        "batchSize": 9000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "lastBatchMs": 10
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 10000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a fast batch with an odd size",
+      "job": {
+        "batchSize": 333
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "lastBatchMs": 10
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 499,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a slow batch with an odd size",
+      "job": {
+        "batchSize": 333
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "lastBatchMs": 5000
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 166,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a harmful guard",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "observeGuard": "harm",
+        "replicationLagMs": 99999
+      },
+      "expect": {
+        "action": "pause",
+        "reason": "observe_guard"
+      }
+    },
+    {
+      "name": "a harmful guard that the plan does not use",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "observeGuard": "harm"
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a guard that is ok",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "observeGuard": "ok"
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "replication lag over the limit",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "replicationLagMs": 5001
+      },
+      "expect": {
+        "action": "wait",
+        "reason": "replication_lag",
+        "sleepMs": 5000
+      }
+    },
+    {
+      "name": "replication lag at the limit",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "replicationLagMs": 5000
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "replication lag that the plan does not use",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "replicationLagMs": 60000
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a null signal",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "replicationLagMs": null,
+        "load": null
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "lock waits",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "lockWaits": 1
+      },
+      "expect": {
+        "action": "wait",
+        "reason": "lock_waits",
+        "sleepMs": 5000
+      }
+    },
+    {
+      "name": "load over the limit",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "load": 0.81
+      },
+      "expect": {
+        "action": "wait",
+        "reason": "load",
+        "sleepMs": 5000
+      }
+    },
+    {
+      "name": "load at the limit",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "load": 0.8
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "a low API allocation",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "apiRemaining": 0.19
+      },
+      "expect": {
+        "action": "wait",
+        "reason": "api_allocation",
+        "sleepMs": 5000
+      }
+    },
+    {
+      "name": "an API allocation at the limit",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "apiRemaining": 0.2
+      },
+      "expect": {
+        "action": "run",
+        "batchSize": 1000,
+        "sleepMs": 100
+      }
+    },
+    {
+      "name": "lag comes before load",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "load": 0.99,
+        "replicationLagMs": 9000,
+        "lockWaits": 4
+      },
+      "expect": {
+        "action": "wait",
+        "reason": "replication_lag",
+        "sleepMs": 5000
+      }
+    },
+    {
+      "name": "a wait ignores the batch time",
+      "job": {
+        "batchSize": 1000
+      },
+      "config": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "load",
+          "observe_guard",
+          "api_allocation",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      },
+      "signals": {
+        "load": 0.99,
+        "lastBatchMs": 10
+      },
+      "expect": {
+        "action": "wait",
+        "reason": "load",
+        "sleepMs": 5000
+      }
+    }
+  ]
+}

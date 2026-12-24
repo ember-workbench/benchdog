@@ -1,0 +1,95 @@
+module Benchdog
+  module Migrate
+    type json = untyped
+    type json_hash = Hash[String, json]
+
+    VERSION: String
+
+    class Error < StandardError
+    end
+
+    class Refused < Error
+      attr_reader code: String?
+      attr_reader missing: Array[String]
+
+      def initialize: (Hash[String, untyped] result) -> void
+    end
+    SPEC_VERSION: String
+
+    PHASES: Array[String]
+    STATUSES: Array[String]
+    ALL_PHASES: Array[String]
+    TERMINAL: Array[String]
+    ACTIONS: Array[String]
+    GATES: Hash[String, Array[String]]
+    AUTOMATION_OK: Array[String]
+    APPROVAL: Array[String]
+    RETREATS: Hash[String, Array[String]]
+    ROLLBACK_FROM: Array[String]
+    TRUE_FACTS: Hash[String, String]
+    EXACT_FACTS: Hash[String, [String, Integer]]
+
+    def self?.number?: (json value) -> bool
+    def self?.all_done?: (json counts, String total_key, String done_key) -> bool
+    def self?.shadow_open?: (json_hash facts, json_hash policy) -> bool
+    def self?.policy_gate_open?: (String gate, json_hash facts, json_hash policy) -> bool
+    def self?.gate_open?: (String gate, json_hash facts, json_hash policy) -> bool
+    def self?.next_phase: (json phase) -> String?
+    def self?.refuse: (String code) -> json_hash
+    def self?.accept: (String phase, String status) -> json_hash
+    def self?.transition: (json_hash state, json_hash request, json_hash policy) -> json_hash
+    def self?.person?: (json_hash request) -> bool
+    def self?.advance: (json_hash state, json_hash request, json_hash policy) -> json_hash
+    def self?.approval_error: (String to, json_hash request) -> json_hash?
+    def self?.retreat: (json_hash state, json_hash request) -> json_hash
+    def self?.rollback: (json_hash state, json_hash request) -> json_hash
+    def self?.change_status: (json_hash state, json_hash request) -> json_hash
+
+    OLD_ONLY: Array[String]
+    DUAL_WRITE: Array[String]
+    NEW_AUTHORITY: Array[String]
+
+    def self?.behaviour: (json phase, json status, json variant) -> json_hash
+    def self?.modes: (json phase, String? choice) -> Array[String]
+
+    SQL_THROTTLE: Array[String]
+    CAPABILITIES: Hash[String, json_hash]
+
+    def self?.capability: (Array[Symbol] flags, Integer soft_delete_window_days, Array[String] throttle) -> json_hash
+
+    def self?.hook?: (json_hash transform) -> bool
+    def self?.same_set?: (Array[json] left, Array[json] right) -> bool
+    def self?.columns_match?: (json_hash transform, Array[json] names) -> bool
+    def self?.default: (json value, json default) -> json
+    def self?.source_store: (json_hash plan) -> String
+    def self?.target_store: (json_hash plan) -> String
+    def self?.validate_plan: (json_hash plan) -> Array[String]
+    def self?.shape_codes: (json_hash plan) -> Array[String]
+    def self?.column_codes: (json_hash plan) -> Array[String]
+    def self?.trigger_codes: (json_hash plan) -> Array[String]
+    def self?.ramp_codes: (json_hash plan) -> Array[String]
+    def self?.backfill_codes: (json_hash plan) -> Array[String]
+    def self?.backfill_config: (json_hash plan) -> json_hash
+    def self?.backfill_limits: (json_hash limits) -> json_hash
+    def self?.verify_policy: (json_hash plan) -> json_hash
+
+    WAIT_CHECKS: Array[[String, String, String, Symbol]]
+
+    def self?.next_batch: (json_hash job, json_hash config, json_hash signals) -> json_hash
+    def self?.wait_reason: (json_hash config, json_hash signals) -> String?
+    def self?.batch_size: (json size, json_hash config, json last) -> json
+
+    TIMESTAMP: Regexp
+    NUMERIC: Regexp
+    ENDS: Regexp
+    DIGITS: Hash[String, Integer]
+
+    def self?.normal_string: (String value, json_hash rules) -> json
+    def self?.normal_timestamp: (String text, String precision) -> String?
+    def self?.compare_values: (json expected, json actual, ?json_hash rules) -> bool
+    def self?.same_value?: (json left, json right, json_hash rules) -> bool
+    def self?.same_number?: (json left, json right, Integer? scale) -> bool
+    def self?.same_array?: (json left, json right, json_hash rules) -> bool
+    def self?.same_object?: (json_hash left, json_hash right, json_hash rules) -> bool
+  end
+end
