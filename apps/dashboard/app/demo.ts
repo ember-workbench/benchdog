@@ -5,7 +5,7 @@ import { authzAdmin } from '@benchdog-ts/admin-api/authz'
 import { MemoryGrantStore } from '@benchdog-ts/authz'
 import type { Policy } from '@benchdog-ts/authz'
 import { MemoryApprovalStore, MemoryStore } from '@benchdog-ts/core'
-import type { Expression, Flag, GroupRegistry } from '@benchdog-ts/core'
+import type { Approval, Expression, Flag, GroupRegistry } from '@benchdog-ts/core'
 import type { ActorMatch, AudienceOptions, References } from '@benchdog-ts/admin-api'
 
 import { demoMigrations, migrateApi } from './demo-migrate.ts'
@@ -250,81 +250,108 @@ const REFERENCES: References = {
   },
 }
 
-/** A fetch function that sends each request to an admin API in this page. */
-export async function demoFetch(
-  base: string,
-): Promise<(url: string, init: RequestInit) => Promise<Response>> {
+const MIN = 60_000
+const HOUR = 60 * MIN
+
+/** The store of the flags and the segments, with the log of a week. */
+async function seedFlags(now: number): Promise<MemoryStore> {
   // The seed writes take past times, so that the audit log and the Observe data line up: the
   // flags were made a week ago, and `new-checkout` started its ramp 18 minutes ago. The card
   // error of the checkout story comes about 11 minutes later, so it shows a suspect change (FR-7).
-  const now = Date.now()
-  let seededAt: number | undefined = now - 7 * 24 * 60 * 60_000
+  let seededAt: number | undefined = now - 7 * 24 * HOUR
   const store = new MemoryStore({ clock: () => seededAt ?? Date.now() })
+  const audit = { actor: { id: 'demo', name: 'Demo' }, source: 'code' } as const
   for (const [name, expression] of SEGMENTS) {
     await store.write(
       'staging',
       { kind: 'putSegment', name, expression },
-      { actor: { id: 'demo', name: 'Demo' }, source: 'code', reason: 'Seed the segments' },
+      { ...audit, reason: 'Seed the segments' },
     )
   }
   // The ramp of `new-checkout` is the last write, so the order of the log is the order of the times.
   const ramp = SEED.filter(([, flag]) => flag.key === 'new-checkout')
   for (const [env, flag, reason] of [...SEED.filter(s => !ramp.includes(s)), ...ramp]) {
-    if (flag.key === 'new-checkout') seededAt = now - 18 * 60_000
-    await store.write(
-      env,
-      { kind: 'putFlag', flag },
-      { actor: { id: 'demo', name: 'Demo' }, source: 'code', reason },
-    )
+    if (flag.key === 'new-checkout') seededAt = now - 18 * MIN
+    await store.write(env, { kind: 'putFlag', flag }, { ...audit, reason })
   }
   // The changes of the user take the time of the click.
   seededAt = undefined
-  // Production is protected, as on the boards. One change waits there for a second person, so
-  // the Approvals page, the pending pill and Approve show the flow. Ana asks; you can decide.
+  return store
+}
+
+/** A change request of the demo, `ago` ms old. */
+const requestOf = (
+  flag: Flag,
+  { requestedBy, reason, ago }: { requestedBy: string; reason: string; ago: number },
+): Approval => ({
+  id: `demo-${flag.key}-production`,
+  environment: 'production',
+  state: 'pending',
+  requestedBy,
+  requestedAt: new Date(Date.now() - ago).toISOString(),
+  reason,
+  decidedBy: null,
+  change: { kind: 'putFlag', flag },
+})
+
+/**
+ * Production is protected, as on the boards. One change waits there for a second person, so the
+ * Approvals page, the pending pill and Approve show the flow. Ana asks; you can decide.
+ */
+async function seedApprovals(): Promise<MemoryApprovalStore> {
   const approvals = new MemoryApprovalStore()
-  await approvals.create({
-    id: 'demo-new-checkout-production',
-    environment: 'production',
-    state: 'pending',
-    requestedBy: 'ana',
-    requestedAt: new Date(Date.now() - 6 * 60_000).toISOString(),
-    reason: 'Staging is clean. Start the ramp in production.',
-    decidedBy: null,
-    change: {
-      kind: 'putFlag',
-      flag: {
+  await approvals.create(
+    requestOf(
+      {
         key: 'new-checkout',
         owner: 'Payments Team',
         gates: { percentageOfActors: 25 },
         tags: ['client'],
       },
-    },
-  })
+      {
+        requestedBy: 'ana',
+        reason: 'Staging is clean. Start the ramp in production.',
+        ago: 6 * MIN,
+      },
+    ),
+  )
   // One request that Bo rejected, for the Rejected chip of Approvals (console API data, FR-7).
-  await approvals.create({
-    id: 'demo-dark-mode-production',
-    environment: 'production',
-    state: 'pending',
-    requestedBy: 'cara',
-    requestedAt: new Date(Date.now() - 26 * 3_600_000).toISOString(),
-    reason: 'Turn dark mode off until the contrast fix ships.',
-    decidedBy: null,
-    change: { kind: 'putFlag', flag: { key: 'dark-mode', gates: {} } },
-  })
-  await approvals.decide('production', 'demo-dark-mode-production', {
+  const rejected = requestOf(
+    { key: 'dark-mode', gates: {} },
+    {
+      requestedBy: 'cara',
+      reason: 'Turn dark mode off until the contrast fix ships.',
+      ago: 26 * HOUR,
+    },
+  )
+  await approvals.create(rejected)
+  await approvals.decide('production', rejected.id, {
     state: 'rejected',
     decidedBy: 'bo',
     decisionReason: 'The fix is in review. Keep dark mode on.',
-    decidedAt: new Date(Date.now() - 25 * 3_600_000).toISOString(),
+    decidedAt: new Date(Date.now() - 25 * HOUR).toISOString(),
   })
-  // Authz for the Access pages: the roles of a sample invoicing app, and two grants.
+  return approvals
+}
+
+/** Authz for the Access pages: the roles of a sample invoicing app, and two grants. */
+async function seedGrants(): Promise<MemoryGrantStore> {
   const grants = new MemoryGrantStore()
   const seed = { actor: { id: 'seed' }, source: 'code' as const, reason: 'Demo data' }
   await grants.grant({ subject: 'auth0|ana', role: 'accountant', tenant: 'org_acme' }, seed)
   await grants.grant({ subject: 'auth0|bo', role: 'viewer' }, seed)
+  return grants
+}
+
+/** The admin API of the demo, with its data in this page. */
+async function demoApi(basePath: string) {
+  const now = Date.now()
+  const store = await seedFlags(now)
+  const approvals = await seedApprovals()
+  const grants = await seedGrants()
   // The Observe data of the shop: traces, logs, RUM, events, an experiment, issues, replays.
   const { store: observe, config: observeConfig } = await seedObserve(now)
-  const handle = createAdminApi({
+  return createAdminApi({
     authz: authzAdmin({ store: grants, policy: DEMO_POLICY }),
     store,
     observe,
@@ -341,12 +368,20 @@ export async function demoFetch(
     references: REFERENCES,
     groups: GROUPS,
     audience: AUDIENCE,
-    basePath: new URL(base).pathname,
+    basePath,
   })
+}
+
+/** A fetch function that sends each request to an admin API in this page. */
+export async function demoFetch(
+  base: string,
+): Promise<(url: string, init: RequestInit) => Promise<Response>> {
+  const basePath = new URL(base).pathname
+  const handle = await demoApi(basePath)
   // Benchdog Migrate: four migrations in memory, beside the admin API.
   const migrate = migrateApi({
     migrations: demoMigrations(),
-    basePath: `${new URL(base).pathname}/migrate`,
+    basePath: `${basePath}/migrate`,
     user: () => 'you',
     role: () => 'admin',
   })
