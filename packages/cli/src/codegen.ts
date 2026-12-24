@@ -95,8 +95,10 @@ function tsObject(schema: EventSchema, indent: string): string {
 function typescript(file: EventsFile): string {
   const events = names(file).map(name => {
     const schema = file.events[name]!
-    const doc = schema.description ? `  /** ${schema.description} */\n` : ''
-    return `${doc}  '${name}': ${tsObject({ ...schema, type: 'object' }, '  ')}`
+    const doc = schema.description
+      ? `  /** ${schema.description.replace(/\*\//g, '*\\/')} */\n`
+      : ''
+    return `${doc}  ${tsLiteral(name)}: ${tsObject({ ...schema, type: 'object' }, '  ')}`
   })
   return `// ${HEADER}
 
@@ -117,6 +119,15 @@ export type TrackEvent = <N extends BenchdogEventName>(
 }
 
 // ---- Ruby ----
+
+const rubyComment = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .map(line => `${`  # ${line}`.trimEnd()}\n`)
+    .join('')
+
+/** A Ruby string with double quotes. Ruby reads `#{`, `#$` and `#@` in it as code. */
+const rubyText = (text: string) => JSON.stringify(text).replace(/#(?=[{$@])/g, '\\#')
 
 /** The lines of a list, each with a comma but the last. */
 const withCommas = (items: string[], indent: string) =>
@@ -141,12 +152,12 @@ function ruby(file: EventsFile): string {
   const classes = names(file).map(name => {
     const schema = file.events[name]!
     const props = properties(name, schema)
-    const doc = schema.description ? `  # ${schema.description}\n` : ''
+    const doc = schema.description ? rubyComment(schema.description) : ''
     const args = props.map(p => (p.required ? `${p.name}:` : `${p.name}: nil`))
     const hash = props.map(p => `"${p.name}" => ${p.name}`)
     return [
       `${doc}  class ${className(name)}`,
-      `    EVENT_NAME = ${JSON.stringify(name)}`,
+      `    EVENT_NAME = ${rubyText(name)}`,
       '',
       '    # The properties for Tracker#track_event. A nil value is left out.',
       '    attr_reader :properties',
@@ -165,6 +176,10 @@ end
 }
 
 // ---- Python ----
+
+/** A text inside the three quotes of a docstring. */
+const pyDoc = (text: string) =>
+  text.replace(/\\/g, '\\\\').replace(/"""|"$/g, quotes => '\\"'.repeat(quotes.length))
 
 /** A value of an enum as a Python literal. */
 function pyLiteral(value: unknown): string {
@@ -200,7 +215,7 @@ function python(file: EventsFile): string {
   const classes = names(file).map(name => {
     const schema = file.events[name]!
     const props = properties(name, schema)
-    const doc = schema.description ?? `The event ${name}.`
+    const doc = pyDoc(schema.description ?? `The event ${name}.`)
     const fields = props.map(p => {
       const type = pyType(p.schema)
       if (p.required) return `    ${p.name}: ${type}`
