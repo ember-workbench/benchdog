@@ -70,6 +70,11 @@ const send = async (response: Response, res: ServerResponse): Promise<void> => {
   }
   res.flushHeaders()
   const body = Readable.fromWeb(response.body as NodeReadableStream)
+  // The status is sent: a body that fails can only close the connection.
+  body.on('error', error => {
+    console.error(error)
+    res.destroy()
+  })
   // A client that goes away (for example from the flag stream) stops the body.
   res.on('close', () => body.destroy())
   body.pipe(res)
