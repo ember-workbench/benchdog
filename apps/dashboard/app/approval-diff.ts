@@ -67,7 +67,9 @@ const lines = (value: unknown) =>
 export function changeDiff(c: Change, set: Pick<FlagSet, 'flags' | 'segments'>): DiffLine[] {
   const isFlag = kindOf(c) === 'Flag'
   const key = subjectOf(c)
-  const now = isFlag ? set.flags[key] : set.segments?.[key]
+  // A key can be a name of `Object.prototype` (`constructor`), so only an own key counts.
+  const all: object = (isFlag ? set.flags : set.segments) ?? {}
+  const now = Object.hasOwn(all, key) ? (all as Record<string, unknown>)[key] : undefined
   const next = c.kind === 'putFlag' ? c.flag : c.kind === 'putSegment' ? c.expression : undefined
   return diffLines(lines(now), lines(next))
 }
