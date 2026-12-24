@@ -660,7 +660,8 @@ function installXhr(core: Core) {
             : {}),
         })
       }
-      this.addEventListener('loadend', onEnd)
+      // One XHR can send more than one time.
+      this.addEventListener('loadend', onEnd, { once: true })
     }
     return send.call(this, body)
   }
