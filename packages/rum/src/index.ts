@@ -571,7 +571,8 @@ function responseDetail(response: Response) {
 function installFetch(core: Core) {
   const { originalFetch } = core
   if (!originalFetch) return
-  const wrapped = (input: RequestInfo | URL, init?: RequestInit) => {
+  // `async`, so that a bad URL or header rejects, as it does with `fetch`.
+  const wrapped = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : undefined
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
     const href = request ? request.url : String(input)
