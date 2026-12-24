@@ -59,7 +59,11 @@ const respond = async (handler: FetchHandler, req: NodeRequest): Promise<Respons
 
 const send = async (response: Response, res: ServerResponse): Promise<void> => {
   res.statusCode = response.status
-  response.headers.forEach((value, name) => res.setHeader(name, value))
+  response.headers.forEach((value, name) => {
+    // Each cookie is a header of its own: setHeader() keeps only the last one.
+    if (name === 'set-cookie') res.appendHeader(name, value)
+    else res.setHeader(name, value)
+  })
   if (!response.body) {
     res.end()
     return
