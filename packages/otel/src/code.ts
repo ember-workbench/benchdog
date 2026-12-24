@@ -16,7 +16,7 @@ import {
   redact,
 } from '@benchdog-ts/core'
 import type { CodeFrame, FrameContext, IssueFrame, ObserveRules } from '@benchdog-ts/core'
-import { ROOT_CONTEXT, SpanKind, trace } from '@opentelemetry/api'
+import { ROOT_CONTEXT, SpanKind, diag, trace } from '@opentelemetry/api'
 import type { Attributes, Context, Span as ApiSpan } from '@opentelemetry/api'
 import { SeverityNumber } from '@opentelemetry/api-logs'
 import type { Logger } from '@opentelemetry/api-logs'
@@ -62,14 +62,23 @@ interface StackFrame {
 
 const FRAME = /^\s*at (?:async )?(?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/
 
+/** The path of a `file:` URL. A URL that is no local path stays as it is. */
+const pathOf = (file: string): string => {
+  if (!file.startsWith('file://')) return file
+  try {
+    return fileURLToPath(file)
+  } catch {
+    return file
+  }
+}
+
 const parseFrame = (line: string): StackFrame | null => {
   const m = FRAME.exec(line)
   if (!m) return null
   const name = m[1]?.replace(/ \[as [^\]]+\]$/, '')
-  const path = m[2]!.startsWith('file://') ? fileURLToPath(m[2]!) : m[2]!
   return {
     ...(name ? { function: name } : {}),
-    path,
+    path: pathOf(m[2]!),
     line: Number(m[3]),
     column: Number(m[4]),
   }
@@ -243,15 +252,18 @@ export class CodeOriginProcessor implements SpanProcessor {
 
   /** Writes the error record of an exception, in the context of its span. */
   private writeIssue(span: ReadableSpan, exception: Attributes): void {
-    const done = issueAttributes(exception).then(attributes =>
-      this.logger.emit({
-        severityNumber: SeverityNumber.ERROR,
-        severityText: 'ERROR',
-        body: `${String(attributes['exception.type'])}: ${String(attributes['exception.message'])}`,
-        attributes,
-        context: trace.setSpanContext(ROOT_CONTEXT, span.spanContext()),
-      }),
-    )
+    const done = issueAttributes(exception)
+      .then(attributes =>
+        this.logger.emit({
+          severityNumber: SeverityNumber.ERROR,
+          severityText: 'ERROR',
+          body: `${String(attributes['exception.type'])}: ${String(attributes['exception.message'])}`,
+          attributes,
+          context: trace.setSpanContext(ROOT_CONTEXT, span.spanContext()),
+        }),
+      )
+      // Telemetry must not stop the app: a rejection with no handler ends the process.
+      .catch((error: unknown) => diag.error('Benchdog: no error record', error))
     this.pending.add(done)
     void done.finally(() => this.pending.delete(done))
   }
