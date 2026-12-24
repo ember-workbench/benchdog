@@ -220,6 +220,8 @@ const customEvent = (timestamp: number, payload: BenchdogEvent) => ({
 interface EventBuffer {
   push(event: unknown): void
   take(): unknown[]
+  /** The events and the promises that wait. */
+  readonly events: unknown[]
   clear(): void
 }
 
@@ -732,6 +734,8 @@ export async function startReplay(rum: Rum, options: ReplayOptions = {}): Promis
     stop() {
       flushRun(run, true)
       stopRun(run)
+      // The events that still wait for the redaction, with the stop event, go out after it.
+      void Promise.allSettled(run.buffer.events).then(() => sendRest(run))
     },
   }
 }
