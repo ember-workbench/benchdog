@@ -305,10 +305,15 @@ async function cleanHeaders({ capture, cleaner }: Redaction, headers: Record<str
   )
 }
 
+/** The longest wait for the body of a response, in ms. */
+const BODY_WAIT = 5000
+
 /** Adds the redacted bodies of a request to its event. */
 async function cleanBodies(cleaner: Cleaner, r: RumRequest, event: RequestEvent) {
   const req = await bodyText(r.requestBody)
-  const res = r.responseBody ? await r.responseBody().catch(() => undefined) : undefined
+  // A stream can have no end: the events after this one wait for it.
+  const late = new Promise<undefined>(resolve => setTimeout(resolve, BODY_WAIT))
+  const res = await Promise.race([r.responseBody?.(), late]).catch(() => undefined)
   if (req !== undefined) event.requestBody = await cleaner.clean(req, CAPTURE_LIMITS.body)
   if (res !== undefined) event.responseBody = await cleaner.clean(res, CAPTURE_LIMITS.body)
 }
