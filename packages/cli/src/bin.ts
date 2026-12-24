@@ -154,11 +154,20 @@ function readRules(values: CollectorFlags): { rules?: ObserveRules; events: Even
   return { ...(rules ? { rules } : {}), events }
 }
 
+/** The sampling of the `--keep-percent` and `--slow-ms` flags. */
+function samplingOf(values: CollectorFlags) {
+  const keepPercent = numberFlag('keep-percent', values['keep-percent'])
+  const slowMs = numberFlag('slow-ms', values['slow-ms'])
+  return {
+    ...(keepPercent === undefined ? {} : { keepPercent }),
+    ...(slowMs === undefined ? {} : { slowMs }),
+  }
+}
+
 /** The Collector config (YAML) of the flags of `collector-config`, for a ClickHouse endpoint. */
 function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
   const { rules, events } = readRules(values)
-  const keepPercent = numberFlag('keep-percent', values['keep-percent'])
-  const slowMs = numberFlag('slow-ms', values['slow-ms'])
+  const sampling = samplingOf(values)
   try {
     return collectorYaml({
       clickhouse: {
@@ -169,10 +178,7 @@ function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
       },
       ...(rules ? { rules } : {}),
       ...(events ? { events } : {}),
-      sampling: {
-        ...(keepPercent === undefined ? {} : { keepPercent }),
-        ...(slowMs === undefined ? {} : { slowMs }),
-      },
+      sampling,
       ...(values.cors ? { otlp: { corsOrigins: values.cors } } : {}),
     })
   } catch (e) {
@@ -223,31 +229,29 @@ function deploy(argv: string[]) {
   )
 }
 
+const SCHEMA_FLAGS = {
+  url: { type: 'string' },
+  sql: { type: 'boolean' },
+  database: { type: 'string', default: 'benchdog' },
+  'traces-days': { type: 'string' },
+  'logs-days': { type: 'string' },
+  'events-days': { type: 'string' },
+  'rejects-days': { type: 'string' },
+  'replays-days': { type: 'string' },
+} as const
+
+const RETENTION_KINDS = ['traces', 'logs', 'events', 'rejects', 'replays'] as const
+
+/** The retention of the `--<kind>-days` flags that are set. */
+function retentionOf(values: { [K in `${(typeof RETENTION_KINDS)[number]}-days`]?: string }) {
+  const set = RETENTION_KINDS.filter(kind => values[`${kind}-days`] !== undefined)
+  return Object.fromEntries(set.map(kind => [`${kind}Days`, Number(values[`${kind}-days`])]))
+}
+
 async function migrateCommand(argv: string[]) {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      url: { type: 'string' },
-      sql: { type: 'boolean' },
-      database: { type: 'string', default: 'benchdog' },
-      'traces-days': { type: 'string' },
-      'logs-days': { type: 'string' },
-      'events-days': { type: 'string' },
-      'rejects-days': { type: 'string' },
-      'replays-days': { type: 'string' },
-    },
-  })
+  const { values } = parseArgs({ args: argv, options: SCHEMA_FLAGS })
   if (!values.url && !values.sql) fail('migrate needs --url <url> or --sql')
-  const days = (text: string | undefined) => (text === undefined ? undefined : Number(text))
-  const retention = Object.fromEntries(
-    Object.entries({
-      tracesDays: days(values['traces-days']),
-      logsDays: days(values['logs-days']),
-      eventsDays: days(values['events-days']),
-      rejectsDays: days(values['rejects-days']),
-      replaysDays: days(values['replays-days']),
-    }).filter(([, n]) => n !== undefined),
-  )
+  const retention = retentionOf(values)
   // --sql prints each statement, for clickhouse-client in a private network, and sends nothing.
   const print: typeof fetch = async (_url, init) => {
     process.stdout.write(`${String(init?.body)};\n`)
@@ -328,7 +332,8 @@ function pathMapsOf(texts: string[] | undefined) {
   })
 }
 
-async function releases(argv: string[]) {
+/** The release and the flags of `releases set`. Stops with a message when one is missing. */
+function releaseArgs(argv: string[]) {
   const [sub, release, ...args] = argv
   if (sub !== 'set' || !release || release.startsWith('--')) fail('releases needs: set <release>')
   const { values } = parseArgs({
@@ -347,12 +352,17 @@ async function releases(argv: string[]) {
   if (!values.api || !values.env || !values.service || !values.reason) {
     fail('releases set needs --api <url>, --env <name>, --service <name> and --reason <text>')
   }
+  return { release: release!, values }
+}
+
+async function releases(argv: string[]) {
+  const { release, values } = releaseArgs(argv)
   const pathMaps = pathMapsOf(values['path-map'])
   try {
     const line = await setReleaseCode({
       api: values.api!,
       environment: values.env!,
-      release: release!,
+      release,
       service: values.service!,
       pathMaps,
       reason: values.reason!,
@@ -364,6 +374,13 @@ async function releases(argv: string[]) {
   } catch (e) {
     fail((e as Error).message)
   }
+}
+
+/** The `--days` flag of `code`. */
+function codeDays(text: string): number {
+  const days = Number(text)
+  if (![1, 7, 14].includes(days)) fail('--days must be 1, 7 or 14')
+  return days
 }
 
 async function code(argv: string[]) {
@@ -380,13 +397,11 @@ async function code(argv: string[]) {
     },
   })
   if (!values.api) fail('code needs --api <url>')
-  const days = Number(values.days)
-  if (![1, 7, 14].includes(days)) fail('--days must be 1, 7 or 14')
   const result = await codeTelemetry({
     api: values.api!,
     environment: values.env!,
     target: target!,
-    days,
+    days: codeDays(values.days),
     json: Boolean(values.json),
     ...(values.token ? { token: values.token } : {}),
   })

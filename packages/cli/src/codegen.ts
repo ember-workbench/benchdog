@@ -26,32 +26,31 @@ function className(event: string): string {
   return /^[A-Z]/.test(name) ? name : `Event${name}`
 }
 
+/** Throws for a property that cannot be a name in Ruby and Python. */
+function checkName(event: string, name: string): void {
+  if (!NAME.test(name)) {
+    throw new Error(
+      `The property "${name}" of the event "${event}" is not a name in Ruby and Python. Use a-z, 0-9 and _.`,
+    )
+  }
+  if (KEYWORDS.has(name)) {
+    throw new Error(
+      `The property "${name}" of the event "${event}" is a keyword in Ruby or Python. Use another name.`,
+    )
+  }
+}
+
 /** The properties of an event, required first, each group sorted by name. */
-function properties(event: string, schema: EventSchema, checkNames: boolean) {
+function properties(event: string, schema: EventSchema) {
   const required = new Set(schema.required ?? [])
   const all = [...new Set([...Object.keys(schema.properties ?? {}), ...required])].sort(byCodeUnit)
-  if (checkNames) {
-    for (const name of all) {
-      if (!NAME.test(name)) {
-        throw new Error(
-          `The property "${name}" of the event "${event}" is not a name in Ruby and Python. Use a-z, 0-9 and _.`,
-        )
-      }
-      if (KEYWORDS.has(name)) {
-        throw new Error(
-          `The property "${name}" of the event "${event}" is a keyword in Ruby or Python. Use another name.`,
-        )
-      }
-    }
-  }
-  return [
-    ...all
-      .filter(n => required.has(n))
-      .map(n => ({ name: n, required: true, schema: schema.properties?.[n] ?? {} })),
-    ...all
-      .filter(n => !required.has(n))
-      .map(n => ({ name: n, required: false, schema: schema.properties?.[n] ?? {} })),
-  ]
+  for (const name of all) checkName(event, name)
+  const found = all.map(name => ({
+    name,
+    required: required.has(name),
+    schema: schema.properties?.[name] ?? {},
+  }))
+  return [...found.filter(p => p.required), ...found.filter(p => !p.required)]
 }
 
 const types = (schema: EventSchema): EventType[] =>
@@ -119,30 +118,32 @@ export type TrackEvent = <N extends BenchdogEventName>(
 
 // ---- Ruby ----
 
+/** The lines of a list, each with a comma but the last. */
+const withCommas = (items: string[], indent: string) =>
+  items.map((item, i) => `${indent}${item}${i < items.length - 1 ? ',' : ''}`)
+
+/** The `initialize` of an event class, from its keyword arguments and the pairs of its hash. */
+function rubyInit(args: string[], hash: string[]): string[] {
+  if (args.length === 0) return ['    def initialize', '      @properties = {}', '    end']
+  const signature = `    def initialize(${args.join(', ')})`
+  return [
+    ...(signature.length <= 100
+      ? [signature]
+      : ['    def initialize(', ...withCommas(args, '      '), '    )']),
+    '      @properties = {',
+    ...withCommas(hash, '        '),
+    '      }.compact',
+    '    end',
+  ]
+}
+
 function ruby(file: EventsFile): string {
   const classes = names(file).map(name => {
     const schema = file.events[name]!
-    const props = properties(name, schema, true)
+    const props = properties(name, schema)
     const doc = schema.description ? `  # ${schema.description}\n` : ''
     const args = props.map(p => (p.required ? `${p.name}:` : `${p.name}: nil`))
     const hash = props.map(p => `"${p.name}" => ${p.name}`)
-    const signature = `    def initialize(${args.join(', ')})`
-    const init =
-      props.length === 0
-        ? ['    def initialize', '      @properties = {}', '    end']
-        : [
-            ...(signature.length <= 100
-              ? [signature]
-              : [
-                  '    def initialize(',
-                  ...args.map((a, i) => `      ${a}${i < args.length - 1 ? ',' : ''}`),
-                  '    )',
-                ]),
-            '      @properties = {',
-            ...hash.map((h, i) => `        ${h}${i < hash.length - 1 ? ',' : ''}`),
-            '      }.compact',
-            '    end',
-          ]
     return [
       `${doc}  class ${className(name)}`,
       `    EVENT_NAME = ${JSON.stringify(name)}`,
@@ -150,7 +151,7 @@ function ruby(file: EventsFile): string {
       '    # The properties for Tracker#track_event. A nil value is left out.',
       '    attr_reader :properties',
       '',
-      ...init,
+      ...rubyInit(args, hash),
       '  end',
     ].join('\n')
   })
@@ -198,7 +199,7 @@ function pyType(schema: EventSchema): string {
 function python(file: EventsFile): string {
   const classes = names(file).map(name => {
     const schema = file.events[name]!
-    const props = properties(name, schema, true)
+    const props = properties(name, schema)
     const doc = schema.description ?? `The event ${name}.`
     const fields = props.map(p => {
       const type = pyType(p.schema)

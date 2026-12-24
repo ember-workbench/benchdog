@@ -106,19 +106,24 @@ const sqlMigratorOf = (name: string | undefined): SqlMigrator | undefined =>
  */
 export async function detectSqlMigrator(dir: string): Promise<SqlMigrator | undefined> {
   if (await exists(join(dir, 'alembic.ini'))) return 'alembic'
+  const names = await packageNames(dir)
+  if ('prisma' in names || '@prisma/client' in names) return 'prisma'
+  if ('drizzle-orm' in names) return 'drizzle'
+  if ('kysely' in names) return 'kysely'
+  return undefined
+}
+
+/** The dependencies of `package.json`, by name. */
+async function packageNames(dir: string): Promise<object> {
   try {
     const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
       devDependencies?: Record<string, string>
     }
-    const names = { ...manifest.dependencies, ...manifest.devDependencies }
-    if ('prisma' in names || '@prisma/client' in names) return 'prisma'
-    if ('drizzle-orm' in names) return 'drizzle'
-    if ('kysely' in names) return 'kysely'
+    return { ...manifest.dependencies, ...manifest.devDependencies }
   } catch {
-    // No package.json.
+    return {} // No package.json.
   }
-  return undefined
 }
 
 const STORES = ['postgres', 'mysql', 'sqlite'] as const
@@ -417,26 +422,47 @@ function checkLinters(
   migrator: 'rails' | 'django',
   dependencies: string,
 ): { lines: string[]; errors: number; warnings: number } {
-  const run = options.run ?? spawnRun
+  const missing = options.strict ? 'error' : 'warning'
   const lines: string[] = []
-  let errors = 0
-  let warnings = 0
+  const counts = { error: 0, warning: 0 }
   for (const linter of WRAPPED_LINTERS[migrator]) {
     if (!linter.evidence.test(dependencies)) {
-      if (options.strict) errors++
-      else warnings++
+      counts[missing]++
       lines.push(
-        `${options.strict ? 'error' : 'warning'}: linter_missing: ${linter.name} is not in the app. ${linter.install}\n`,
+        `${missing}: linter_missing: ${linter.name} is not in the app. ${linter.install}\n`,
       )
     } else if (linter.name === 'django-migration-linter' && options.runLinters) {
-      const result = run('python', ['manage.py', 'lintmigrations'], options.dir)
-      if (result.code !== 0) {
-        errors++
-        lines.push(`error: linter_failed: django-migration-linter\n${result.output}`)
-      }
+      const failure = runDjangoLinter(options)
+      if (failure === undefined) continue
+      counts.error++
+      lines.push(failure)
     }
   }
-  return { lines, errors, warnings }
+  return { lines, errors: counts.error, warnings: counts.warning }
+}
+
+/** Runs django-migration-linter. Gives the text of a failure, else `undefined`. */
+function runDjangoLinter(options: MigrateLintOptions): string | undefined {
+  const run = options.run ?? spawnRun
+  const result = run('python', ['manage.py', 'lintmigrations'], options.dir)
+  if (result.code === 0) return undefined
+  return `error: linter_failed: django-migration-linter\n${result.output}`
+}
+
+/** The files that are new after the git ref, or the text of the git failure. */
+function newFiles(
+  files: string[],
+  base: string,
+  options: MigrateLintOptions,
+): { files: string[] } | { failure: string } {
+  const diff = (options.run ?? spawnRun)(
+    'git',
+    ['diff', '--name-only', '--diff-filter=A', '--relative', `${base}...HEAD`],
+    options.dir,
+  )
+  if (diff.code !== 0) return { failure: `git diff failed: ${diff.output}` }
+  const added = new Set(diff.output.split('\n').map(line => line.trim()))
+  return { files: files.filter(file => added.has(file)) }
 }
 
 /**
@@ -445,19 +471,13 @@ function checkLinters(
  * linter of the migrator is there.
  */
 export async function migrateLint(options: MigrateLintOptions): Promise<MigrateResult> {
-  const run = options.run ?? spawnRun
   const migrator = options.migrator ?? (await detectMigrator(options.dir))
   if (migrator !== 'rails' && migrator !== 'django') return unreadable(migrator)
   let files = await migrationFiles(options.dir, migrator)
   if (options.base) {
-    const diff = run(
-      'git',
-      ['diff', '--name-only', '--diff-filter=A', '--relative', `${options.base}...HEAD`],
-      options.dir,
-    )
-    if (diff.code !== 0) return { code: 2, output: `git diff failed: ${diff.output}` }
-    const added = new Set(diff.output.split('\n').map(line => line.trim()))
-    files = files.filter(file => added.has(file))
+    const added = newFiles(files, options.base, options)
+    if ('failure' in added) return { code: 2, output: added.failure }
+    files = added.files
   }
   const found = await lintFiles(options.dir, files, migrator)
   const linters = checkLinters(options, migrator, await dependencyText(options.dir))
