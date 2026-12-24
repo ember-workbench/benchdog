@@ -92,7 +92,7 @@ const contentAttributes = (
 
 /** Puts the error on a model span. */
 const failModel = (span: Span, error: unknown): void => {
-  span.setAttribute('error.type', (error as Error).name ?? 'Error')
+  span.setAttribute('error.type', (error as Error | undefined)?.name ?? 'Error')
   span.recordException(error as Error)
   span.setStatus({ code: SpanStatusCode.ERROR })
 }
