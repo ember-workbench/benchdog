@@ -387,6 +387,18 @@ function tailSampling(sampling: CollectorOptions['sampling']) {
   }
 }
 
+/**
+ * The value with each `$` doubled in a text that the Collector would expand: it reads `$$` as one
+ * `$`, and `${x}` as a variable. A salt that changes gives another hash than the SDKs.
+ */
+function escapeDollars<T>(value: T): T {
+  if (typeof value === 'string')
+    return (/\$[${]/.test(value) ? value.replaceAll('$', () => '$$') : value) as T
+  if (Array.isArray(value)) return value.map(escapeDollars) as T
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, escapeDollars(v)])) as T
+}
+
 /** A pipeline that reads the routing connector and has no processor. */
 const routedPipeline = (exporter: string): CollectorPipeline => ({
   receivers: ['routing/events'],
@@ -441,8 +453,8 @@ export function collectorConfig(options: CollectorOptions): CollectorConfig {
     connectors: routingConnector(),
     processors: {
       memory_limiter: { check_interval: '1s', limit_percentage: 80, spike_limit_percentage: 20 },
-      ...checks,
-      ...redaction.processors,
+      ...escapeDollars(checks),
+      ...escapeDollars(redaction.processors),
       tail_sampling: tailSampling(options.sampling),
     },
     exporters: {
