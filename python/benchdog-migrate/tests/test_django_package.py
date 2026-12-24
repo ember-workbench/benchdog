@@ -89,3 +89,51 @@ def test_the_app_reads_its_settings_and_adds_the_hooks_of_each_manifest() -> Non
         assert not hooks.installed(manifest)
     finally:
         reset_runtime()
+
+
+def test_the_app_reads_the_environment_and_the_callables_of_its_settings(tmp_path: Path) -> None:
+    def signals(manifest: object) -> None:
+        return None
+
+    options = {
+        "MANIFEST_DIR": tmp_path,
+        "ENVIRONMENT": "staging",
+        "ROLE_FOR": "shop.transforms.split_name",
+        "SIGNALS": signals,
+        "HEARTBEAT": False,
+    }
+    config = apps.get_app_config("benchdog_migrate")
+    try:
+        reset_runtime()
+        with override_settings(BENCHDOG_MIGRATE=options, SETTINGS_MODULE="shop_site.settings"):
+            config.ready()
+        settings = runtime().config
+        assert settings.environment == "staging"
+        assert settings.manifest_dir == tmp_path
+        assert settings.signals is signals
+        assert getattr(settings.role_for, "__name__", None) == "split_name"
+        # With no SERVICE, the service is the first part of the settings module.
+        assert settings.service == "shop_site"
+        assert settings.enqueue is None
+    finally:
+        reset_runtime()
+
+
+@pytest.mark.parametrize(
+    ("source", "post"),
+    [
+        ('"""A post-deploy note (post-deploy)."""\nx = 1\n', True),
+        ('"""\nThe migration.\nbenchdog:phase post\n"""\nx = 1\n', True),
+        ('"""\nThe migration.\n(post-deploy)\n"""\nx = 1\n', True),
+        ('"""\nThe migration.\n"""\n# (post-deploy)\n', False),
+        ('"""The migration."""\n# (post-deploy)\n', False),
+        ("\n# A note.\n\n# (post-deploy)\nx = 1\n", True),
+        ("# A note.\nx = 1\n# (post-deploy)\n", False),
+        ('"""\nThe migration.\n', False),
+        ("", False),
+    ],
+)
+def test_the_header_of_a_migration_is_the_comments_or_the_docstring_at_the_start(
+    source: str, post: bool
+) -> None:
+    assert post_deploy_source(source) is post
