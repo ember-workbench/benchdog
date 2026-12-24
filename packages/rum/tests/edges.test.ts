@@ -41,6 +41,7 @@ afterEach(() => {
   rum?.stop()
   rum = undefined
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   globalThis.fetch = realFetch
   globalThis.XMLHttpRequest = realXhr
   Reflect.deleteProperty(window.navigator, 'sendBeacon')
@@ -92,6 +93,15 @@ describe('fetch', () => {
     const seen = requestsOf(start())
     await fetch('items.json')
     expect(new URL(seen[0]!.url).pathname).toBe('/shop/items.json')
+  })
+
+  it('links a relative URL to the server trace in a context with no document (a worker)', async () => {
+    vi.stubGlobal('document', undefined)
+    const seen = requestsOf(start())
+    await fetch('/api/items')
+    expect(seen[0]!.url).toBe(`${location.origin}/api/items`)
+    const headers = new Headers(pageFetch.mock.calls[0]![1]!.headers)
+    expect(headers.get('traceparent')).toContain(seen[0]!.traceId)
   })
 
   it.each([

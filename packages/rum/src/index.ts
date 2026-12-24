@@ -439,7 +439,8 @@ function allowed(c: Core, url: URL) {
 }
 
 function spanFor(c: Core, method: string, href: string) {
-  const url = new URL(href, c.win.document?.baseURI ?? 'http://localhost')
+  // A worker has no document, but it has an origin.
+  const url = new URL(href, c.win.document?.baseURI || c.origin || 'http://localhost')
   const same = url.origin === c.origin
   return {
     url,
