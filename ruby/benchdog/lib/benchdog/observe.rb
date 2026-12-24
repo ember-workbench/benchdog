@@ -178,7 +178,7 @@ module Benchdog
       in_app = all.select { |f| f["inApp"] == true }
       frames = (in_app.empty? ? all : in_app).first(5)
       lines = [error["type"] || "Error"]
-      lines << normal_message(error["message"].to_s) if frames.empty?
+      lines << normal_message(error["message"].to_s.scrub) if frames.empty?
       frames.each do |f|
         where = f["module"] || (f["file"] ? normal_file(f["file"]) : "?")
         lines << "#{where}|#{f['function'] || '?'}"
