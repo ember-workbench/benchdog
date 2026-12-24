@@ -434,7 +434,7 @@ def _text(value: Any) -> str | None:
 def _whole(value: Any) -> int | None:
     if isinstance(value, bool):
         return None
-    if isinstance(value, str) and re.fullmatch(r"\d+", value):
+    if isinstance(value, str) and re.fullmatch(r"[0-9]+", value):
         value = int(value)
     if isinstance(value, float) and value.is_integer():
         value = int(value)

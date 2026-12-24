@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TypeGuard
 
-DECIMAL = re.compile(r"-?\d+(\.\d+)?")
+MAX_DIGITS = 400
+DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,8 @@ def to_number(value: object) -> float | int | None:
     if is_number(value):
         return value
     if isinstance(value, str) and DECIMAL.fullmatch(value):
-        return float(value) if "." in value else int(value)
+        # int() raises for a text of more than 4300 digits. float() gives infinity.
+        return float(value) if "." in value or len(value) > MAX_DIGITS else int(value)
     return None
 
 
