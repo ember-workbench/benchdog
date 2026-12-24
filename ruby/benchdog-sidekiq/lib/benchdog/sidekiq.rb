@@ -48,10 +48,23 @@ module Benchdog
     end
 
     # Checks the `benchdog_authz` option of a job class. Raises Denied when it does not allow.
-    def check(worker, principal)
-      klass = worker.class
-      options = klass.respond_to?(:get_sidekiq_options) ? klass.get_sidekiq_options : nil #: Hash[String, untyped]?
-      rule = options && options["benchdog_authz"] #: Hash[String, String]?
+    def check(worker, principal) = check_class(worker.class, principal)
+
+    # Active Job runs each job in a wrapper of Sidekiq: `wrapped` of the payload names the real
+    # class, and the options are on that class.
+    def check_wrapped(name, principal)
+      return unless name.is_a?(String)
+
+      klass = begin
+        Object.const_get(name)
+      rescue NameError
+        nil # A label, not a class: it has no options.
+      end
+      check_class(klass, principal)
+    end
+
+    def check_class(klass, principal)
+      rule = rule_of(klass)
       return unless rule
       raise Denied, "The job has no principal." unless principal
 
@@ -61,6 +74,16 @@ module Benchdog
       decision = authz.can(principal, rule.fetch("action"), resource)
       raise Denied, "Benchdog Authz denied the job: #{decision['reason']}" unless decision["allow"]
     end
+
+    # The `benchdog_authz` option of a job class, or nil.
+    def rule_of(klass)
+      return unless klass.respond_to?(:get_sidekiq_options)
+
+      options = klass.get_sidekiq_options #: Hash[String, untyped]?
+      options && options["benchdog_authz"]
+    end
+
+    private_class_method :check_class, :rule_of
 
     # Puts the principal in the job payload, when there is one.
     class ClientMiddleware
@@ -80,6 +103,7 @@ module Benchdog
       def call(worker, job, _queue, &)
         principal = job[PAYLOAD_KEY]
         Sidekiq.check(worker, principal)
+        Sidekiq.check_wrapped(job["wrapped"], principal)
         Sidekiq.with_principal(principal, &)
       end
     end
