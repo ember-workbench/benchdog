@@ -8,6 +8,7 @@ and sends the :class:`Response`. The port is from ``packages/admin-api/src/index
     response = handler(Request("GET", "/environments", {}, {"authorization": "..."}))
 """
 
+import hmac
 import json
 import math
 import re
@@ -794,9 +795,10 @@ class _Api:
         return _json({"flags": _stale_flags(self.store.load(env), last_changed)})
 
     def cron(self, request: Request, _params: list[str]) -> Response:
-        if (
-            not self.cron_secret
-            or request.headers.get("authorization") != f"Bearer {self.cron_secret}"
+        given = to_utf8(request.headers.get("authorization", ""))
+        # The time of the compare does not tell how much of the secret is correct.
+        if not self.cron_secret or not hmac.compare_digest(
+            given, to_utf8(f"Bearer {self.cron_secret}")
         ):
             raise Problem(401, "UNAUTHENTICATED", "The cron secret is wrong or not set")
         return _json(
