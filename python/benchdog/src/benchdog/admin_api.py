@@ -29,7 +29,7 @@ from .client import client_payload
 from .evaluate import Groups, Result, evaluate
 from .schedule import apply_due_schedules
 from .store import ALL_CAPABILITIES, FlagStore, NotFoundError, iso_time
-from .values import parse_time
+from .values import parse_time, to_utf8
 
 
 @dataclass(frozen=True)
@@ -142,7 +142,7 @@ def _invalid(message: str) -> Problem:
 
 def _json(body: Any, status: int = 200, headers: dict[str, str] | None = None) -> Response:
     text = json.dumps(body, separators=(",", ":"), ensure_ascii=False)
-    return Response(status, {"content-type": "application/json", **(headers or {})}, text.encode())
+    return Response(status, {"content-type": "application/json", **(headers or {})}, to_utf8(text))
 
 
 def _problem(p: Problem) -> Response:
@@ -165,7 +165,9 @@ def _no_constant(name: str) -> Any:
 def _read_body(request: Request) -> dict[str, Any]:
     try:
         body = json.loads(request.body, parse_constant=_no_constant)
-    except ValueError:
+        # The audit hash needs UTF-8: a lone surrogate has none.
+        json.dumps(body, ensure_ascii=False).encode()
+    except (ValueError, RecursionError):
         body = None
     if not isinstance(body, dict):
         raise _invalid("The body must be a JSON object")
