@@ -1,5 +1,5 @@
 import { UnsupportedPlanError } from '@benchdog-ts/authz'
-import type { Policy } from '@benchdog-ts/authz'
+import type { Condition, Policy } from '@benchdog-ts/authz'
 import { describe, expect, it } from 'vitest'
 
 import { compileRego } from '../src/rego.js'
@@ -419,5 +419,16 @@ describe('conditionFromCompile: more cases', () => {
     expect(unsupported(q([op('sum'), n(1)]))).toThrow(
       'OPA: the plan has the built-in sum, which a query plan cannot hold.',
     )
+  })
+
+  it('holds a condition that is nested as deep as before', () => {
+    // Each level of nesting uses one stack frame, as it did before the health refactor.
+    let when: Condition = { eq: [1, 1] }
+    for (let i = 0; i < 4000; i++) when = { not: when }
+    const text = regoModule(
+      { roles: {}, rules: [{ name: 'deep', effect: 'allow', permissions: ['a.b'], when }] },
+      'benchdog.authz',
+    )
+    expect(text).toContain('bd_c3999')
   })
 })

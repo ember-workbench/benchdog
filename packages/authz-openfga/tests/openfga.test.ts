@@ -156,4 +156,24 @@ describe('openFgaModel shape', () => {
   it('has only the entry point when the policy has no rules', () => {
     expect(openFgaModel({ roles: {}, rules: [] })).toMatchSnapshot()
   })
+
+  it('gives each model its own objects', () => {
+    const policy = { roles: {}, rules: [] }
+    const first = openFgaModel(policy).model
+    const expected = structuredClone(openFgaModel(policy).model)
+    const perm = first.type_definitions.find(t => t.type === 'permission')!
+    const role = first.type_definitions.find(t => t.type === 'role')!
+    // A change of one model must not reach the next model, or another relation of the same one.
+    ;(role.relations!.assignee as { this: Record<string, unknown> }).this.changed = true
+    perm.metadata!.relations!.denied!.directly_related_user_types!.push({ type: 'x' })
+    perm.metadata!.relations!.granted_r_any!.directly_related_user_types![0]!.relation = 'changed'
+    expect(openFgaModel(policy).model).toEqual(expected)
+    expect(perm.metadata!.relations!.denied_r!.directly_related_user_types).toEqual([
+      { type: 'rule', relation: 'active' },
+    ])
+    expect(perm.metadata!.relations!.granted!.directly_related_user_types![2]).toEqual({
+      type: 'rule',
+      relation: 'active',
+    })
+  })
 })

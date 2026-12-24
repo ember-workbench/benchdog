@@ -292,7 +292,7 @@ function on(
   c: Core,
   type: string,
   handler: (event: never) => void,
-  target: EventTarget | undefined = c.win,
+  target: EventTarget | null = c.win,
 ) {
   target?.addEventListener?.(type, handler as EventListener)
   c.cleanups.push(() => target?.removeEventListener?.(type, handler as EventListener))
@@ -360,24 +360,6 @@ function active(c: Core) {
   return c.routeSpan ?? c.interaction
 }
 
-/** The code origin of an interaction (FR-12), from the stack of the handler. */
-function markCodeOrigin(c: Core, parent: object | null | undefined) {
-  const { interaction } = c
-  if (!interaction || parent !== interaction || interaction.coded) return
-  if (c.options.codeOrigin === false) return
-  interaction.coded = true
-  const frame = parseStack(new Error().stack ?? '', c.origin).find(
-    f => f.file !== c.own && inApp(f.file!),
-  )
-  if (!frame) return
-  Object.assign(interaction.attributes, {
-    ...(frame.function ? { 'code.function.name': frame.function } : {}),
-    'code.file.path': frame.file,
-    'code.line.number': frame.line,
-    'code.column.number': frame.column,
-  })
-}
-
 interface SpanInit {
   name: string
   kind: number
@@ -391,7 +373,22 @@ function startSpan(
 ): Span {
   // The handler is on the stack when it starts the first child span: one capture for each
   // interaction.
-  markCodeOrigin(c, parent)
+  const { interaction } = c
+  if (parent && parent === interaction && !interaction.coded && c.options.codeOrigin !== false) {
+    interaction.coded = true
+    // The stack is made here, so that it has the same frames as before.
+    const frame = parseStack(new Error().stack ?? '', c.origin).find(
+      f => f.file !== c.own && inApp(f.file!),
+    )
+    if (frame) {
+      Object.assign(interaction.attributes, {
+        ...(frame.function ? { 'code.function.name': frame.function } : {}),
+        'code.file.path': frame.file,
+        'code.line.number': frame.line,
+        'code.column.number': frame.column,
+      })
+    }
+  }
   const span: Span = {
     traceId: parent?.traceId ?? c.random(16),
     spanId: c.random(8),
@@ -624,47 +621,6 @@ function installFetch(core: Core) {
   })
 }
 
-/** Makes the span of an XHR that starts now, and ends it when the XHR ends. */
-function traceXhr(
-  core: Core,
-  xhr: XMLHttpRequest,
-  call: XhrCall,
-  body: Document | XMLHttpRequestBodyInit | null | undefined,
-) {
-  const { url, span } = spanFor(core, call.method, call.href)
-  if (allowed(core, url))
-    xhr.setRequestHeader('traceparent', `00-${span.traceId}-${span.spanId}-01`)
-  const detail = detailFor(core, url.href)
-  xhr.addEventListener('loadend', () => {
-    const text = xhr.responseType === '' || xhr.responseType === 'text' ? xhr.responseText : ''
-    finish(core, span, xhr.status, {
-      method: call.method,
-      url: url.href,
-      requestSize: size(body),
-      responseSize: text.length,
-      initiator: 'xhr',
-      ...(detail
-        ? {
-            requestHeaders: call.headers,
-            requestBody: body ?? undefined,
-            responseHeaders: Object.fromEntries(
-              xhr
-                .getAllResponseHeaders()
-                .trim()
-                .split(/[\r\n]+/)
-                .filter(Boolean)
-                .map(line => {
-                  const at = line.indexOf(':')
-                  return [line.slice(0, at).trim().toLowerCase(), line.slice(at + 1).trim()]
-                }),
-            ),
-            responseBody: async () => text,
-          }
-        : {}),
-    })
-  })
-}
-
 function installXhr(core: Core) {
   const XHR = core.win.XMLHttpRequest?.prototype
   if (!XHR) return
@@ -681,7 +637,41 @@ function installXhr(core: Core) {
   } as typeof XHR.open
   XHR.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
     const call = calls.get(this)
-    if (call && !call.href.startsWith(core.endpoint)) traceXhr(core, this, call, body)
+    if (call && !call.href.startsWith(core.endpoint)) {
+      // The span starts here, so that the stack of its code origin has the same frames as before.
+      const { url, span } = spanFor(core, call.method, call.href)
+      if (allowed(core, url))
+        this.setRequestHeader('traceparent', `00-${span.traceId}-${span.spanId}-01`)
+      const detail = detailFor(core, url.href)
+      this.addEventListener('loadend', () => {
+        const text =
+          this.responseType === '' || this.responseType === 'text' ? this.responseText : ''
+        finish(core, span, this.status, {
+          method: call.method,
+          url: url.href,
+          requestSize: size(body),
+          responseSize: text.length,
+          initiator: 'xhr',
+          ...(detail
+            ? {
+                requestHeaders: call.headers,
+                requestBody: body ?? undefined,
+                responseHeaders: Object.fromEntries(
+                  this.getAllResponseHeaders()
+                    .trim()
+                    .split(/[\r\n]+/)
+                    .filter(Boolean)
+                    .map(line => {
+                      const at = line.indexOf(':')
+                      return [line.slice(0, at).trim().toLowerCase(), line.slice(at + 1).trim()]
+                    }),
+                ),
+                responseBody: async () => text,
+              }
+            : {}),
+        })
+      })
+    }
     return send.call(this, body)
   }
   XHR.setRequestHeader = function (this: XMLHttpRequest, name: string, value: string) {
@@ -781,7 +771,7 @@ function installSending(core: Core, sendVitals: () => void) {
   const onVisibility = () => {
     if (core.win.document?.visibilityState === 'hidden') onHide()
   }
-  on(core, 'visibilitychange', onVisibility, core.win.document)
+  on(core, 'visibilitychange', onVisibility, core.win.document ?? null)
   const every = core.options.flushIntervalMs ?? 5000
   if (every > 0) {
     const timer = setInterval(() => flush(core), every)

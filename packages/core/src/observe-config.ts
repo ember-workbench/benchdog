@@ -188,55 +188,62 @@ const sameRelease = (a: ReleaseCodeRecord, b: ReleaseCodeRecord) =>
 type ChangeKind = ObserveConfigChange['kind']
 type ChangeOf<K extends ChangeKind> = Extract<ObserveConfigChange, { kind: K }>
 
-/** How one kind of change shows in the audit log: its action, and what it replaces and sets. */
+/** How one kind of change shows in the audit log: what it replaces and what it sets. */
 interface ChangeAudit<C> {
-  action: ObserveAuditEntry['action']
   before: (config: ObserveConfig, change: C) => unknown
   after: (change: C) => unknown
 }
 
 const subjectAfter = (change: { subject: string }) => ({ subject: change.subject })
 
+/** The audit action of each kind. A plain object, read for any kind, as before. */
+const ACTIONS = {
+  experiment: 'observe.experiment',
+  issue: 'observe.issue',
+  sourceMap: 'observe.sourcemap',
+  release: 'observe.release',
+  alertRule: 'observe.alert.rule',
+  alertChannel: 'observe.alert.channel',
+  alertState: 'observe.alert.fired',
+  rules: 'observe.rules',
+  events: 'observe.events',
+  subjectDeleted: 'observe.subject.delete',
+  subjectExported: 'observe.subject.export',
+} as const
+
 const CHANGE_AUDIT: { [K in ChangeKind]: ChangeAudit<ChangeOf<K>> } = {
-  rules: { action: 'observe.rules', before: c => c.rules, after: ch => ch.rules },
-  events: { action: 'observe.events', before: c => c.events, after: ch => ch.events },
+  rules: { before: c => c.rules, after: ch => ch.rules },
+  events: { before: c => c.events, after: ch => ch.events },
   experiment: {
-    action: 'observe.experiment',
     before: (c, ch) => c.experiments.find(e => e.key === ch.experiment.key) ?? null,
     after: ch => ch.experiment,
   },
   issue: {
-    action: 'observe.issue',
     before: (c, ch) => c.issues.find(i => i.fingerprint === ch.issue.fingerprint) ?? null,
     after: ch => ch.issue,
   },
   sourceMap: {
-    action: 'observe.sourcemap',
     before: () => null,
     after: ch => ({ release: ch.release, file: ch.file }),
   },
   release: {
-    action: 'observe.release',
     before: (c, ch) => c.releases.find(r => sameRelease(r, ch.release)) ?? null,
     after: ch => ch.release,
   },
   alertRule: {
-    action: 'observe.alert.rule',
     before: (c, ch) => c.alerts.rules.find(r => r.id === ch.rule.id) ?? null,
     after: ch => ch.rule,
   },
   alertChannel: {
-    action: 'observe.alert.channel',
     before: (c, ch) => publicChannel(c.alerts.channels.find(x => x.id === ch.channel.id)),
     after: ch => publicChannel(ch.channel),
   },
   alertState: {
-    action: 'observe.alert.fired',
     before: (c, ch) => c.alerts.active[ch.rule] ?? [],
     after: ch => ({ rule: ch.rule, active: ch.active, fired: ch.fired }),
   },
-  subjectDeleted: { action: 'observe.subject.delete', before: () => null, after: subjectAfter },
-  subjectExported: { action: 'observe.subject.export', before: () => null, after: subjectAfter },
+  subjectDeleted: { before: () => null, after: subjectAfter },
+  subjectExported: { before: () => null, after: subjectAfter },
 }
 
 /** The audit entry for a change. A store calls this inside its write. */
@@ -249,14 +256,19 @@ export function observeAuditEntry(
   seq: number,
   now = Date.now(),
 ): ObserveAuditEntry {
-  const handler = CHANGE_AUDIT[change.kind] as ChangeAudit<ObserveConfigChange>
+  const { kind } = change
+  // A kind that the table does not own gives no before and the subject as after, as before.
+  const handler =
+    typeof kind === 'string' && Object.hasOwn(CHANGE_AUDIT, kind)
+      ? (CHANGE_AUDIT[kind] as ChangeAudit<ObserveConfigChange>)
+      : ({ before: () => null, after: subjectAfter } as ChangeAudit<unknown>)
   const before = handler.before(config, change)
   const after = handler.after(change)
   return {
     seq,
     at: new Date(now).toISOString(),
     environment,
-    action: handler.action,
+    action: ACTIONS[kind],
     actor: { ...audit.actor },
     source: audit.source,
     ...(audit.reason === undefined ? {} : { reason: audit.reason }),
@@ -387,11 +399,11 @@ export class MemoryObserveConfigStore implements ObserveConfigStore {
 const SYNTAX = '\\.*+?()[]{}|/^$'
 
 const ANCHORS = 'Do not use the anchors ^ and $.'
-const PLAIN_ERRORS: Record<string, string> = {
-  '.': 'Do not use ".". Use a class such as [^\\n].',
-  '^': ANCHORS,
-  $: ANCHORS,
-}
+const PLAIN_ERRORS = new Map([
+  ['.', 'Do not use ".". Use a class such as [^\\n].'],
+  ['^', ANCHORS],
+  ['$', ANCHORS],
+])
 
 /** The problem of the escape `\\<next>`, or `undefined` when the subset allows it. */
 function escapeError(next: string, inClass: boolean): string | undefined {
@@ -407,7 +419,8 @@ function escapeError(next: string, inClass: boolean): string | undefined {
 /** The problem of a character outside a class, or `undefined`. */
 function plainError(pattern: string, i: number): string | undefined {
   const c = pattern[i]!
-  const known = PLAIN_ERRORS[c]
+  // A Map: a name of Object.prototype, or a value that is not a text, finds nothing.
+  const known = PLAIN_ERRORS.get(c)
   if (known !== undefined) return known
   if (c === '(' && pattern[i + 1] === '?' && pattern[i + 2] !== ':') {
     return 'Use only the groups (...) and (?:...).'
