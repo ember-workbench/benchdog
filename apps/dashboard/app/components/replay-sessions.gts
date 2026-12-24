@@ -56,10 +56,12 @@ export const pathOf = (url: string) => {
 
 const duration = (r: ReplaySummary) => Math.max(0, Date.parse(r.end) - Date.parse(r.start))
 
+const personOf = (r: ReplaySummary) => r.userId || r.anonymousId || 'anonymous'
+
 const pageRow = (r: ReplaySummary, inSession = false): SessionRow => ({
   id: r.replayId,
   replayId: r.replayId,
-  person: r.userId || r.anonymousId || 'anonymous',
+  person: personOf(r),
   entryUrl: r.entryUrl,
   start: r.start,
   durationMs: duration(r),
@@ -68,9 +70,37 @@ const pageRow = (r: ReplaySummary, inSession = false): SessionRow => ({
   signalList: signalList(r),
   device: r.device,
   playLabel: inSession
-    ? `Play page load ${r.pageLoad} of ${r.userId || r.anonymousId || 'anonymous'}`
-    : `Play the replay of ${r.userId || r.anonymousId || 'anonymous'} at ${time(r.start)}`,
+    ? `Play page load ${r.pageLoad} of ${personOf(r)}`
+    : `Play the replay of ${personOf(r)} at ${time(r.start)}`,
 })
+
+/** The row of a session with more than one page load. `loads` is in the order of the page loads. */
+function sessionRow(key: string, loads: ReplaySummary[]): SessionRow {
+  const first = loads[0]!
+  const start = loads.reduce((s, r) => (r.start < s ? r.start : s), first.start)
+  const end = loads.reduce((e, r) => (r.end > e ? r.end : e), first.end)
+  const sum = (f: (r: ReplaySummary) => number) => loads.reduce((n, r) => n + f(r), 0)
+  const counts = {
+    errors: sum(r => r.errors),
+    failedRequests: sum(r => r.failedRequests),
+    rageClicks: sum(r => r.rageClicks),
+    deadClicks: sum(r => r.deadClicks),
+  }
+  return {
+    id: key,
+    replayId: first.replayId,
+    person: personOf(first),
+    entryUrl: first.entryUrl,
+    start,
+    durationMs: Date.parse(end) - Date.parse(start),
+    pages: loads.length,
+    signals: signalText(counts),
+    signalList: signalList(counts),
+    device: first.device,
+    playLabel: `Play the session of ${personOf(first)} at ${time(start)}`,
+    children: loads.map(r => pageRow(r, true)),
+  }
+}
 
 /**
  * The replays grouped into sessions: one row for each session, the newest first. A session with
@@ -85,34 +115,7 @@ export function sessionRows(replays: readonly ReplaySummary[]): SessionRow[] {
   const rows: SessionRow[] = []
   for (const [key, list] of groups) {
     const loads = [...list].sort((a, b) => a.pageLoad - b.pageLoad || (a.start < b.start ? -1 : 1))
-    const first = loads[0]!
-    if (loads.length === 1) {
-      rows.push(pageRow(first))
-      continue
-    }
-    const start = loads.reduce((s, r) => (r.start < s ? r.start : s), first.start)
-    const end = loads.reduce((e, r) => (r.end > e ? r.end : e), first.end)
-    const sum = (f: (r: ReplaySummary) => number) => loads.reduce((n, r) => n + f(r), 0)
-    const counts = {
-      errors: sum(r => r.errors),
-      failedRequests: sum(r => r.failedRequests),
-      rageClicks: sum(r => r.rageClicks),
-      deadClicks: sum(r => r.deadClicks),
-    }
-    rows.push({
-      id: key,
-      replayId: first.replayId,
-      person: first.userId || first.anonymousId || 'anonymous',
-      entryUrl: first.entryUrl,
-      start,
-      durationMs: Date.parse(end) - Date.parse(start),
-      pages: loads.length,
-      signals: signalText(counts),
-      signalList: signalList(counts),
-      device: first.device,
-      playLabel: `Play the session of ${first.userId || first.anonymousId || 'anonymous'} at ${time(start)}`,
-      children: loads.map(r => pageRow(r, true)),
-    })
+    rows.push(loads.length === 1 ? pageRow(loads[0]!) : sessionRow(key, loads))
   }
   return rows.sort((a, b) => (a.start > b.start ? -1 : a.start < b.start ? 1 : 0))
 }

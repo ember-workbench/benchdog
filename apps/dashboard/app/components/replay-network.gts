@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { on } from '@ember/modifier'
 import { fn, hash } from '@ember/helper'
@@ -90,6 +91,140 @@ type DetailTab = (typeof DETAIL_TABS)[number]
 const eq = (a: unknown, b: unknown) => a === b
 const entries = (h: Record<string, string> | undefined) =>
   Object.entries(h ?? {}).map(([name, value]) => ({ name, value }))
+
+const HeadersTab: TOC<{ Args: { request: Request; recorded: boolean } }> = <template>
+  {{#if @recorded}}
+    <h3 class="bd-inspector-head">Request headers</h3>
+    <dl class="bd-kv">{{#each (entries @request.requestHeaders) as |h|}}<dt>{{h.name}}</dt><dd class="bd-mono">{{h.value}}</dd>{{/each}}</dl>
+    <h3 class="bd-inspector-head">Response headers</h3>
+    <dl class="bd-kv">{{#each (entries @request.responseHeaders) as |h|}}<dt>{{h.name}}</dt><dd class="bd-mono">{{h.value}}</dd>{{/each}}</dl>
+  {{else}}
+    <p class="bd-inspector-note">Not recorded: the URL is not on the network allow list.</p>
+  {{/if}}
+</template>
+
+/** The body of a request or of a response, or why it is not there. */
+const BodyTab: TOC<{ Args: { body: string | undefined; recorded: boolean } }> = <template>
+  {{#if @body}}
+    <pre class="bd-stack">{{@body}}</pre>
+  {{else if @recorded}}
+    <p class="bd-inspector-note">No body, or bodies are off in the capture rules.</p>
+  {{else}}
+    <p class="bd-inspector-note">Not recorded: the URL is not on the network allow list</p>
+  {{/if}}
+</template>
+
+const TimingTab: TOC<{ Args: { request: Request; start: string } }> = <template>
+  <dl class="bd-kv">
+    <dt>Start</dt><dd class="bd-mono">{{@start}}</dd>
+    <dt>Duration</dt><dd class="bd-mono">{{duration @request.duration}}</dd>
+    <dt>Request size</dt><dd class="bd-mono">{{@request.requestSize}} B</dd>
+    <dt>Response size</dt><dd class="bd-mono">{{@request.responseSize}} B</dd>
+    <dt>Initiator</dt><dd class="bd-mono">{{@request.initiator}}</dd>
+  </dl>
+</template>
+
+const TraceSpans: TOC<{ Args: { panel: ReplayNetwork; request: Request; spans: SpanRecord[] } }> = <template>
+  <p class="bd-inspector-note">Trace <span class="bd-mono">{{@request.traceId}}</span> · <LinkTo @route="trace" @model={{@request.traceId}} @query={{hash span=@request.spanId}} data-test-open-the-trace>Open the trace</LinkTo></p>
+  <TraceWaterfall @spans={{@spans}} aria-label="Trace of the request" />
+  {{#each @panel.trace.logs as |l|}}
+    <p class="bd-inspector-note" data-test-trace-log>Log: <span class="bd-mono">{{l.severityText}} {{l.body}}</span></p>
+  {{/each}}
+  {{#each @panel.flags as |f|}}
+    <p class="bd-inspector-note" data-test-trace-flag>Flag <span class="bd-mono">{{f}}</span></p>
+  {{/each}}
+</template>
+
+const TraceTab: TOC<{ Args: { panel: ReplayNetwork; request: Request } }> = <template>
+  {{#if @panel.tooOld}}
+    <p class="bd-inspector-note" data-test-trace-note>The trace is older than the trace retention (14 days)</p>
+  {{else if @request.traceId}}
+    {{#if @panel.trace.spans.length}}
+      <TraceSpans @panel={{@panel}} @request={{@request}} @spans={{@panel.trace.spans}} />
+    {{else if @panel.trace}}
+      <p class="bd-inspector-note" data-test-trace-note>The trace is not kept (sampling or retention)</p>
+    {{else}}
+      <p class="bd-inspector-note">Loading the trace…</p>
+    {{/if}}
+  {{else}}
+    <p class="bd-inspector-note" data-test-trace-note>This request has no trace: it comes from Resource Timing.</p>
+  {{/if}}
+</template>
+
+const Detail: TOC<{ Args: { panel: ReplayNetwork; request: Request } }> = <template>
+  {{#if (eq @panel.detail "Headers")}}
+    <HeadersTab @request={{@request}} @recorded={{@panel.recorded}} />
+  {{else if (eq @panel.detail "Payload")}}
+    <BodyTab @body={{@request.requestBody}} @recorded={{@panel.recorded}} />
+  {{else if (eq @panel.detail "Response")}}
+    <BodyTab @body={{@request.responseBody}} @recorded={{@panel.recorded}} />
+  {{else if (eq @panel.detail "Timing")}}
+    <TimingTab @request={{@request}} @start={{@panel.startText}} />
+  {{else}}
+    <TraceTab @panel={{@panel}} @request={{@request}} />
+  {{/if}}
+</template>
+
+const RequestDetail: TOC<{ Args: { panel: ReplayNetwork; request: Request; level: ReplayRow['level'] } }> = <template>
+  <section class="bd-inspector-detail" aria-label="Request details" data-test-request-detail>
+    <h2 class="bd-inspector-title"><span class="bd-mono">{{@request.method}} {{@request.url}}</span> <span class="bd-signal" data-tone={{if @level "error"}}>{{if @request.status @request.status "failed"}}</span></h2>
+    <div class="bd-subtabs" role="tablist" aria-label="Request details">
+      {{#each DETAIL_TABS as |t|}}
+        <button type="button" role="tab" aria-selected={{if (eq t @panel.detail) "true" "false"}} data-test-detail-tab={{t}} {{on "click" (fn @panel.openDetail t)}}>{{t}}</button>
+      {{/each}}
+    </div>
+    <div role="tabpanel" aria-label={{@panel.detail}} data-test-detail>
+      <Detail @panel={{@panel}} @request={{@request}} />
+    </div>
+  </section>
+</template>
+
+const RequestGrid: TOC<{ Args: { panel: ReplayNetwork; onUserScroll: PanelArgs['onUserScroll'] } }> = <template>
+  <DataGrid
+    @label="Network"
+    class="bd-network-grid"
+    @rows={{@panel.rows}}
+    @rowId={{rowId}}
+    @maxRows={{10}}
+    @fill={{true}}
+    @rowTone={{@panel.tone}}
+    @followIndex={{@panel.follow}}
+    @onRowActivate={{@panel.activate}}
+    @onUserScroll={{@onUserScroll}}
+    as |g|
+  >
+    <g.Column @id="time" @label="Time" @value={{time}} @format={{clock}} @minSize={{96}} @cellKind="cheap">
+      <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+    </g.Column>
+    <g.Column @id="name" @label="Name" @value={{nameOf}} @flex={{3}} @minSize={{120}} @cellKind="cheap">
+      <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+    </g.Column>
+    <g.Column @id="status" @label="Status" @value={{status}} @minSize={{60}} />
+    <g.Column @id="type" @label="Type" @value={{initiator}} @minSize={{64}} />
+    <g.Column @id="duration" @label="Duration" @value={{durationText}} @align="end" @minSize={{76}} />
+    <g.Column @id="waterfall" @label="Waterfall" @value={{none}} @minSize={{80}}>
+      <:cell as |c|><span class="bd-wf" aria-hidden="true"><i style={{@panel.barStyle c.data}}></i></span></:cell>
+    </g.Column>
+    <g.Column @id="trace" @label="Trace" @value={{trace}} @minSize={{124}}>
+      <:cell as |c|><TraceLinkCell @row={{c.data}} /></:cell>
+    </g.Column>
+  </DataGrid>
+</template>
+
+const Requests: TOC<{ Args: { panel: ReplayNetwork; onUserScroll: PanelArgs['onUserScroll'] } }> = <template>
+  <div class="bd-inspector-tools">
+    <Input type="search" placeholder="Filter: text, status:402, method:post, domain:" aria-label="Filter requests" value={{@panel.query}} {{on "input" @panel.search}} />
+    <Segmented aria-label="Types" @value={{@panel.type}} @options={{TYPES}} @onChange={{@panel.setType}} />
+  </div>
+  {{#if @panel.rows.length}}
+    <RequestGrid @panel={{@panel}} @onUserScroll={{@onUserScroll}} />
+  {{else}}
+    <p class="bd-inspector-note" data-test-empty>No request matches.</p>
+  {{/if}}
+  {{#if @panel.req}}
+    <RequestDetail @panel={{@panel}} @request={{@panel.req}} @level={{@panel.chosen.level}} />
+  {{/if}}
+</template>
 
 /**
  * The Network tab (FR-8): each request as a grid row, with type chips and a filter with fields.
@@ -197,110 +332,7 @@ export default class ReplayNetwork extends Component<{ Args: PanelArgs }> {
 
   <template>
     {{#if this.all.length}}
-      <div class="bd-inspector-tools">
-        <Input type="search" placeholder="Filter: text, status:402, method:post, domain:" aria-label="Filter requests" value={{this.query}} {{on "input" this.search}} />
-        <Segmented aria-label="Types" @value={{this.type}} @options={{TYPES}} @onChange={{this.setType}} />
-      </div>
-      {{#if this.rows.length}}
-        <DataGrid
-          @label="Network"
-          class="bd-network-grid"
-          @rows={{this.rows}}
-          @rowId={{rowId}}
-          @maxRows={{10}}
-          @fill={{true}}
-          @rowTone={{this.tone}}
-          @followIndex={{this.follow}}
-          @onRowActivate={{this.activate}}
-          @onUserScroll={{@onUserScroll}}
-          as |g|
-        >
-          <g.Column @id="time" @label="Time" @value={{time}} @format={{clock}} @minSize={{96}} @cellKind="cheap">
-            <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-          </g.Column>
-          <g.Column @id="name" @label="Name" @value={{nameOf}} @flex={{3}} @minSize={{120}} @cellKind="cheap">
-            <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-          </g.Column>
-          <g.Column @id="status" @label="Status" @value={{status}} @minSize={{60}} />
-          <g.Column @id="type" @label="Type" @value={{initiator}} @minSize={{64}} />
-          <g.Column @id="duration" @label="Duration" @value={{durationText}} @align="end" @minSize={{76}} />
-          <g.Column @id="waterfall" @label="Waterfall" @value={{none}} @minSize={{80}}>
-            <:cell as |c|><span class="bd-wf" aria-hidden="true"><i style={{this.barStyle c.data}}></i></span></:cell>
-          </g.Column>
-          <g.Column @id="trace" @label="Trace" @value={{trace}} @minSize={{124}}>
-            <:cell as |c|><TraceLinkCell @row={{c.data}} /></:cell>
-          </g.Column>
-        </DataGrid>
-      {{else}}
-        <p class="bd-inspector-note" data-test-empty>No request matches.</p>
-      {{/if}}
-      {{#if this.req}}
-        <section class="bd-inspector-detail" aria-label="Request details" data-test-request-detail>
-          <h2 class="bd-inspector-title"><span class="bd-mono">{{this.req.method}} {{this.req.url}}</span> <span class="bd-signal" data-tone={{if this.chosen.level "error"}}>{{if this.req.status this.req.status "failed"}}</span></h2>
-          <div class="bd-subtabs" role="tablist" aria-label="Request details">
-            {{#each DETAIL_TABS as |t|}}
-              <button type="button" role="tab" aria-selected={{if (eq t this.detail) "true" "false"}} data-test-detail-tab={{t}} {{on "click" (fn this.openDetail t)}}>{{t}}</button>
-            {{/each}}
-          </div>
-          <div role="tabpanel" aria-label={{this.detail}} data-test-detail>
-            {{#if (eq this.detail "Headers")}}
-              {{#if this.recorded}}
-                <h3 class="bd-inspector-head">Request headers</h3>
-                <dl class="bd-kv">{{#each (entries this.req.requestHeaders) as |h|}}<dt>{{h.name}}</dt><dd class="bd-mono">{{h.value}}</dd>{{/each}}</dl>
-                <h3 class="bd-inspector-head">Response headers</h3>
-                <dl class="bd-kv">{{#each (entries this.req.responseHeaders) as |h|}}<dt>{{h.name}}</dt><dd class="bd-mono">{{h.value}}</dd>{{/each}}</dl>
-              {{else}}
-                <p class="bd-inspector-note">Not recorded: the URL is not on the network allow list.</p>
-              {{/if}}
-            {{else if (eq this.detail "Payload")}}
-              {{#if this.req.requestBody}}
-                <pre class="bd-stack">{{this.req.requestBody}}</pre>
-              {{else if this.recorded}}
-                <p class="bd-inspector-note">No body, or bodies are off in the capture rules.</p>
-              {{else}}
-                <p class="bd-inspector-note">Not recorded: the URL is not on the network allow list</p>
-              {{/if}}
-            {{else if (eq this.detail "Response")}}
-              {{#if this.req.responseBody}}
-                <pre class="bd-stack">{{this.req.responseBody}}</pre>
-              {{else if this.recorded}}
-                <p class="bd-inspector-note">No body, or bodies are off in the capture rules.</p>
-              {{else}}
-                <p class="bd-inspector-note">Not recorded: the URL is not on the network allow list</p>
-              {{/if}}
-            {{else if (eq this.detail "Timing")}}
-              <dl class="bd-kv">
-                <dt>Start</dt><dd class="bd-mono">{{this.startText}}</dd>
-                <dt>Duration</dt><dd class="bd-mono">{{duration this.req.duration}}</dd>
-                <dt>Request size</dt><dd class="bd-mono">{{this.req.requestSize}} B</dd>
-                <dt>Response size</dt><dd class="bd-mono">{{this.req.responseSize}} B</dd>
-                <dt>Initiator</dt><dd class="bd-mono">{{this.req.initiator}}</dd>
-              </dl>
-            {{else}}
-              {{#if this.tooOld}}
-                <p class="bd-inspector-note" data-test-trace-note>The trace is older than the trace retention (14 days)</p>
-              {{else if this.req.traceId}}
-                {{#if this.trace.spans.length}}
-                  <p class="bd-inspector-note">Trace <span class="bd-mono">{{this.req.traceId}}</span> · <LinkTo @route="trace" @model={{this.req.traceId}} @query={{hash span=this.req.spanId}} data-test-open-the-trace>Open the trace</LinkTo></p>
-                  <TraceWaterfall @spans={{this.trace.spans}} aria-label="Trace of the request" />
-                  {{#each this.trace.logs as |l|}}
-                    <p class="bd-inspector-note" data-test-trace-log>Log: <span class="bd-mono">{{l.severityText}} {{l.body}}</span></p>
-                  {{/each}}
-                  {{#each this.flags as |f|}}
-                    <p class="bd-inspector-note" data-test-trace-flag>Flag <span class="bd-mono">{{f}}</span></p>
-                  {{/each}}
-                {{else if this.trace}}
-                  <p class="bd-inspector-note" data-test-trace-note>The trace is not kept (sampling or retention)</p>
-                {{else}}
-                  <p class="bd-inspector-note">Loading the trace…</p>
-                {{/if}}
-              {{else}}
-                <p class="bd-inspector-note" data-test-trace-note>This request has no trace: it comes from Resource Timing.</p>
-              {{/if}}
-            {{/if}}
-          </div>
-        </section>
-      {{/if}}
+      <Requests @panel={{this}} @onUserScroll={{@onUserScroll}} />
     {{else}}
       <p class="bd-inspector-note" data-test-empty>This replay was recorded by an SDK before 0.6. It has no console or network data.</p>
     {{/if}}

@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { cached, tracked } from '@glimmer/tracking'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
@@ -52,9 +53,55 @@ interface Signature {
 
 const eq = (a: unknown, b: unknown) => a === b
 
+/** The bar of a span in the zoom window. `scale` is the pixels of 1 ms. */
+function barOf(node: TraceNode, [a, b]: [number, number], scale: number): Bar {
+  const left = (Math.max(node.startMs, a) - a) * scale
+  const right = (Math.min(node.endMs, b) - a) * scale
+  const width = right - left
+  return {
+    node,
+    left,
+    width,
+    style: htmlSafe(
+      `left:${left}px;width:${Math.max(width, 1)}px;top:${node.depth * ROW_PX}px;--c:${serviceColor(node.service)}`,
+    ),
+    start: Math.round(node.startMs),
+    end: Math.round(node.endMs),
+    label: width >= LABEL_PX,
+  }
+}
+
+/** The bars of one row in groups: the space between two bars of a group is 1 pixel or less. */
+function neighbours(bars: Bar[]): Bar[][] {
+  bars.sort((x, y) => x.left - y.left)
+  const groups: Bar[][] = []
+  let last: Bar | undefined
+  for (const bar of bars) {
+    if (last && bar.left - (last.left + last.width) <= 1) groups.at(-1)!.push(bar)
+    else groups.push([bar])
+    last = bar
+  }
+  return groups
+}
+
+function mergedOf(depth: number, group: Bar[]): Merged {
+  const first = group[0]!
+  const last = group.at(-1)!
+  return {
+    depth,
+    count: group.length,
+    left: first.left,
+    width: Math.max(1, last.left + last.width - first.left),
+    fromMs: Math.min(...group.map(g => g.node.startMs)),
+    toMs: Math.max(...group.map(g => g.node.endMs)),
+  }
+}
+
 /** The name of a bar for a screen reader: `SELECT products, shop-api, 9 ms`, and `error`. */
 export const barName = (n: TraceNode) =>
   [n.name, n.service, durationText(n.durationMs), n.error ? 'error' : ''].filter(Boolean).join(', ')
+
+const BarText: TOC<{ Args: { bar: Bar } }> = <template>{{#if @bar.label}}<span data-hop={{if @bar.node.hopFrom "true"}}>{{@bar.node.name}}</span><span class="bd-sr-only">, {{@bar.node.service}}, </span><small>{{durationText @bar.node.durationMs}}</small>{{else}}<span class="bd-sr-only">{{@bar.node.name}}, {{@bar.node.service}}, {{durationText @bar.node.durationMs}}</span>{{/if}}{{#if @bar.node.error}}<span class="bd-sr-only">, error</span>{{/if}}</template>
 
 /**
  * The flame graph of a trace (FR-2, DEC-8): one row for each depth, and each span a button at its
@@ -100,20 +147,7 @@ export default class FlameGraph extends Component<Signature> {
     const visible: Bar[] = []
     for (const node of this.args.trace.nodes) {
       if (node.endMs < a || node.startMs > b) continue
-      const left = (Math.max(node.startMs, a) - a) * scale
-      const right = (Math.min(node.endMs, b) - a) * scale
-      const width = right - left
-      visible.push({
-        node,
-        left,
-        width,
-        style: htmlSafe(
-          `left:${left}px;width:${Math.max(width, 1)}px;top:${node.depth * ROW_PX}px;--c:${serviceColor(node.service)}`,
-        ),
-        start: Math.round(node.startMs),
-        end: Math.round(node.endMs),
-        label: width >= LABEL_PX,
-      })
+      visible.push(barOf(node, [a, b], scale))
     }
     // The spans under 1 pixel, by row and start: next to each other, they merge.
     const byRow = new Map<number, Bar[]>()
@@ -124,30 +158,11 @@ export default class FlameGraph extends Component<Signature> {
     const hidden = new Set<string>()
     const merged: Merged[] = []
     for (const [depth, bars] of byRow) {
-      bars.sort((x, y) => x.left - y.left)
-      let group: Bar[] = []
-      const flush = () => {
-        if (group.length > 1) {
-          for (const g of group) hidden.add(g.node.id)
-          const first = group[0]!
-          const last = group[group.length - 1]!
-          merged.push({
-            depth,
-            count: group.length,
-            left: first.left,
-            width: Math.max(1, last.left + last.width - first.left),
-            fromMs: Math.min(...group.map(g => g.node.startMs)),
-            toMs: Math.max(...group.map(g => g.node.endMs)),
-          })
-        }
-        group = []
+      for (const group of neighbours(bars)) {
+        if (group.length < 2) continue
+        for (const g of group) hidden.add(g.node.id)
+        merged.push(mergedOf(depth, group))
       }
-      for (const bar of bars) {
-        const last = group[group.length - 1]
-        if (last && bar.left - (last.left + last.width) > 1) flush()
-        group.push(bar)
-      }
-      flush()
     }
     return { bars: visible.filter(bar => !hidden.has(bar.node.id)), merged }
   }
@@ -203,19 +218,42 @@ export default class FlameGraph extends Component<Signature> {
     const element = event.currentTarget as HTMLElement
     const id = (event.target as HTMLElement).dataset.id ?? this.tabStop
     const node = this.args.trace.node(id)
-    const siblings = node ? (node.parent?.children ?? this.args.trace.roots) : []
-    const at = node ? siblings.indexOf(node) : -1
-    let handled = true
-    if (event.key === 'ArrowUp') this.#move(element, node?.parent?.id)
-    else if (event.key === 'ArrowDown') this.#move(element, node?.children[0]?.id)
-    else if (event.key === 'ArrowLeft') this.#move(element, siblings[at - 1]?.id)
-    else if (event.key === 'ArrowRight') this.#move(element, siblings[at + 1]?.id)
-    else if (event.key === 'Enter' && node) this.select(node)
-    else if (event.key === '+' || event.key === '=') this.zoomBy(0.5)
-    else if (event.key === '-') this.zoomBy(2)
-    else if (event.key === 'Escape') this.args.onZoom(0, 0)
-    else handled = false
-    if (handled) event.preventDefault()
+    if (this.#arrowKey(event.key, element, node) || this.#commandKey(event.key, node))
+      event.preventDefault()
+  }
+
+  /** The arrow keys move to the parent, the first child and the siblings. `true` for an arrow key. */
+  #arrowKey(key: string, element: HTMLElement, node: TraceNode | undefined): boolean {
+    const sibling = (step: number) => {
+      const siblings = node ? (node.parent?.children ?? this.args.trace.roots) : []
+      return siblings[(node ? siblings.indexOf(node) : -1) + step]
+    }
+    switch (key) {
+      case 'ArrowUp':
+        this.#move(element, node?.parent?.id)
+        return true
+      case 'ArrowDown':
+        this.#move(element, node?.children[0]?.id)
+        return true
+      case 'ArrowLeft':
+        this.#move(element, sibling(-1)?.id)
+        return true
+      case 'ArrowRight':
+        this.#move(element, sibling(1)?.id)
+        return true
+      default:
+        return false
+    }
+  }
+
+  /** Enter selects, `+` and `-` zoom, and Escape resets. `true` for one of these keys. */
+  #commandKey(key: string, node: TraceNode | undefined): boolean {
+    if (key === 'Enter' && node) this.select(node)
+    else if (key === '+' || key === '=') this.zoomBy(0.5)
+    else if (key === '-') this.zoomBy(2)
+    else if (key === 'Escape') this.args.onZoom(0, 0)
+    else return false
+    return true
   }
 
   /** Ctrl and the wheel zoom around the pointer. */
@@ -348,7 +386,7 @@ export default class FlameGraph extends Component<Signature> {
             tabindex={{if (eq bar.node.id this.tabStop) "0" "-1"}}
             {{on "click" (fn this.select bar.node)}}
             {{on "dblclick" (fn this.zoomTo bar.node)}}
-          >{{#if bar.label}}<span data-hop={{if bar.node.hopFrom "true"}}>{{bar.node.name}}</span><span class="bd-sr-only">, {{bar.node.service}}, </span><small>{{durationText bar.node.durationMs}}</small>{{else}}<span class="bd-sr-only">{{bar.node.name}}, {{bar.node.service}}, {{durationText bar.node.durationMs}}</span>{{/if}}{{#if bar.node.error}}<span class="bd-sr-only">, error</span>{{/if}}</button>
+          ><BarText @bar={{bar}} /></button>
         {{/each}}
         {{#each this.layout.merged as |m|}}
           <button

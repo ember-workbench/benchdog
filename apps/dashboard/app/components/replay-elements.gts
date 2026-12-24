@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { on } from '@ember/modifier'
 import { fn } from '@ember/helper'
@@ -93,6 +94,31 @@ const nodeOf = (element: Element): TreeNode => ({
 
 const eq = (a: unknown, b: unknown) => a === b
 const indent = (depth: number) => htmlSafe(`padding-left: ${depth}rem`)
+
+const TreeRow: TOC<{ Args: { tree: ReplayElements; row: ReplayElements['rows'][number] } }> = <template>
+  <li
+    class="bd-tree-node"
+    style={{indent @row.depth}}
+    data-test-node
+    {{on "mouseenter" (fn @tree.outline @row.node.element true)}}
+    {{on "mouseleave" (fn @tree.outline @row.node.element false)}}
+  >
+    {{#if @row.node.children.length}}
+      <button type="button" class="bd-tree-toggle" aria-label="Open {{@row.node.tag}}" aria-expanded={{if @row.expanded "true" "false"}} {{on "click" (fn @tree.toggle @row.node.element)}}>{{if @row.expanded "▾" "▸"}}</button>
+    {{/if}}
+    <button type="button" class="bd-tree-label bd-mono" aria-current={{if (eq @row.node.element @tree.selected) "true"}} data-test-node-label {{on "click" (fn @tree.select @row.node.element)}}>&lt;<span class="bd-tree-tag">{{@row.node.tag}}</span>{{#each @row.node.attrs as |a|}} <span class="bd-tree-attr">{{a.name}}</span>{{#if a.value}}="{{a.value}}"{{/if}}{{/each}}&gt;{{@row.node.text}}</button>
+  </li>
+</template>
+
+const Facts: TOC<{ Args: { facts: NonNullable<ReplayElements['facts']> } }> = <template>
+  <dl class="bd-kv" data-test-element>
+    <dt>Element</dt><dd class="bd-mono">{{@facts.tag}}</dd>
+    <dt>Harnessed selector</dt><dd class="bd-mono">{{@facts.selector}}</dd>
+    <dt>Text</dt><dd>{{@facts.text}}</dd>
+    <dt>Size</dt><dd>{{@facts.size}}</dd>
+    <dt>Clicks in replay</dt><dd>{{@facts.clicks}}</dd>
+  </dl>
+</template>
 
 /**
  * The Elements tab (FR-10): the DOM tree of the replayed page at the playhead, from the frame of
@@ -235,18 +261,7 @@ export default class ReplayElements extends Component<{ Args: { clock: ReplayClo
       <p class="bd-inspector-note">The page at {{this.time}}{{if this.playing " (the tree changes when the player pauses)"}}. Text is masked as recorded.</p>
       <ul class="bd-tree" aria-label="The page at {{this.time}}" data-test-tree>
         {{#each this.rows as |r|}}
-          <li
-            class="bd-tree-node"
-            style={{indent r.depth}}
-            data-test-node
-            {{on "mouseenter" (fn this.outline r.node.element true)}}
-            {{on "mouseleave" (fn this.outline r.node.element false)}}
-          >
-            {{#if r.node.children.length}}
-              <button type="button" class="bd-tree-toggle" aria-label="Open {{r.node.tag}}" aria-expanded={{if r.expanded "true" "false"}} {{on "click" (fn this.toggle r.node.element)}}>{{if r.expanded "▾" "▸"}}</button>
-            {{/if}}
-            <button type="button" class="bd-tree-label bd-mono" aria-current={{if (eq r.node.element this.selected) "true"}} data-test-node-label {{on "click" (fn this.select r.node.element)}}>&lt;<span class="bd-tree-tag">{{r.node.tag}}</span>{{#each r.node.attrs as |a|}} <span class="bd-tree-attr">{{a.name}}</span>{{#if a.value}}="{{a.value}}"{{/if}}{{/each}}&gt;{{r.node.text}}</button>
-          </li>
+          <TreeRow @tree={{this}} @row={{r}} />
         {{/each}}
       </ul>
     {{else}}
@@ -254,13 +269,7 @@ export default class ReplayElements extends Component<{ Args: { clock: ReplayClo
     {{/if}}
     {{#if this.facts}}
       <h2 class="bd-inspector-head">Selected element</h2>
-      <dl class="bd-kv" data-test-element>
-        <dt>Element</dt><dd class="bd-mono">{{this.facts.tag}}</dd>
-        <dt>Harnessed selector</dt><dd class="bd-mono">{{this.facts.selector}}</dd>
-        <dt>Text</dt><dd>{{this.facts.text}}</dd>
-        <dt>Size</dt><dd>{{this.facts.size}}</dd>
-        <dt>Clicks in replay</dt><dd>{{this.facts.clicks}}</dd>
-      </dl>
+      <Facts @facts={{this.facts}} />
     {{/if}}
   </template>
 }
