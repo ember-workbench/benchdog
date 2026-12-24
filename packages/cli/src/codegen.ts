@@ -26,6 +26,21 @@ function className(event: string): string {
   return /^[A-Z]/.test(name) ? name : `Event${name}`
 }
 
+/** Throws when two events have one class name: the second class would replace the first. */
+function checkClassNames(file: EventsFile): void {
+  const seen = new Map<string, string>()
+  for (const event of names(file)) {
+    const name = className(event)
+    const other = seen.get(name)
+    if (other !== undefined) {
+      throw new Error(
+        `The events "${other}" and "${event}" have the same class name ${name}. Use another name.`,
+      )
+    }
+    seen.set(name, event)
+  }
+}
+
 /** Throws for a property that cannot be a name in Ruby and Python. */
 function checkName(event: string, name: string): void {
   if (!NAME.test(name)) {
@@ -149,6 +164,7 @@ function rubyInit(args: string[], hash: string[]): string[] {
 }
 
 function ruby(file: EventsFile): string {
+  checkClassNames(file)
   const classes = names(file).map(name => {
     const schema = file.events[name]!
     const props = properties(name, schema)
@@ -212,6 +228,7 @@ function pyType(schema: EventSchema): string {
 }
 
 function python(file: EventsFile): string {
+  checkClassNames(file)
   const classes = names(file).map(name => {
     const schema = file.events[name]!
     const props = properties(name, schema)
