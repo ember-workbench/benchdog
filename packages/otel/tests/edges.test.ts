@@ -57,12 +57,14 @@ const recordOf = async (error: unknown): Promise<Record<string, unknown>> => {
 describe('an error message that looks like stack frames', () => {
   it('is not a frame, and no file of the message goes to the Collector', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'benchdog-otel-'))
-    const secret = join(dir, 'secret.txt')
-    writeFileSync(secret, 'the secret\n')
+    const file = join(dir, 'a.txt')
+    const line = `line ${Date.now()}`
+    writeFileSync(file, `${line}\n`)
     start()
-    const record = await recordOf(new Error(`Bad input:\n    at evil (${secret}:1:1)`))
+    const record = await recordOf(new Error(`Bad input:\n    at evil (${file}:1:1)`))
     await rm(dir, { recursive: true })
-    expect(record['benchdog.frames']).not.toContain('secret')
+    expect(record['benchdog.frames']).not.toContain(file)
+    expect(record['benchdog.frames']).not.toContain(line)
     const [first] = JSON.parse(String(record['benchdog.frames'])) as { file: string }[]
     expect(first!.file).toMatch(/edges\.test\.ts$/)
   })
