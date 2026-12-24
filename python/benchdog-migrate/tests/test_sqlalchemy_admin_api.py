@@ -261,6 +261,14 @@ def test_it_withdraws_a_request(app: App) -> None:
     assert app.runtime.ledger.events_valid(ID)
 
 
+def test_it_rolls_back_a_migration_and_reads_the_direction_of_a_verify(app: App) -> None:
+    to_verifying(app)
+    assert act("verify", direction="reverse")[0] == 200
+    body = act("rollback")[1]
+    assert (body["phase"], body["status"]) == ("rolled_back", "active")
+    assert app.runtime.ledger.events_valid(ID)
+
+
 def test_it_starts_the_backfill_on_the_job_system_of_the_host(app: App) -> None:
     status, body = act("backfill")
     assert status == 422

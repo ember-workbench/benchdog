@@ -11,6 +11,7 @@ for the cut over and the cleanup.
 import json
 import re
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
 from .. import APPROVAL, GATES, RETREATS, ROLLBACK_FROM, behaviour, gate_open, next_phase
@@ -61,6 +62,70 @@ class Problem(Exception):
         self.status = status
         self.code = code
         self.extra = dict(extra or {})
+
+
+@dataclass(frozen=True)
+class _Step:
+    """One action of the admin API: the control, the actor and what the request gave."""
+
+    control: Control
+    actor: Mapping[str, Any]
+    reason: str | None
+    attest: Mapping[str, Any]
+    data: Mapping[str, Any]
+
+
+def _attest_of(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The attestations of a request body. Only the names of `ATTEST` count."""
+    given = data.get("attest")
+    if not isinstance(given, dict):
+        return {}
+    return {name: given[name] for name in ATTEST if name in given}
+
+
+def _advance(step: _Step) -> None:
+    step.control.advance(step.actor, attest=step.attest, reason=step.reason)
+
+
+def _retreat(step: _Step) -> None:
+    to = step.data.get("to")
+    step.control.retreat("" if to is None else str(to), step.actor, reason=step.reason)
+
+
+def _rollback(step: _Step) -> None:
+    step.control.rollback(step.actor, reason=step.reason)
+
+
+def _ramp(step: _Step) -> None:
+    step.control.ramp(step.data.get("percent"), step.actor, reason=step.reason)  # type: ignore[arg-type]
+
+
+def _request(step: _Step) -> None:
+    step.control.request(step.actor, reason=step.reason)
+
+
+def _withdraw(step: _Step) -> None:
+    step.control.withdraw(step.actor, reason=step.reason)
+
+
+def _approve(step: _Step) -> None:
+    step.control.approve(step.actor, attest=step.attest, reason=step.reason)
+
+
+def _change(step: _Step) -> None:
+    """The actions that change only the status: pause, resume and retry."""
+    step.control.change(str(step.data.get("action")), step.actor, reason=step.reason)
+
+
+_STEPS: Final[Mapping[str, Callable[[_Step], None]]] = {
+    "advance": _advance,
+    "retreat": _retreat,
+    "rollback": _rollback,
+    "ramp": _ramp,
+    "request": _request,
+    "withdraw": _withdraw,
+    "approve": _approve,
+}
 
 
 class AdminApi:
@@ -236,33 +301,20 @@ class AdminApi:
         if action not in ACTIONS:
             raise Problem(422, "INVALID", f'"action" is one of: {", ".join(ACTIONS)}')
         self._need(user, "approver" if action == "approve" else "editor")
-        actor = {"kind": "person", "id": str(user["id"])}
-        why = _reason(data)
-        given = data.get("attest")
-        attest = {}
-        if isinstance(given, dict):
-            attest = {name: given[name] for name in ATTEST if name in given}
-        if action == "advance":
-            control.advance(actor, attest=attest, reason=why)
-        elif action == "retreat":
-            control.retreat("" if data.get("to") is None else str(data["to"]), actor, reason=why)
-        elif action == "rollback":
-            control.rollback(actor, reason=why)
-        elif action == "ramp":
-            control.ramp(data.get("percent"), actor, reason=why)  # type: ignore[arg-type]
-        elif action == "request":
-            control.request(actor, reason=why)
-        elif action == "withdraw":
-            control.withdraw(actor, reason=why)
-        elif action == "approve":
-            control.approve(actor, attest=attest, reason=why)
-        elif action == "verify":
+        step = _Step(
+            control,
+            {"kind": "person", "id": str(user["id"])},
+            _reason(data),
+            _attest_of(data),
+            data,
+        )
+        if action == "verify":
             direction = "reverse" if data.get("direction") == "reverse" else "forward"
             Verifier(self.runtime, control.manifest).run(direction)
         elif action == "backfill":
             self._enqueue(control)
         else:
-            control.change(action, actor, reason=why)
+            _STEPS.get(action, _change)(step)
         return _json(self._detail(control, user))
 
     def _enqueue(self, control: Control) -> None:
