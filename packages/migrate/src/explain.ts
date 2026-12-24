@@ -247,6 +247,18 @@ function splitTop(text: string): string[] {
   return parts.filter(part => part !== '')
 }
 
+/** The text with no parentheses and what is in them. */
+function outside(text: string): string {
+  let out = ''
+  let depth = 0
+  for (const char of text) {
+    if (char === '(') depth++
+    else if (char === ')') depth--
+    else if (depth === 0) out += char
+  }
+  return out
+}
+
 /* ------------------------------------------------------------------------------------------
  * The rules
  * ---------------------------------------------------------------------------------------- */
@@ -449,12 +461,13 @@ const noRewrite = (dialect: Dialect, name: string, why: string): ExplainFact<Tri
 const DEFAULT_LITERAL =
   /\bDEFAULT\s+(?:'\?'(?:\s*::\s*[\w ."()]+?)?|[-+]?\d+(?:\.\d+)?|TRUE|FALSE|NULL)(?=\s*(?:$|,|\)|NOT\b|NULL\b|CHECK\b|REFERENCES\b|UNIQUE\b|PRIMARY\b|CONSTRAINT\b|COLLATE\b))/i
 
-function addColumn(dialect: Dialect, table: string, definition: string): Draft {
+function addColumn(dialect: Dialect, table: string, text: string): Draft {
+  // The rules read the type and the options only: a column can have the name `default`.
+  const definition = text.replace(new RegExp(`^${ID}\\s*`), '')
   const notNull = /\bNOT\s+NULL\b/i.test(definition)
   const hasDefault = /\bDEFAULT\b/i.test(definition)
   const literal = DEFAULT_LITERAL.test(definition)
-  const type = definition.replace(new RegExp(`^${ID}\\s*`), '')
-  const serial = /^(?:small|big)?serial\b/i.test(type)
+  const serial = /^(?:small|big)?serial\b/i.test(definition)
   const generated = /\bGENERATED\b/i.test(definition)
   const findings: ExplainFinding[] = []
 
@@ -785,11 +798,13 @@ function alterAction(dialect: Dialect, table: string, action: string, context: C
     }
   }
   if (
-    new RegExp(
-      `^DROP\\s+CONSTRAINT\\s+(?:IF\\s+EXISTS\\s+)?${ID}(?:\\s+(?:CASCADE|RESTRICT))?$`,
+    (m = new RegExp(
+      `^DROP\\s+CONSTRAINT\\s+(?:IF\\s+EXISTS\\s+)?(${ID})(?:\\s+(?:CASCADE|RESTRICT))?$`,
       'i',
-    ).test(action)
+    ).exec(action))
   ) {
+    // The CHECK is gone, so it does not prove NOT NULL for a later statement.
+    context.notNullChecks.delete(`${table}.${bare(m[1]!)}`)
     return catalogChange(dialect, 'drop_constraint', table, {
       reversible: rule<Tri>(
         true,
@@ -1077,7 +1092,7 @@ function dml(
   s: string,
 ): Draft {
   const findings = [DATA_CHANGE]
-  if (kind !== 'insert' && !/\bWHERE\b/i.test(s)) {
+  if (kind !== 'insert' && !/\bWHERE\b/i.test(outside(s))) {
     findings.push(
       finding(
         'all_rows',
@@ -1125,6 +1140,14 @@ function dml(
     nMinusOne: { compatible: 'unknown', why: unknownWhy, rule: 'data_change_depends' },
     findings,
   }
+}
+
+/** True for a temporary table of this migration. A name with a schema is another table. */
+function isTemporary(name: string, context: Context): boolean {
+  const table = bare(name)
+  if (/^bdm_guard_/.test(table)) return true
+  const schema = name.match(new RegExp(ID, 'g'))!.length > 1
+  return context.temp.has(table) && (!schema || /^"?pg_temp/i.test(name))
 }
 
 /** The record of one statement, with what the statements before it made. */
@@ -1498,12 +1521,16 @@ function explainSql(sql: string, dialect: Dialect, context: Context): Draft {
     }
   }
   if (
-    (m = new RegExp(`^DROP\\s+(?:TEMPORARY\\s+)?TABLE\\s+(?:IF\\s+EXISTS\\s+)?(${NAME})`, 'i').exec(
-      s,
-    ))
+    (m = new RegExp(
+      `^DROP\\s+(?:TEMPORARY\\s+)?TABLE\\s+(?:IF\\s+EXISTS\\s+)?(${NAME}(?:\\s*,\\s*${NAME})*)`,
+      'i',
+    ).exec(s))
   ) {
-    const table = bare(m[1]!)
-    if (context.temp.has(table) || /^bdm_guard_/.test(table)) {
+    // The record is for the first table that is not temporary, when the list has one.
+    const names = splitTop(m[1]!)
+    const lasting = names.find(name => !isTemporary(name, context))
+    const table = bare(lasting ?? names[0]!)
+    if (lasting === undefined) {
       context.temp.delete(table)
       if (/^bdm_guard_/.test(table)) return LEDGER_GUARD(dialect, table)
       const why = 'The table is a temporary table that this migration made.'
@@ -1601,7 +1628,7 @@ function explainSql(sql: string, dialect: Dialect, context: Context): Draft {
     (m = new RegExp(`^REPLACE\\s+INTO\\s+(${NAME})`, 'i').exec(s))
   ) {
     const table = bare(m[1]!)
-    if (context.temp.has(table) || /^bdm_guard_/.test(table)) {
+    if (isTemporary(m[1]!, context)) {
       if (/^bdm_guard_/.test(table)) return LEDGER_GUARD(dialect, table)
       const why = 'The table is a temporary table that this migration made.'
       return {

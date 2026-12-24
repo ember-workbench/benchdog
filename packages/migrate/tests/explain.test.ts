@@ -561,6 +561,50 @@ DROP TABLE t;`
   })
 })
 
+describe('a statement that looks safe and is not', () => {
+  const records = (...sql: string[]): Explanation[] =>
+    explainMigration(sql, { dialect: 'postgres' }).statements
+  const codes = (record: Explanation | undefined): string[] =>
+    (record?.findings ?? []).map(item => item.code)
+
+  it.each(['generated', '"default"', '"serial"'])(
+    'reads the options of a NOT NULL column with the name %s',
+    name => {
+      const [record] = records(`ALTER TABLE t ADD COLUMN ${name} boolean NOT NULL`)
+      expect(codes(record)).toContain('not_null_no_default')
+      expect(record!.nMinusOne.compatible).toBe(false)
+      expect(record!.rewrite.value).toBe(false)
+    },
+  )
+
+  it('finds the lasting table in a DROP TABLE with a temporary table', () => {
+    const [, record] = records('CREATE TEMP TABLE tmp (a int)', 'DROP TABLE tmp, users')
+    expect(record).toMatchObject({ kind: 'drop_table', table: 'users', dataLoss: { risk: 'high' } })
+  })
+
+  it('does not read public.users as the temporary table users', () => {
+    const temp = 'CREATE TEMP TABLE users (a int)'
+    expect(records(temp, 'DROP TABLE public.users')[1]!.dataLoss.risk).toBe('high')
+    expect(records(temp, 'DROP TABLE users')[1]!.dataLoss.risk).toBe('none')
+    expect(records(temp, 'DROP TABLE pg_temp.users')[1]!.dataLoss.risk).toBe('none')
+  })
+
+  it('does not take a dropped CHECK as the proof of NOT NULL', () => {
+    const check = 'ALTER TABLE t ADD CONSTRAINT c CHECK (a IS NOT NULL)'
+    const set = 'ALTER TABLE t ALTER COLUMN a SET NOT NULL'
+    expect(codes(records(check, set)[1])).toContain('not_null_scan_skipped')
+    expect(codes(records(check, 'ALTER TABLE t DROP CONSTRAINT c', set)[2])).toContain(
+      'not_null_full_scan',
+    )
+  })
+
+  it('does not take the WHERE of a subquery as the WHERE of the statement', () => {
+    const all = 'UPDATE t SET a = (SELECT b FROM u WHERE u.id = t.id)'
+    expect(codes(records(all)[0])).toContain('all_rows')
+    expect(codes(records(`${all} WHERE a IS NULL`)[0])).not.toContain('all_rows')
+  })
+})
+
 describe('the statements of a SQL file', () => {
   const kinds = (text: string, dialect: Dialect): string[] =>
     explainMigration(text, { dialect, migrator: 'sql' }).statements.map(record => record.kind)
