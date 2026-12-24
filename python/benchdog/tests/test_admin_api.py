@@ -1,6 +1,8 @@
 import json
 from typing import Any
 
+import pytest
+
 from benchdog import MemoryStore
 from benchdog.admin_api import Request, create_admin_api
 
@@ -429,3 +431,48 @@ def test_the_handler_checks_the_sign_in_and_the_role() -> None:
     assert (forbidden.status, body_of(forbidden)["code"]) == (403, "FORBIDDEN")
     no_role, _, _ = make(role=None)
     assert get(no_role, "/references").status == 403
+
+
+# ---- A value of role_for that is not a role of the API ----
+
+REFERENCES = {"root": "/srv/app", "generatedAt": "2026-12-01T00:00:00.000Z", "references": {}}
+PRODUCTION = [{"name": "production"}]
+
+
+def api_of(role: Any) -> tuple[Any, MemoryStore]:
+    api, store, _ = make(role=role, environments=PRODUCTION, references=REFERENCES)
+    return api, store
+
+
+def put_flag(api: Any) -> Any:
+    body = json.dumps({"flag": {"key": "a"}, "reason": "r"}).encode()
+    return api(Request("PUT", "/environments/production/flags/a", {}, {}, body))
+
+
+not_a_role = pytest.mark.parametrize("role", ["owner", "__class__", ["admin"], "", None])
+
+
+@not_a_role
+def test_an_unknown_role_is_refused_as_a_role_that_is_too_low(role: Any) -> None:
+    api, store = api_of(role)
+    refused = put_flag(api)
+    assert (refused.status, body_of(refused)["code"]) == (403, "FORBIDDEN")
+    assert body_of(refused) == body_of(put_flag(api_of("viewer")[0]))
+    assert store.audit_log("production") == []
+
+
+@not_a_role
+def test_an_unknown_role_gives_no_read(role: Any) -> None:
+    api, _ = api_of(role)
+    for path in ("/environments/production/flags", "/environments/production/audit"):
+        assert get(api, path).status == 403
+    assert get(api, "/references").status == 403
+    assert get(api, "/actors", {"q": "u"}).status == 403
+    assert body_of(get(api, "/me"))["roles"] == {}
+
+
+def test_a_role_of_the_api_gives_its_rights() -> None:
+    api, _ = api_of("editor")
+    assert body_of(get(api, "/me"))["roles"] == {"production": "editor"}
+    assert get(api, "/references").status == 200
+    assert put_flag(api).status == 200
