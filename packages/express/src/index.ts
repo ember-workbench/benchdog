@@ -25,8 +25,8 @@ const headersOf = (req: NodeRequest): Headers => {
 
 /** The text or the bytes of a body that a parser read, or the JSON of its value. */
 const parsedBody = (body: unknown): string | Uint8Array<ArrayBuffer> =>
-  typeof body === 'string'
-    ? body
+  typeof body === 'string' || body instanceof Uint8Array
+    ? (body as string | Uint8Array<ArrayBuffer>)
     : JSON.stringify(body)
 
 const originOf = (req: NodeRequest): string => {
