@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "json"
+
 module Benchdog
   # Benchdog for Rails. Configure it in an initializer:
   #
@@ -29,6 +31,20 @@ module Benchdog
       def configure
         yield config
         @admin_api = Benchdog::AdminApi.new(**config.api_options)
+      end
+
+      NO_MIGRATE = lambda do |_env|
+        body = { "type" => "about:blank", "title" => "This app does not have Benchdog Migrate", "status" => 404,
+                 "code" => "NOT_FOUND" }
+        [404, { "content-type" => "application/problem+json" }, [JSON.generate(body)]]
+      end
+
+      # The admin API of Benchdog Migrate (the benchdog-migrate gem), with the sign-in and the
+      # roles of this configuration. It answers 404 when the app does not have the gem.
+      def migrate_api
+        return NO_MIGRATE unless Object.const_defined?("Benchdog::Migrate::AdminApi")
+
+        Object.const_get("Benchdog::Migrate::AdminApi").for_rails
       end
 
       # A new client with a snapshot of the app's environment.

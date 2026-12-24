@@ -1,0 +1,552 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ember-workbench.dev/benchdog/schema/migrate/admin.schema.json",
+  "title": "The admin API of Benchdog Migrate",
+  "description": "The bodies of GET /migrations, GET /migrations/:id and POST /migrations/:id/actions. Each runtime checks its answers against this file.",
+  "$defs": {
+    "phase": {
+      "enum": [
+        "planned",
+        "expanded",
+        "dual_writing",
+        "backfilling",
+        "backfilled",
+        "verifying",
+        "reads_ramping",
+        "cut_over",
+        "soaking",
+        "cleanup_merged",
+        "contracted",
+        "closed",
+        "rolled_back"
+      ]
+    },
+    "status": {
+      "enum": ["active", "paused", "failed"]
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "gate": {
+      "type": "object",
+      "required": ["name", "open"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "type": "boolean"
+        }
+      }
+    },
+    "actionInput": {
+      "type": "object",
+      "required": ["action", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "advance",
+            "retreat",
+            "rollback",
+            "pause",
+            "resume",
+            "retry",
+            "ramp",
+            "request",
+            "withdraw",
+            "approve",
+            "verify",
+            "backfill"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "to": {
+          "$ref": "#/$defs/phase"
+        },
+        "percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "direction": {
+          "enum": ["forward", "reverse"]
+        },
+        "attest": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "referenceCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "flagArchived": {
+              "type": "boolean"
+            },
+            "scaffoldingRemoved": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "id",
+        "phase",
+        "status",
+        "readPercent",
+        "owner",
+        "deadline",
+        "flag",
+        "shape",
+        "table",
+        "phaseEnteredAt",
+        "next",
+        "gates",
+        "needsApproval",
+        "pendingRequest",
+        "backfill"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/$defs/phase"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "readPercent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "owner": {
+          "type": "string"
+        },
+        "deadline": {
+          "type": ["string", "null"]
+        },
+        "flag": {
+          "type": "string"
+        },
+        "shape": {
+          "enum": ["same_table", "move_field", "table_rewrite", "cross_store"]
+        },
+        "table": {
+          "type": "string"
+        },
+        "phaseEnteredAt": {
+          "$ref": "#/$defs/time"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/phase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/gate"
+          }
+        },
+        "needsApproval": {
+          "type": "boolean"
+        },
+        "pendingRequest": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": ["by", "to", "at", "reason"],
+              "additionalProperties": false,
+              "properties": {
+                "by": {
+                  "type": "string"
+                },
+                "to": {
+                  "$ref": "#/$defs/phase"
+                },
+                "at": {
+                  "$ref": "#/$defs/time"
+                },
+                "reason": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          ]
+        },
+        "backfill": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": ["status", "rowsDone", "rowsTotal", "throttleReason"],
+              "additionalProperties": false,
+              "properties": {
+                "status": {
+                  "type": "string"
+                },
+                "rowsDone": {
+                  "type": "integer"
+                },
+                "rowsTotal": {
+                  "type": ["integer", "null"]
+                },
+                "throttleReason": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "job": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "rowsDone",
+        "rowsTotal",
+        "batchSize",
+        "attempts",
+        "throttleReason",
+        "lastError",
+        "startedAt",
+        "finishedAt"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "rowsDone": {
+          "type": "integer"
+        },
+        "rowsTotal": {
+          "type": ["integer", "null"]
+        },
+        "batchSize": {
+          "type": "integer"
+        },
+        "attempts": {
+          "type": "integer"
+        },
+        "throttleReason": {
+          "type": ["string", "null"]
+        },
+        "lastError": {
+          "type": ["string", "null"]
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "finishedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": [
+        "kind",
+        "direction",
+        "name",
+        "rowsCompared",
+        "mismatches",
+        "sampleKeys",
+        "ranAt"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["invariant", "full_diff"]
+        },
+        "direction": {
+          "enum": ["forward", "reverse"]
+        },
+        "name": {
+          "type": ["string", "null"]
+        },
+        "rowsCompared": {
+          "type": "integer"
+        },
+        "mismatches": {
+          "type": "integer"
+        },
+        "sampleKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ranAt": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "action",
+        "fromPhase",
+        "toPhase",
+        "fromStatus",
+        "toStatus",
+        "actorKind",
+        "actorId",
+        "approvedBy",
+        "reason",
+        "at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "fromPhase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/phase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toPhase": {
+          "$ref": "#/$defs/phase"
+        },
+        "fromStatus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/status"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toStatus": {
+          "$ref": "#/$defs/status"
+        },
+        "actorKind": {
+          "enum": ["person", "automation"]
+        },
+        "actorId": {
+          "type": "string"
+        },
+        "approvedBy": {
+          "type": ["string", "null"]
+        },
+        "reason": {
+          "type": ["string", "null"]
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    "detail": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/summary"
+        },
+        {
+          "type": "object",
+          "required": [
+            "planHash",
+            "source",
+            "target",
+            "policy",
+            "ramp",
+            "facts",
+            "behaviour",
+            "retreats",
+            "canRollback",
+            "jobs",
+            "checks",
+            "events",
+            "auditValid",
+            "permissions"
+          ],
+          "properties": {
+            "planHash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "source": {
+              "$ref": "#/$defs/side"
+            },
+            "target": {
+              "$ref": "#/$defs/side"
+            },
+            "policy": {
+              "type": "object"
+            },
+            "ramp": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "facts": {
+              "type": "object"
+            },
+            "behaviour": {
+              "type": "object",
+              "required": ["write", "authority", "read", "backfill"],
+              "properties": {
+                "write": {
+                  "enum": ["old", "both", "new"]
+                },
+                "authority": {
+                  "enum": ["old", "new"]
+                },
+                "read": {
+                  "enum": ["old", "shadow", "new"]
+                },
+                "backfill": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "retreats": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/phase"
+              }
+            },
+            "canRollback": {
+              "type": "boolean"
+            },
+            "jobs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/job"
+              }
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/check"
+              }
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/event"
+              }
+            },
+            "auditValid": {
+              "type": "boolean"
+            },
+            "permissions": {
+              "type": "object",
+              "required": ["operate", "approve"],
+              "additionalProperties": false,
+              "properties": {
+                "operate": {
+                  "type": "boolean"
+                },
+                "approve": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "side": {
+      "type": "object",
+      "required": ["table", "columns"],
+      "additionalProperties": false,
+      "properties": {
+        "table": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "list": {
+      "type": "object",
+      "required": ["migrations"],
+      "additionalProperties": false,
+      "properties": {
+        "migrations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/summary"
+          }
+        }
+      }
+    },
+    "refusal": {
+      "type": "object",
+      "required": ["status", "code", "title", "refusal", "missing"],
+      "properties": {
+        "status": {
+          "const": 409
+        },
+        "code": {
+          "const": "REFUSED"
+        },
+        "title": {
+          "type": "string"
+        },
+        "refusal": {
+          "type": "string"
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

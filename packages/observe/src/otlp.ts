@@ -75,21 +75,19 @@ export interface OtlpTracesRequest {
   }[]
 }
 
+const SCALAR_KEYS = ['stringValue', 'boolValue', 'intValue', 'doubleValue', 'bytesValue'] as const
+
 /** The JSON value of an OTLP value. */
 export function otlpJson(value: OtlpValue | undefined): unknown {
   if (!value) return null
-  if (value.stringValue !== undefined) return value.stringValue
-  if (value.boolValue !== undefined) return value.boolValue
-  if (value.intValue !== undefined) return Number(value.intValue)
-  if (value.doubleValue !== undefined) return value.doubleValue
-  if (value.bytesValue !== undefined) return value.bytesValue
+  const key = SCALAR_KEYS.find(k => value[k] !== undefined)
+  if (key !== undefined) return key === 'intValue' ? Number(value.intValue) : value[key]
+  // The array and the list are here, not in a helper: a helper adds a stack frame to each level.
   if (value.arrayValue) return (value.arrayValue.values ?? []).map(otlpJson)
-  if (value.kvlistValue) {
-    return Object.fromEntries(
-      (value.kvlistValue.values ?? []).map(kv => [kv.key, otlpJson(kv.value)]),
-    )
-  }
-  return null
+  if (!value.kvlistValue) return null
+  return Object.fromEntries(
+    (value.kvlistValue.values ?? []).map(kv => [kv.key, otlpJson(kv.value)]),
+  )
 }
 
 /** The string of a value, as the ClickHouse exporter writes it in a `Map(String, String)`. */

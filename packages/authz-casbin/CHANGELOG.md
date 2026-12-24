@@ -1,5 +1,18 @@
 # @benchdog-ts/authz-casbin
 
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [0bf046c]
+  - @benchdog-ts/authz@0.9.0
+
+## 0.8.0
+
+### Patch Changes
+
+- @benchdog-ts/authz@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

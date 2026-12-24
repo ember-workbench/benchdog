@@ -164,7 +164,7 @@ module('Acceptance | dashboard', function (hooks) {
       gates: { actors: ['user:1'] },
     })
     await visit('/flags/theme')
-    assert.dom('[data-test-advanced]').includesText('"variations"')
+    assert.dom('[data-test-variation]').exists({ count: 2 })
 
     await addActor('user:2')
     await fillIn(field('percentageOfActors'), '25')

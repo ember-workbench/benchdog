@@ -26,9 +26,17 @@ export const story = {
         'signup.started 0 In the file',
       ])
     await summary.rejects().should.eql(['checkout.completed REQUIRED /total 3'])
+    // WI-13: the count of each event on each of the 7 days.
+    await summary
+      .sparklines()
+      .should.eql([
+        'Last 7 days: 0, 0, 0, 0, 0, 230, 0',
+        'Last 7 days: 0, 0, 0, 0, 40, 12, 0',
+        'Last 7 days: 0, 0, 0, 0, 0, 0, 0',
+      ])
   },
 }
 
 export const template = <template>
-  <EventsSummary @counts={{counts}} @rejects={{rejects}} @events={{events}} />
+  <EventsSummary @counts={{counts}} @rejects={{rejects}} @events={{events}} @from="2026-11-28T00:00:00.000Z" />
 </template>

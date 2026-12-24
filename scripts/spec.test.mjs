@@ -13,7 +13,7 @@ const json = path => JSON.parse(readFileSync(new URL(path, spec), 'utf8'))
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true })
 addFormats(ajv)
-for (const dir of ['schema/', 'schema/authz/']) {
+for (const dir of ['schema/', 'schema/authz/', 'schema/migrate/']) {
   for (const file of readdirSync(new URL(dir, spec))) {
     if (file.endsWith('.json')) ajv.addSchema(json(`${dir}${file}`))
   }
@@ -263,4 +263,83 @@ describe('authz schemas refuse', () => {
     refuses('grant', { subject: 'u', role: 'r', resource: { kind: 'invoice' } }))
   it('a plan with a condition and a kind', () =>
     refuses('query-plan', { condition: true, plan: 'always' }))
+})
+
+describe('migrate vectors', () => {
+  const migrate = name => json(`vectors/migrate/${name}.json`)
+  const planValid = value => valid('migrate/plan', value)
+  const doc = migrate('plan')
+  const base = doc.cases[0].plan
+
+  it('each vector file has the version in MIGRATE_VERSION', () => {
+    const version = Number(readFileSync(new URL('MIGRATE_VERSION', spec), 'utf8').trim())
+    for (const name of [
+      'phases',
+      'transitions',
+      'behaviour',
+      'capabilities',
+      'plan',
+      'backfill',
+      'compare',
+    ]) {
+      assert.equal(migrate(name).specVersion, version, name)
+    }
+  })
+
+  it('each plan is a valid plan', () => {
+    for (const c of [...doc.cases, ...doc.config, ...doc.policy]) {
+      const { ok, errors } = planValid(c.plan)
+      assert.ok(ok, `${c.name}: ${errors}`)
+    }
+  })
+
+  it('each phase and status of the vectors is in the migration schema', () => {
+    const phases = migrate('phases')
+    const defs = json('schema/migrate/migration.schema.json').$defs
+    assert.deepEqual(defs.phase.enum, [...phases.phases, 'rolled_back'])
+    assert.deepEqual(defs.status.enum, phases.statuses)
+  })
+
+  it('each store of the capabilities is a store of the plan schema', () => {
+    const stores = json('schema/migrate/plan.schema.json').$defs.store.enum
+    assert.deepEqual(Object.keys(migrate('capabilities').stores), stores)
+  })
+
+  it('each case name is unique', () => {
+    for (const name of ['transitions', 'behaviour', 'backfill', 'compare', 'plan']) {
+      const names = migrate(name).cases.map(c => c.name)
+      assert.equal(new Set(names).size, names.length, name)
+    }
+  })
+
+  describe('the plan schema refuses', () => {
+    const refuses = patch => assert.equal(planValid({ ...base, ...patch }).ok, false)
+
+    it('a raw SQL operation', () => refuses({ sql: 'UPDATE customers SET name = 1' }))
+    it('a transform with a hook and expressions', () =>
+      refuses({
+        transform: {
+          forward: { hook: 'A', columns: { first_name: 'name' } },
+          reverse: base.transform.reverse,
+        },
+      }))
+    it('a transform with no reverse', () =>
+      refuses({ transform: { forward: base.transform.forward } }))
+    it('an unknown shape', () => refuses({ shape: 'copy' }))
+    it('an unknown store', () => refuses({ adapter: { migrator: 'rails', store: 'oracle' } }))
+    it('an id with capitals', () => refuses({ id: 'SplitName' }))
+    it('a column name with a quote', () =>
+      refuses({ source: { table: 'customers', columns: ['na"me'] } }))
+    it('a table name with a space', () =>
+      refuses({ source: { table: 'customers; drop', columns: ['name'] } }))
+    it('a ramp step over 100', () => refuses({ verify: { shadowReads: { ramp: [50, 101] } } }))
+    it('a batch of zero', () => refuses({ backfill: { batch: 0 } }))
+    it('an unknown throttle', () => refuses({ backfill: { throttle: ['cpu'] } }))
+    it('a spec version that is not 1', () => refuses({ spec: 2 }))
+    it('a deadline that is not a date', () => refuses({ deadline: 'soon' }))
+    it('no owner', () => {
+      const { owner: _owner, ...rest } = base
+      assert.equal(planValid(rest).ok, false)
+    })
+  })
 })

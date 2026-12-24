@@ -6,6 +6,7 @@ import { Alert, Button } from '@ember-joinery/ember'
 
 import type ApiService from '../../services/api.ts'
 import type { AuthzDecision } from '../../services/api.ts'
+import AccessToolbar from '../../components/access-toolbar.gts'
 import { messageOf, valueOf } from '../../components/access-form.ts'
 
 const parse = (text: string, what: string): Record<string, unknown> => {
@@ -51,6 +52,7 @@ export default class AccessExplain extends Component {
   }
 
   <template>
+    <AccessToolbar />
     <section data-test-access-explain>
       {{#if this.error}}
         <Alert @variant="destructive" data-test-access-error as |a|><a.Description>{{this.error}}</a.Description></Alert>

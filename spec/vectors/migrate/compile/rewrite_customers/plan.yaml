@@ -1,0 +1,25 @@
+# Rewrites the table customers as the table clients, with a clean name and a search key.
+id: rewrite_customers
+spec: 1
+shape: table_rewrite
+adapter: { migrator: rails, store: postgres }
+source: { table: customers, columns: [name] }
+target:
+  table: clients
+  columns:
+    - { name: display_name, type: string, nullable: false }
+    - { name: name_key, type: string }
+transform:
+  forward:
+    columns:
+      display_name: "trim(name)"
+      name_key: "lower(trim(name))"
+  reverse:
+    columns:
+      name: display_name
+backfill: { batch: 500, runner: cli }
+verify:
+  invariants: ["display_name <> ''"]
+  fullDiff: true
+flag: migrate.rewrite_customers
+owner: it's-a-team

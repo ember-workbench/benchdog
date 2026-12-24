@@ -19,6 +19,8 @@ class CodeCommandHarness extends ComponentHarness {
 
   lines: unknown[] = []
   requests: string[] = []
+  inits: unknown[] = []
+  failure: Response | undefined
 
   /** Runs the command, and gives what it prints and its exit code: `<code>\n<output>`. */
   async run(target: string, extra: Partial<CodeCommandOptions> = {}): Promise<string> {
@@ -34,8 +36,10 @@ class CodeCommandHarness extends ComponentHarness {
         throw new Error('git failed')
       },
       ...extra,
-      fetch: async url => {
+      fetch: async (url, init) => {
         this.requests.push(String(url))
+        this.inits.push(init)
+        if (this.failure) return this.failure
         const u = new URL(String(url))
         if (u.pathname.endsWith('/observe/issues')) {
           return Response.json({
@@ -50,6 +54,10 @@ class CodeCommandHarness extends ComponentHarness {
       },
     })
     return `${result.code}\n${result.output}`
+  }
+
+  async sentInits(): Promise<unknown[]> {
+    return this.inits
   }
 
   async sent(): Promise<string[]> {
@@ -154,5 +162,78 @@ describe('benchdog code (FR-19)', () => {
       .run(FILE, { json: true })
       .should.contain('"service": "shop-api"')
     await CodeCommandHarness.create().run(FILE, { json: true }).should.equal(out)
+  })
+
+  it('refuses an absolute path when the folder is not in a git repository', async () => {
+    await CodeCommandHarness.create()
+      .run('/etc/passwd', {
+        git: () => {
+          throw new Error('not a git repository')
+        },
+      })
+      .should.equal('2\n/etc/passwd is absolute, and the folder is not in a git repository\n')
+  })
+
+  it('reports an API error with its title and exit code 1', async () => {
+    const forbidden = CodeCommandHarness.create()
+    forbidden.failure = Response.json({ title: 'Forbidden' }, { status: 403 })
+    await forbidden.run(FILE).should.equal('1\nThe API answered 403 Forbidden\n')
+    const broken = CodeCommandHarness.create()
+    broken.failure = new Response('x', { status: 500 })
+    await broken.run(FILE).should.equal('1\nThe API answered 500\n')
+  })
+
+  it('sends the token as a bearer header', async () => {
+    const h = CodeCommandHarness.create()
+    await h.run(FILE, { token: 's3cret' })
+    await h.sentInits().should.deep.equal([{ headers: { authorization: 'Bearer s3cret' } }])
+  })
+
+  it('sends no header without a token', async () => {
+    const h = CodeCommandHarness.create()
+    await h.run(FILE)
+    await h.sentInits().should.deep.equal([{}])
+  })
+
+  it('prints the spans of a line with no errors, and the service of the file', async () => {
+    await CodeCommandHarness.create([
+      {
+        line: 5,
+        function: 'f',
+        service: '',
+        spans: 3,
+        p95Ms: 1,
+        errors: 0,
+        issues: [],
+        logs: { a: 2, b: 1 },
+      },
+    ])
+      .run(`${FILE}:5`)
+      .should.equal(
+        [
+          '0',
+          `${FILE}:5 f (shop-api, last 7 days)`,
+          '3 spans, 3 logs',
+          `https://shop.example/benchdog/#/code?file=${encodeURIComponent(FILE)}&line=5`,
+          '',
+        ].join('\n'),
+      )
+  })
+
+  it('prints the errors of a line when no issue matches', async () => {
+    await CodeCommandHarness.create([
+      {
+        line: 5,
+        function: 'f',
+        service: 'x',
+        spans: 1,
+        p95Ms: 1,
+        errors: 1,
+        issues: ['zz'],
+        logs: {},
+      },
+    ])
+      .run(`${FILE}:5`)
+      .should.contain('1 error in 1 issue\n1 span, 0 logs')
   })
 })

@@ -1,6 +1,7 @@
 import Route from '@ember/routing/route'
 import { service } from '@ember/service'
 
+import type IssueController from '../controllers/issue.ts'
 import type ApiService from '../services/api.ts'
 import type SessionService from '../services/session.ts'
 
@@ -23,5 +24,10 @@ export default class IssueRoute extends Route {
       }),
     )
     return { issue, events: details, codeHosts: codeHosts ?? {} }
+  }
+
+  /** Another issue shows its newest event again. */
+  resetController(controller: IssueController) {
+    controller.closed = false
   }
 }

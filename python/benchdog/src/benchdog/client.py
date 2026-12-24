@@ -22,6 +22,7 @@ class Client:
     The snapshot is empty until the first ``refresh()``. Call ``refresh()`` again to see writes.
     """
 
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
     def __init__(
         self,
         store: FlagStore,

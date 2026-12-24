@@ -84,7 +84,7 @@ class DjangoStore:
 
 def _approval(row: Approval) -> dict[str, Any]:
     approval: dict[str, Any] = json.loads(row.data)
-    return {**approval, "state": row.state}
+    return {**approval, "state": row.state, "decidedAt": row.decided_at}
 
 
 class DjangoApprovalStore:
@@ -116,7 +116,10 @@ class DjangoApprovalStore:
         approval = {**_approval(row), **decision}
         # The update checks the state again, so only one of two deciders changes the row.
         pending = Approval.objects.filter(pk=row.pk, state="pending")
-        if not pending.update(state=approval["state"], data=json.dumps(approval)):
+        changed = pending.update(
+            state=approval["state"], decided_at=approval.get("decidedAt"), data=json.dumps(approval)
+        )
+        if not changed:
             return None
         return approval
 

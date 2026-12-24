@@ -1,10 +1,11 @@
 import Component from '@glimmer/component'
 import { on } from '@ember/modifier'
-import { fn } from '@ember/helper'
+import { hash } from '@ember/helper'
+import { LinkTo } from '@ember/routing'
 import { Button } from '@ember-joinery/ember'
 
-import { DETECTOR_NAMES, RuleRow } from '../observe.ts'
-import type { MatcherKind, RedactAction } from '../observe.ts'
+import { RuleRow } from '../observe.ts'
+import RedactRuleFields from './redact-rule-fields.gts'
 
 interface Signature {
   Element: HTMLDivElement
@@ -15,25 +16,21 @@ interface Signature {
     disabled?: boolean
     invalid?: boolean
     describedBy?: string
+    /**
+     * The route of a page with an inspector. With it, each rule is a read-only row with a link
+     * that selects it (`?sel=<n>`), and the page shows the fields of the selected rule.
+     */
+    route?: string
+    /** The position (from 1) of the selected rule, as text. */
+    selected?: string
+    /** Called with the position of a new rule, so the page selects it. */
+    onSelect?: (n: string) => void
   }
 }
 
-const KINDS: { kind: MatcherKind; label: string }[] = [
-  { kind: 'keys', label: 'Keys' },
-  { kind: 'detect', label: 'Detectors' },
-  { kind: 'pattern', label: 'Pattern' },
-]
-const ACTIONS: RedactAction[] = ['drop', 'mask', 'hash']
-
-const PLACEHOLDER: Record<MatcherKind, string> = {
-  keys: 'password, token',
-  detect: DETECTOR_NAMES.slice(0, 3).join(', '),
-  pattern: 'ORD-[0-9]{6}',
-}
-
-const eq = (a: unknown, b: unknown) => a === b
 const plusOne = (i: number) => i + 1
-const placeholder = (kind: MatcherKind) => PLACEHOLDER[kind]
+const position = (i: number) => String(i + 1)
+const isSelected = (selected: string | undefined, i: number) => selected === String(i + 1)
 
 /**
  * The redaction rules as rows (OBSERVE.md section 4.1): an id, a matcher (keys, detectors or a
@@ -48,51 +45,35 @@ export default class RedactRulesControl extends Component<Signature> {
   /** Each edit gives a new array, so the form checks the rules again. */
   changed = () => this.args.onChange([...this.rows])
 
-  add = () => this.args.onChange([...this.rows, new RuleRow(`rule-${this.rows.length + 1}`)])
+  add = () => {
+    this.args.onChange([...this.rows, new RuleRow(`rule-${this.rows.length + 1}`)])
+    this.args.onSelect?.(String(this.rows.length + 1))
+  }
 
   remove = (row: RuleRow) => this.args.onChange(this.rows.filter(r => r !== row))
-
-  setId = (row: RuleRow, event: Event) => {
-    row.id = (event.target as HTMLInputElement).value
-    this.changed()
-  }
-
-  setKind = (row: RuleRow, event: Event) => {
-    row.kind = (event.target as HTMLSelectElement).value as MatcherKind
-    this.changed()
-  }
-
-  setValue = (row: RuleRow, event: Event) => {
-    row.value = (event.target as HTMLInputElement).value
-    this.changed()
-  }
-
-  setAction = (row: RuleRow, event: Event) => {
-    row.action = (event.target as HTMLSelectElement).value as RedactAction
-    this.changed()
-  }
 
   <template>
     <div class="bd-redact-rules" role="group" aria-label="Redaction rules" aria-describedby={{@describedBy}} ...attributes>
       {{#if this.rows.length}}
         <ol class="bd-rules">
+          {{#if @route}}
+            <li class="bd-redact-summary bd-redact-head" aria-hidden="true"><span></span><span>Rule</span><span>Matcher</span><span>Matches</span><span>Action</span></li>
+          {{/if}}
           {{#each this.rows as |row i|}}
-            <li class="bd-rule bd-redact-row" aria-label="Rule {{plusOne i}}">
-              <span class="bd-rule-number" aria-hidden="true">{{plusOne i}}</span>
-              <input class="bd-input bd-mono" aria-label="Id of rule {{plusOne i}}" value={{row.id}} disabled={{@disabled}} {{on "input" (fn this.setId row)}} />
-              <select class="bd-select" aria-label="Matcher of rule {{plusOne i}}" disabled={{@disabled}} {{on "change" (fn this.setKind row)}}>
-                {{#each KINDS as |k|}}
-                  <option value={{k.kind}} selected={{eq k.kind row.kind}}>{{k.label}}</option>
-                {{/each}}
-              </select>
-              <input class="bd-input bd-mono" aria-label="Value of rule {{plusOne i}}" placeholder={{placeholder row.kind}} value={{row.value}} disabled={{@disabled}} {{on "input" (fn this.setValue row)}} />
-              <select class="bd-select" aria-label="Action of rule {{plusOne i}}" disabled={{@disabled}} {{on "change" (fn this.setAction row)}}>
-                {{#each ACTIONS as |a|}}
-                  <option value={{a}} selected={{eq a row.action}}>{{a}}</option>
-                {{/each}}
-              </select>
-              <Button @variant="ghost" @size="sm" aria-label="Remove rule {{plusOne i}}" disabled={{@disabled}} {{on "click" (fn this.remove row)}}>Remove</Button>
-            </li>
+            {{#if @route}}
+              <li class="bd-rule bd-redact-summary" data-test-redact-rule={{plusOne i}} data-selected={{if (isSelected @selected i) "true"}}>
+                <span class="bd-rule-number" aria-hidden="true">{{plusOne i}}</span>
+                <LinkTo @route={{@route}} @query={{hash sel=(position i)}} class="bd-mono" aria-label="Rule {{plusOne i}}: {{row.id}}">{{row.id}}</LinkTo>
+                <span class="bd-mono">{{row.kind}}</span>
+                <span class="bd-mono">{{row.value}}</span>
+                <span><span class="bd-trust-tag" data-test-redact-action>{{row.action}}</span></span>
+              </li>
+            {{else}}
+              <li class="bd-rule bd-redact-row" aria-label="Rule {{plusOne i}}">
+                <span class="bd-rule-number" aria-hidden="true">{{plusOne i}}</span>
+                <RedactRuleFields @row={{row}} @n={{plusOne i}} @disabled={{@disabled}} @onChange={{this.changed}} @onRemove={{this.remove}} />
+              </li>
+            {{/if}}
           {{/each}}
         </ol>
       {{else}}

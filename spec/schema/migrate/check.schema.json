@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ember-workbench.dev/benchdog/schema/migrate/check.schema.json",
+  "title": "Ledger row of a verification result (Migrate 1)",
+  "description": "sampleKeys holds row keys only. It does not hold row data.",
+  "type": "object",
+  "required": ["id", "migrationId", "kind", "direction", "rowsCompared", "mismatches", "ranAt"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "migrationId": { "type": "string" },
+    "kind": { "enum": ["invariant", "full_diff", "shadow", "counter"] },
+    "direction": { "enum": ["forward", "reverse"] },
+    "name": { "type": ["string", "null"] },
+    "rowsCompared": { "type": "integer", "minimum": 0 },
+    "mismatches": { "type": "integer", "minimum": 0 },
+    "sampleKeys": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+    "ranAt": { "type": "string", "format": "date-time" }
+  }
+}

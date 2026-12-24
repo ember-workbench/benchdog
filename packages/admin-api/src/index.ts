@@ -1,7 +1,6 @@
 import {
   FINGERPRINT_ATTRIBUTE,
-  captureErrors,
-  checkPattern,
+  MAX_ISSUE_HOUR_ISSUES,
   MemoryApprovalStore,
   MemoryChangeFeed,
   applyDueSchedules,
@@ -28,6 +27,7 @@ import type {
   ReleaseCodeRecord,
   Actor,
   Approval,
+  ApprovalState,
   ApprovalStore,
   UsageStore,
   AuditAction,
@@ -51,11 +51,9 @@ import type {
   AlertRule,
   IssueState,
   IssueStatus,
+  HourCount,
   LogRecord,
   ObserveConfig,
-  Metric,
-  ReplayQuery,
-  ReplaySignal,
   SourceMapStore,
   AuditEntry,
   Guard,
@@ -63,6 +61,18 @@ import type {
   MetricStore,
 } from '@benchdog-ts/core'
 
+import { ISSUE_DAYS, alertLines } from './alert-lines.js'
+import {
+  readAggregateRange,
+  readChoice,
+  readExperiment,
+  readLogsQuery,
+  readRange,
+  readReplayQuery,
+  readRules,
+  readTraceQuery,
+} from './observe-input.js'
+import { Problem, invalid } from './problem.js'
 import { channelProblem, deliver, ruleProblem } from './alerts.js'
 import type { AlertEmail, AlertLine } from './alerts.js'
 import { applySourceMaps, checkSourceMap, codeContext, stackFrames } from './sourcemaps.js'
@@ -78,12 +88,7 @@ import {
 import type { ReleaseCodeInfo } from './code.js'
 import { releaseCodeProblem, releaseCodeRecord } from './release-code.js'
 import { guardProblem, readSamples, storedGuard } from './guards.js'
-import {
-  validateEventsFile,
-  validateExpression,
-  validateFlag,
-  validateObserveRules,
-} from './validators.js'
+import { validateEventsFile, validateExpression, validateFlag } from './validators.js'
 
 /** A dashboard role in one environment. */
 export type Role = 'viewer' | 'editor' | 'approver' | 'admin'
@@ -309,25 +314,6 @@ export const DASHBOARD_ROLES: Record<Role, DashboardPermission[]> = {
   admin: [...DASHBOARD_PERMISSIONS],
 }
 
-type Code =
-  | 'UNAUTHENTICATED'
-  | 'FORBIDDEN'
-  | 'NOT_FOUND'
-  | 'CONFLICT'
-  | 'PRECONDITION_FAILED'
-  | 'INVALID'
-  | 'CAPABILITY_MISSING'
-
-class Problem extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: Code,
-    message: string,
-  ) {
-    super(message)
-  }
-}
-
 const RANK: Record<Role, number> = { viewer: 1, editor: 2, approver: 3, admin: 4 }
 const SOURCES = new Set<AuditSource>(['dashboard', 'cli'])
 
@@ -343,7 +329,13 @@ const problem = (p: Problem) =>
     { status: p.status, headers: { 'content-type': 'application/problem+json' } },
   )
 
-const invalid = (message: string) => new Problem(422, 'INVALID', message)
+/** The `state` of `GET /environments/:env/approvals`, and the stored states of each. */
+const APPROVAL_STATES = new Map<string, ApprovalState[]>([
+  ['pending', ['pending']],
+  ['applied', ['applied']],
+  ['rejected', ['rejected']],
+  ['decided', ['applied', 'rejected']],
+])
 
 const readReason = (value: unknown): string => {
   if (typeof value !== 'string' || value.trim() === '' || value.length > 1000) {
@@ -420,66 +412,11 @@ function segmentUsers(set: FlagSet, name: string): string[] {
   return [...flags, ...segments]
 }
 
-/** The longest time range of an Observe query: 400 days. */
-const MAX_RANGE_MS = 400 * 86_400_000
-
-/** The `from` and `to` query parameters of an Observe route. */
-function readRange(url: URL): { from: string; to: string } {
-  const from = url.searchParams.get('from')
-  const to = url.searchParams.get('to')
-  if (!from || !to) throw invalid('"from" and "to" are required (ISO 8601 times)')
-  const start = Date.parse(from)
-  const end = Date.parse(to)
-  if (Number.isNaN(start) || Number.isNaN(end))
-    throw invalid('"from" and "to" must be ISO 8601 times')
-  if (start >= end) throw invalid('"from" must be before "to"')
-  if (end - start > MAX_RANGE_MS) throw invalid('The time range must be 400 days or less')
-  return { from: new Date(start).toISOString(), to: new Date(end).toISOString() }
-}
-
 /** The most bytes of events that `GET /observe/replays/:id` gives (NFR-1 of the replay PRD). */
 const MAX_REPLAY_BYTES = 20 * 1024 * 1024
 
 /** A time after each record: the end of a range with no end. */
 const FAR_FUTURE = '9999-12-31T00:00:00.000Z'
-
-const REPLAY_SIGNALS: readonly ReplaySignal[] = ['error', 'failed', 'rage', 'dead']
-
-/**
- * The query of `GET /observe/replays`: `from` and `to`, or `days` (1, 7 or 30; default 7), and
- * the filters `q`, `signal` (more than one is AND) and `minDurationMs`.
- */
-function readReplayQuery(url: URL): ReplayQuery {
-  const p = url.searchParams
-  let range: { from: string; to: string }
-  if (p.has('from') || p.has('to')) {
-    range = readRange(url)
-  } else {
-    const days = Number(p.get('days') ?? 7)
-    if (![1, 7, 30].includes(days)) throw invalid('"days" must be 1, 7 or 30')
-    const to = Date.now()
-    range = {
-      from: new Date(to - days * 86_400_000).toISOString(),
-      to: new Date(to + 1).toISOString(),
-    }
-  }
-  const signals = p.getAll('signal')
-  if (signals.some(s => !REPLAY_SIGNALS.includes(s as ReplaySignal))) {
-    throw invalid('"signal" must be error, failed, rage or dead')
-  }
-  const query: ReplayQuery = { ...range }
-  if (signals.length) query.signals = signals as ReplaySignal[]
-  const q = p.get('q')?.trim()
-  if (q) query.q = q
-  if (p.has('minDurationMs')) {
-    const min = Number(p.get('minDurationMs'))
-    if (!Number.isInteger(min) || min < 0) {
-      throw invalid('"minDurationMs" must be a whole number of 0 or more')
-    }
-    query.minDurationMs = min
-  }
-  return query
-}
 
 /** One error record of an issue, as `GET /observe/issues/:fingerprint` gives it. */
 export interface IssueEvent {
@@ -499,6 +436,13 @@ export interface IssueEvent {
   breadcrumbs: string[]
   /** The session replay of the error (`benchdog.replay.id`), or `''`. */
   replayId: string
+  /** `user.id` of the record, or `''` (FR-5 of the console API data PRD). */
+  userId: string
+  /**
+   * `user_agent.name` and `user_agent.version` of the record, for example `Safari 18`, or `''`
+   * (FR-6 of the console API data PRD, OBSERVE.md section 8.4).
+   */
+  browser: string
   /** The 5 lines of original code at the first mapped frame of the stack, or `null`. */
   code: CodeContext | null
   /**
@@ -541,9 +485,34 @@ const readBreadcrumbs = (text: string | undefined): string[] => {
 }
 
 /** The days of the default range of the issue routes: the retention of the logs. */
-const ISSUE_DAYS = 14
 
 /** The `from` and `to` of an issue route. Default: the last {@link ISSUE_DAYS} days. */
+/**
+ * The error records of each issue in the 24 hours before `to` (FR-5 of the console API data PRD).
+ * The function gives the 24 hour buckets of an issue, oldest first, with 0 for an hour with no
+ * record. It gives `null` for an issue that the store did not count: the store counts at most
+ * {@link MAX_ISSUE_HOUR_ISSUES} issues.
+ */
+async function issueDay(observe: ObserveStore, env: string, to: string) {
+  const last = Math.floor((Date.parse(to) - 1) / 3_600_000) * 3600
+  const first = last - 23 * 3600
+  const rows = await observe.issueHours(env, { from: new Date(first * 1000).toISOString(), to })
+  const byIssue = new Map<string, Map<number, number>>()
+  for (const r of rows) {
+    const hours = byIssue.get(r.fingerprint) ?? new Map<number, number>()
+    byIssue.set(r.fingerprint, hours.set(r.bucket, r.count))
+  }
+  const full = byIssue.size >= MAX_ISSUE_HOUR_ISSUES
+  return (fingerprint: string): HourCount[] | null => {
+    const hours = byIssue.get(fingerprint)
+    if (!hours && full) return null
+    return Array.from({ length: 24 }, (_, i) => {
+      const bucket = first + i * 3600
+      return { bucket, count: hours?.get(bucket) ?? 0 }
+    })
+  }
+}
+
 function issueRange(url: URL): { from: string; to: string } {
   if (url.searchParams.has('from') || url.searchParams.has('to')) return readRange(url)
   const to = Date.now()
@@ -551,61 +520,6 @@ function issueRange(url: URL): { from: string; to: string } {
     from: new Date(to - ISSUE_DAYS * 86_400_000).toISOString(),
     to: new Date(to + 1).toISOString(),
   }
-}
-
-/** The smallest salt for a hash rule: the Collector `hmac-sha256` needs a key of 32 bytes. */
-const MIN_SALT_BYTES = 32
-
-/** A new salt: 32 random bytes as 64 lowercase hex characters. */
-const newSalt = (): string =>
-  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(32)), b =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
-
-/** Checks the rules of `PUT /observe/rules`, and gives a salt to a hash rule that has none. */
-function readRules(value: unknown): ObserveRules {
-  if (!validateObserveRules(value)) {
-    const first = validateObserveRules.errors?.[0]
-    throw invalid(
-      `The rules are not valid: ${first?.instancePath || '/'} ${first?.message ?? ''}`.trim(),
-    )
-  }
-  const rules = value as ObserveRules
-  const captureProblems = captureErrors(rules.capture)
-  if (captureProblems.length > 0) throw invalid(captureProblems.join(' '))
-  for (const rule of rules.redact ?? []) {
-    if (rule.pattern === undefined) continue
-    const errors = checkPattern(rule.pattern)
-    if (errors.length > 0) throw invalid(`The pattern of rule "${rule.id}": ${errors.join(' ')}`)
-  }
-  if (!(rules.redact ?? []).some(r => r.action === 'hash')) return rules
-  if (rules.salt === undefined) return { ...rules, salt: newSalt() }
-  if (new TextEncoder().encode(rules.salt).length < MIN_SALT_BYTES) {
-    throw invalid(
-      'The salt must have 32 bytes or more, because the Collector hash needs it. Leave it out, and the server makes one.',
-    )
-  }
-  return rules
-}
-
-/** A consent choice in a request body: `null`, or an object of booleans (OBSERVE.md section 3). */
-function readChoice(
-  value: unknown,
-): { analytics?: boolean; replay?: boolean; marketing?: boolean } | null {
-  if (value === null) return null
-  if (
-    value &&
-    typeof value === 'object' &&
-    !Array.isArray(value) &&
-    Object.entries(value).every(
-      ([k, v]) => ['analytics', 'replay', 'marketing'].includes(k) && typeof v === 'boolean',
-    )
-  ) {
-    return value as { analytics?: boolean; replay?: boolean; marketing?: boolean }
-  }
-  throw invalid(
-    '"choice" must be null, or an object with the booleans analytics, replay and marketing',
-  )
 }
 
 /** The actor of the writes that a guardrail makes (as `SCHEDULER_ACTOR` for schedules). */
@@ -632,52 +546,28 @@ const newWebhookSecret = (): string =>
     b.toString(16).padStart(2, '0'),
   ).join('')
 
-const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
-
-function readMetric(value: unknown, name: string): Metric {
-  const m = value as Partial<Metric> | null
-  if (!m || typeof m !== 'object') throw invalid(`"${name}" must be a metric`)
-  if (!isText(m.id) || !isText(m.event)) throw invalid(`"${name}" needs an id and an event`)
-  if (!['count', 'sum', 'conversion'].includes(m.aggregate as string)) {
-    throw invalid(`The aggregate of "${m.id}" must be count, sum or conversion`)
+/** The query of `GET /actors`: `ids` or `q`, the `type`, and a limit of 1 to 50. */
+const readActorQuery = (q: URLSearchParams): ActorQuery & { limit: number } => {
+  if (!q.has('q') && !q.has('ids')) throw invalid('"q" or "ids" is required')
+  const ids = q.has('ids') ? q.get('ids')!.split(',').filter(Boolean).slice(0, 50) : undefined
+  const asked = Math.trunc(Number(q.get('limit') ?? NaN))
+  // With `ids`, the default is one actor for each id.
+  const wanted = Number.isFinite(asked) ? asked : ids ? ids.length : 10
+  const limit = Math.min(Math.max(wanted, 1), 50)
+  const type = q.get('type')
+  return {
+    ...(ids ? { ids } : { q: q.get('q')! }),
+    ...(type ? { type } : {}),
+    limit,
   }
-  if (m.aggregate === 'sum' && !isText(m.property))
-    throw invalid(`The sum "${m.id}" needs a property`)
-  if (!Number.isInteger(m.windowDays) || m.windowDays! < 1 || m.windowDays! > 90) {
-    throw invalid(`The window of "${m.id}" must be 1 to 90 days`)
-  }
-  if (m.direction !== 'increase' && m.direction !== 'decrease') {
-    throw invalid(`The direction of "${m.id}" must be increase or decrease`)
-  }
-  return m as Metric
 }
 
-/** Checks an experiment of `PUT /observe/experiments/:key` against the flags of the environment. */
-function readExperiment(value: unknown, key: string, set: FlagSet): Experiment {
-  const e = value as Partial<Experiment> | null
-  if (!e || typeof e !== 'object') throw invalid('"experiment" is required')
-  if (e.key !== key) throw invalid(`The body key "${String(e.key)}" is not the path key "${key}"`)
-  const flag = isText(e.flag) ? set.flags[e.flag] : undefined
-  if (!flag) throw invalid(`The flag "${String(e.flag)}" does not exist`)
-  const variations = (flag.variations ?? [{ key: 'off' }, { key: 'on' }]).map(v => v.key)
-  if (!Array.isArray(e.treatments) || e.treatments.length === 0) {
-    throw invalid('"treatments" needs one variation or more')
-  }
-  for (const v of [e.control, ...e.treatments]) {
-    if (!isText(v) || !variations.includes(v)) {
-      throw invalid(`The flag "${flag.key}" has no variation "${String(v)}"`)
-    }
-  }
-  readMetric(e.primary, 'primary')
-  if (!Array.isArray(e.guardrails)) throw invalid('"guardrails" must be a list')
-  e.guardrails.forEach((g, i) => readMetric(g, `guardrails/${i}`))
-  if (typeof e.minimumEffect !== 'number' || !(e.minimumEffect > 0)) {
-    throw invalid('"minimumEffect" must be a number above 0')
-  }
-  if (!['draft', 'running', 'stopped'].includes(e.status as string)) {
-    throw invalid('"status" must be draft, running or stopped')
-  }
-  return e as Experiment
+/** Why the flag is on or off: the text of `GET /flags/:key/check`. */
+const checkReason = (result: ReturnType<typeof evaluate>, group: string | undefined): string => {
+  if (result.gate === null) return 'The flag is not valid'
+  if (result.gate === 'group' && group) return `The actor is in the group "${group}"`
+  if (result.gate === 'rule' && result.ruleId) return `The rule "${result.ruleId}" matches`
+  return CHECK_REASONS[result.gate]
 }
 
 /** The text of `GET /flags/:key/check` for each step that can decide an evaluation. */
@@ -694,17 +584,176 @@ const CHECK_REASONS: Record<Gate, string> = {
   fallthrough: 'No gate matches',
 }
 
+type Handler = (request: Request, params: string[], url: URL) => Promise<Response>
+type RouteDef = [string, RegExp, Handler]
+
+type SourceMaps = (release: string) => Promise<StackMap[]>
+
+/** The store, the environment, the release code records and the source maps of an error read. */
+interface ErrorScope {
+  observe: ObserveStore
+  env: string
+  stored: ReleaseCodeRecord[]
+  maps: SourceMaps
+}
+
+/** The code metadata of the service and release of a record or span, or `null`. */
+const codeOfRelease = (
+  stored: ReleaseCodeRecord[],
+  service: string,
+  resource: Record<string, string>,
+): ReleaseCodeInfo | null => {
+  const release = resource['service.version'] ?? ''
+  return releaseCodeInfo(
+    stored.find(r => r.release === release && r.service === service),
+    resource,
+  )
+}
+
+/** The stack of an error record with the source maps applied, its code and its frames. */
+const errorCode = async (record: LogRecord, maps: SourceMaps) => {
+  const stack = record.attributes['exception.stacktrace'] ?? ''
+  const list = await maps(record.resource['service.version'] ?? '')
+  const mapped = list.length ? applySourceMaps(stack, list) : stack
+  const code = list.length ? codeContext(stack, list) : null
+  return { mapped, code, frames: recordFrames(record.attributes, mapped, code) }
+}
+
+/** The time of a record in ms (the store gives nanoseconds). */
+const recordMs = (record: LogRecord) =>
+  Date.parse(record.timestamp.replace(/(\.\d{3})\d*Z$/, '$1Z'))
+
 /**
- * Creates the Benchdog admin and client API (`spec/openapi.yaml`) as one Fetch handler:
- * `(request: Request) => Promise<Response>`.
+ * The exception records of other services in the trace of an error record, oldest first: so a
+ * browser error shows its backend cause (FR-16 of the code links PRD). A trace is short, so
+ * the search is the hour before and after the record.
  */
-export function createAdminApi(options: AdminApiOptions): (request: Request) => Promise<Response> {
-  const { store, environments } = options
-  const feed = options.feed ?? new MemoryChangeFeed()
-  const approvals = options.approvals ?? new MemoryApprovalStore()
-  const basePath = (options.basePath ?? '').replace(/\/$/, '')
-  const keepAliveMs = options.keepAliveMs ?? 25_000
-  const known = new Map(environments.map(e => [e.name, e]))
+const causesOf = async (record: LogRecord, scope: ErrorScope): Promise<IssueCause[]> => {
+  const { observe, env, stored, maps } = scope
+  if (!record.traceId) return []
+  const ms = recordMs(record)
+  const others = (
+    await observe.logs(env, {
+      from: new Date(ms - 3_600_000).toISOString(),
+      to: new Date(ms + 3_600_000).toISOString(),
+      traceId: record.traceId,
+      limit: 500,
+    })
+  )
+    .filter(r => r.attributes[FINGERPRINT_ATTRIBUTE] && r.serviceName !== record.serviceName)
+    .reverse()
+  return Promise.all(
+    others.map(async r => ({
+      service: r.serviceName,
+      release: r.resource['service.version'] ?? '',
+      releaseCode: codeOfRelease(stored, r.serviceName, r.resource),
+      type: r.attributes['exception.type'] ?? '',
+      message: r.attributes['exception.message'] ?? '',
+      spanId: r.spanId,
+      fingerprint: r.attributes[FINGERPRINT_ATTRIBUTE]!,
+      frames: (await errorCode(r, maps)).frames,
+    })),
+  )
+}
+
+/** An error record with the source maps of its release applied, its frames and causes. */
+const issueEvent = async (record: LogRecord, scope: ErrorScope): Promise<IssueEvent> => {
+  const { stored, maps } = scope
+  const a = record.attributes
+  const { mapped, code, frames } = await errorCode(record, maps)
+  return {
+    timestamp: record.timestamp,
+    traceId: record.traceId,
+    spanId: record.spanId,
+    serviceName: record.serviceName,
+    release: record.resource['service.version'] ?? '',
+    path: a['url.path'] ?? '',
+    type: a['exception.type'] ?? '',
+    message: a['exception.message'] ?? '',
+    stack: mapped,
+    breadcrumbs: readBreadcrumbs(a['benchdog.breadcrumbs']),
+    replayId: a['benchdog.replay.id'] ?? '',
+    userId: a['user.id'] ?? '',
+    browser: a['user_agent.name']
+      ? `${a['user_agent.name']} ${a['user_agent.version'] ?? ''}`.trim()
+      : '',
+    code,
+    frames,
+    releaseCode: codeOfRelease(stored, record.serviceName, record.resource),
+    causes: await causesOf(record, scope),
+  }
+}
+
+/** The results of an experiment up to `to` (OBSERVE.md section 10). */
+const experimentResults = async (
+  observe: ObserveStore,
+  target: { env: string; experiment: Experiment; to: string },
+) => {
+  const { env, experiment: e, to } = target
+  const from = e.startedAt ?? new Date(Date.parse(to) - 30 * 86_400_000).toISOString()
+  const alpha = e.alpha ?? 0.05
+  const metrics = [
+    { metric: e.primary, role: 'primary' as const },
+    ...e.guardrails.map(metric => ({ metric, role: 'guardrail' as const })),
+  ]
+  const analyzed = await Promise.all(
+    metrics.map(async ({ metric, role }) => {
+      const units = await observe.experimentUnits(env, { flag: e.flag, metric, from, to })
+      const comparisons = analyzeMetric({
+        control: e.control,
+        treatments: e.treatments,
+        units,
+        tau2: e.minimumEffect ** 2,
+        alpha,
+        direction: metric.direction,
+      })
+      return { id: metric.id, role, units, comparisons }
+    }),
+  )
+  const arms: Record<string, number> = {}
+  for (const v of [e.control, ...e.treatments].sort()) arms[v] = 0
+  for (const u of analyzed[0]!.units) if (u.variant in arms) arms[u.variant]! += 1
+  return {
+    key: e.key,
+    status: e.status,
+    from,
+    to,
+    arms,
+    srm: sampleRatio(arms, e.weights),
+    metrics: analyzed.map(({ id, role, comparisons }) => ({ id, role, comparisons })),
+  }
+}
+
+/** The health of a guard at `to`: the samples since the last step, inside its window. */
+const guardHealth = async (
+  metrics: MetricStore,
+  guard: Guard,
+  window: { env: string; log: AuditEntry[]; to: number },
+): Promise<GuardHealth> => {
+  const { env, log, to } = window
+  const from = Math.max(to - guard.windowMinutes * 60_000, lastExposureChange(log, guard.flag) ?? 0)
+  const totals = await metrics.totals(env, {
+    flag: guard.flag,
+    metric: guard.metric,
+    from: new Date(from).toISOString(),
+    to: new Date(to).toISOString(),
+  })
+  return checkGuard(guard, totals)
+}
+const baseOf = (options: AdminApiOptions) => ({
+  options,
+  store: options.store,
+  environments: options.environments,
+  feed: options.feed ?? new MemoryChangeFeed(),
+  approvals: options.approvals ?? new MemoryApprovalStore(),
+  basePath: (options.basePath ?? '').replace(/\/$/, ''),
+  keepAliveMs: options.keepAliveMs ?? 25_000,
+  known: new Map(options.environments.map(e => [e.name, e])),
+})
+type Base = ReturnType<typeof baseOf>
+
+const accessOf = (b: Base) => {
+  const { options, environments, known } = b
 
   const environment = (name: string): string => {
     if (!known.has(name)) throw new Problem(404, 'NOT_FOUND', `No environment "${name}"`)
@@ -773,6 +822,47 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
     return { config, user }
   }
 
+  const bodyEnvironment = (body: Record<string, unknown>) =>
+    environment(typeof body.environment === 'string' ? body.environment : environments[0]!.name)
+
+  /** The actor of a request from the browser, as for `GET /client`. */
+  const browserActor = async (request: Request) => {
+    const user = await options.authenticate(request)
+    return options.actorFor
+      ? await options.actorFor(request, user)
+      : user
+        ? { id: user.id }
+        : undefined
+  }
+
+  /** The cron secret of a cron route. */
+  const cronOnly = (request: Request) => {
+    const secret = options.cronSecret
+    if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+      throw new Problem(401, 'UNAUTHENTICATED', 'The cron secret is wrong or not set')
+    }
+  }
+
+  return {
+    environment,
+    authzContext,
+    signedIn,
+    need,
+    anyRole,
+    queryEnvironment,
+    observeQuery,
+    observeConfig,
+    bodyEnvironment,
+    browserActor,
+    cronOnly,
+  }
+}
+
+type Access = ReturnType<typeof accessOf>
+
+const storesOf = (b: Base) => {
+  const { options } = b
+
   const sourceMapStore = (): SourceMapStore => {
     if (!options.sourceMaps)
       throw new Problem(404, 'NOT_FOUND', 'The source map store is not configured')
@@ -793,183 +883,10 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
   const releaseCodes = async (env: string): Promise<ReleaseCodeRecord[]> =>
     options.observeConfig ? (await options.observeConfig.load(env)).releases : []
 
-  /** The code metadata of the service and release of a record or span, or `null`. */
-  const codeOfRelease = (
-    stored: ReleaseCodeRecord[],
-    service: string,
-    resource: Record<string, string>,
-  ): ReleaseCodeInfo | null => {
-    const release = resource['service.version'] ?? ''
-    return releaseCodeInfo(
-      stored.find(r => r.release === release && r.service === service),
-      resource,
-    )
-  }
-
-  /** The stack of an error record with the source maps applied, its code and its frames. */
-  const errorCode = async (record: LogRecord, maps: (release: string) => Promise<StackMap[]>) => {
-    const stack = record.attributes['exception.stacktrace'] ?? ''
-    const list = await maps(record.resource['service.version'] ?? '')
-    const mapped = list.length ? applySourceMaps(stack, list) : stack
-    const code = list.length ? codeContext(stack, list) : null
-    return { mapped, code, frames: recordFrames(record.attributes, mapped, code) }
-  }
-
-  /** The time of a record in ms (the store gives nanoseconds). */
-  const recordMs = (record: LogRecord) =>
-    Date.parse(record.timestamp.replace(/(\.\d{3})\d*Z$/, '$1Z'))
-
-  /**
-   * The exception records of other services in the trace of an error record, oldest first: so a
-   * browser error shows its backend cause (FR-16 of the code links PRD). A trace is short, so
-   * the search is the hour before and after the record.
-   */
-  const causesOf = async (
-    observe: ObserveStore,
-    env: string,
-    record: LogRecord,
-    stored: ReleaseCodeRecord[],
-    maps: (release: string) => Promise<StackMap[]>,
-  ): Promise<IssueCause[]> => {
-    if (!record.traceId) return []
-    const ms = recordMs(record)
-    const others = (
-      await observe.logs(env, {
-        from: new Date(ms - 3_600_000).toISOString(),
-        to: new Date(ms + 3_600_000).toISOString(),
-        traceId: record.traceId,
-        limit: 500,
-      })
-    )
-      .filter(r => r.attributes[FINGERPRINT_ATTRIBUTE] && r.serviceName !== record.serviceName)
-      .reverse()
-    return Promise.all(
-      others.map(async r => ({
-        service: r.serviceName,
-        release: r.resource['service.version'] ?? '',
-        releaseCode: codeOfRelease(stored, r.serviceName, r.resource),
-        type: r.attributes['exception.type'] ?? '',
-        message: r.attributes['exception.message'] ?? '',
-        spanId: r.spanId,
-        fingerprint: r.attributes[FINGERPRINT_ATTRIBUTE]!,
-        frames: (await errorCode(r, maps)).frames,
-      })),
-    )
-  }
-
-  /** An error record with the source maps of its release applied, its frames and causes. */
-  const issueEvent = async (
-    observe: ObserveStore,
-    env: string,
-    record: LogRecord,
-    stored: ReleaseCodeRecord[],
-    maps: (release: string) => Promise<StackMap[]>,
-  ): Promise<IssueEvent> => {
-    const a = record.attributes
-    const { mapped, code, frames } = await errorCode(record, maps)
-    return {
-      timestamp: record.timestamp,
-      traceId: record.traceId,
-      spanId: record.spanId,
-      serviceName: record.serviceName,
-      release: record.resource['service.version'] ?? '',
-      path: a['url.path'] ?? '',
-      type: a['exception.type'] ?? '',
-      message: a['exception.message'] ?? '',
-      stack: mapped,
-      breadcrumbs: readBreadcrumbs(a['benchdog.breadcrumbs']),
-      replayId: a['benchdog.replay.id'] ?? '',
-      code,
-      frames,
-      releaseCode: codeOfRelease(stored, record.serviceName, record.resource),
-      causes: await causesOf(observe, env, record, stored, maps),
-    }
-  }
-
   /** The status that a user set for each issue. With no config store, each issue is open. */
   const issueStatuses = async (env: string): Promise<Map<string, IssueStatus>> => {
     const issues = options.observeConfig ? (await options.observeConfig.load(env)).issues : []
     return new Map(issues.map(i => [i.fingerprint, i]))
-  }
-
-  const delivery = {
-    fetch: options.alertFetch ?? ((url: string, init: RequestInit) => globalThis.fetch(url, init)),
-    ...(options.sendEmail ? { sendEmail: options.sendEmail } : {}),
-  }
-
-  /** The signals of a rule at `to`, each with the line of its alert. */
-  const alertLines = async (
-    observe: ObserveStore,
-    env: string,
-    config: ObserveConfig,
-    rule: AlertRule,
-    to: Date,
-  ): Promise<AlertLine[]> => {
-    const from = new Date(+to - rule.windowMinutes * 60_000).toISOString()
-    const range = { from, to: to.toISOString() }
-    const window = `${rule.windowMinutes} min`
-    const lines: AlertLine[] = []
-    const issues = async () => {
-      const groups = await observe.issues(env, {
-        from: new Date(+to - ISSUE_DAYS * 86_400_000).toISOString(),
-        to: to.toISOString(),
-      })
-      const statuses = new Map(config.issues.map(i => [i.fingerprint, i]))
-      return groups.map(g => ({ group: g, state: issueState(g, statuses.get(g.fingerprint)) }))
-    }
-    for (const c of rule.conditions) {
-      if (c.kind === 'issue.new') {
-        for (const { group: g } of await issues()) {
-          if (Date.parse(g.firstSeen) < Date.parse(from)) continue
-          lines.push({
-            signal: `issue.new:${g.fingerprint}`,
-            message: `New issue: ${g.type}: ${g.message}`,
-          })
-        }
-      } else if (c.kind === 'issue.regressed') {
-        for (const { group: g, state } of await issues()) {
-          if (state !== 'regressed') continue
-          lines.push({
-            signal: `issue.regressed:${g.fingerprint}`,
-            message: `The issue regressed: ${g.type}: ${g.message}`,
-          })
-        }
-      } else if (c.kind === 'errors') {
-        const n = (await observe.alertMetric(env, range, { kind: 'errors' })) ?? 0
-        if (n > c.threshold) {
-          lines.push({
-            signal: 'errors',
-            message: `${n} errors in ${window} (more than ${c.threshold})`,
-          })
-        }
-      } else if (c.kind === 'latency') {
-        const metric = { kind: 'latency' as const, ...(c.span ? { span: c.span } : {}) }
-        const p95 = await observe.alertMetric(env, range, metric)
-        if (p95 !== null && p95 > c.thresholdMs) {
-          lines.push({
-            signal: c.span ? `latency:${c.span}` : 'latency',
-            message: `p95 ${c.span ? `of ${c.span} ` : ''}is ${p95} ms in ${window} (above ${c.thresholdMs} ms)`,
-          })
-        }
-      } else if (c.kind === 'vital') {
-        const p75 = await observe.alertMetric(env, range, { kind: 'vital', name: c.name })
-        if (p75 !== null && p75 > c.threshold) {
-          lines.push({
-            signal: `vital:${c.name}`,
-            message: `p75 ${c.name} is ${p75} in ${window} (above ${c.threshold})`,
-          })
-        }
-      } else {
-        for (const e of config.experiments) {
-          if (e.status !== 'stopped' || !e.stoppedReason?.startsWith('The guardrail')) continue
-          lines.push({
-            signal: `guardrail:${e.key}`,
-            message: `The experiment ${e.key} stopped: ${e.stoppedReason}`,
-          })
-        }
-      }
-    }
-    return lines
   }
 
   const privacyStore = (): PrivacyStore => {
@@ -978,59 +895,31 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
     return options.privacy
   }
 
-  /** The actor of a request from the browser, as for `GET /client`. */
-  const browserActor = async (request: Request) => {
-    const user = await options.authenticate(request)
-    return options.actorFor
-      ? await options.actorFor(request, user)
-      : user
-        ? { id: user.id }
-        : undefined
+  const metricStore = (): MetricStore => {
+    if (!options.metrics) throw new Problem(404, 'NOT_FOUND', 'The metric store is not configured')
+    return options.metrics
   }
 
-  const bodyEnvironment = (body: Record<string, unknown>) =>
-    environment(typeof body.environment === 'string' ? body.environment : environments[0]!.name)
-
-  /** The results of an experiment up to `to` (OBSERVE.md section 10). */
-  const experimentResults = async (
-    observe: ObserveStore,
-    env: string,
-    e: Experiment,
-    to: string,
-  ) => {
-    const from = e.startedAt ?? new Date(Date.parse(to) - 30 * 86_400_000).toISOString()
-    const alpha = e.alpha ?? 0.05
-    const metrics = [
-      { metric: e.primary, role: 'primary' as const },
-      ...e.guardrails.map(metric => ({ metric, role: 'guardrail' as const })),
-    ]
-    const analyzed = await Promise.all(
-      metrics.map(async ({ metric, role }) => {
-        const units = await observe.experimentUnits(env, { flag: e.flag, metric, from, to })
-        const comparisons = analyzeMetric({
-          control: e.control,
-          treatments: e.treatments,
-          units,
-          tau2: e.minimumEffect ** 2,
-          alpha,
-          direction: metric.direction,
-        })
-        return { id: metric.id, role, units, comparisons }
-      }),
-    )
-    const arms: Record<string, number> = {}
-    for (const v of [e.control, ...e.treatments].sort()) arms[v] = 0
-    for (const u of analyzed[0]!.units) if (u.variant in arms) arms[u.variant]! += 1
-    return {
-      key: e.key,
-      status: e.status,
-      from,
-      to,
-      arms,
-      srm: sampleRatio(arms, e.weights),
-      metrics: analyzed.map(({ id, role, comparisons }) => ({ id, role, comparisons })),
-    }
+  const delivery = {
+    fetch: options.alertFetch ?? ((url: string, init: RequestInit) => globalThis.fetch(url, init)),
+    ...(options.sendEmail ? { sendEmail: options.sendEmail } : {}),
   }
+
+  return {
+    sourceMapStore,
+    sourceMapsOf,
+    releaseCodes,
+    issueStatuses,
+    privacyStore,
+    metricStore,
+    delivery,
+  }
+}
+
+type Stores = ReturnType<typeof storesOf>
+
+const writesOf = (c: Base & Access & Stores) => {
+  const { store, feed, approvals, keepAliveMs, known } = c
 
   const etag = async (env: string) => `"${await store.version(env)}"`
 
@@ -1044,14 +933,15 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
   const auditInput = (
     request: Request,
     user: User,
-    reason: string,
+    reason: string | undefined,
     action?: AuditAction,
   ): AuditInput => {
     const source = request.headers.get('x-benchdog-source') as AuditSource | null
     return {
       actor: { id: user.id, ...(user.name ? { name: user.name } : {}) },
       source: source && SOURCES.has(source) ? source : 'api',
-      reason,
+      // Only an export can have no reason (DEC-8 of the console API data PRD).
+      ...(reason === undefined ? {} : { reason }),
       ...(action ? { action } : {}),
     }
   }
@@ -1067,53 +957,17 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
     await feed.publish(env)
   }
 
-  const metricStore = (): MetricStore => {
-    if (!options.metrics) throw new Problem(404, 'NOT_FOUND', 'The metric store is not configured')
-    return options.metrics
-  }
-
-  /** The health of a guard at `to`: the samples since the last step, inside its window. */
-  const guardHealth = async (
-    metrics: MetricStore,
-    env: string,
-    guard: Guard,
-    log: AuditEntry[],
-    to: number,
-  ): Promise<GuardHealth> => {
-    const from = Math.max(
-      to - guard.windowMinutes * 60_000,
-      lastExposureChange(log, guard.flag) ?? 0,
-    )
-    const totals = await metrics.totals(env, {
-      flag: guard.flag,
-      metric: guard.metric,
-      from: new Date(from).toISOString(),
-      to: new Date(to).toISOString(),
-    })
-    return checkGuard(guard, totals)
-  }
-
-  /** The cron secret of a cron route. */
-  const cronOnly = (request: Request) => {
-    const secret = options.cronSecret
-    if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
-      throw new Problem(401, 'UNAUTHENTICATED', 'The cron secret is wrong or not set')
-    }
-  }
-
   /**
    * Applies a change, or, in a protected environment, keeps it as an approval request and
    * answers 202. The kill switch does not use this: it never waits.
    */
   const change = async (
-    request: Request,
-    user: User,
-    env: string,
-    next: Change,
-    reason: string,
+    who: { request: Request; user: User; env: string },
+    what: { next: Change; reason: string; action?: AuditAction },
     done: () => Promise<Response>,
-    action?: AuditAction,
   ): Promise<Response> => {
+    const { request, user, env } = who
+    const { next, reason, action } = what
     if (known.get(env)?.protected) {
       const approval: Approval = {
         id: globalThis.crypto.randomUUID(),
@@ -1167,1470 +1021,1625 @@ export function createAdminApi(options: AdminApiOptions): (request: Request) => 
     })
   }
 
-  type Handler = (request: Request, params: string[], url: URL) => Promise<Response>
-  const routes: [string, RegExp, Handler][] = [
-    [
-      'GET',
-      /^\/capabilities$/,
-      async request => {
-        await signedIn(request)
-        return json({
-          backend: options.backend ?? 'benchdog',
-          capabilities: store.capabilities,
-          audience: true,
-          observe: Boolean(options.observe),
-        })
+  return { etag, checkIfMatch, auditInput, write, change, flagIn, stream }
+}
+
+type Writes = ReturnType<typeof writesOf>
+type Ctx = Base & Access & Stores & Writes
+
+const flagRoutes = (c: Ctx): RouteDef[] => {
+  const { options, store, environments, environment, signedIn, need, anyRole, etag, flagIn } = c
+
+  const getCapabilities: Handler = async request => {
+    await signedIn(request)
+    return json({
+      backend: options.backend ?? 'benchdog',
+      capabilities: store.capabilities,
+      audience: true,
+      observe: Boolean(options.observe),
+    })
+  }
+
+  const getMe: Handler = async request => {
+    const user = await signedIn(request)
+    const roles: Record<string, Role> = {}
+    for (const e of environments) {
+      const role = await options.roleFor(user, e.name)
+      if (role) roles[e.name] = role
+    }
+    return json({ user, roles })
+  }
+
+  const getReferences: Handler = async request => {
+    await anyRole(await signedIn(request))
+    const { references } = options
+    if (!references) throw new Problem(404, 'NOT_FOUND', 'Code references are not configured')
+    return json(typeof references === 'function' ? await references() : references)
+  }
+
+  const getEnvironments: Handler = async request => {
+    await signedIn(request)
+    return json({
+      environments: environments.map(e => ({
+        name: e.name,
+        protected: e.protected ?? false,
+        promotesTo: e.promotesTo ?? null,
+      })),
+    })
+  }
+
+  const getEnvironmentsFlags: Handler = async (request, [name]) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'viewer', 'flag.read')
+    return json(await store.load(env), 200, { etag: await etag(env) })
+  }
+
+  const getEnvironmentsFlagsOne: Handler = async (request, [name, key]) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'viewer', 'flag.read')
+    return json(await flagIn(env, key!), 200, { etag: await etag(env) })
+  }
+
+  return [
+    ['GET', /^\/capabilities$/, getCapabilities],
+    ['GET', /^\/me$/, getMe],
+    ['GET', /^\/references$/, getReferences],
+    ['GET', /^\/environments$/, getEnvironments],
+    ['GET', /^\/environments\/([^/]+)\/flags$/, getEnvironmentsFlags],
+    ['GET', /^\/environments\/([^/]+)\/flags\/([^/]+)$/, getEnvironmentsFlagsOne],
+  ]
+}
+
+const flagWriteRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    store,
+    environments,
+    known,
+    environment,
+    signedIn,
+    need,
+    etag,
+    checkIfMatch,
+    auditInput,
+    write,
+    change,
+    flagIn,
+  } = c
+
+  const putEnvironmentsFlagsOne: Handler = async (request, [name, key]) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'editor', 'flag.write')
+    const body = await readBody(request)
+    const reason = readReason(body.reason)
+    if (!validateFlag(body.flag)) {
+      const first = validateFlag.errors?.[0]
+      throw invalid(
+        `The flag is not valid: ${first?.instancePath || '/'} ${first?.message ?? ''}`.trim(),
+      )
+    }
+    const flag = body.flag as Flag
+    if (flag.key !== key) throw invalid(`The body key "${flag.key}" is not the path key "${key}"`)
+    checkVariations(flag)
+    checkPrerequisites(flag, await store.load(env))
+    await checkIfMatch(request, env)
+    return change({ request, user, env }, { next: { kind: 'putFlag', flag }, reason }, async () =>
+      json(flag, 200, { etag: await etag(env) }),
+    )
+  }
+
+  const deleteEnvironmentsFlagsOne: Handler = async (request, [name, key], url) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'editor', 'flag.write')
+    const reason = readReason(url.searchParams.get('reason'))
+    await checkIfMatch(request, env)
+    await flagIn(env, key!)
+    return change(
+      { request, user, env },
+      { next: { kind: 'deleteFlag', key: key! }, reason },
+      async () => new Response(null, { status: 204 }),
+    )
+  }
+
+  const postEnvironmentsFlagsKill: Handler = async (request, [name, key]) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    const body = await readBody(request)
+    const reason = readReason(body.reason)
+    const targets = body.allEnvironments === true ? environments.map(e => e.name) : [env]
+    await flagIn(env, key!)
+    const found: [string, Flag][] = []
+    for (const target of targets) {
+      const flag = (await store.load(target)).flags[key!]
+      if (!flag) continue
+      await need(user, target, 'editor', 'flag.kill')
+      found.push([target, flag])
+    }
+    for (const [target, flag] of found) {
+      await write(
+        target,
+        { kind: 'putFlag', flag: { ...flag, enabled: false } },
+        auditInput(request, user, reason, 'flag.kill'),
+      )
+    }
+    return json(await flagIn(env, key!))
+  }
+
+  const postEnvironmentsFlagsPromote: Handler = async (request, [name, key]) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'viewer', 'flag.read')
+    const body = await readBody(request)
+    const reason = readReason(body.reason)
+    if (typeof body.to !== 'string' || !known.has(body.to))
+      throw invalid('"to" must be an environment')
+    await need(user, body.to, 'editor', 'flag.promote')
+    const flag = await flagIn(env, key!)
+    return change(
+      { request, user, env: body.to },
+      { next: { kind: 'putFlag', flag }, reason, action: 'flag.promote' },
+      async () => json(flag),
+    )
+  }
+
+  return [
+    ['PUT', /^\/environments\/([^/]+)\/flags\/([^/]+)$/, putEnvironmentsFlagsOne],
+    ['DELETE', /^\/environments\/([^/]+)\/flags\/([^/]+)$/, deleteEnvironmentsFlagsOne],
+    ['POST', /^\/environments\/([^/]+)\/flags\/([^/]+)\/kill$/, postEnvironmentsFlagsKill],
+    ['POST', /^\/environments\/([^/]+)\/flags\/([^/]+)\/promote$/, postEnvironmentsFlagsPromote],
+  ]
+}
+
+const auditRoutes = (c: Ctx): RouteDef[] => {
+  const { options, store, approvals, environment, signedIn, need, auditInput, write, change } = c
+
+  const putEnvironmentsSegmentsOne: Handler = async (request, [name, segment]) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'editor', 'segment.write')
+    const body = await readBody(request)
+    const reason = readReason(body.reason)
+    if (!('expression' in body) || !validateExpression(body.expression))
+      throw invalid('The expression is not valid')
+    return change(
+      { request, user, env },
+      {
+        next: { kind: 'putSegment', name: segment!, expression: body.expression as Expression },
+        reason,
       },
-    ],
-    [
-      'GET',
-      /^\/me$/,
-      async request => {
-        const user = await signedIn(request)
-        const roles: Record<string, Role> = {}
-        for (const e of environments) {
-          const role = await options.roleFor(user, e.name)
-          if (role) roles[e.name] = role
-        }
-        return json({ user, roles })
-      },
-    ],
-    [
-      'GET',
-      /^\/references$/,
-      async request => {
-        await anyRole(await signedIn(request))
-        const { references } = options
-        if (!references) throw new Problem(404, 'NOT_FOUND', 'Code references are not configured')
-        return json(typeof references === 'function' ? await references() : references)
-      },
-    ],
-    [
-      'GET',
-      /^\/environments$/,
-      async request => {
-        await signedIn(request)
-        return json({
-          environments: environments.map(e => ({
-            name: e.name,
-            protected: e.protected ?? false,
-            promotesTo: e.promotesTo ?? null,
-          })),
-        })
-      },
-    ],
-    [
-      'GET',
-      /^\/environments\/([^/]+)\/flags$/,
-      async (request, [name]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'viewer', 'flag.read')
-        return json(await store.load(env), 200, { etag: await etag(env) })
-      },
-    ],
-    [
-      'GET',
-      /^\/environments\/([^/]+)\/flags\/([^/]+)$/,
-      async (request, [name, key]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'viewer', 'flag.read')
-        return json(await flagIn(env, key!), 200, { etag: await etag(env) })
-      },
-    ],
-    [
-      'PUT',
-      /^\/environments\/([^/]+)\/flags\/([^/]+)$/,
-      async (request, [name, key]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'editor', 'flag.write')
-        const body = await readBody(request)
-        const reason = readReason(body.reason)
-        if (!validateFlag(body.flag)) {
-          const first = validateFlag.errors?.[0]
-          throw invalid(
-            `The flag is not valid: ${first?.instancePath || '/'} ${first?.message ?? ''}`.trim(),
-          )
-        }
-        const flag = body.flag as Flag
-        if (flag.key !== key)
-          throw invalid(`The body key "${flag.key}" is not the path key "${key}"`)
-        checkVariations(flag)
-        checkPrerequisites(flag, await store.load(env))
-        await checkIfMatch(request, env)
-        return change(request, user, env, { kind: 'putFlag', flag }, reason, async () =>
-          json(flag, 200, { etag: await etag(env) }),
-        )
-      },
-    ],
-    [
-      'DELETE',
-      /^\/environments\/([^/]+)\/flags\/([^/]+)$/,
-      async (request, [name, key], url) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'editor', 'flag.write')
-        const reason = readReason(url.searchParams.get('reason'))
-        await checkIfMatch(request, env)
-        await flagIn(env, key!)
-        return change(
-          request,
-          user,
-          env,
-          { kind: 'deleteFlag', key: key! },
-          reason,
-          async () => new Response(null, { status: 204 }),
-        )
-      },
-    ],
-    [
-      'POST',
-      /^\/environments\/([^/]+)\/flags\/([^/]+)\/kill$/,
-      async (request, [name, key]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        const body = await readBody(request)
-        const reason = readReason(body.reason)
-        const targets = body.allEnvironments === true ? environments.map(e => e.name) : [env]
-        await flagIn(env, key!)
-        const found: [string, Flag][] = []
-        for (const target of targets) {
-          const flag = (await store.load(target)).flags[key!]
-          if (!flag) continue
-          await need(user, target, 'editor', 'flag.kill')
-          found.push([target, flag])
-        }
-        for (const [target, flag] of found) {
-          await write(
-            target,
-            { kind: 'putFlag', flag: { ...flag, enabled: false } },
-            auditInput(request, user, reason, 'flag.kill'),
-          )
-        }
-        return json(await flagIn(env, key!))
-      },
-    ],
-    [
-      'POST',
-      /^\/environments\/([^/]+)\/flags\/([^/]+)\/promote$/,
-      async (request, [name, key]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'viewer', 'flag.read')
-        const body = await readBody(request)
-        const reason = readReason(body.reason)
-        if (typeof body.to !== 'string' || !known.has(body.to))
-          throw invalid('"to" must be an environment')
-        await need(user, body.to, 'editor', 'flag.promote')
-        const flag = await flagIn(env, key!)
-        return change(
-          request,
-          user,
-          body.to,
-          { kind: 'putFlag', flag },
-          reason,
-          async () => json(flag),
-          'flag.promote',
-        )
-      },
-    ],
-    [
-      'PUT',
-      /^\/environments\/([^/]+)\/segments\/([^/]+)$/,
-      async (request, [name, segment]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'editor', 'segment.write')
-        const body = await readBody(request)
-        const reason = readReason(body.reason)
-        if (!('expression' in body) || !validateExpression(body.expression))
-          throw invalid('The expression is not valid')
-        return change(
-          request,
-          user,
-          env,
-          { kind: 'putSegment', name: segment!, expression: body.expression as Expression },
-          reason,
-          async () => json({ name: segment, expression: body.expression }),
-        )
-      },
-    ],
-    [
-      'DELETE',
-      /^\/environments\/([^/]+)\/segments\/([^/]+)$/,
-      async (request, [name, segment], url) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'editor', 'segment.write')
-        const reason = readReason(url.searchParams.get('reason'))
-        const users = segmentUsers(await store.load(env), segment!)
-        if (users.length > 0)
-          throw new Problem(409, 'CONFLICT', `The segment is in use: ${users.join(', ')}`)
-        return change(
-          request,
-          user,
-          env,
-          { kind: 'deleteSegment', name: segment! },
-          reason,
-          async () => new Response(null, { status: 204 }),
-        )
-      },
-    ],
-    [
-      'GET',
-      /^\/environments\/([^/]+)\/audit$/,
-      async (request, [name], url) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'viewer', 'audit.read')
-        const q = url.searchParams
-        const limit = Math.min(Math.max(Number(q.get('limit') ?? 50) || 50, 1), 500)
-        const before = q.has('before') ? Number(q.get('before')) : Infinity
-        const matching = (await store.auditLog(env))
-          .reverse()
-          .filter(e => e.seq < before)
-          .filter(e => !q.has('flag') || e.flag === q.get('flag'))
-          .filter(e => !q.has('actor') || e.actor.id === q.get('actor'))
-        const entries = matching.slice(0, limit)
-        return json({ entries, next: matching.length > limit ? entries.at(-1)!.seq : null })
-      },
-    ],
-    [
-      'GET',
-      /^\/environments\/([^/]+)\/audit\/export$/,
-      async (request, [name], url) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'viewer', 'audit.read')
-        const entries = await store.auditLog(env)
-        const format = url.searchParams.get('format') ?? 'json'
-        if (format === 'csv') {
-          return new Response(auditCsv(entries), {
-            headers: {
-              'content-type': 'text/csv; charset=utf-8',
-              'content-disposition': `attachment; filename="benchdog-audit-${env}.csv"`,
-            },
-          })
-        }
-        if (format !== 'json') throw invalid('"format" must be csv or json')
-        return json(entries, 200, {
-          'content-disposition': `attachment; filename="benchdog-audit-${env}.json"`,
-        })
-      },
-    ],
-    [
-      'GET',
-      /^\/environments\/([^/]+)\/audit\/verify$/,
-      async (request, [name]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'viewer', 'audit.read')
-        return json(await verifyAuditChain(await store.auditLog(env)))
-      },
-    ],
-    [
-      'GET',
-      /^\/environments\/([^/]+)\/approvals$/,
-      async (request, [name]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'viewer', 'flag.read')
-        return json({ approvals: await approvals.list(env, 'pending') })
-      },
-    ],
+      async () => json({ name: segment, expression: body.expression }),
+    )
+  }
+
+  const deleteEnvironmentsSegmentsOne: Handler = async (request, [name, segment], url) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'editor', 'segment.write')
+    const reason = readReason(url.searchParams.get('reason'))
+    const users = segmentUsers(await store.load(env), segment!)
+    if (users.length > 0)
+      throw new Problem(409, 'CONFLICT', `The segment is in use: ${users.join(', ')}`)
+    return change(
+      { request, user, env },
+      { next: { kind: 'deleteSegment', name: segment! }, reason },
+      async () => new Response(null, { status: 204 }),
+    )
+  }
+
+  const getEnvironmentsAudit: Handler = async (request, [name], url) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'viewer', 'audit.read')
+    const q = url.searchParams
+    const limit = Math.min(Math.max(Number(q.get('limit') ?? 50) || 50, 1), 500)
+    const before = q.has('before') ? Number(q.get('before')) : Infinity
+    const matching = (await store.auditLog(env))
+      .reverse()
+      .filter(e => e.seq < before)
+      .filter(e => !q.has('flag') || e.flag === q.get('flag'))
+      .filter(e => !q.has('actor') || e.actor.id === q.get('actor'))
+    const entries = matching.slice(0, limit)
+    return json({ entries, next: matching.length > limit ? entries.at(-1)!.seq : null })
+  }
+
+  const getEnvironmentsAuditExport: Handler = async (request, [name], url) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'viewer', 'audit.read')
+    const entries = await store.auditLog(env)
+    const format = url.searchParams.get('format') ?? 'json'
+    if (format === 'csv') {
+      return new Response(auditCsv(entries), {
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': `attachment; filename="benchdog-audit-${env}.csv"`,
+        },
+      })
+    }
+    if (format !== 'json') throw invalid('"format" must be csv or json')
+    return json(entries, 200, {
+      'content-disposition': `attachment; filename="benchdog-audit-${env}.json"`,
+    })
+  }
+
+  const getEnvironmentsAuditVerify: Handler = async (request, [name]) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'viewer', 'audit.read')
+    return json(await verifyAuditChain(await store.auditLog(env)))
+  }
+
+  const getEnvironmentsApprovals: Handler = async (request, [name], url) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'viewer', 'flag.read')
+    const state = url.searchParams.get('state') ?? 'pending'
+    const states = APPROVAL_STATES.get(state)
+    if (!states) throw invalid('"state" must be pending, applied, rejected or decided')
+    const found = (await approvals.list(env)).filter(a => states.includes(a.state))
+    // The decided requests: newest decision first, at most 200 (console API data PRD, FR-7).
+    const list =
+      state === 'pending'
+        ? found
+        : found
+            .sort((a, b) =>
+              (b.decidedAt ?? b.requestedAt).localeCompare(a.decidedAt ?? a.requestedAt),
+            )
+            .slice(0, 200)
+    return json({ approvals: list.map(a => ({ ...a, decidedAt: a.decidedAt ?? null })) })
+  }
+
+  const postEnvironmentsApprovalsOne: Handler = async (request, [name, id, decision]) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'approver', 'approval.approve')
+    const reason = readReason((await readBody(request)).reason)
+    const approval = await approvals.get(env, id!)
+    if (!approval) throw new Problem(404, 'NOT_FOUND', `No approval "${id}"`)
+    if (approval.requestedBy === user.id) {
+      throw new Problem(403, 'FORBIDDEN', 'A second person must decide a request')
+    }
+    const decided = await approvals.decide(env, id!, {
+      state: decision === 'approve' ? 'approved' : 'rejected',
+      decidedBy: user.id,
+      decisionReason: reason,
+      decidedAt: new Date().toISOString(),
+    })
+    if (!decided) throw new Problem(409, 'CONFLICT', `The request is already ${approval.state}`)
+    if (decision === 'reject') return json(decided)
+    await write(
+      env,
+      decided.change,
+      auditInput(
+        request,
+        user,
+        `${approval.reason} (asked by ${approval.requestedBy}; approved: ${reason})`,
+        'approval.approve',
+      ),
+    )
+    await approvals.setState(env, id!, 'applied')
+    return json({ ...decided, state: 'applied' })
+  }
+
+  const getEnvironmentsUsage: Handler = async (request, [name]) => {
+    const user = await signedIn(request)
+    const env = environment(name!)
+    await need(user, env, 'viewer', 'flag.read')
+    const [set, log, usage] = await Promise.all([
+      store.load(env),
+      store.auditLog(env),
+      options.usage?.list(env) ?? Promise.resolve([]),
+    ])
+    const lastChanged: Record<string, string> = {}
+    for (const entry of log) if (entry.flag) lastChanged[entry.flag] = entry.at
+    return json({
+      flags: staleFlags(set, usage, lastChanged, { days: options.staleDays ?? 30 }),
+    })
+  }
+
+  return [
+    ['PUT', /^\/environments\/([^/]+)\/segments\/([^/]+)$/, putEnvironmentsSegmentsOne],
+    ['DELETE', /^\/environments\/([^/]+)\/segments\/([^/]+)$/, deleteEnvironmentsSegmentsOne],
+    ['GET', /^\/environments\/([^/]+)\/audit$/, getEnvironmentsAudit],
+    ['GET', /^\/environments\/([^/]+)\/audit\/export$/, getEnvironmentsAuditExport],
+    ['GET', /^\/environments\/([^/]+)\/audit\/verify$/, getEnvironmentsAuditVerify],
+    ['GET', /^\/environments\/([^/]+)\/approvals$/, getEnvironmentsApprovals],
     [
       'POST',
       /^\/environments\/([^/]+)\/approvals\/([^/]+)\/(approve|reject)$/,
-      async (request, [name, id, decision]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'approver', 'approval.approve')
-        const reason = readReason((await readBody(request)).reason)
-        const approval = await approvals.get(env, id!)
-        if (!approval) throw new Problem(404, 'NOT_FOUND', `No approval "${id}"`)
-        if (approval.requestedBy === user.id) {
-          throw new Problem(403, 'FORBIDDEN', 'A second person must decide a request')
-        }
-        const decided = await approvals.decide(env, id!, {
-          state: decision === 'approve' ? 'approved' : 'rejected',
-          decidedBy: user.id,
-          decisionReason: reason,
-        })
-        if (!decided) throw new Problem(409, 'CONFLICT', `The request is already ${approval.state}`)
-        if (decision === 'reject') return json(decided)
-        await write(
-          env,
-          decided.change,
-          auditInput(
-            request,
-            user,
-            `${approval.reason} (asked by ${approval.requestedBy}; approved: ${reason})`,
-            'approval.approve',
-          ),
-        )
-        await approvals.setState(env, id!, 'applied')
-        return json({ ...decided, state: 'applied' })
-      },
+      postEnvironmentsApprovalsOne,
     ],
-    [
-      'GET',
-      /^\/environments\/([^/]+)\/usage$/,
-      async (request, [name]) => {
-        const user = await signedIn(request)
-        const env = environment(name!)
-        await need(user, env, 'viewer', 'flag.read')
-        const [set, log, usage] = await Promise.all([
-          store.load(env),
-          store.auditLog(env),
-          options.usage?.list(env) ?? Promise.resolve([]),
-        ])
-        const lastChanged: Record<string, string> = {}
-        for (const entry of log) if (entry.flag) lastChanged[entry.flag] = entry.at
-        return json({
-          flags: staleFlags(set, usage, lastChanged, { days: options.staleDays ?? 30 }),
-        })
-      },
-    ],
-    [
-      'POST',
-      /^\/cron\/schedules$/,
-      async request => {
-        const secret = options.cronSecret
-        if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
-          throw new Problem(401, 'UNAUTHENTICATED', 'The cron secret is wrong or not set')
-        }
-        const applied: Record<string, string[]> = {}
-        for (const e of environments) {
-          applied[e.name] = await applyDueSchedules(store, e.name)
-          if (applied[e.name]!.length) await feed.publish(e.name)
-        }
-        return json({ applied })
-      },
-    ],
-    [
-      'GET',
-      /^\/client$/,
-      async (request, _params, url) => {
-        const user = await options.authenticate(request)
-        const env = environment(url.searchParams.get('env') ?? environments[0]!.name)
-        const actor = options.actorFor
-          ? await options.actorFor(request, user)
-          : user
-            ? { id: user.id }
-            : undefined
-        const set = await store.load(env)
-        const stored = options.observeConfig ? (await options.observeConfig.load(env)).rules : null
-        const rules = stored && Object.keys(stored).length > 0 ? stored : options.observeRules
-        return json(
-          clientPayload(set, actor ? { actor } : {}, {
-            groups: options.groups,
-            ...(rules ? { rules } : {}),
-          }),
-        )
-      },
-    ],
-    [
-      'GET',
-      /^\/audience$/,
-      async (request, _params, url) => {
-        const user = await signedIn(request)
-        const env = queryEnvironment(url)
-        await need(user, env, 'viewer', 'flag.read')
-        const { audience = {}, groups: registry = {} } = options
-        const descriptions = new Map((audience.groups ?? []).map(g => [g.key, g.description]))
-        const flags = new Map<string, string[]>()
-        for (const flag of Object.values((await store.load(env)).flags)) {
-          for (const key of new Set(flag.gates?.groups ?? [])) {
-            flags.set(key, [...(flags.get(key) ?? []), flag.key])
-          }
-        }
-        const keys = new Set([...descriptions.keys(), ...Object.keys(registry), ...flags.keys()])
-        const lookup = Boolean(audience.lookupActors)
-        return json({
-          groups: [...keys].sort().map(key => ({
-            key,
-            description: descriptions.get(key),
-            registered: Object.hasOwn(registry, key),
-            flags: (flags.get(key) ?? []).sort(),
-          })),
-          actorTypes: (audience.actorTypes ?? []).map(t => ({ ...t, lookup })),
-          actorLookup: lookup,
-        })
-      },
-    ],
-    [
-      'GET',
-      /^\/actors$/,
-      async (request, _params, url) => {
-        const user = await signedIn(request)
-        await anyRole(user)
-        const q = url.searchParams
-        if (!q.has('q') && !q.has('ids')) throw invalid('"q" or "ids" is required')
-        const ids = q.has('ids') ? q.get('ids')!.split(',').filter(Boolean).slice(0, 50) : undefined
-        const asked = Math.trunc(Number(q.get('limit') ?? NaN))
-        // With `ids`, the default is one actor for each id.
-        const wanted = Number.isFinite(asked) ? asked : ids ? ids.length : 10
-        const limit = Math.min(Math.max(wanted, 1), 50)
-        const type = q.get('type')
-        const query: ActorQuery = {
-          ...(ids ? { ids } : { q: q.get('q')! }),
-          ...(type ? { type } : {}),
-          limit,
-        }
-        const found = (await options.audience?.lookupActors?.(query, user)) ?? []
-        return json({ actors: found.slice(0, limit) })
-      },
-    ],
-    [
-      'GET',
-      /^\/flags\/([^/]+)\/check$/,
-      async (request, [key], url) => {
-        const user = await signedIn(request)
-        const env = queryEnvironment(url)
-        await need(user, env, 'viewer', 'flag.read')
-        const id = url.searchParams.get('actor')
-        if (!id) throw invalid('"actor" is required')
-        const set = await store.load(env)
-        const flag = set.flags[key!]
-        if (!flag) throw new Problem(404, 'NOT_FOUND', `No flag "${key}" in ${env}`)
-        // The actor has an id only, so an expression or a group that reads an attribute sees none.
-        const actor = { id }
-        const result = evaluate(set, key!, { actor }, null, { groups: options.groups })
-        const group = flag.gates?.groups?.find(name => options.groups?.[name]?.(actor) === true)
-        const reason =
-          result.gate === null
-            ? 'The flag is not valid'
-            : result.gate === 'group' && group
-              ? `The actor is in the group "${group}"`
-              : result.gate === 'rule' && result.ruleId
-                ? `The rule "${result.ruleId}" matches`
-                : CHECK_REASONS[result.gate]
-        return json({
-          enabled: result.variation !== null && result.variation !== (flag.offVariation ?? 'off'),
-          reason,
-        })
-      },
-    ],
-    [
-      'POST',
-      /^\/observe\/consent$/,
-      async request => {
-        const privacy = privacyStore()
-        const body = await readBody(request)
-        const env = bodyEnvironment(body)
-        const choice = readChoice(body.choice)
-        if (typeof body.gpc !== 'boolean') throw invalid('"gpc" must be a boolean')
-        if (typeof body.version !== 'string' || !body.version)
-          throw invalid('"version" is required')
-        const anonymousId =
-          typeof body.anonymousId === 'string' && body.anonymousId ? body.anonymousId : null
-        const actor = (await browserActor(request))?.id ?? null
-        await privacy.recordConsent({
-          environment: env,
-          at: new Date().toISOString(),
-          subject: actor ?? anonymousId ?? '',
-          actor,
-          anonymousId,
-          choice,
-          gpc: body.gpc,
-          version: body.version,
-        })
-        return new Response(null, { status: 204 })
-      },
-    ],
-    [
-      'POST',
-      /^\/observe\/identify$/,
-      async request => {
-        const privacy = privacyStore()
-        const body = await readBody(request)
-        const env = bodyEnvironment(body)
-        if (typeof body.anonymousId !== 'string' || !body.anonymousId) {
-          throw invalid('"anonymousId" is required')
-        }
-        const actor = await browserActor(request)
-        if (!actor) throw new Problem(401, 'UNAUTHENTICATED', 'Sign in first')
-        await privacy.alias({
-          environment: env,
-          at: new Date().toISOString(),
-          anonymousId: body.anonymousId,
-          actor: actor.id,
-        })
-        return new Response(null, { status: 204 })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/subjects\/([^/]+)$/,
-      async (request, [subject], url) => {
-        const user = await signedIn(request)
-        const privacy = privacyStore()
-        const env = queryEnvironment(url)
-        await need(user, env, 'admin', 'observe.admin')
-        return json(await privacy.exportSubject(env, subject!), 200, {
-          'content-disposition': `attachment; filename="benchdog-subject.json"`,
-        })
-      },
-    ],
-    [
-      'DELETE',
-      /^\/observe\/subjects\/([^/]+)$/,
-      async (request, [subject], url) => {
-        const user = await signedIn(request)
-        const privacy = privacyStore()
-        const env = queryEnvironment(url)
-        await need(user, env, 'admin', 'observe.admin')
-        const reason = readReason(url.searchParams.get('reason'))
-        await privacy.deleteSubject(env, subject!)
-        await options.observeConfig?.write(
-          env,
-          { kind: 'subjectDeleted', subject: subject! },
-          auditInput(request, user, reason),
-        )
-        return new Response(null, { status: 204 })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/experiments$/,
-      async (request, _params, url) => {
-        const env = queryEnvironment(url)
-        const { config } = await observeConfig(request, env, 'viewer')
-        return json({ experiments: (await config.load(env)).experiments })
-      },
-    ],
-    [
-      'PUT',
-      /^\/observe\/experiments\/([^/]+)$/,
-      async (request, [key]) => {
-        const body = await readBody(request)
-        const env = typeof body.environment === 'string' ? body.environment : ''
-        if (!env) throw invalid('"environment" is required')
-        const { config, user } = await observeConfig(request, env, 'editor')
-        const reason = readReason(body.reason)
-        const experiment = readExperiment(body.experiment, key!, await store.load(env))
-        await config.write(
-          env,
-          { kind: 'experiment', experiment },
-          auditInput(request, user, reason),
-        )
-        return json(experiment)
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/experiments\/([^/]+)\/results$/,
-      async (request, [key], url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const config = options.observeConfig
-        const e = (await config?.load(env))?.experiments.find(x => x.key === key)
-        if (!e) throw new Problem(404, 'NOT_FOUND', `No experiment "${key}" in ${env}`)
-        const to = url.searchParams.get('to') ?? new Date().toISOString()
-        if (Number.isNaN(Date.parse(to))) throw invalid('"to" must be an ISO 8601 time')
-        return json(await experimentResults(observe, env, e, new Date(to).toISOString()))
-      },
-    ],
-    [
-      'POST',
-      /^\/observe\/experiments\/check$/,
-      async (request, _params, url) => {
-        const secret = options.cronSecret
-        if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
-          throw new Problem(401, 'UNAUTHENTICATED', 'The cron secret is wrong or not set')
-        }
-        const { observe, observeConfig: config } = options
-        if (!observe || !config) throw new Problem(404, 'NOT_FOUND', 'Observe is not configured')
-        const to = new Date(url.searchParams.get('to') ?? Date.now()).toISOString()
-        const audit: AuditInput = {
-          actor: { id: EXPERIMENTS_ACTOR },
-          source: 'worker',
-          reason: 'A guardrail of an experiment is harmful',
-        }
-        const stopped: {
-          environment: string
-          experiment: string
-          metric: string
-          approval: boolean
-        }[] = []
-        for (const { name: env } of environments) {
-          for (const e of (await config.load(env)).experiments) {
-            if (e.status !== 'running') continue
-            const results = await experimentResults(observe, env, e, to)
-            const bad = results.metrics
-              .filter(m => m.role === 'guardrail')
-              .flatMap(m =>
-                m.comparisons
-                  .filter(c => c.harmful)
-                  .map(c => ({ metric: m.id, variant: c.variant })),
-              )[0]
-            if (!bad) continue
-            const flag = (await store.load(env)).flags[e.flag]
-            let approval = false
-            if (flag) {
-              const next: Change = {
-                kind: 'putFlag',
-                flag: { ...flag, fallthrough: { variation: e.control } },
-              }
-              if (known.get(env)?.protected) {
-                await approvals.create({
-                  id: globalThis.crypto.randomUUID(),
-                  environment: env,
-                  state: 'pending',
-                  requestedBy: EXPERIMENTS_ACTOR,
-                  requestedAt: new Date().toISOString(),
-                  reason: `The guardrail "${bad.metric}" of the experiment "${e.key}" is harmful`,
-                  decidedBy: null,
-                  change: next,
-                })
-                approval = true
-              } else {
-                await write(env, next, audit)
-              }
-            }
-            const stoppedReason = `The guardrail "${bad.metric}" is harmful for "${bad.variant}"`
-            await config.write(
-              env,
-              { kind: 'experiment', experiment: { ...e, status: 'stopped', stoppedReason } },
-              audit,
-            )
-            stopped.push({ environment: env, experiment: e.key, metric: bad.metric, approval })
-          }
-        }
-        return json({ stopped })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/issues$/,
-      async (request, _params, url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const state = url.searchParams.get('state')
-        if (state !== null && ![...ISSUE_STATES, 'regressed'].includes(state)) {
-          throw invalid('"state" must be open, resolved, ignored or regressed')
-        }
-        const [groups, statuses] = await Promise.all([
-          observe.issues(env, issueRange(url)),
-          issueStatuses(env),
-        ])
-        const issues = groups
-          .map(g => {
-            const status = statuses.get(g.fingerprint)
-            return { ...g, state: issueState(g, status), status: status ?? null }
-          })
-          .filter(i => state === null || i.state === state)
-        return json({ issues })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/issues\/([^/]+)$/,
-      async (request, [fingerprint], url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const range = issueRange(url)
-        const limit = Number(url.searchParams.get('limit') ?? 20)
-        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-          throw invalid('"limit" must be a whole number from 1 to 100')
-        }
-        const group = (await observe.issues(env, range)).find(g => g.fingerprint === fingerprint)
-        if (!group) throw new Problem(404, 'NOT_FOUND', `No issue "${fingerprint}" in ${env}`)
-        const status = (await issueStatuses(env)).get(fingerprint!)
-        const records = await observe.issueEvents(env, {
-          ...range,
-          fingerprint: fingerprint!,
-          limit,
-        })
-        const stored = await releaseCodes(env)
-        const maps = sourceMapsOf(env)
-        return json({
-          issue: { ...group, state: issueState(group, status), status: status ?? null },
-          events: await Promise.all(records.map(r => issueEvent(observe, env, r, stored, maps))),
-          codeHosts: options.codeHosts ?? {},
-        })
-      },
-    ],
-    [
-      'PUT',
-      /^\/observe\/issues\/([^/]+)$/,
-      async (request, [fingerprint]) => {
-        const body = await readBody(request)
-        const env = typeof body.environment === 'string' ? body.environment : ''
-        if (!env) throw invalid('"environment" is required')
-        const { config, user } = await observeConfig(request, env, 'editor')
-        const reason = readReason(body.reason)
-        const state = body.state as IssueState
-        if (!ISSUE_STATES.includes(state)) {
-          throw invalid('"state" must be open, resolved or ignored')
-        }
-        if (
-          body.release !== undefined &&
-          (state !== 'resolved' || typeof body.release !== 'string' || !body.release)
-        ) {
-          throw invalid('"release" is the release with the fix, only for a resolved issue')
-        }
-        const issue: IssueStatus = {
-          fingerprint: fingerprint!,
-          state,
-          at: new Date().toISOString(),
-          ...(typeof body.release === 'string' ? { release: body.release } : {}),
-        }
-        await config.write(env, { kind: 'issue', issue }, auditInput(request, user, reason))
-        return json(issue)
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/releases$/,
-      async (request, _params, url) => {
-        const user = await signedIn(request)
-        const maps = sourceMapStore()
-        const env = queryEnvironment(url)
-        await need(user, env, 'viewer', 'observe.read')
-        return json({ releases: await maps.sourceMapReleases(env) })
-      },
-    ],
-    [
-      'PUT',
-      /^\/observe\/releases\/([^/]+)\/sourcemaps$/,
-      async (request, [release]) => {
-        const maps = sourceMapStore()
-        const body = await readBody(request)
-        const env = typeof body.environment === 'string' ? body.environment : ''
-        if (!env) throw invalid('"environment" is required')
-        const { config, user } = await observeConfig(request, env, 'editor')
-        const reason = readReason(body.reason)
-        const file = typeof body.file === 'string' ? body.file : ''
-        if (!file || /^[a-z][a-z0-9+.-]*:|^\/|[?#]/i.test(file)) {
-          throw invalid(
-            '"file" is the path of the minified file, with no scheme, host, leading / or query',
-          )
-        }
-        if (typeof body.map !== 'string') throw invalid('"map" is the source map JSON text')
-        const mapError = checkSourceMap(body.map)
-        if (mapError) throw invalid(mapError)
-        await maps.putSourceMap(env, {
-          release: release!,
-          file,
-          map: body.map,
-          uploadedAt: new Date().toISOString(),
-        })
-        await config.write(
-          env,
-          { kind: 'sourceMap', release: release!, file },
-          auditInput(request, user, reason),
-        )
-        return new Response(null, { status: 204 })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/code\/releases$/,
-      async (request, _params, url) => {
-        const env = queryEnvironment(url)
-        const { config } = await observeConfig(request, env, 'viewer')
-        const { releases } = await config.load(env)
-        // The release with the newest change first, then the services in order.
-        const newest = new Map<string, string>()
-        for (const r of releases) {
-          if (r.updatedAt > (newest.get(r.release) ?? '')) newest.set(r.release, r.updatedAt)
-        }
-        const sorted = [...releases].sort((a, b) =>
-          a.release !== b.release
-            ? (newest.get(b.release) ?? '').localeCompare(newest.get(a.release) ?? '') ||
-              a.release.localeCompare(b.release)
-            : a.service.localeCompare(b.service),
-        )
-        return json({ releases: sorted, codeHosts: options.codeHosts ?? {} })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/releases\/([^/]+)$/,
-      async (request, [release], url) => {
-        const env = queryEnvironment(url)
-        const { config } = await observeConfig(request, env, 'viewer')
-        const { releases } = await config.load(env)
-        const name = decodeURIComponent(release!)
-        return json({
-          release: name,
-          services: releases
-            .filter(r => r.release === name)
-            .sort((a, b) => (a.service < b.service ? -1 : 1)),
-          codeHosts: options.codeHosts ?? {},
-        })
-      },
-    ],
-    [
-      'PUT',
-      /^\/observe\/releases\/([^/]+)$/,
-      async (request, [release]) => {
-        const body = await readBody(request)
-        const env = typeof body.environment === 'string' ? body.environment : ''
-        if (!env) throw invalid('"environment" is required')
-        const { config, user } = await observeConfig(request, env, 'editor')
-        const reason = readReason(body.reason)
-        const problem = releaseCodeProblem(body)
-        if (problem) throw invalid(problem)
-        const record = releaseCodeRecord(decodeURIComponent(release!), body)
-        await config.write(
-          env,
-          { kind: 'release', release: record },
-          auditInput(request, user, reason),
-        )
-        return json(record)
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/alerts$/,
-      async (request, _params, url) => {
-        const env = queryEnvironment(url)
-        const { config, user } = await observeConfig(request, env, 'viewer')
-        const { alerts } = await config.load(env)
-        // Only an admin sees the targets and the webhook secrets.
-        const admin = (await options.roleFor(user, env)) === 'admin'
-        return json({
-          ...alerts,
-          channels: admin ? alerts.channels : alerts.channels.map(c => publicChannel(c)!),
-          email: Boolean(options.sendEmail),
-        })
-      },
-    ],
-    [
-      'PUT',
-      /^\/observe\/alerts\/rules\/([^/]+)$/,
-      async (request, [id]) => {
-        const body = await readBody(request)
-        const env = typeof body.environment === 'string' ? body.environment : ''
-        if (!env) throw invalid('"environment" is required')
-        const { config, user } = await observeConfig(request, env, 'editor')
-        const reason = readReason(body.reason)
-        const { alerts } = await config.load(env)
-        const problem = ruleProblem(
-          body.rule,
-          id!,
-          alerts.channels.map(c => c.id),
-        )
-        if (problem) throw invalid(problem)
-        const rule = { ...(body.rule as AlertRule), id: id! }
-        await config.write(env, { kind: 'alertRule', rule }, auditInput(request, user, reason))
-        return json(rule)
-      },
-    ],
-    [
-      'PUT',
-      /^\/observe\/alerts\/channels\/([^/]+)$/,
-      async (request, [id]) => {
-        const body = await readBody(request)
-        const env = typeof body.environment === 'string' ? body.environment : ''
-        if (!env) throw invalid('"environment" is required')
-        const { config, user } = await observeConfig(request, env, 'admin')
-        const reason = readReason(body.reason)
-        if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id!)) {
-          throw invalid('The id must be 1 to 64 lowercase letters, digits, _ and -')
-        }
-        const problem = channelProblem(body.channel, Boolean(options.sendEmail))
-        if (problem) throw invalid(problem)
-        const input = body.channel as AlertChannel
-        const old = (await config.load(env)).alerts.channels.find(c => c.id === id)
-        const channel: AlertChannel = {
-          id: id!,
-          name: input.name,
-          kind: input.kind,
-          target: input.target,
-          // A webhook keeps its key, so the receiver does not need a new one.
-          ...(input.kind === 'webhook' ? { secret: old?.secret ?? newWebhookSecret() } : {}),
-        }
-        await config.write(
-          env,
-          { kind: 'alertChannel', channel },
-          auditInput(request, user, reason),
-        )
-        return json(channel)
-      },
-    ],
-    [
-      'POST',
-      /^\/observe\/alerts\/test$/,
-      async request => {
-        const body = await readBody(request)
-        const env = typeof body.environment === 'string' ? body.environment : ''
-        if (!env) throw invalid('"environment" is required')
-        await observeConfig(request, env, 'admin')
-        const problem = channelProblem(body.channel, Boolean(options.sendEmail))
-        if (problem) throw invalid(problem)
-        const input = body.channel as AlertChannel
-        const id = typeof input.id === 'string' ? input.id : ''
-        const saved = id
-          ? (await options.observeConfig!.load(env)).alerts.channels.find(c => c.id === id)
-          : undefined
-        try {
-          await deliver(
-            { ...input, ...(saved?.secret ? { secret: saved.secret } : {}) },
-            { id: 'test', name: 'Test' },
-            env,
-            [{ signal: 'test', message: 'This is a test alert from the Benchdog dashboard.' }],
-            delivery,
-          )
-        } catch (e) {
-          throw invalid(`The test alert failed: ${(e as Error).message}`)
-        }
-        return new Response(null, { status: 204 })
-      },
-    ],
-    [
-      'POST',
-      /^\/observe\/alerts\/check$/,
-      async (_request, _params, url) => {
-        const secret = options.cronSecret
-        if (!secret || _request.headers.get('authorization') !== `Bearer ${secret}`) {
-          throw new Problem(401, 'UNAUTHENTICATED', 'The cron secret is wrong or not set')
-        }
-        const { observe, observeConfig: config } = options
-        if (!observe || !config) throw new Problem(404, 'NOT_FOUND', 'Observe is not configured')
-        const to = new Date(url.searchParams.get('to') ?? Date.now())
-        if (Number.isNaN(+to)) throw invalid('"to" must be an ISO 8601 time')
-        const fired: { environment: string; rule: string; signals: string[]; failed: string[] }[] =
-          []
-        for (const { name: env } of environments) {
-          const current = await config.load(env)
-          for (const rule of current.alerts.rules) {
-            if (!rule.enabled) continue
-            const lines = await alertLines(observe, env, current, rule, to)
-            const { fired: news, active } = alertTransition(
-              current.alerts.active[rule.id] ?? [],
-              lines.map(l => l.signal),
-            )
-            const before = current.alerts.active[rule.id] ?? []
-            if (news.length === 0 && active.join() === before.join()) continue
-            const failed: string[] = []
-            if (news.length) {
-              const sent = lines.filter(l => news.includes(l.signal))
-              for (const channelId of rule.channels) {
-                const channel = current.alerts.channels.find(c => c.id === channelId)
-                if (!channel) continue
-                try {
-                  await deliver(channel, rule, env, sent, delivery)
-                } catch (e) {
-                  failed.push(`${channel.id}: ${(e as Error).message}`)
-                }
-              }
-            }
-            await config.write(
-              env,
-              { kind: 'alertState', rule: rule.id, active, fired: news },
-              {
-                actor: { id: ALERTS_ACTOR },
-                source: 'worker',
-                reason: news.length
-                  ? `The alert "${rule.name}" fired: ${news.join(', ')}`
-                  : `The alert "${rule.name}" stopped firing`,
-              },
-            )
-            if (news.length) fired.push({ environment: env, rule: rule.id, signals: news, failed })
-          }
-        }
-        return json({ fired })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/events\/rejects$/,
-      async (request, _params, url) => {
-        const { observe, env } = await observeQuery(request, url)
-        return json({ rejects: await observe.rejectCounts(env, readRange(url)) })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/config$/,
-      async (request, _params, url) => {
-        const env = queryEnvironment(url)
-        const { config } = await observeConfig(request, env, 'viewer')
-        return json(viewerConfig(await config.load(env)))
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/config\/audit$/,
-      async (request, _params, url) => {
-        const env = queryEnvironment(url)
-        const { config } = await observeConfig(request, env, 'viewer')
-        return json({ entries: await config.auditLog(env) })
-      },
-    ],
-    [
-      'PUT',
-      /^\/observe\/rules$/,
-      async request => {
-        const body = await readBody(request)
-        const env = typeof body.environment === 'string' ? body.environment : ''
-        if (!env) throw invalid('"environment" is required')
-        const { config, user } = await observeConfig(request, env, 'admin')
-        const reason = readReason(body.reason)
-        const rules = readRules(body.rules)
-        await config.write(env, { kind: 'rules', rules }, auditInput(request, user, reason))
-        await feed.publish(env)
-        return json(viewerConfig(await config.load(env)))
-      },
-    ],
-    [
-      'PUT',
-      /^\/observe\/events-schema$/,
-      async request => {
-        const body = await readBody(request)
-        const env = typeof body.environment === 'string' ? body.environment : ''
-        if (!env) throw invalid('"environment" is required')
-        const { config, user } = await observeConfig(request, env, 'admin')
-        const reason = readReason(body.reason)
-        if (!validateEventsFile(body.events)) {
-          const first = validateEventsFile.errors?.[0]
-          throw invalid(
-            `The events file is not valid: ${first?.instancePath || '/'} ${first?.message ?? ''}`.trim(),
-          )
-        }
-        const events = body.events as EventsFile
-        await config.write(env, { kind: 'events', events }, auditInput(request, user, reason))
-        return json(viewerConfig(await config.load(env)))
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/events$/,
-      async (request, _params, url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const range = readRange(url)
-        const interval = url.searchParams.get('interval') ?? 'day'
-        if (interval !== 'hour' && interval !== 'day')
-          throw invalid('"interval" must be hour or day')
-        const name = url.searchParams.get('name')
-        return json({
-          counts: await observe.eventCounts(env, {
-            ...range,
-            interval,
-            ...(name ? { name } : {}),
-          }),
-        })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/traces$/,
-      async (request, _params, url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const range = readRange(url)
-        const q = url.searchParams
-        const limit = Number(q.get('limit') ?? 50)
-        if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
-          throw invalid('"limit" must be a whole number from 1 to 200')
-        }
-        const durationMs = (key: string) => {
-          const raw = q.get(key)
-          if (raw === null) return undefined
-          const ms = Number(raw)
-          if (raw.trim() === '' || !Number.isFinite(ms) || ms < 0) {
-            throw invalid(`"${key}" must be a number of 0 or more`)
-          }
-          return ms
-        }
-        const minMs = durationMs('minDurationMs')
-        const maxMs = durationMs('maxDurationMs')
-        if (minMs !== undefined && maxMs !== undefined && minMs > maxMs) {
-          throw invalid('"minDurationMs" must not be more than "maxDurationMs"')
-        }
-        const release = q.get('release')
-        if (release !== null && (release.length < 1 || release.length > 200)) {
-          throw invalid('"release" must have 1 to 200 characters')
-        }
-        const query = {
-          ...range,
-          ...(q.get('service') ? { service: q.get('service')! } : {}),
-          ...(q.get('name') ? { name: q.get('name')! } : {}),
-          ...(q.get('errors') === 'true' ? { errors: true } : {}),
-          ...(minMs === undefined ? {} : { minDurationNs: Math.round(minMs * 1e6) }),
-          ...(maxMs === undefined ? {} : { maxDurationNs: Math.round(maxMs * 1e6) }),
-          ...(release === null ? {} : { release }),
-        }
-        // The facets count every trace of the search: the limit is only for the list.
-        const [traces, facets] = await Promise.all([
-          observe.searchTraces(env, { ...query, limit }),
-          observe.traceFacets(env, { ...query, limit: 200 }),
-        ])
-        return json({ traces, facets })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/replays$/,
-      async (request, _params, url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const query = readReplayQuery(url)
-        const list = await observe.replays(env, query)
-        return json({
-          replays: list.replays,
-          total: list.total,
-          matched: list.replays.length,
-          sessions: list.sessions,
-        })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/replays\/([^/]+)$/,
-      async (request, [replayId], url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const chunks = await observe.replayChunks(env, replayId!)
-        if (chunks.length === 0) {
-          throw new Problem(404, 'NOT_FOUND', `No replay "${replayId}" in ${env}`)
-        }
-        const meta = await observe.replayMeta(env, replayId!)
-        // The seq numbers from 0 to the last chunk that have no chunk: a gap in the data.
-        const seqs = new Set(chunks.map(c => c.seq))
-        const last = Math.max(...seqs)
-        const missing = Array.from({ length: last + 1 }, (_, i) => i).filter(i => !seqs.has(i))
-        // A chunk that is not a JSON array adds no events. The page loads at most 20 MB.
-        let bytes = 0
-        let truncated = false
-        const events: unknown[] = []
-        // The time span of each run of missing chunks: from the last event before it to the first
-        // event after it (ms since the epoch), so the timeline can shade it.
-        const gaps: { from: number; to: number }[] = []
-        let previous: { seq: number; time: number } | null = null
-        for (const chunk of chunks) {
-          bytes += chunk.events.length
-          if (bytes > MAX_REPLAY_BYTES) {
-            truncated = true
-            break
-          }
-          let list: unknown[] = []
-          try {
-            const parsed: unknown = JSON.parse(chunk.events)
-            if (Array.isArray(parsed)) list = parsed as unknown[]
-          } catch {
-            // Not JSON: no events.
-          }
-          events.push(...list)
-          const times = list
-            .map(e => (e as { timestamp?: unknown }).timestamp)
-            .filter((t): t is number => typeof t === 'number')
-          const first = times.length ? Math.min(...times) : Date.parse(chunk.timestamp)
-          if (previous && chunk.seq > previous.seq + 1)
-            gaps.push({ from: previous.time, to: first })
-          previous = { seq: chunk.seq, time: times.length ? Math.max(...times) : first }
-        }
-        return json({ replayId, chunks: chunks.length, meta, missing, gaps, truncated, events })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/replays\/([^/]+)\/traces$/,
-      async (request, [replayId], url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const [replay] = (
-          await observe.replays(env, {
-            from: new Date(0).toISOString(),
-            to: FAR_FUTURE,
-            q: replayId!,
-          })
-        ).replays.filter(r => r.replayId === replayId)
-        if (!replay) throw new Problem(404, 'NOT_FOUND', `No replay "${replayId}" in ${env}`)
-        // The traces of the replay that the sampler and the retention kept (FR-16).
-        const traces = await observe.replayTraces(env, {
-          replayId: replayId!,
-          from: new Date(Date.parse(replay.start) - 60_000).toISOString(),
-          to: new Date(Date.parse(replay.end) + 60_000).toISOString(),
-        })
-        return json({ traces })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/replays\/([^/]+)\/errors$/,
-      async (request, [replayId], url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const [replay] = (
-          await observe.replays(env, {
-            from: new Date(0).toISOString(),
-            to: FAR_FUTURE,
-            q: replayId!,
-          })
-        ).replays.filter(r => r.replayId === replayId)
-        if (!replay) throw new Problem(404, 'NOT_FOUND', `No replay "${replayId}" in ${env}`)
-        // The time of the replay, 1 minute on each side (NFR-5 of the replay PRD).
-        const from = new Date(Date.parse(replay.start) - 60_000).toISOString()
-        const to = new Date(Date.parse(replay.end) + 60_000).toISOString()
-        const records = await observe.replayErrors(env, { replayId: replayId!, from, to })
-        const issues = records.length
-          ? await observe.issues(env, {
-              from: new Date(Date.parse(replay.start) - ISSUE_DAYS * 86_400_000).toISOString(),
-              to: new Date(Math.max(Date.now(), Date.parse(to))).toISOString(),
-            })
-          : []
-        const errors = await Promise.all(
-          records.map(async record => {
-            const a = record.attributes
-            const release = record.resource['service.version'] ?? ''
-            const stack = a['exception.stacktrace'] ?? ''
-            const maps =
-              release && options.sourceMaps ? await options.sourceMaps.sourceMaps(env, release) : []
-            const fingerprint = a[FINGERPRINT_ATTRIBUTE] ?? ''
-            return {
-              // The store gives nanoseconds. The replay page uses ms.
-              time: new Date(
-                Date.parse(record.timestamp.replace(/(\.\d{3})\d*Z$/, '$1Z')),
-              ).toISOString(),
-              fingerprint,
-              traceId: record.traceId,
-              spanId: record.spanId,
-              type: a['exception.type'] ?? '',
-              message: a['exception.message'] ?? '',
-              release,
-              issueEvents: issues.find(i => i.fingerprint === fingerprint)?.count ?? 0,
-              frames: stackFrames(maps.length ? applySourceMaps(stack, maps) : stack),
-              code: maps.length ? codeContext(stack, maps) : null,
-            }
-          }),
-        )
-        return json({ errors })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/ai$/,
-      async (request, _params, url) => {
-        const { observe, env } = await observeQuery(request, url)
-        return json({ models: await observe.aiUsage(env, readRange(url)) })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/traces\/([^/]+)$/,
-      async (request, [traceId], url) => {
-        const { observe, env } = await observeQuery(request, url)
-        if (!/^[0-9a-f]{32}$/.test(traceId!))
-          throw invalid('A trace ID is 32 lowercase hex characters')
-        const all = await observe.trace(env, traceId!)
-        if (all.length === 0) throw new Problem(404, 'NOT_FOUND', `No trace "${traceId}" in ${env}`)
-        // The first spans by start time (NFR-1 of the code links PRD).
-        // shortcut: the store reads all spans of the trace, and the route drops the rest. Upgrade
-        // with a limit on `ObserveStore.trace` when traces of 100,000 spans are common.
-        const truncated = all.length > MAX_TRACE_SPANS
-        const stored = await releaseCodes(env)
-        const maps = sourceMapsOf(env)
-        const releases: Record<string, ReleaseCodeInfo> = {}
-        const spans = await Promise.all(
-          all.slice(0, MAX_TRACE_SPANS).map(async span => {
-            const release = span.resource['service.version'] ?? ''
-            const key = `${span.serviceName}@${release}`
-            if (release && !(key in releases)) {
-              const info = codeOfRelease(stored, span.serviceName, span.resource)
-              if (info) releases[key] = info
-            }
-            // Only a code origin in a minified file (a URL) reads the source maps.
-            const file = codeOrigin(span.attributes)?.file ?? ''
-            if (!/^https?:\/\//i.test(file)) return span
-            return mapSpanOrigin(span, mapperOf(await maps(release)))
-          }),
-        )
-        return json({ spans, releases, codeHosts: options.codeHosts ?? {}, truncated })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/code$/,
-      async (request, _params, url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const read = readCodeQuery(url, readRange)
-        if ('problem' in read) throw invalid(read.problem)
-        const { query, line } = read
-        if (query.file === undefined) return json({ files: await observe.codeFiles(env, query) })
-        const lines = await observe.codeLines(env, { ...query, file: query.file })
-        // The service of the most lines, then the first by name.
-        const count = new Map<string, number>()
-        for (const l of lines) count.set(l.service, (count.get(l.service) ?? 0) + 1)
-        const [service = ''] = [...count.entries()]
-          .sort(([a, n], [b, m]) => m - n || (a < b ? -1 : 1))
-          .map(([name]) => name)
-        return json({
-          file: query.file,
-          service,
-          lines: line === undefined ? lines : lines.filter(l => l.line === line),
-        })
-      },
-    ],
-    [
-      'GET',
-      /^\/observe\/logs$/,
-      async (request, _params, url) => {
-        const { observe, env } = await observeQuery(request, url)
-        const range = readRange(url)
-        const q = url.searchParams
-        const limit = Number(q.get('limit') ?? 100)
-        if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
-          throw invalid('"limit" must be a whole number from 1 to 500')
-        }
-        const codeLine = q.has('codeLine') ? Number(q.get('codeLine')) : undefined
-        if (
-          codeLine !== undefined &&
-          (!/^\d+$/.test(q.get('codeLine') ?? '') ||
-            !Number.isSafeInteger(codeLine) ||
-            codeLine < 1)
-        ) {
-          throw invalid('"codeLine" must be a whole number of 1 or more')
-        }
-        return json({
-          logs: await observe.logs(env, {
-            ...range,
-            limit,
-            ...(q.get('q') ? { q: q.get('q')! } : {}),
-            ...(q.get('traceId') ? { traceId: q.get('traceId')! } : {}),
-            ...(q.get('spanId') ? { spanId: q.get('spanId')! } : {}),
-            ...(q.get('codeFile') ? { codeFile: q.get('codeFile')! } : {}),
-            ...(codeLine === undefined ? {} : { codeLine }),
-          }),
-        })
-      },
-    ],
-    [
-      'POST',
-      /^\/metrics$/,
-      async request => {
-        const user = await signedIn(request)
-        const metrics = metricStore()
-        const body = await readBody(request)
-        const env = environment(String(body.environment ?? ''))
-        await need(user, env, 'viewer', 'flag.read')
-        const read = readSamples(body.samples, await store.load(env), new Date().toISOString())
-        if ('problem' in read) throw invalid(read.problem)
-        await metrics.record(env, read.samples)
-        return new Response(null, { status: 204 })
-      },
-    ],
-    [
-      'GET',
-      /^\/environments\/([^/]+)\/guards$/,
-      async (request, [name]) => {
-        const user = await signedIn(request)
-        const metrics = metricStore()
-        const env = environment(name!)
-        await need(user, env, 'viewer', 'flag.read')
-        const [guards, log] = await Promise.all([metrics.guards(env), store.auditLog(env)])
-        const now = Date.now()
-        const withHealth = await Promise.all(
-          guards.map(async g => ({ ...g, health: await guardHealth(metrics, env, g, log, now) })),
-        )
-        return json({ guards: withHealth.sort((a, b) => (a.id < b.id ? -1 : 1)) })
-      },
-    ],
-    [
-      'PUT',
-      /^\/environments\/([^/]+)\/guards\/([^/]+)$/,
-      async (request, [name, id]) => {
-        const user = await signedIn(request)
-        const metrics = metricStore()
-        const env = environment(name!)
-        await need(user, env, 'editor', 'flag.write')
-        const body = await readBody(request)
-        const problem = guardProblem(body, id!, await store.load(env))
-        if (problem) throw invalid(problem)
-        const guard = storedGuard(body as unknown as Guard)
-        await metrics.putGuard(env, guard)
-        return json(guard)
-      },
-    ],
-    [
-      'DELETE',
-      /^\/environments\/([^/]+)\/guards\/([^/]+)$/,
-      async (request, [name, id]) => {
-        const user = await signedIn(request)
-        const metrics = metricStore()
-        const env = environment(name!)
-        await need(user, env, 'editor', 'flag.write')
-        if (!(await metrics.deleteGuard(env, id!)))
-          throw new Problem(404, 'NOT_FOUND', `No guard "${id}"`)
-        return new Response(null, { status: 204 })
-      },
-    ],
-    [
-      'POST',
-      /^\/cron\/rollouts$/,
-      async (request, _params, url) => {
-        cronOnly(request)
-        const to = Date.parse(url.searchParams.get('to') ?? '') || Date.now()
-        const halted: { environment: string; flag: string; guard: string; variation: string }[] = []
-        const completed: { environment: string; flag: string }[] = []
-        const audit = (action: AuditAction, reason: string): AuditInput => ({
-          actor: { id: GUARDS_ACTOR },
-          source: 'worker',
-          action,
-          reason,
-        })
-        for (const { name: env } of environments) {
-          let log = await store.auditLog(env)
-          // A halt never waits for an approval, as the kill switch: it lowers the exposure.
-          for (const g of options.metrics ? await options.metrics.guards(env) : []) {
-            const flag = (await store.load(env)).flags[g.flag]
-            if (!flag || exposure(flag) === 0) continue
-            const health = await guardHealth(options.metrics!, env, g, log, to)
-            const bad = health.variations.find(v => v.breach)
-            if (!bad) continue
-            const next =
-              (g.action === 'rollback' ? rollbackFlag(log, g.flag) : null) ??
-              haltedFlag(flag, g.control)
-            const reason =
-              `The guard "${g.id}" saw ${g.metric} ${bad.mean} for "${bad.variation}", ` +
-              `against ${health.control.mean} for "${g.control}"`
-            await write(env, { kind: 'putFlag', flag: next }, audit('rollout.halted', reason))
-            halted.push({ environment: env, flag: g.flag, guard: g.id, variation: bad.variation })
-            log = await store.auditLog(env)
-          }
-          const set = await store.load(env)
-          for (const flag of Object.values(set.flags)) {
-            if (!rolloutComplete(log, flag.key, to)) continue
-            await write(
-              env,
-              { kind: 'putFlag', flag },
-              audit('rollout.completed', 'The flag held at 100% for 24 hours with no halt'),
-            )
-            completed.push({ environment: env, flag: flag.key })
-          }
-        }
-        return json({ halted, completed })
-      },
-    ],
-    [
-      'GET',
-      /^\/stream$/,
-      async (_request, _params, url) =>
-        stream(environment(url.searchParams.get('env') ?? environments[0]!.name)),
-    ],
+    ['GET', /^\/environments\/([^/]+)\/usage$/, getEnvironmentsUsage],
   ]
+}
 
-  return async request => {
-    const url = new URL(request.url)
-    if (!url.pathname.startsWith(basePath))
-      return problem(new Problem(404, 'NOT_FOUND', 'Not found'))
-    const path = url.pathname.slice(basePath.length) || '/'
-    if (options.authz && (path === '/authz' || path.startsWith('/authz/'))) {
-      return options.authz.handle(
-        request,
-        path.slice('/authz'.length) || '/',
-        url,
-        authzContext(await options.authenticate(request)),
+const clientRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    options,
+    store,
+    environments,
+    feed,
+    environment,
+    signedIn,
+    need,
+    anyRole,
+    queryEnvironment,
+  } = c
+
+  const postCronSchedules: Handler = async request => {
+    const secret = options.cronSecret
+    if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+      throw new Problem(401, 'UNAUTHENTICATED', 'The cron secret is wrong or not set')
+    }
+    const applied: Record<string, string[]> = {}
+    for (const e of environments) {
+      applied[e.name] = await applyDueSchedules(store, e.name)
+      if (applied[e.name]!.length) await feed.publish(e.name)
+    }
+    return json({ applied })
+  }
+
+  const getClient: Handler = async (request, _params, url) => {
+    const user = await options.authenticate(request)
+    const env = environment(url.searchParams.get('env') ?? environments[0]!.name)
+    const actor = options.actorFor
+      ? await options.actorFor(request, user)
+      : user
+        ? { id: user.id }
+        : undefined
+    const set = await store.load(env)
+    const stored = options.observeConfig ? (await options.observeConfig.load(env)).rules : null
+    const rules = stored && Object.keys(stored).length > 0 ? stored : options.observeRules
+    return json(
+      clientPayload(set, actor ? { actor } : {}, {
+        groups: options.groups,
+        ...(rules ? { rules } : {}),
+      }),
+    )
+  }
+
+  const getAudience: Handler = async (request, _params, url) => {
+    const user = await signedIn(request)
+    const env = queryEnvironment(url)
+    await need(user, env, 'viewer', 'flag.read')
+    const { audience = {}, groups: registry = {} } = options
+    const descriptions = new Map((audience.groups ?? []).map(g => [g.key, g.description]))
+    const flags = new Map<string, string[]>()
+    for (const flag of Object.values((await store.load(env)).flags)) {
+      for (const key of new Set(flag.gates?.groups ?? [])) {
+        flags.set(key, [...(flags.get(key) ?? []), flag.key])
+      }
+    }
+    const keys = new Set([...descriptions.keys(), ...Object.keys(registry), ...flags.keys()])
+    const lookup = Boolean(audience.lookupActors)
+    return json({
+      groups: [...keys].sort().map(key => ({
+        key,
+        description: descriptions.get(key),
+        registered: Object.hasOwn(registry, key),
+        flags: (flags.get(key) ?? []).sort(),
+      })),
+      actorTypes: (audience.actorTypes ?? []).map(t => ({ ...t, lookup })),
+      actorLookup: lookup,
+    })
+  }
+
+  const getActors: Handler = async (request, _params, url) => {
+    const user = await signedIn(request)
+    await anyRole(user)
+    const query = readActorQuery(url.searchParams)
+    const found = (await options.audience?.lookupActors?.(query, user)) ?? []
+    return json({ actors: found.slice(0, query.limit) })
+  }
+
+  const getFlagsCheck: Handler = async (request, [key], url) => {
+    const user = await signedIn(request)
+    const env = queryEnvironment(url)
+    await need(user, env, 'viewer', 'flag.read')
+    const id = url.searchParams.get('actor')
+    if (!id) throw invalid('"actor" is required')
+    const set = await store.load(env)
+    const flag = set.flags[key!]
+    if (!flag) throw new Problem(404, 'NOT_FOUND', `No flag "${key}" in ${env}`)
+    // The actor has an id only, so an expression or a group that reads an attribute sees none.
+    const actor = { id }
+    const result = evaluate(set, key!, { actor }, null, { groups: options.groups })
+    const group = flag.gates?.groups?.find(name => options.groups?.[name]?.(actor) === true)
+    return json({
+      enabled: result.variation !== null && result.variation !== (flag.offVariation ?? 'off'),
+      reason: checkReason(result, group),
+    })
+  }
+
+  return [
+    ['POST', /^\/cron\/schedules$/, postCronSchedules],
+    ['GET', /^\/client$/, getClient],
+    ['GET', /^\/audience$/, getAudience],
+    ['GET', /^\/actors$/, getActors],
+    ['GET', /^\/flags\/([^/]+)\/check$/, getFlagsCheck],
+  ]
+}
+
+/** The write of the guardrail check: the audit input of a stopped experiment. */
+const experimentAudit = (): AuditInput => ({
+  actor: { id: EXPERIMENTS_ACTOR },
+  source: 'worker',
+  reason: 'A guardrail of an experiment is harmful',
+})
+
+interface StoppedExperiment {
+  environment: string
+  experiment: string
+  metric: string
+  approval: boolean
+}
+
+/** The first harmful comparison of a guardrail in the results, or `undefined`. */
+const harmfulGuardrail = (results: Awaited<ReturnType<typeof experimentResults>>) =>
+  results.metrics
+    .filter(m => m.role === 'guardrail')
+    .flatMap(m =>
+      m.comparisons.filter(c => c.harmful).map(c => ({ metric: m.id, variant: c.variant })),
+    )[0]
+
+const observePrivacyRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    options,
+    signedIn,
+    need,
+    queryEnvironment,
+    bodyEnvironment,
+    browserActor,
+    privacyStore,
+    auditInput,
+  } = c
+
+  const postObserveConsent: Handler = async request => {
+    const privacy = privacyStore()
+    const body = await readBody(request)
+    const env = bodyEnvironment(body)
+    const choice = readChoice(body.choice)
+    if (typeof body.gpc !== 'boolean') throw invalid('"gpc" must be a boolean')
+    if (typeof body.version !== 'string' || !body.version) throw invalid('"version" is required')
+    const anonymousId =
+      typeof body.anonymousId === 'string' && body.anonymousId ? body.anonymousId : null
+    const actor = (await browserActor(request))?.id ?? null
+    await privacy.recordConsent({
+      environment: env,
+      at: new Date().toISOString(),
+      subject: actor ?? anonymousId ?? '',
+      actor,
+      anonymousId,
+      choice,
+      gpc: body.gpc,
+      version: body.version,
+    })
+    return new Response(null, { status: 204 })
+  }
+
+  const postObserveIdentify: Handler = async request => {
+    const privacy = privacyStore()
+    const body = await readBody(request)
+    const env = bodyEnvironment(body)
+    if (typeof body.anonymousId !== 'string' || !body.anonymousId) {
+      throw invalid('"anonymousId" is required')
+    }
+    const actor = await browserActor(request)
+    if (!actor) throw new Problem(401, 'UNAUTHENTICATED', 'Sign in first')
+    await privacy.alias({
+      environment: env,
+      at: new Date().toISOString(),
+      anonymousId: body.anonymousId,
+      actor: actor.id,
+    })
+    return new Response(null, { status: 204 })
+  }
+
+  const getObserveSubjectsOne: Handler = async (request, [subject], url) => {
+    const user = await signedIn(request)
+    const privacy = privacyStore()
+    const env = queryEnvironment(url)
+    await need(user, env, 'admin', 'observe.admin')
+    // The console API data PRD, DEC-8 (WI-7): an export writes an audit entry. The reason is
+    // optional, so the callers of today work. A retry writes a second entry.
+    const reason = url.searchParams.has('reason')
+      ? readReason(url.searchParams.get('reason'))
+      : undefined
+    const found = await privacy.exportSubject(env, subject!)
+    await options.observeConfig?.write(
+      env,
+      { kind: 'subjectExported', subject: subject! },
+      auditInput(request, user, reason),
+    )
+    return json(found, 200, {
+      'content-disposition': `attachment; filename="benchdog-subject.json"`,
+    })
+  }
+
+  const deleteObserveSubjectsOne: Handler = async (request, [subject], url) => {
+    const user = await signedIn(request)
+    const privacy = privacyStore()
+    const env = queryEnvironment(url)
+    await need(user, env, 'admin', 'observe.admin')
+    const reason = readReason(url.searchParams.get('reason'))
+    await privacy.deleteSubject(env, subject!)
+    await options.observeConfig?.write(
+      env,
+      { kind: 'subjectDeleted', subject: subject! },
+      auditInput(request, user, reason),
+    )
+    return new Response(null, { status: 204 })
+  }
+
+  return [
+    ['POST', /^\/observe\/consent$/, postObserveConsent],
+    ['POST', /^\/observe\/identify$/, postObserveIdentify],
+    ['GET', /^\/observe\/subjects\/([^/]+)$/, getObserveSubjectsOne],
+    ['DELETE', /^\/observe\/subjects\/([^/]+)$/, deleteObserveSubjectsOne],
+  ]
+}
+
+const experimentRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    options,
+    store,
+    environments,
+    approvals,
+    known,
+    queryEnvironment,
+    observeQuery,
+    observeConfig,
+    cronOnly,
+    auditInput,
+    write,
+  } = c
+
+  const getObserveExperiments: Handler = async (request, _params, url) => {
+    const env = queryEnvironment(url)
+    const { config } = await observeConfig(request, env, 'viewer')
+    return json({ experiments: (await config.load(env)).experiments })
+  }
+
+  const putObserveExperimentsOne: Handler = async (request, [key]) => {
+    const body = await readBody(request)
+    const env = typeof body.environment === 'string' ? body.environment : ''
+    if (!env) throw invalid('"environment" is required')
+    const { config, user } = await observeConfig(request, env, 'editor')
+    const reason = readReason(body.reason)
+    const experiment = readExperiment(body.experiment, key!, await store.load(env))
+    await config.write(env, { kind: 'experiment', experiment }, auditInput(request, user, reason))
+    return json(experiment)
+  }
+
+  const getObserveExperimentsResults: Handler = async (request, [key], url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const config = options.observeConfig
+    const e = (await config?.load(env))?.experiments.find(x => x.key === key)
+    if (!e) throw new Problem(404, 'NOT_FOUND', `No experiment "${key}" in ${env}`)
+    const to = url.searchParams.get('to') ?? new Date().toISOString()
+    if (Number.isNaN(Date.parse(to))) throw invalid('"to" must be an ISO 8601 time')
+    return json(
+      await experimentResults(observe, { env, experiment: e, to: new Date(to).toISOString() }),
+    )
+  }
+
+  /**
+   * Puts the control as the fallthrough of the flag of a stopped experiment: at once, or as an
+   * approval request in a protected environment. Gives `true` for a request.
+   */
+  const fallBackToControl = async (
+    env: string,
+    e: Experiment,
+    bad: { metric: string; variant: string },
+  ): Promise<boolean> => {
+    const flag = (await store.load(env)).flags[e.flag]
+    if (!flag) return false
+    const next: Change = {
+      kind: 'putFlag',
+      flag: { ...flag, fallthrough: { variation: e.control } },
+    }
+    if (!known.get(env)?.protected) {
+      await write(env, next, experimentAudit())
+      return false
+    }
+    await approvals.create({
+      id: globalThis.crypto.randomUUID(),
+      environment: env,
+      state: 'pending',
+      requestedBy: EXPERIMENTS_ACTOR,
+      requestedAt: new Date().toISOString(),
+      reason: `The guardrail "${bad.metric}" of the experiment "${e.key}" is harmful`,
+      decidedBy: null,
+      change: next,
+    })
+    return true
+  }
+
+  /** Stops the running experiment with a harmful guardrail. Gives the result, or `null`. */
+  const stopIfHarmful = async (
+    observe: ObserveStore,
+    config: ObserveConfigStore,
+    target: { env: string; experiment: Experiment; to: string },
+  ): Promise<StoppedExperiment | null> => {
+    const { env, experiment: e } = target
+    if (e.status !== 'running') return null
+    const bad = harmfulGuardrail(await experimentResults(observe, target))
+    if (!bad) return null
+    const approval = await fallBackToControl(env, e, bad)
+    const stoppedReason = `The guardrail "${bad.metric}" is harmful for "${bad.variant}"`
+    await config.write(
+      env,
+      { kind: 'experiment', experiment: { ...e, status: 'stopped', stoppedReason } },
+      experimentAudit(),
+    )
+    return { environment: env, experiment: e.key, metric: bad.metric, approval }
+  }
+
+  const postObserveExperimentsCheck: Handler = async (request, _params, url) => {
+    cronOnly(request)
+    const { observe, observeConfig: config } = options
+    if (!observe || !config) throw new Problem(404, 'NOT_FOUND', 'Observe is not configured')
+    const to = new Date(url.searchParams.get('to') ?? Date.now()).toISOString()
+    const stopped: StoppedExperiment[] = []
+    for (const { name: env } of environments) {
+      for (const experiment of (await config.load(env)).experiments) {
+        const result = await stopIfHarmful(observe, config, { env, experiment, to })
+        if (result) stopped.push(result)
+      }
+    }
+    return json({ stopped })
+  }
+
+  return [
+    ['GET', /^\/observe\/experiments$/, getObserveExperiments],
+    ['PUT', /^\/observe\/experiments\/([^/]+)$/, putObserveExperimentsOne],
+    ['GET', /^\/observe\/experiments\/([^/]+)\/results$/, getObserveExperimentsResults],
+    ['POST', /^\/observe\/experiments\/check$/, postObserveExperimentsCheck],
+  ]
+}
+
+const issueRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    options,
+    observeQuery,
+    observeConfig,
+    sourceMapsOf,
+    releaseCodes,
+    issueStatuses,
+    auditInput,
+  } = c
+
+  const getObserveIssues: Handler = async (request, _params, url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const state = url.searchParams.get('state')
+    if (state !== null && ![...ISSUE_STATES, 'regressed'].includes(state)) {
+      throw invalid('"state" must be open, resolved, ignored or regressed')
+    }
+    const hours = url.searchParams.get('hours')
+    if (hours !== null && hours !== '24') throw invalid('"hours" must be 24')
+    const range = issueRange(url)
+    const [groups, statuses, counts] = await Promise.all([
+      observe.issues(env, range),
+      issueStatuses(env),
+      hours === null ? null : issueDay(observe, env, range.to),
+    ])
+    const issues = groups
+      .map(g => {
+        const status = statuses.get(g.fingerprint)
+        return {
+          ...g,
+          state: issueState(g, status),
+          status: status ?? null,
+          ...(counts ? { hours: counts(g.fingerprint) } : {}),
+        }
+      })
+      .filter(i => state === null || i.state === state)
+    return json({ issues })
+  }
+
+  const getObserveIssuesOne: Handler = async (request, [fingerprint], url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const range = issueRange(url)
+    const limit = Number(url.searchParams.get('limit') ?? 20)
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw invalid('"limit" must be a whole number from 1 to 100')
+    }
+    const group = (await observe.issues(env, range)).find(g => g.fingerprint === fingerprint)
+    if (!group) throw new Problem(404, 'NOT_FOUND', `No issue "${fingerprint}" in ${env}`)
+    const [statuses, records, browsers] = await Promise.all([
+      issueStatuses(env),
+      observe.issueEvents(env, { ...range, fingerprint: fingerprint!, limit }),
+      observe.issueBrowsers(env, { ...range, fingerprint: fingerprint! }),
+    ])
+    const status = statuses.get(fingerprint!)
+    const stored = await releaseCodes(env)
+    const maps = sourceMapsOf(env)
+    return json({
+      issue: {
+        ...group,
+        state: issueState(group, status),
+        status: status ?? null,
+        browsers,
+      },
+      events: await Promise.all(records.map(r => issueEvent(r, { observe, env, stored, maps }))),
+      codeHosts: options.codeHosts ?? {},
+    })
+  }
+
+  const putObserveIssuesOne: Handler = async (request, [fingerprint]) => {
+    const body = await readBody(request)
+    const env = typeof body.environment === 'string' ? body.environment : ''
+    if (!env) throw invalid('"environment" is required')
+    const { config, user } = await observeConfig(request, env, 'editor')
+    const reason = readReason(body.reason)
+    const state = body.state as IssueState
+    if (!ISSUE_STATES.includes(state)) {
+      throw invalid('"state" must be open, resolved or ignored')
+    }
+    if (
+      body.release !== undefined &&
+      (state !== 'resolved' || typeof body.release !== 'string' || !body.release)
+    ) {
+      throw invalid('"release" is the release with the fix, only for a resolved issue')
+    }
+    const issue: IssueStatus = {
+      fingerprint: fingerprint!,
+      state,
+      at: new Date().toISOString(),
+      ...(typeof body.release === 'string' ? { release: body.release } : {}),
+    }
+    await config.write(env, { kind: 'issue', issue }, auditInput(request, user, reason))
+    return json(issue)
+  }
+
+  return [
+    ['GET', /^\/observe\/issues$/, getObserveIssues],
+    ['GET', /^\/observe\/issues\/([^/]+)$/, getObserveIssuesOne],
+    ['PUT', /^\/observe\/issues\/([^/]+)$/, putObserveIssuesOne],
+  ]
+}
+
+const releaseRoutes = (c: Ctx): RouteDef[] => {
+  const { options, signedIn, need, queryEnvironment, observeConfig, sourceMapStore, auditInput } = c
+
+  const getObserveReleases: Handler = async (request, _params, url) => {
+    const user = await signedIn(request)
+    const maps = sourceMapStore()
+    const env = queryEnvironment(url)
+    await need(user, env, 'viewer', 'observe.read')
+    return json({ releases: await maps.sourceMapReleases(env) })
+  }
+
+  const putObserveReleasesSourcemaps: Handler = async (request, [release]) => {
+    const maps = sourceMapStore()
+    const body = await readBody(request)
+    const env = typeof body.environment === 'string' ? body.environment : ''
+    if (!env) throw invalid('"environment" is required')
+    const { config, user } = await observeConfig(request, env, 'editor')
+    const reason = readReason(body.reason)
+    const file = typeof body.file === 'string' ? body.file : ''
+    if (!file || /^[a-z][a-z0-9+.-]*:|^\/|[?#]/i.test(file)) {
+      throw invalid(
+        '"file" is the path of the minified file, with no scheme, host, leading / or query',
       )
     }
-    try {
-      for (const [method, pattern, handler] of routes) {
-        const match = pattern.exec(path)
-        if (match && method === request.method) {
-          return await handler(request, match.slice(1).map(decodeURIComponent), url)
-        }
-      }
-      throw new Problem(404, 'NOT_FOUND', `No route for ${request.method} ${path}`)
-    } catch (e) {
-      if (e instanceof Problem) return problem(e)
-      throw e
-    }
+    if (typeof body.map !== 'string') throw invalid('"map" is the source map JSON text')
+    const mapError = checkSourceMap(body.map)
+    if (mapError) throw invalid(mapError)
+    await maps.putSourceMap(env, {
+      release: release!,
+      file,
+      map: body.map,
+      uploadedAt: new Date().toISOString(),
+    })
+    await config.write(
+      env,
+      { kind: 'sourceMap', release: release!, file },
+      auditInput(request, user, reason),
+    )
+    return new Response(null, { status: 204 })
   }
+
+  const getObserveCodeReleases: Handler = async (request, _params, url) => {
+    const env = queryEnvironment(url)
+    const { config } = await observeConfig(request, env, 'viewer')
+    const { releases } = await config.load(env)
+    // The release with the newest change first, then the services in order.
+    const newest = new Map<string, string>()
+    for (const r of releases) {
+      if (r.updatedAt > (newest.get(r.release) ?? '')) newest.set(r.release, r.updatedAt)
+    }
+    const sorted = [...releases].sort((a, b) =>
+      a.release !== b.release
+        ? (newest.get(b.release) ?? '').localeCompare(newest.get(a.release) ?? '') ||
+          a.release.localeCompare(b.release)
+        : a.service.localeCompare(b.service),
+    )
+    return json({ releases: sorted, codeHosts: options.codeHosts ?? {} })
+  }
+
+  const getObserveReleasesOne: Handler = async (request, [release], url) => {
+    const env = queryEnvironment(url)
+    const { config } = await observeConfig(request, env, 'viewer')
+    const { releases } = await config.load(env)
+    const name = decodeURIComponent(release!)
+    return json({
+      release: name,
+      services: releases
+        .filter(r => r.release === name)
+        .sort((a, b) => (a.service < b.service ? -1 : 1)),
+      codeHosts: options.codeHosts ?? {},
+    })
+  }
+
+  const putObserveReleasesOne: Handler = async (request, [release]) => {
+    const body = await readBody(request)
+    const env = typeof body.environment === 'string' ? body.environment : ''
+    if (!env) throw invalid('"environment" is required')
+    const { config, user } = await observeConfig(request, env, 'editor')
+    const reason = readReason(body.reason)
+    const problem = releaseCodeProblem(body)
+    if (problem) throw invalid(problem)
+    const record = releaseCodeRecord(decodeURIComponent(release!), body)
+    await config.write(env, { kind: 'release', release: record }, auditInput(request, user, reason))
+    return json(record)
+  }
+
+  return [
+    ['GET', /^\/observe\/releases$/, getObserveReleases],
+    ['PUT', /^\/observe\/releases\/([^/]+)\/sourcemaps$/, putObserveReleasesSourcemaps],
+    ['GET', /^\/observe\/code\/releases$/, getObserveCodeReleases],
+    ['GET', /^\/observe\/releases\/([^/]+)$/, getObserveReleasesOne],
+    ['PUT', /^\/observe\/releases\/([^/]+)$/, putObserveReleasesOne],
+  ]
+}
+
+interface FiredAlert {
+  environment: string
+  rule: string
+  signals: string[]
+  failed: string[]
+}
+
+const alertRoutes = (c: Ctx): RouteDef[] => {
+  const { options, environments, queryEnvironment, observeConfig, cronOnly, delivery, auditInput } =
+    c
+
+  const getObserveAlerts: Handler = async (request, _params, url) => {
+    const env = queryEnvironment(url)
+    const { config, user } = await observeConfig(request, env, 'viewer')
+    const { alerts } = await config.load(env)
+    // Only an admin sees the targets and the webhook secrets.
+    const admin = (await options.roleFor(user, env)) === 'admin'
+    return json({
+      ...alerts,
+      channels: admin ? alerts.channels : alerts.channels.map(c => publicChannel(c)!),
+      email: Boolean(options.sendEmail),
+    })
+  }
+
+  const putObserveAlertsRulesOne: Handler = async (request, [id]) => {
+    const body = await readBody(request)
+    const env = typeof body.environment === 'string' ? body.environment : ''
+    if (!env) throw invalid('"environment" is required')
+    const { config, user } = await observeConfig(request, env, 'editor')
+    const reason = readReason(body.reason)
+    const { alerts } = await config.load(env)
+    const problem = ruleProblem(
+      body.rule,
+      id!,
+      alerts.channels.map(c => c.id),
+    )
+    if (problem) throw invalid(problem)
+    const rule = { ...(body.rule as AlertRule), id: id! }
+    await config.write(env, { kind: 'alertRule', rule }, auditInput(request, user, reason))
+    return json(rule)
+  }
+
+  const putObserveAlertsChannelsOne: Handler = async (request, [id]) => {
+    const body = await readBody(request)
+    const env = typeof body.environment === 'string' ? body.environment : ''
+    if (!env) throw invalid('"environment" is required')
+    const { config, user } = await observeConfig(request, env, 'admin')
+    const reason = readReason(body.reason)
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id!)) {
+      throw invalid('The id must be 1 to 64 lowercase letters, digits, _ and -')
+    }
+    const problem = channelProblem(body.channel, Boolean(options.sendEmail))
+    if (problem) throw invalid(problem)
+    const input = body.channel as AlertChannel
+    const old = (await config.load(env)).alerts.channels.find(c => c.id === id)
+    const channel: AlertChannel = {
+      id: id!,
+      name: input.name,
+      kind: input.kind,
+      target: input.target,
+      // A webhook keeps its key, so the receiver does not need a new one.
+      ...(input.kind === 'webhook' ? { secret: old?.secret ?? newWebhookSecret() } : {}),
+    }
+    await config.write(env, { kind: 'alertChannel', channel }, auditInput(request, user, reason))
+    return json(channel)
+  }
+
+  const postObserveAlertsTest: Handler = async request => {
+    const body = await readBody(request)
+    const env = typeof body.environment === 'string' ? body.environment : ''
+    if (!env) throw invalid('"environment" is required')
+    await observeConfig(request, env, 'admin')
+    const problem = channelProblem(body.channel, Boolean(options.sendEmail))
+    if (problem) throw invalid(problem)
+    const input = body.channel as AlertChannel
+    const id = typeof input.id === 'string' ? input.id : ''
+    const saved = id
+      ? (await options.observeConfig!.load(env)).alerts.channels.find(c => c.id === id)
+      : undefined
+    try {
+      await deliver(
+        { ...input, ...(saved?.secret ? { secret: saved.secret } : {}) },
+        {
+          rule: { id: 'test', name: 'Test' },
+          environment: env,
+          lines: [{ signal: 'test', message: 'This is a test alert from the Benchdog dashboard.' }],
+        },
+        delivery,
+      )
+    } catch (e) {
+      throw invalid(`The test alert failed: ${(e as Error).message}`)
+    }
+    return new Response(null, { status: 204 })
+  }
+
+  /** Sends the new alert lines to the channels of a rule. Gives the failures, as text. */
+  const sendAlert = async (
+    current: ObserveConfig,
+    alert: { rule: AlertRule; env: string; sent: AlertLine[] },
+  ): Promise<string[]> => {
+    const { rule, env, sent } = alert
+    const failed: string[] = []
+    for (const channelId of rule.channels) {
+      const channel = current.alerts.channels.find(c => c.id === channelId)
+      if (!channel) continue
+      try {
+        await deliver(channel, { rule, environment: env, lines: sent }, delivery)
+      } catch (e) {
+        failed.push(`${channel.id}: ${(e as Error).message}`)
+      }
+    }
+    return failed
+  }
+
+  /** Checks one rule at `to`. Writes the new state. Gives the alert that fired, or `null`. */
+  const checkRule = async (
+    observe: ObserveStore,
+    config: ObserveConfigStore,
+    target: { env: string; current: ObserveConfig; rule: AlertRule; to: Date },
+  ): Promise<FiredAlert | null> => {
+    const { env, current, rule, to } = target
+    const lines = await alertLines(observe, { env, config: current, rule }, to)
+    const before = current.alerts.active[rule.id] ?? []
+    const { fired: news, active } = alertTransition(
+      before,
+      lines.map(l => l.signal),
+    )
+    if (news.length === 0 && active.join() === before.join()) return null
+    const failed = news.length
+      ? await sendAlert(current, { rule, env, sent: lines.filter(l => news.includes(l.signal)) })
+      : []
+    await config.write(
+      env,
+      { kind: 'alertState', rule: rule.id, active, fired: news },
+      {
+        actor: { id: ALERTS_ACTOR },
+        source: 'worker',
+        reason: news.length
+          ? `The alert "${rule.name}" fired: ${news.join(', ')}`
+          : `The alert "${rule.name}" stopped firing`,
+      },
+    )
+    return news.length ? { environment: env, rule: rule.id, signals: news, failed } : null
+  }
+
+  /** Checks the enabled rules of one environment. Gives the alerts that fired. */
+  const checkEnvironment = async (
+    observe: ObserveStore,
+    config: ObserveConfigStore,
+    target: { env: string; to: Date },
+  ): Promise<FiredAlert[]> => {
+    const { env, to } = target
+    const current = await config.load(env)
+    const fired: FiredAlert[] = []
+    for (const rule of current.alerts.rules) {
+      if (!rule.enabled) continue
+      const entry = await checkRule(observe, config, { env, current, rule, to })
+      if (entry) fired.push(entry)
+    }
+    return fired
+  }
+
+  const postObserveAlertsCheck: Handler = async (request, _params, url) => {
+    cronOnly(request)
+    const { observe, observeConfig: config } = options
+    if (!observe || !config) throw new Problem(404, 'NOT_FOUND', 'Observe is not configured')
+    const to = new Date(url.searchParams.get('to') ?? Date.now())
+    if (Number.isNaN(+to)) throw invalid('"to" must be an ISO 8601 time')
+    const fired: FiredAlert[] = []
+    for (const { name: env } of environments)
+      fired.push(...(await checkEnvironment(observe, config, { env, to })))
+    return json({ fired })
+  }
+
+  return [
+    ['GET', /^\/observe\/alerts$/, getObserveAlerts],
+    ['PUT', /^\/observe\/alerts\/rules\/([^/]+)$/, putObserveAlertsRulesOne],
+    ['PUT', /^\/observe\/alerts\/channels\/([^/]+)$/, putObserveAlertsChannelsOne],
+    ['POST', /^\/observe\/alerts\/test$/, postObserveAlertsTest],
+    ['POST', /^\/observe\/alerts\/check$/, postObserveAlertsCheck],
+  ]
+}
+
+const observeConfigRoutes = (c: Ctx): RouteDef[] => {
+  const { feed, need, queryEnvironment, observeQuery, observeConfig, auditInput } = c
+
+  const getObserveEventsRejects: Handler = async (request, _params, url) => {
+    const { observe, env } = await observeQuery(request, url)
+    return json({ rejects: await observe.rejectCounts(env, readRange(url)) })
+  }
+
+  const getObserveConfig: Handler = async (request, _params, url) => {
+    const env = queryEnvironment(url)
+    const { config } = await observeConfig(request, env, 'viewer')
+    return json(viewerConfig(await config.load(env)))
+  }
+
+  const getObserveConfigAudit: Handler = async (request, _params, url) => {
+    const env = queryEnvironment(url)
+    const { config, user } = await observeConfig(request, env, 'viewer')
+    const entries = await config.auditLog(env)
+    // The console API data PRD, FR-8 (WI-7): the entries of the data requests hold the id of
+    // a person, so they are for the admin role only (NFR-3).
+    const admin = await need(user, env, 'admin', 'observe.admin').then(
+      () => true,
+      (error: unknown) => {
+        if (error instanceof Problem && error.status === 403) return false
+        throw error
+      },
+    )
+    return json({
+      entries: admin ? entries : entries.filter(e => !e.action.startsWith('observe.subject.')),
+    })
+  }
+
+  const putObserveRules: Handler = async request => {
+    const body = await readBody(request)
+    const env = typeof body.environment === 'string' ? body.environment : ''
+    if (!env) throw invalid('"environment" is required')
+    const { config, user } = await observeConfig(request, env, 'admin')
+    const reason = readReason(body.reason)
+    const rules = readRules(body.rules)
+    await config.write(env, { kind: 'rules', rules }, auditInput(request, user, reason))
+    await feed.publish(env)
+    return json(viewerConfig(await config.load(env)))
+  }
+
+  return [
+    ['GET', /^\/observe\/events\/rejects$/, getObserveEventsRejects],
+    ['GET', /^\/observe\/config$/, getObserveConfig],
+    ['GET', /^\/observe\/config\/audit$/, getObserveConfigAudit],
+    ['PUT', /^\/observe\/rules$/, putObserveRules],
+  ]
+}
+
+/** One error record of a replay, with its stack frames and the code of its first frame. */
+const replayError = (
+  record: LogRecord,
+  issues: Awaited<ReturnType<ObserveStore['issues']>>,
+  maps: StackMap[],
+) => {
+  const a = record.attributes
+  const stack = a['exception.stacktrace'] ?? ''
+  const fingerprint = a[FINGERPRINT_ATTRIBUTE] ?? ''
+  return {
+    // The store gives nanoseconds. The replay page uses ms.
+    time: new Date(recordMs(record)).toISOString(),
+    fingerprint,
+    traceId: record.traceId,
+    spanId: record.spanId,
+    type: a['exception.type'] ?? '',
+    message: a['exception.message'] ?? '',
+    release: record.resource['service.version'] ?? '',
+    issueEvents: issues.find(i => i.fingerprint === fingerprint)?.count ?? 0,
+    frames: stackFrames(maps.length ? applySourceMaps(stack, maps) : stack),
+    code: maps.length ? codeContext(stack, maps) : null,
+  }
+}
+
+const eventRoutes = (c: Ctx): RouteDef[] => {
+  const { options, observeQuery, observeConfig, auditInput } = c
+
+  const putObserveEventsSchema: Handler = async request => {
+    const body = await readBody(request)
+    const env = typeof body.environment === 'string' ? body.environment : ''
+    if (!env) throw invalid('"environment" is required')
+    const { config, user } = await observeConfig(request, env, 'admin')
+    const reason = readReason(body.reason)
+    if (!validateEventsFile(body.events)) {
+      const first = validateEventsFile.errors?.[0]
+      throw invalid(
+        `The events file is not valid: ${first?.instancePath || '/'} ${first?.message ?? ''}`.trim(),
+      )
+    }
+    const events = body.events as EventsFile
+    await config.write(env, { kind: 'events', events }, auditInput(request, user, reason))
+    return json(viewerConfig(await config.load(env)))
+  }
+
+  const getObserveEvents: Handler = async (request, _params, url) => {
+    const { observe, env } = await observeQuery(request, url)
+    // With users=true, the distinct count needs a range of 7 days or less (NFR-2, FR-3).
+    const users = url.searchParams.get('users') === 'true'
+    const range = users ? readAggregateRange(url) : readRange(url)
+    const interval = url.searchParams.get('interval') ?? 'day'
+    if (interval !== 'hour' && interval !== 'day') throw invalid('"interval" must be hour or day')
+    const name = url.searchParams.get('name')
+    const counts = await observe.eventCounts(env, {
+      ...range,
+      interval,
+      ...(name ? { name } : {}),
+    })
+    if (!users) return json({ counts })
+    // The console API data PRD, FR-3 (WI-2): `null` for a name with no identity.
+    const byName: Record<string, number | null> = {}
+    for (const u of await observe.eventUsers(env, range)) byName[u.name] = u.users
+    return json({ counts, users: byName })
+  }
+
+  // The console API data PRD, FR-1 and FR-2 (WI-1): the exposures of each flag by hour.
+  const getObserveExposures: Handler = async (request, _params, url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const range = readAggregateRange(url)
+    const rows = await observe.exposureCounts(env, range)
+    const flag = url.searchParams.get('flag')
+    const flags: Record<string, { total: number; hours: HourCount[] }> = {}
+    for (const { flag: key, bucket, count } of rows) {
+      if (flag !== null && key !== flag) continue
+      const entry = (flags[key] ??= { total: 0, hours: [] })
+      entry.total += count
+      entry.hours.push({ bucket, count })
+    }
+    // `any` is for the environment, not the flag: with no exposure at all, the page shows —.
+    return json({ any: rows.length > 0, flags })
+  }
+
+  const getObserveTraces: Handler = async (request, _params, url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const { query, limit } = readTraceQuery(url)
+    // The facets count every trace of the search: the limit is only for the list.
+    const [traces, facets] = await Promise.all([
+      observe.searchTraces(env, { ...query, limit }),
+      observe.traceFacets(env, { ...query, limit: 200 }),
+    ])
+    return json({ traces, facets })
+  }
+
+  const getObserveReplays: Handler = async (request, _params, url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const query = readReplayQuery(url)
+    const list = await observe.replays(env, query)
+    return json({
+      replays: list.replays,
+      total: list.total,
+      matched: list.replays.length,
+      sessions: list.sessions,
+    })
+  }
+
+  const getObserveReplaysOne: Handler = async (request, [replayId], url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const chunks = await observe.replayChunks(env, replayId!)
+    if (chunks.length === 0) {
+      throw new Problem(404, 'NOT_FOUND', `No replay "${replayId}" in ${env}`)
+    }
+    const meta = await observe.replayMeta(env, replayId!)
+    // The seq numbers from 0 to the last chunk that have no chunk: a gap in the data.
+    const seqs = new Set(chunks.map(c => c.seq))
+    const last = Math.max(...seqs)
+    const missing = Array.from({ length: last + 1 }, (_, i) => i).filter(i => !seqs.has(i))
+    // A chunk that is not a JSON array adds no events. The page loads at most 20 MB.
+    let bytes = 0
+    let truncated = false
+    const events: unknown[] = []
+    // The time span of each run of missing chunks: from the last event before it to the first
+    // event after it (ms since the epoch), so the timeline can shade it.
+    const gaps: { from: number; to: number }[] = []
+    let previous: { seq: number; time: number } | null = null
+    for (const chunk of chunks) {
+      bytes += chunk.events.length
+      if (bytes > MAX_REPLAY_BYTES) {
+        truncated = true
+        break
+      }
+      let list: unknown[] = []
+      try {
+        const parsed: unknown = JSON.parse(chunk.events)
+        if (Array.isArray(parsed)) list = parsed as unknown[]
+      } catch {
+        // Not JSON: no events.
+      }
+      events.push(...list)
+      const times = list
+        .map(e => (e as { timestamp?: unknown }).timestamp)
+        .filter((t): t is number => typeof t === 'number')
+      const first = times.length ? Math.min(...times) : Date.parse(chunk.timestamp)
+      if (previous && chunk.seq > previous.seq + 1) gaps.push({ from: previous.time, to: first })
+      previous = { seq: chunk.seq, time: times.length ? Math.max(...times) : first }
+    }
+    return json({ replayId, chunks: chunks.length, meta, missing, gaps, truncated, events })
+  }
+
+  const getObserveReplaysTraces: Handler = async (request, [replayId], url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const [replay] = (
+      await observe.replays(env, {
+        from: new Date(0).toISOString(),
+        to: FAR_FUTURE,
+        q: replayId!,
+      })
+    ).replays.filter(r => r.replayId === replayId)
+    if (!replay) throw new Problem(404, 'NOT_FOUND', `No replay "${replayId}" in ${env}`)
+    // The traces of the replay that the sampler and the retention kept (FR-16).
+    const traces = await observe.replayTraces(env, {
+      replayId: replayId!,
+      from: new Date(Date.parse(replay.start) - 60_000).toISOString(),
+      to: new Date(Date.parse(replay.end) + 60_000).toISOString(),
+    })
+    return json({ traces })
+  }
+
+  const getObserveReplaysErrors: Handler = async (request, [replayId], url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const [replay] = (
+      await observe.replays(env, {
+        from: new Date(0).toISOString(),
+        to: FAR_FUTURE,
+        q: replayId!,
+      })
+    ).replays.filter(r => r.replayId === replayId)
+    if (!replay) throw new Problem(404, 'NOT_FOUND', `No replay "${replayId}" in ${env}`)
+    // The time of the replay, 1 minute on each side (NFR-5 of the replay PRD).
+    const from = new Date(Date.parse(replay.start) - 60_000).toISOString()
+    const to = new Date(Date.parse(replay.end) + 60_000).toISOString()
+    const records = await observe.replayErrors(env, { replayId: replayId!, from, to })
+    const issues = records.length
+      ? await observe.issues(env, {
+          from: new Date(Date.parse(replay.start) - ISSUE_DAYS * 86_400_000).toISOString(),
+          to: new Date(Math.max(Date.now(), Date.parse(to))).toISOString(),
+        })
+      : []
+    const errors = await Promise.all(
+      records.map(async record => {
+        const release = record.resource['service.version'] ?? ''
+        const maps =
+          release && options.sourceMaps ? await options.sourceMaps.sourceMaps(env, release) : []
+        return replayError(record, issues, maps)
+      }),
+    )
+    return json({ errors })
+  }
+
+  return [
+    ['PUT', /^\/observe\/events-schema$/, putObserveEventsSchema],
+    ['GET', /^\/observe\/events$/, getObserveEvents],
+    ['GET', /^\/observe\/exposures$/, getObserveExposures],
+    ['GET', /^\/observe\/traces$/, getObserveTraces],
+    ['GET', /^\/observe\/replays$/, getObserveReplays],
+    ['GET', /^\/observe\/replays\/([^/]+)$/, getObserveReplaysOne],
+    ['GET', /^\/observe\/replays\/([^/]+)\/traces$/, getObserveReplaysTraces],
+    ['GET', /^\/observe\/replays\/([^/]+)\/errors$/, getObserveReplaysErrors],
+  ]
+}
+
+interface HaltedGuard {
+  environment: string
+  flag: string
+  guard: string
+  variation: string
+}
+
+/** The audit input of a write of the rollout cron. */
+const guardAudit = (action: AuditAction, reason: string): AuditInput => ({
+  actor: { id: GUARDS_ACTOR },
+  source: 'worker',
+  action,
+  reason,
+})
+
+const metricRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    options,
+    store,
+    environment,
+    signedIn,
+    need,
+    observeQuery,
+    sourceMapsOf,
+    releaseCodes,
+    metricStore,
+  } = c
+
+  const getObserveAi: Handler = async (request, _params, url) => {
+    const { observe, env } = await observeQuery(request, url)
+    return json({ models: await observe.aiUsage(env, readRange(url)) })
+  }
+
+  const getObserveTracesOne: Handler = async (request, [traceId], url) => {
+    const { observe, env } = await observeQuery(request, url)
+    if (!/^[0-9a-f]{32}$/.test(traceId!)) throw invalid('A trace ID is 32 lowercase hex characters')
+    const all = await observe.trace(env, traceId!)
+    if (all.length === 0) throw new Problem(404, 'NOT_FOUND', `No trace "${traceId}" in ${env}`)
+    // The first spans by start time (NFR-1 of the code links PRD).
+    // shortcut: the store reads all spans of the trace, and the route drops the rest. Upgrade
+    // with a limit on `ObserveStore.trace` when traces of 100,000 spans are common.
+    const truncated = all.length > MAX_TRACE_SPANS
+    const stored = await releaseCodes(env)
+    const maps = sourceMapsOf(env)
+    const releases: Record<string, ReleaseCodeInfo> = {}
+    const spans = await Promise.all(
+      all.slice(0, MAX_TRACE_SPANS).map(async span => {
+        const release = span.resource['service.version'] ?? ''
+        const key = `${span.serviceName}@${release}`
+        if (release && !(key in releases)) {
+          const info = codeOfRelease(stored, span.serviceName, span.resource)
+          if (info) releases[key] = info
+        }
+        // Only a code origin in a minified file (a URL) reads the source maps.
+        const file = codeOrigin(span.attributes)?.file ?? ''
+        if (!/^https?:\/\//i.test(file)) return span
+        return mapSpanOrigin(span, mapperOf(await maps(release)))
+      }),
+    )
+    return json({ spans, releases, codeHosts: options.codeHosts ?? {}, truncated })
+  }
+
+  const getObserveCode: Handler = async (request, _params, url) => {
+    const { observe, env } = await observeQuery(request, url)
+    const read = readCodeQuery(url, readRange)
+    if ('problem' in read) throw invalid(read.problem)
+    const { query, line } = read
+    if (query.file === undefined) return json({ files: await observe.codeFiles(env, query) })
+    const lines = await observe.codeLines(env, { ...query, file: query.file })
+    // The service of the most lines, then the first by name.
+    const count = new Map<string, number>()
+    for (const l of lines) count.set(l.service, (count.get(l.service) ?? 0) + 1)
+    const [service = ''] = [...count.entries()]
+      .sort(([a, n], [b, m]) => m - n || (a < b ? -1 : 1))
+      .map(([name]) => name)
+    return json({
+      file: query.file,
+      service,
+      lines: line === undefined ? lines : lines.filter(l => l.line === line),
+    })
+  }
+
+  const getObserveLogs: Handler = async (request, _params, url) => {
+    const { observe, env } = await observeQuery(request, url)
+    return json({ logs: await observe.logs(env, readLogsQuery(url)) })
+  }
+
+  const postMetrics: Handler = async request => {
+    const user = await signedIn(request)
+    const metrics = metricStore()
+    const body = await readBody(request)
+    const env = environment(String(body.environment ?? ''))
+    await need(user, env, 'viewer', 'flag.read')
+    const read = readSamples(body.samples, await store.load(env), new Date().toISOString())
+    if ('problem' in read) throw invalid(read.problem)
+    await metrics.record(env, read.samples)
+    return new Response(null, { status: 204 })
+  }
+
+  return [
+    ['GET', /^\/observe\/ai$/, getObserveAi],
+    ['GET', /^\/observe\/traces\/([^/]+)$/, getObserveTracesOne],
+    ['GET', /^\/observe\/code$/, getObserveCode],
+    ['GET', /^\/observe\/logs$/, getObserveLogs],
+    ['POST', /^\/metrics$/, postMetrics],
+  ]
+}
+
+const guardRoutes = (c: Ctx): RouteDef[] => {
+  const {
+    options,
+    store,
+    environments,
+    environment,
+    signedIn,
+    need,
+    cronOnly,
+    metricStore,
+    write,
+    stream,
+  } = c
+
+  const getEnvironmentsGuards: Handler = async (request, [name]) => {
+    const user = await signedIn(request)
+    const metrics = metricStore()
+    const env = environment(name!)
+    await need(user, env, 'viewer', 'flag.read')
+    const [guards, log] = await Promise.all([metrics.guards(env), store.auditLog(env)])
+    const now = Date.now()
+    const withHealth = await Promise.all(
+      guards.map(async g => ({
+        ...g,
+        health: await guardHealth(metrics, g, { env, log, to: now }),
+      })),
+    )
+    return json({ guards: withHealth.sort((a, b) => (a.id < b.id ? -1 : 1)) })
+  }
+
+  const putEnvironmentsGuardsOne: Handler = async (request, [name, id]) => {
+    const user = await signedIn(request)
+    const metrics = metricStore()
+    const env = environment(name!)
+    await need(user, env, 'editor', 'flag.write')
+    const body = await readBody(request)
+    const problem = guardProblem(body, id!, await store.load(env))
+    if (problem) throw invalid(problem)
+    const guard = storedGuard(body as unknown as Guard)
+    await metrics.putGuard(env, guard)
+    return json(guard)
+  }
+
+  const deleteEnvironmentsGuardsOne: Handler = async (request, [name, id]) => {
+    const user = await signedIn(request)
+    const metrics = metricStore()
+    const env = environment(name!)
+    await need(user, env, 'editor', 'flag.write')
+    if (!(await metrics.deleteGuard(env, id!)))
+      throw new Problem(404, 'NOT_FOUND', `No guard "${id}"`)
+    return new Response(null, { status: 204 })
+  }
+
+  /** Halts the flag of a guard when a variation breached it. Gives the halt, or `null`. */
+  const haltGuard = async (
+    metrics: MetricStore,
+    g: Guard,
+    window: { env: string; log: AuditEntry[]; to: number },
+  ): Promise<HaltedGuard | null> => {
+    const { env } = window
+    const flag = (await store.load(env)).flags[g.flag]
+    if (!flag || exposure(flag) === 0) return null
+    const health = await guardHealth(metrics, g, window)
+    const bad = health.variations.find(v => v.breach)
+    if (!bad) return null
+    const next =
+      (g.action === 'rollback' ? rollbackFlag(window.log, g.flag) : null) ??
+      haltedFlag(flag, g.control)
+    const reason =
+      `The guard "${g.id}" saw ${g.metric} ${bad.mean} for "${bad.variation}", ` +
+      `against ${health.control.mean} for "${g.control}"`
+    await write(env, { kind: 'putFlag', flag: next }, guardAudit('rollout.halted', reason))
+    return { environment: env, flag: g.flag, guard: g.id, variation: bad.variation }
+  }
+
+  /** Halts the flags with a breached guard, in one environment. Gives the halts and the new log. */
+  const haltBreaches = async (env: string, to: number, start: AuditEntry[]) => {
+    const metrics = options.metrics
+    const halted: HaltedGuard[] = []
+    let log = start
+    if (!metrics) return { halted, log }
+    // A halt never waits for an approval, as the kill switch: it lowers the exposure.
+    for (const g of await metrics.guards(env)) {
+      const entry = await haltGuard(metrics, g, { env, log, to })
+      if (!entry) continue
+      halted.push(entry)
+      log = await store.auditLog(env)
+    }
+    return { halted, log }
+  }
+
+  /** Writes `rollout.completed` for each flag that held at 100% for 24 hours. */
+  const completeRollouts = async (env: string, log: AuditEntry[], to: number) => {
+    const completed: { environment: string; flag: string }[] = []
+    for (const flag of Object.values((await store.load(env)).flags)) {
+      if (!rolloutComplete(log, flag.key, to)) continue
+      await write(
+        env,
+        { kind: 'putFlag', flag },
+        guardAudit('rollout.completed', 'The flag held at 100% for 24 hours with no halt'),
+      )
+      completed.push({ environment: env, flag: flag.key })
+    }
+    return completed
+  }
+
+  const postCronRollouts: Handler = async (request, _params, url) => {
+    cronOnly(request)
+    const to = Date.parse(url.searchParams.get('to') ?? '') || Date.now()
+    const halted: HaltedGuard[] = []
+    const completed: { environment: string; flag: string }[] = []
+    for (const { name: env } of environments) {
+      const result = await haltBreaches(env, to, await store.auditLog(env))
+      halted.push(...result.halted)
+      completed.push(...(await completeRollouts(env, result.log, to)))
+    }
+    return json({ halted, completed })
+  }
+
+  const getStream: Handler = async (_request, _params, url) =>
+    stream(environment(url.searchParams.get('env') ?? environments[0]!.name))
+
+  return [
+    ['GET', /^\/environments\/([^/]+)\/guards$/, getEnvironmentsGuards],
+    ['PUT', /^\/environments\/([^/]+)\/guards\/([^/]+)$/, putEnvironmentsGuardsOne],
+    ['DELETE', /^\/environments\/([^/]+)\/guards\/([^/]+)$/, deleteEnvironmentsGuardsOne],
+    ['POST', /^\/cron\/rollouts$/, postCronRollouts],
+    ['GET', /^\/stream$/, getStream],
+  ]
+}
+
+const ROUTE_GROUPS = [
+  flagRoutes,
+  flagWriteRoutes,
+  auditRoutes,
+  clientRoutes,
+  observePrivacyRoutes,
+  experimentRoutes,
+  issueRoutes,
+  releaseRoutes,
+  alertRoutes,
+  observeConfigRoutes,
+  eventRoutes,
+  metricRoutes,
+  guardRoutes,
+]
+
+/**
+ * Creates the Benchdog admin and client API (`spec/openapi.yaml`) as one Fetch handler:
+ * `(request: Request) => Promise<Response>`.
+ */
+export function createAdminApi(options: AdminApiOptions): (request: Request) => Promise<Response> {
+  const base = baseOf(options)
+  const access = accessOf(base)
+  const stores = storesOf(base)
+  const writes = writesOf({ ...base, ...access, ...stores })
+  const ctx: Ctx = { ...base, ...access, ...stores, ...writes }
+  const routes = ROUTE_GROUPS.flatMap(group => group(ctx))
+  return handleRequest(ctx, routes)
+}
+
+const handleRequest = (c: Ctx, routes: RouteDef[]) => async (request: Request) => {
+  const url = new URL(request.url)
+  if (!url.pathname.startsWith(c.basePath))
+    return problem(new Problem(404, 'NOT_FOUND', 'Not found'))
+  const path = url.pathname.slice(c.basePath.length) || '/'
+  if (c.options.authz && (path === '/authz' || path.startsWith('/authz/'))) {
+    return c.options.authz.handle(
+      request,
+      path.slice('/authz'.length) || '/',
+      url,
+      c.authzContext(await c.options.authenticate(request)),
+    )
+  }
+  try {
+    return await dispatch(routes, request, { path, url })
+  } catch (e) {
+    if (e instanceof Problem) return problem(e)
+    throw e
+  }
+}
+
+const dispatch = async (
+  routes: RouteDef[],
+  request: Request,
+  target: { path: string; url: URL },
+): Promise<Response> => {
+  for (const [method, pattern, handler] of routes) {
+    const match = pattern.exec(target.path)
+    if (match && method === request.method)
+      return await handler(request, match.slice(1).map(decodeURIComponent), target.url)
+  }
+  throw new Problem(404, 'NOT_FOUND', `No route for ${request.method} ${target.path}`)
 }

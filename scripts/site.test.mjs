@@ -44,7 +44,9 @@ test('the logo is two dogs that hold a board on a bench top', () => {
 
 test('the landing page says that Benchdog is released on npm, RubyGems and PyPI', () => {
   const html = read('index.html')
-  assert.doesNotMatch(html, /not released yet|Planned/)
+  // "Planned" is also the name of the first phase of a migration, in the Migrate diagram.
+  const migrate = sectionOf(html, 'migrate-title') ?? ''
+  assert.doesNotMatch(html.replace(migrate, ''), /not released yet|Planned/)
   const status = html.match(/class="status"[^>]*>([\s\S]*?)<\/span/)?.[1] ?? ''
   assert.match(status, /npmjs\.com\/package\/@benchdog-ts\/core/)
   assert.match(status, /rubygems\.org\/gems\/benchdog-rails/)
@@ -116,6 +118,7 @@ test('the guide is a docs-app with a page for each topic, in sections', () => {
     'front-ends',
     'authz',
     'operations',
+    'migrate',
     'observe',
     'more',
   ])
@@ -162,6 +165,7 @@ test('the guide is a docs-app with a page for each topic, in sections', () => {
     observe: [
       'overview',
       'self-host',
+      'railway',
       'events',
       'privacy',
       'experiments',
@@ -247,14 +251,35 @@ test('the hero is the dark band of the siblings, with a picture of a rollout', (
 /** The HTML of the section that the heading with this id starts, to the end of the section. */
 const sectionOf = (html, id) => {
   const start = html.lastIndexOf('<section', html.indexOf(`id="${id}"`))
-  return html.slice(start, html.indexOf('</section>', start))
+  // A section can hold sections (the panels of the Works on rack), so count the depth.
+  const tag = /<section[\s>]|<\/section>/g
+  tag.lastIndex = start
+  let depth = 0
+  for (let match = tag.exec(html); match; match = tag.exec(html)) {
+    depth += match[0] === '</section>' ? -1 : 1
+    if (depth === 0) return html.slice(start, match.index)
+  }
+  return html.slice(start)
 }
 
-// Benchdog is four products: flags, experiments, Observe (APM) and Authz (RBAC, ABAC and user
-// management). The page says so from the first screen.
-const PRODUCTS = ['flags', 'experiments', 'observe', 'authz']
+test('the nav links the server packages, and their section starts with the Works on rack', () => {
+  const html = read('index.html')
+  const nav = html.slice(html.indexOf('<nav class="site-nav"'), html.indexOf('</nav>'))
+  assert.match(nav, /<a href="#servers">Servers<\/a>/)
+  const servers = sectionOf(html, 'servers')
+  assert.match(servers, /^<section id="servers"[^>]*aria-labelledby="stacks-title"/)
+  assert.match(servers, /<p class="eyebrow">Works on<\/p>/)
+  const rack = servers.indexOf('data-works-on="benchdog"')
+  assert.ok(rack > 0, 'the section has the Works on rack')
+  assert.ok(rack < servers.indexOf('<table'), 'the rack comes before the table of the parts')
+})
 
-test('the description, the hero and the nav name the four products', () => {
+// Benchdog is five products: flags, experiments, Observe (APM), Authz (RBAC, ABAC and user
+// management) and Migrate (data migrations). The first screen names the first four. Migrate
+// is in development: it has a nav link, a card and a section.
+const PRODUCTS = ['flags', 'experiments', 'observe', 'authz', 'migrate']
+
+test('the description, the hero and the nav name the products', () => {
   const html = read('index.html')
   const description = html.match(/<meta\s+name="description"\s+content="([^"]+)"/)?.[1] ?? ''
   for (const word of [/flags/i, /experiments/i, /APM/, /RBAC/, /ABAC/, /user management/i])
@@ -276,13 +301,14 @@ test('an overview links each product to its section and to its guide', () => {
     'the overview comes before the products',
   )
   const cards = overview.match(/<article class="product[^"]*"/g) ?? []
-  assert.equal(cards.length, 4)
+  assert.equal(cards.length, 5)
   for (const product of PRODUCTS) assert.match(overview, new RegExp(`href="#${product}-title"`))
   for (const guide of [
     'guide/concepts/flags.md',
     'guide/observe/experiments.md',
     'guide/observe/overview.md',
     'guide/authz/concepts.md',
+    'guide/migrate/overview.md',
   ])
     assert.match(overview, new RegExp(`href="${guide}"`))
 })
@@ -295,7 +321,7 @@ test('the products come in order, each with a section, and all of them before th
   assert.deepEqual(
     [...at].sort((a, b) => a - b),
     at,
-    'flags, experiments, Observe, then Authz',
+    'flags, experiments, Observe, Authz, then Migrate',
   )
   assert.ok(at.at(-1) < html.indexOf('id="demo-title"'), 'the products come before the demo')
 })
@@ -490,4 +516,29 @@ test('each colour of the code meets WCAG AA on the code background of Pico, ligh
     assert.ok(contrast(light, background.light) >= 4.5, `${light} on ${background.light}`)
     assert.ok(contrast(dark, background.dark) >= 4.5, `${dark} on ${background.dark}`)
   }
+})
+
+test('the Migrate section has the workflow diagram of the twelve phases, and links the guide', () => {
+  const html = read('index.html')
+  const migrate = sectionOf(html, 'migrate-title')
+  assert.ok(migrate, 'the Migrate section is missing')
+  assert.ok(
+    html.indexOf('id="authz-title"') < html.indexOf('id="migrate-title"') &&
+      html.indexOf('id="migrate-title"') < html.indexOf('id="demo-title"'),
+    'Migrate comes after Authz and before the demo',
+  )
+  assert.match(migrate, /<figure class="migrate-flow">/)
+  assert.match(
+    migrate,
+    /<svg[^>]+role="img"[^>]+aria-labelledby="migrate-flow-title migrate-flow-desc"/,
+  )
+  assert.equal((migrate.match(/class="mf-phase[ "]/g) ?? []).length, 12)
+  assert.equal((migrate.match(/class="mf-phase mf-gate"/g) ?? []).length, 2)
+  for (const phase of ['Planned', 'Backfilling', 'Cut over', 'Soaking', 'Closed'])
+    assert.match(migrate, new RegExp(`>\\s*${phase}\\s*<`))
+  assert.match(migrate, /in development/)
+  assert.match(migrate, /href="guide\/migrate\/overview\.md"/)
+  const css = read('site.css')
+  assert.match(css, /--c-migrate: #0f766e/)
+  assert.match(css, /--c-migrate: #5eead4/)
 })

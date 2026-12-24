@@ -1,0 +1,82 @@
+plugins:
+  - rubocop-rspec
+
+AllCops:
+  TargetRubyVersion: 3.3
+  NewCops: enable
+  SuggestExtensions: false
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+# The core is a port of packages/migrate. Each function keeps the order of the TypeScript
+# function, so that the two are easy to compare. These limits fit that port.
+Metrics/AbcSize:
+  Max: 35
+  Exclude:
+    - lib/benchdog/migrate/runtime/**/*
+Metrics/MethodLength:
+  Max: 16
+  Exclude:
+    - lib/benchdog/migrate/runtime/**/*
+Metrics/CyclomaticComplexity:
+  Max: 10
+  Exclude:
+    - lib/benchdog/migrate/runtime/**/*
+Metrics/PerceivedComplexity:
+  Max: 10
+  Exclude:
+    - lib/benchdog/migrate/runtime/**/*
+Metrics/ModuleLength:
+  Max: 150
+Metrics/ClassLength:
+  Max: 150
+  Exclude:
+    - lib/benchdog/migrate/runtime/**/*
+Metrics/ParameterLists:
+  Max: 6
+  Exclude:
+    - lib/benchdog/migrate/runtime/**/*
+
+RSpec/MultipleExpectations:
+  Max: 8
+  Exclude:
+    - spec/runtime/**/*
+RSpec/ExampleLength:
+  Max: 25
+  Exclude:
+    - spec/runtime/**/*
+
+# Steep reads inline type annotations (`#: Type`). They are not plain comments.
+Layout/LeadingCommentSpace:
+  AllowRBSInlineAnnotation: true
+
+# `compare_values` has the name of the TypeScript function `compareValues`.
+Naming/PredicateMethod:
+  AllowedMethods:
+    - compare_values
+
+# The runtime specs run one migration from the first phase to the last phase in one example,
+# against a real database.
+RSpec/MultipleMemoizedHelpers:
+  Exclude:
+    - spec/runtime/**/*
+RSpec/NoExpectationExample:
+  Exclude:
+    - spec/runtime/**/*
+RSpec/RemoveConst:
+  Exclude:
+    - spec/runtime/support.rb
+Metrics/BlockLength:
+  Exclude:
+    - spec/**/*
+# The runtime reads many facts and writes SQL. Its methods are long lists, not deep logic.
+Layout/LineLength:
+  Exclude:
+    - lib/benchdog/migrate/runtime/ledger.rb
+RSpec/DescribeClass:
+  Exclude:
+    - spec/runtime/**/*
+RSpec/SpecFilePathFormat:
+  Exclude:
+    - spec/runtime/**/*

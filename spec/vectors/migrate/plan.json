@@ -1,0 +1,2757 @@
+{
+  "description": "validatePlan(plan) gives the codes in expect, in this order. backfillConfig(plan) and verifyPolicy(plan) give the defaults.",
+  "specVersion": 1,
+  "cases": [
+    {
+      "name": "the example plan",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": []
+    },
+    {
+      "name": "expressions in both directions",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "columns": {
+              "first_name": "split_part(name, ' ', 1)",
+              "last_name": "split_part(name, ' ', 2)"
+            }
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": []
+    },
+    {
+      "name": "expressions with trigger sync",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "columns": {
+              "first_name": "split_part(name, ' ', 1)",
+              "last_name": "split_part(name, ' ', 2)"
+            }
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "trigger",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": []
+    },
+    {
+      "name": "a plan with only the required fields",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing"
+      },
+      "expect": []
+    },
+    {
+      "name": "a move to another table",
+      "plan": {
+        "id": "move_bio",
+        "spec": 1,
+        "shape": "move_field",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "users",
+          "columns": [
+            "bio"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "profiles",
+          "columns": [
+            {
+              "name": "bio",
+              "type": "text"
+            }
+          ],
+          "joinKey": "user_id"
+        },
+        "transform": {
+          "forward": {
+            "columns": {
+              "bio": "bio"
+            }
+          },
+          "reverse": {
+            "columns": {
+              "bio": "bio"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": []
+    },
+    {
+      "name": "a move with no join key",
+      "plan": {
+        "id": "move_bio",
+        "spec": 1,
+        "shape": "move_field",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "users",
+          "columns": [
+            "bio"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "profiles",
+          "columns": [
+            {
+              "name": "bio",
+              "type": "text"
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "columns": {
+              "bio": "bio"
+            }
+          },
+          "reverse": {
+            "columns": {
+              "bio": "bio"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "join_key"
+      ]
+    },
+    {
+      "name": "a move to the same table",
+      "plan": {
+        "id": "move_bio",
+        "spec": 1,
+        "shape": "move_field",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "users",
+          "columns": [
+            "bio"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "users",
+          "columns": [
+            {
+              "name": "bio",
+              "type": "text"
+            }
+          ],
+          "joinKey": "user_id"
+        },
+        "transform": {
+          "forward": {
+            "columns": {
+              "bio": "bio"
+            }
+          },
+          "reverse": {
+            "columns": {
+              "bio": "bio"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "shape_table"
+      ]
+    },
+    {
+      "name": "a same-table plan with another target table",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "people",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "shape_table"
+      ]
+    },
+    {
+      "name": "a table rewrite",
+      "plan": {
+        "id": "move_bio",
+        "spec": 1,
+        "shape": "table_rewrite",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "users",
+          "columns": [
+            "bio"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "profiles",
+          "columns": [
+            {
+              "name": "bio",
+              "type": "text"
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "columns": {
+              "bio": "bio"
+            }
+          },
+          "reverse": {
+            "columns": {
+              "bio": "bio"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": []
+    },
+    {
+      "name": "a cross-store plan",
+      "plan": {
+        "id": "reports_to_db",
+        "spec": 1,
+        "shape": "cross_store",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "reports",
+          "columns": [
+            "payload"
+          ],
+          "key": "id",
+          "store": "redis"
+        },
+        "target": {
+          "table": "case_reports",
+          "columns": [
+            {
+              "name": "payload",
+              "type": "json"
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Reports.load"
+          },
+          "reverse": {
+            "hook": "Reports.dump"
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": []
+    },
+    {
+      "name": "a cross-store plan with one store",
+      "plan": {
+        "id": "reports_to_db",
+        "spec": 1,
+        "shape": "cross_store",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "reports",
+          "columns": [
+            "payload"
+          ],
+          "key": "id",
+          "store": "postgres"
+        },
+        "target": {
+          "table": "case_reports",
+          "columns": [
+            {
+              "name": "payload",
+              "type": "json"
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Reports.load"
+          },
+          "reverse": {
+            "hook": "Reports.dump"
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "shape_store"
+      ]
+    },
+    {
+      "name": "a same-table plan with two stores",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ],
+          "store": "mysql"
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "shape_store"
+      ]
+    },
+    {
+      "name": "a cross-store plan with trigger sync",
+      "plan": {
+        "id": "reports_to_db",
+        "spec": 1,
+        "shape": "cross_store",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "reports",
+          "columns": [
+            "payload"
+          ],
+          "key": "id",
+          "store": "redis"
+        },
+        "target": {
+          "table": "case_reports",
+          "columns": [
+            {
+              "name": "payload",
+              "type": "json"
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Reports.load"
+          },
+          "reverse": {
+            "hook": "Reports.dump"
+          }
+        },
+        "sync": {
+          "mode": "trigger",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "hook_trigger",
+        "trigger_unsupported"
+      ]
+    },
+    {
+      "name": "a target column that is a source column",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "name",
+              "type": "text"
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "X"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "column_collision"
+      ]
+    },
+    {
+      "name": "a target column two times",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text"
+            },
+            {
+              "name": "first_name",
+              "type": "text"
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "column_duplicate"
+      ]
+    },
+    {
+      "name": "forward expressions that miss a column",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "columns": {
+              "first_name": "name"
+            }
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "forward_columns"
+      ]
+    },
+    {
+      "name": "reverse expressions for an unknown column",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "full_name": "first_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "reverse_columns"
+      ]
+    },
+    {
+      "name": "a hook with trigger sync",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "trigger",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "hook_trigger"
+      ]
+    },
+    {
+      "name": "a hook with a trigger net",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": true
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "hook_trigger"
+      ]
+    },
+    {
+      "name": "a ramp that does not go up",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              10,
+              5,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "ramp_order"
+      ]
+    },
+    {
+      "name": "a ramp that does not end at 100",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              50
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "ramp_order"
+      ]
+    },
+    {
+      "name": "a batch under the minimum",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 50,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ],
+          "minBatch": 100
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "batch_bounds"
+      ]
+    },
+    {
+      "name": "a batch over the maximum",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 5000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ],
+          "maxBatch": 1000
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "batch_bounds"
+      ]
+    },
+    {
+      "name": "a throttle that the store does not have",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "sqlite"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "throttle_unsupported"
+      ]
+    },
+    {
+      "name": "an API throttle on PostgreSQL",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "api_allocation"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "throttle_unsupported"
+      ]
+    },
+    {
+      "name": "two errors",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "trigger",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              100,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": [
+        "hook_trigger",
+        "ramp_order"
+      ]
+    }
+  ],
+  "config": [
+    {
+      "name": "no backfill section",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      }
+    },
+    {
+      "name": "the example plan",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "replication_lag",
+          "lock_waits",
+          "observe_guard",
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      }
+    },
+    {
+      "name": "a small batch lowers the minimum",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 20,
+          "runner": "sidekiq"
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": {
+        "batch": 20,
+        "minBatch": 20,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      }
+    },
+    {
+      "name": "a large batch raises the maximum",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 50000,
+          "runner": "sidekiq"
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": {
+        "batch": 50000,
+        "minBatch": 100,
+        "maxBatch": 50000,
+        "targetBatchMs": 1000,
+        "sleepMs": 100,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.8,
+          "apiRemaining": 0.2
+        }
+      }
+    },
+    {
+      "name": "one limit",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "limits": {
+            "load": 0.5
+          },
+          "sleepMs": 0
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": {
+        "batch": 1000,
+        "minBatch": 100,
+        "maxBatch": 10000,
+        "targetBatchMs": 1000,
+        "sleepMs": 0,
+        "backoffMs": 5000,
+        "throttle": [
+          "fixed"
+        ],
+        "limits": {
+          "replicationLagMs": 5000,
+          "lockWaits": 0,
+          "load": 0.5,
+          "apiRemaining": 0.2
+        }
+      }
+    }
+  ],
+  "policy": [
+    {
+      "name": "no verify section",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": {
+        "fullDiff": false,
+        "shadowReads": false,
+        "minSamples": 0,
+        "offlineBudget": 0,
+        "shadowRate": 0,
+        "soakHours": 24
+      }
+    },
+    {
+      "name": "the example plan",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ]
+          },
+          "mismatchBudget": {
+            "offline": 0
+          }
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": {
+        "fullDiff": true,
+        "shadowReads": true,
+        "minSamples": 1000,
+        "offlineBudget": 0,
+        "shadowRate": 0,
+        "soakHours": 24
+      }
+    },
+    {
+      "name": "each field",
+      "plan": {
+        "id": "split_customer_name",
+        "spec": 1,
+        "shape": "same_table",
+        "adapter": {
+          "migrator": "rails",
+          "store": "postgres"
+        },
+        "source": {
+          "table": "customers",
+          "columns": [
+            "name"
+          ],
+          "key": "id"
+        },
+        "target": {
+          "table": "customers",
+          "columns": [
+            {
+              "name": "first_name",
+              "type": "text",
+              "nullable": true
+            },
+            {
+              "name": "last_name",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        "transform": {
+          "forward": {
+            "hook": "Customers::SplitName"
+          },
+          "reverse": {
+            "columns": {
+              "name": "first_name || ' ' || last_name"
+            }
+          }
+        },
+        "sync": {
+          "mode": "app",
+          "bulkGuard": "patch",
+          "triggerNet": false
+        },
+        "backfill": {
+          "batch": 1000,
+          "runner": "sidekiq",
+          "throttle": [
+            "replication_lag",
+            "lock_waits",
+            "observe_guard",
+            "fixed"
+          ]
+        },
+        "verify": {
+          "invariants": [
+            "first_name IS NOT NULL OR name IS NULL"
+          ],
+          "fullDiff": true,
+          "shadowReads": {
+            "ramp": [
+              1,
+              10,
+              50,
+              100
+            ],
+            "minSamples": 50
+          },
+          "mismatchBudget": {
+            "offline": 3,
+            "shadowRate": 0.01
+          },
+          "soakHours": 0
+        },
+        "flag": "migrate.split_customer_name",
+        "owner": "team-billing",
+        "deadline": "2027-02-01"
+      },
+      "expect": {
+        "fullDiff": true,
+        "shadowReads": true,
+        "minSamples": 50,
+        "offlineBudget": 3,
+        "shadowRate": 0.01,
+        "soakHours": 0
+      }
+    }
+  ]
+}

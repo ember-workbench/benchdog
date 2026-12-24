@@ -1,0 +1,299 @@
+{
+  "spec": 1,
+  "id": "sql_sqlite_normalize_email",
+  "planHash": "2366ae8f0a687cf019c7438b47b044930607fee9f80acca1d7f55568ccf8e1ad",
+  "shape": "same_table",
+  "migrator": "sql",
+  "store": "sqlite",
+  "source": {
+    "table": "users",
+    "key": "id",
+    "columns": [
+      "email"
+    ]
+  },
+  "target": {
+    "table": "users",
+    "key": "id",
+    "columns": [
+      "email_normalized"
+    ]
+  },
+  "forwardHook": null,
+  "reverseHook": null,
+  "sync": {
+    "mode": "trigger",
+    "bulkGuard": "patch",
+    "triggerNet": false
+  },
+  "backfill": {
+    "batch": 500,
+    "minBatch": 100,
+    "maxBatch": 10000,
+    "targetBatchMs": 1000,
+    "sleepMs": 100,
+    "backoffMs": 5000,
+    "throttle": [
+      "fixed"
+    ],
+    "limits": {
+      "replicationLagMs": 5000,
+      "lockWaits": 0,
+      "load": 0.8,
+      "apiRemaining": 0.2
+    },
+    "runner": "cli"
+  },
+  "policy": {
+    "fullDiff": true,
+    "shadowReads": false,
+    "minSamples": 0,
+    "offlineBudget": 0,
+    "shadowRate": 0,
+    "soakHours": 24
+  },
+  "ramp": [
+    100
+  ],
+  "compare": {},
+  "invariants": [
+    {
+      "name": "invariant1",
+      "expr": "email_normalized = lower(email_normalized)"
+    }
+  ],
+  "flag": "migrate.sql_sqlite_normalize_email",
+  "owner": "it's-a-team",
+  "deadline": null,
+  "paramStyle": "question",
+  "statements": {
+    "rangeEndFirst": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"users\" ORDER BY \"id\" LIMIT ?) AS page",
+      "binds": [
+        "limit"
+      ]
+    },
+    "rangeEnd": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"users\" WHERE \"id\" > ? ORDER BY \"id\" LIMIT ?) AS page",
+      "binds": [
+        "lo",
+        "limit"
+      ]
+    },
+    "total": {
+      "sql": "SELECT count(*) AS n FROM \"users\"",
+      "binds": []
+    },
+    "remaining": {
+      "sql": "SELECT count(*) AS n FROM \"users\" WHERE \"id\" > ?",
+      "binds": [
+        "lo"
+      ]
+    },
+    "selectRangeFirst": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" <= ? ORDER BY \"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "lockRangeFirst": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" <= ? ORDER BY \"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "selectRange": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" > ? AND \"id\" <= ? ORDER BY \"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "lockRange": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" > ? AND \"id\" <= ? ORDER BY \"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "selectKey": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" = ?",
+      "binds": [
+        "key"
+      ]
+    },
+    "lockKey": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" = ?",
+      "binds": [
+        "key"
+      ]
+    },
+    "writeTarget": {
+      "sql": "UPDATE \"users\" SET \"email_normalized\" = ? WHERE \"id\" = ?",
+      "binds": [
+        "email_normalized",
+        "key"
+      ]
+    },
+    "writeSource": {
+      "sql": "UPDATE \"users\" SET \"email\" = ? WHERE \"id\" = ?",
+      "binds": [
+        "email",
+        "key"
+      ]
+    },
+    "syncForward": {
+      "sql": "UPDATE \"users\" SET \"email_normalized\" = lower(trim(\"email\")) WHERE \"id\" = ?",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillForwardFirst": {
+      "sql": "UPDATE \"users\" SET \"email_normalized\" = lower(trim(\"email\")) WHERE \"id\" <= ?",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardFirst": {
+      "sql": "SELECT count(*) AS n FROM \"users\" WHERE \"id\" <= ? AND ((\"email_normalized\" IS NOT lower(trim(\"email\"))))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardRowsFirst": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" <= ? AND ((\"email_normalized\" IS NOT lower(trim(\"email\")))) ORDER BY \"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardKeysFirst": {
+      "sql": "SELECT \"id\" AS k FROM \"users\" WHERE \"id\" <= ? AND ((\"email_normalized\" IS NOT lower(trim(\"email\")))) ORDER BY \"id\" LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillForward": {
+      "sql": "UPDATE \"users\" SET \"email_normalized\" = lower(trim(\"email\")) WHERE \"id\" > ? AND \"id\" <= ?",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForward": {
+      "sql": "SELECT count(*) AS n FROM \"users\" WHERE \"id\" > ? AND \"id\" <= ? AND ((\"email_normalized\" IS NOT lower(trim(\"email\"))))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForwardRows": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" > ? AND \"id\" <= ? AND ((\"email_normalized\" IS NOT lower(trim(\"email\")))) ORDER BY \"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForwardKeys": {
+      "sql": "SELECT \"id\" AS k FROM \"users\" WHERE \"id\" > ? AND \"id\" <= ? AND ((\"email_normalized\" IS NOT lower(trim(\"email\")))) ORDER BY \"id\" LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "syncReverse": {
+      "sql": "UPDATE \"users\" SET \"email\" = \"email_normalized\" WHERE \"id\" = ?",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillReverseFirst": {
+      "sql": "UPDATE \"users\" SET \"email\" = \"email_normalized\" WHERE \"id\" <= ?",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseFirst": {
+      "sql": "SELECT count(*) AS n FROM \"users\" WHERE \"id\" <= ? AND ((\"email\" IS NOT \"email_normalized\"))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseRowsFirst": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" <= ? AND ((\"email\" IS NOT \"email_normalized\")) ORDER BY \"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseKeysFirst": {
+      "sql": "SELECT \"id\" AS k FROM \"users\" WHERE \"id\" <= ? AND ((\"email\" IS NOT \"email_normalized\")) ORDER BY \"id\" LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillReverse": {
+      "sql": "UPDATE \"users\" SET \"email\" = \"email_normalized\" WHERE \"id\" > ? AND \"id\" <= ?",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverse": {
+      "sql": "SELECT count(*) AS n FROM \"users\" WHERE \"id\" > ? AND \"id\" <= ? AND ((\"email\" IS NOT \"email_normalized\"))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseRows": {
+      "sql": "SELECT \"id\", \"email\", \"email_normalized\" FROM \"users\" WHERE \"id\" > ? AND \"id\" <= ? AND ((\"email\" IS NOT \"email_normalized\")) ORDER BY \"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseKeys": {
+      "sql": "SELECT \"id\" AS k FROM \"users\" WHERE \"id\" > ? AND \"id\" <= ? AND ((\"email\" IS NOT \"email_normalized\")) ORDER BY \"id\" LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "invariant1": {
+      "sql": "SELECT count(*) AS n FROM \"users\" WHERE NOT (\"email_normalized\" = lower(\"email_normalized\"))",
+      "binds": []
+    },
+    "invariant1Keys": {
+      "sql": "SELECT \"id\" AS k FROM \"users\" WHERE NOT (\"email_normalized\" = lower(\"email_normalized\")) ORDER BY \"id\" LIMIT 20",
+      "binds": []
+    }
+  },
+  "triggers": {
+    "create": [
+      "CREATE TRIGGER \"bdm_sql_sqlite_normalize_email_ins_fwd\" AFTER INSERT ON \"users\" FOR EACH ROW WHEN (\"new\".\"email\" IS NOT NULL) AND (\"new\".\"email_normalized\" IS NULL) BEGIN UPDATE \"users\" SET \"email_normalized\" = lower(trim(\"email\")) WHERE \"id\" = \"new\".\"id\"; END",
+      "CREATE TRIGGER \"bdm_sql_sqlite_normalize_email_ins_rev\" AFTER INSERT ON \"users\" FOR EACH ROW WHEN (\"new\".\"email_normalized\" IS NOT NULL) AND (\"new\".\"email\" IS NULL) BEGIN UPDATE \"users\" SET \"email\" = \"email_normalized\" WHERE \"id\" = \"new\".\"id\"; END",
+      "CREATE TRIGGER \"bdm_sql_sqlite_normalize_email_upd_fwd\" AFTER UPDATE ON \"users\" FOR EACH ROW WHEN ((\"new\".\"email\" IS NOT \"old\".\"email\")) AND (NOT ((\"new\".\"email_normalized\" IS NOT \"old\".\"email_normalized\"))) AND ((\"new\".\"email\" IS NOT \"new\".\"email_normalized\")) BEGIN UPDATE \"users\" SET \"email_normalized\" = lower(trim(\"email\")) WHERE \"id\" = \"new\".\"id\"; END",
+      "CREATE TRIGGER \"bdm_sql_sqlite_normalize_email_upd_rev\" AFTER UPDATE ON \"users\" FOR EACH ROW WHEN ((\"new\".\"email_normalized\" IS NOT \"old\".\"email_normalized\")) AND (NOT ((\"new\".\"email\" IS NOT \"old\".\"email\"))) AND ((\"new\".\"email_normalized\" IS NOT lower(trim(\"new\".\"email\")))) BEGIN UPDATE \"users\" SET \"email\" = \"email_normalized\" WHERE \"id\" = \"new\".\"id\"; END"
+    ],
+    "drop": [
+      "DROP TRIGGER IF EXISTS \"bdm_sql_sqlite_normalize_email_ins_fwd\"",
+      "DROP TRIGGER IF EXISTS \"bdm_sql_sqlite_normalize_email_ins_rev\"",
+      "DROP TRIGGER IF EXISTS \"bdm_sql_sqlite_normalize_email_upd_fwd\"",
+      "DROP TRIGGER IF EXISTS \"bdm_sql_sqlite_normalize_email_upd_rev\""
+    ]
+  },
+  "migrations": {
+    "expand": {
+      "version": "20261212070000",
+      "name": "benchdog_sql_sqlite_normalize_email_expand",
+      "file": "db/migrations/20261212070000_benchdog_sql_sqlite_normalize_email_expand.sql"
+    },
+    "contract": {
+      "version": "20261212070001",
+      "name": "benchdog_sql_sqlite_normalize_email_contract",
+      "file": "db/migrations/20261212070001_benchdog_sql_sqlite_normalize_email_contract.sql"
+    }
+  },
+  "host": {
+    "dir": "db/migrations"
+  }
+}

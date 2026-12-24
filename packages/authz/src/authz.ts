@@ -66,15 +66,9 @@ export function createAuthz(options: AuthzOptions): Authz {
     ...p,
     roles: effectiveRoles(p, p.roles, grants, target),
   })
-  const report = (
-    p: Principal,
-    action: string,
-    resource: Resource,
-    context: Context,
-    d: Decision,
-  ) => {
-    onDecision?.({ principal: p, action, resource, context, decision: d })
-    return d
+  const report = (e: DecisionEvent): Decision => {
+    onDecision?.(e)
+    return e.decision
   }
 
   async function can(p: Principal, action: string, resource: Resource, context: Context = {}) {
@@ -98,7 +92,7 @@ export function createAuthz(options: AuthzOptions): Authz {
       if (decision.policy !== undefined) span.setAttribute('benchdog.authz.policy', decision.policy)
       span.end()
     }
-    return report(p, action, resource, context, decision)
+    return report({ principal: p, action, resource, context, decision })
   }
 
   async function canMany(p: Principal, checks: Check[], context: Context = {}) {
@@ -106,7 +100,9 @@ export function createAuthz(options: AuthzOptions): Authz {
     try {
       grants = await grantsOf(p)
     } catch {
-      return checks.map(c => report(p, c.action, c.resource, context, ERROR))
+      return checks.map(c =>
+        report({ principal: p, action: c.action, resource: c.resource, context, decision: ERROR }),
+      )
     }
     // The checks share an engine call when they share the effective roles.
     const groups = new Map<string, { principal: Principal; items: number[] }>()
@@ -129,9 +125,10 @@ export function createAuthz(options: AuthzOptions): Authz {
       } catch {
         got = items.map(() => ERROR)
       }
-      items.forEach(
-        (i, n) => (out[i] = report(p, checks[i]!.action, checks[i]!.resource, context, got[n]!)),
-      )
+      items.forEach((i, n) => {
+        const { action, resource } = checks[i]!
+        out[i] = report({ principal: p, action, resource, context, decision: got[n]! })
+      })
     }
     return out
   }

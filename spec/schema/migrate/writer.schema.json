@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ember-workbench.dev/benchdog/schema/migrate/writer.schema.json",
+  "title": "Ledger row of a service that writes the source (Migrate 1)",
+  "type": "object",
+  "required": ["migrationId", "service", "build", "dualWriteReady", "lastSeenAt"],
+  "additionalProperties": false,
+  "properties": {
+    "migrationId": { "type": "string" },
+    "service": { "type": "string", "minLength": 1 },
+    "build": { "type": "string" },
+    "dualWriteReady": { "type": "boolean" },
+    "lastSeenAt": { "type": "string", "format": "date-time" }
+  }
+}

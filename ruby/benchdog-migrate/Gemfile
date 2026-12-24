@@ -1,0 +1,17 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+gemspec
+
+group :development do
+  gem "activerecord", ">= 7.1"
+  gem "json_schemer", ">= 2.3"
+  gem "pg", ">= 1.5"
+  gem "rspec", "~> 3.13"
+  gem "rubocop", "~> 1.71"
+  gem "rubocop-rspec", "~> 3.4"
+  gem "sqlite3", ">= 2.1"
+  gem "steep", "~> 1.9"
+  gem "trilogy", ">= 2.9"
+end

@@ -4,6 +4,7 @@ import { LinkTo } from '@ember/routing'
 import type { ReplaySummary } from '@benchdog-ts/core'
 
 import DataGrid from './data-grid.gts'
+import RelativeTime from './relative-time.gts'
 
 /** One row of the list: a session, or one page load of a session (FR-14). */
 export interface SessionRow {
@@ -16,25 +17,42 @@ export interface SessionRow {
   durationMs: number
   pages: number
   signals: string
+  /** The signals as badges: the text and the tone (`error` or `warn`). */
+  signalList: { text: string; tone: string }[]
   device: string
   /** The name of the play link of the row. */
   playLabel: string
   children?: SessionRow[]
 }
 
-const time = (iso: unknown) => `${String(iso).slice(0, 10)} ${String(iso).slice(11, 19)}`
+export const time = (iso: unknown) => `${String(iso).slice(0, 10)} ${String(iso).slice(11, 19)}`
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-const signalText = (r: { errors: number; failedRequests: number; rageClicks: number; deadClicks: number }) =>
+type Counts = { errors: number; failedRequests: number; rageClicks: number; deadClicks: number }
+
+const signalList = (r: Counts) =>
   [
-    r.errors ? plural(r.errors, 'error') : '',
-    r.failedRequests ? plural(r.failedRequests, 'failed request') : '',
-    r.rageClicks ? plural(r.rageClicks, 'rage click') : '',
-    r.deadClicks ? plural(r.deadClicks, 'dead click') : '',
-  ]
-    .filter(Boolean)
+    r.errors ? { text: plural(r.errors, 'error'), tone: 'error' } : null,
+    r.failedRequests ? { text: plural(r.failedRequests, 'failed request'), tone: 'error' } : null,
+    r.rageClicks ? { text: plural(r.rageClicks, 'rage click'), tone: 'warn' } : null,
+    r.deadClicks ? { text: plural(r.deadClicks, 'dead click'), tone: 'warn' } : null,
+  ].filter(s => s !== null)
+
+const signalText = (r: Counts) =>
+  signalList(r)
+    .map(s => s.text)
     .join(' · ')
+
+/** The path and the query of a URL, as the boards show the first page. */
+export const pathOf = (url: string) => {
+  try {
+    const u = new URL(url)
+    return `${u.pathname}${u.search}`
+  } catch {
+    return url
+  }
+}
 
 const duration = (r: ReplaySummary) => Math.max(0, Date.parse(r.end) - Date.parse(r.start))
 
@@ -47,6 +65,7 @@ const pageRow = (r: ReplaySummary, inSession = false): SessionRow => ({
   durationMs: duration(r),
   pages: 1,
   signals: signalText(r),
+  signalList: signalList(r),
   device: r.device,
   playLabel: inSession
     ? `Play page load ${r.pageLoad} of ${r.userId || r.anonymousId || 'anonymous'}`
@@ -74,6 +93,12 @@ export function sessionRows(replays: readonly ReplaySummary[]): SessionRow[] {
     const start = loads.reduce((s, r) => (r.start < s ? r.start : s), first.start)
     const end = loads.reduce((e, r) => (r.end > e ? r.end : e), first.end)
     const sum = (f: (r: ReplaySummary) => number) => loads.reduce((n, r) => n + f(r), 0)
+    const counts = {
+      errors: sum(r => r.errors),
+      failedRequests: sum(r => r.failedRequests),
+      rageClicks: sum(r => r.rageClicks),
+      deadClicks: sum(r => r.deadClicks),
+    }
     rows.push({
       id: key,
       replayId: first.replayId,
@@ -82,12 +107,8 @@ export function sessionRows(replays: readonly ReplaySummary[]): SessionRow[] {
       start,
       durationMs: Date.parse(end) - Date.parse(start),
       pages: loads.length,
-      signals: signalText({
-        errors: sum(r => r.errors),
-        failedRequests: sum(r => r.failedRequests),
-        rageClicks: sum(r => r.rageClicks),
-        deadClicks: sum(r => r.deadClicks),
-      }),
+      signals: signalText(counts),
+      signalList: signalList(counts),
       device: first.device,
       playLabel: `Play the session of ${first.userId || first.anonymousId || 'anonymous'} at ${time(start)}`,
       children: loads.map(r => pageRow(r, true)),
@@ -96,13 +117,13 @@ export function sessionRows(replays: readonly ReplaySummary[]): SessionRow[] {
   return rows.sort((a, b) => (a.start > b.start ? -1 : a.start < b.start ? 1 : 0))
 }
 
-const clock = (ms: unknown) => {
+export const clock = (ms: unknown) => {
   const s = Math.round(Number(ms) / 1000)
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 const replay = (r: SessionRow) => r.replayId
 const person = (r: SessionRow) => r.person
-const entryUrl = (r: SessionRow) => r.entryUrl
+const entryPath = (r: SessionRow) => pathOf(r.entryUrl)
 const start = (r: SessionRow) => r.start
 const durationMs = (r: SessionRow) => r.durationMs
 const pages = (r: SessionRow) => r.pages
@@ -111,23 +132,54 @@ const device = (r: SessionRow) => r.device
 const rowId = (r: SessionRow) => r.id
 const children = (r: SessionRow) => r.children
 
-/** The sessions of the replays as a grid: a session with more than one page load opens (FR-14). */
-const ReplaySessions: TOC<{ Element: HTMLDivElement; Args: { replays: readonly ReplaySummary[] } }> = <template>
-  <DataGrid @label="Replays" @rows={{sessionRows @replays}} @rowId={{rowId}} @subRows={{children}} @maxRows={{15}} ...attributes as |g|>
+/** `selected` for the row in the inspector. */
+const toneOf = (selected: string | undefined) => (r: SessionRow) =>
+  selected && r.id === selected ? 'selected' : undefined
+
+/**
+ * The sessions of the replays as a grid: a session with more than one page load opens (FR-14).
+ * The person links to the row in the inspector of the Replays page (console WI-4).
+ */
+const ReplaySessions: TOC<{
+  Element: HTMLDivElement
+  Args: {
+    replays: readonly ReplaySummary[]
+    /** The id of the row in the inspector, or `''`. */
+    selected?: string
+    onSelect?: (id: string) => void
+  }
+}> = <template>
+  <DataGrid
+    @label="Replays"
+    @rows={{sessionRows @replays}}
+    @rowId={{rowId}}
+    @subRows={{children}}
+    @maxRows={{15}}
+    @onRowActivate={{@onSelect}}
+    @rowTone={{toneOf @selected}}
+    ...attributes
+    as |g|
+  >
     {{! The play link of a row: it opens the replay page. }}
     <g.Column @id="play" @label="Play" @value={{replay}} @minSize={{80}}>
       <:cell as |c|><LinkTo @route="replay" @model={{c.data.replayId}} @query={{hash t=null tab=null row=null at=null}} aria-label={{c.data.playLabel}} data-test-play-link>▶ Play</LinkTo></:cell>
     </g.Column>
-    <g.Column @id="person" @label="Person" @value={{person}} @flex={{2}} @minSize={{120}} @cellKind="cheap">
-      <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+    <g.Column @id="person" @label="User" @value={{person}} @flex={{2}} @minSize={{112}}>
+      <:cell as |c|><LinkTo @route="replays" @query={{hash sel=c.data.id}} class="bd-mono" data-test-person>{{c.text}}</LinkTo></:cell>
     </g.Column>
-    <g.Column @id="url" @label="Entry URL" @value={{entryUrl}} @flex={{3}} @minSize={{180}} @cellKind="cheap">
-      <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+    <g.Column @id="url" @label="First page" @value={{entryPath}} @flex={{3}} @minSize={{160}} @cellKind="cheap">
+      <:cell as |c|><span class="bd-mono" title={{c.data.entryUrl}} data-test-entry-path>{{c.text}}</span></:cell>
     </g.Column>
-    <g.Column @id="start" @label="Start" @value={{start}} @format={{time}} @sortable={{true}} @minSize={{168}} />
     <g.Column @id="duration" @label="Duration" @value={{durationMs}} @format={{clock}} @sortable={{true}} @align="end" @minSize={{96}} />
     <g.Column @id="pages" @label="Pages" @value={{pages}} @align="end" @minSize={{72}} />
-    <g.Column @id="signals" @label="Signals" @value={{signals}} @flex={{2}} @minSize={{160}} />
+    <g.Column @id="signals" @label="Signals" @value={{signals}} @flex={{2}} @minSize={{176}}>
+      <:cell as |c|>
+        <span class="bd-signals" data-test-session-signals>{{#each c.data.signalList as |sig|}}<span class="bd-signal" data-tone={{sig.tone}}>{{sig.text}}</span> {{/each}}</span>
+      </:cell>
+    </g.Column>
+    <g.Column @id="start" @label="Started" @value={{start}} @sortable={{true}} @minSize={{96}}>
+      <:cell as |c|><RelativeTime @iso={{c.data.start}} /></:cell>
+    </g.Column>
     <g.Column @id="device" @label="Device" @value={{device}} @minSize={{140}} />
   </DataGrid>
 </template>

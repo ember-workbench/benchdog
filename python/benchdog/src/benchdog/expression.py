@@ -27,15 +27,23 @@ def _number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
+def _equal_times(left: object, right: object) -> bool:
+    return (
+        isinstance(left, TimeValue)
+        and isinstance(right, TimeValue)
+        and left.seconds == right.seconds
+    )
+
+
+def _equal_booleans(left: object, right: object) -> bool:
+    return isinstance(left, bool) and isinstance(right, bool) and left == right
+
+
 def equal(left: object, right: object) -> bool:
     if isinstance(left, TimeValue) or isinstance(right, TimeValue):
-        return (
-            isinstance(left, TimeValue)
-            and isinstance(right, TimeValue)
-            and left.seconds == right.seconds
-        )
+        return _equal_times(left, right)
     if isinstance(left, bool) or isinstance(right, bool):
-        return isinstance(left, bool) and isinstance(right, bool) and left == right
+        return _equal_booleans(left, right)
     if _number(left) and _number(right):
         return left == right
     if left is None or isinstance(left, str):

@@ -1,5 +1,31 @@
 # @benchdog-ts/ember
 
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [0bf046c]
+  - @benchdog-ts/authz@0.9.0
+  - @benchdog-ts/authz-elements@0.9.0
+  - @benchdog-ts/client@0.9.0
+  - @benchdog-ts/core@0.9.0
+
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [8e73103]
+- Updated dependencies [1922838]
+- Updated dependencies [4b1d738]
+- Updated dependencies [7e11daf]
+- Updated dependencies [cebeb9a]
+- Updated dependencies [9ceea7c]
+- Updated dependencies [fc87774]
+  - @benchdog-ts/core@0.8.0
+  - @benchdog-ts/authz@0.8.0
+  - @benchdog-ts/authz-elements@0.8.0
+  - @benchdog-ts/client@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

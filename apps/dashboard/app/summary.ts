@@ -1,5 +1,6 @@
-import type { Flag } from '@benchdog-ts/core'
+import type { Flag, FlagUsage, Serve } from '@benchdog-ts/core'
 
+import { fromExpression } from './expression-model.ts'
 import type { Node, Operator } from './expression-model.ts'
 
 /** A short state of a flag for the list: what decides who gets it. */
@@ -17,6 +18,40 @@ export function summarize(flag: Flag): { text: string; tone: 'off' | 'on' | 'par
   if (g.percentageOfTime) parts.push(`${g.percentageOfTime}% of the time`)
   if (flag.fallthrough && 'rollout' in flag.fallthrough) parts.push('rollout')
   return parts.length ? { text: parts.join(' · '), tone: 'partial' } : { text: 'Off', tone: 'off' }
+}
+
+/** A chip of the Flags page and a saved view of the sidebar (FR-10, FR-12 of the console workspace PRD). */
+export type FlagChip = 'rolling' | 'on' | 'off' | 'stale'
+
+/** The chips, with their labels, in the order of the Flags board. */
+export const FLAG_CHIPS: { id: FlagChip; label: string }[] = [
+  { id: 'rolling', label: 'Rolling out' },
+  { id: 'on', label: 'On' },
+  { id: 'off', label: 'Off' },
+  { id: 'stale', label: 'Stale' },
+]
+
+/**
+ * `true` when the flag is in the chip. Rolling out: a share of the actors or of the time between 0
+ * and 100%, or a rollout fallthrough. On: on for everyone. Off: killed, or no gate. Stale: the
+ * usage report says so.
+ */
+export function inFlagChip(chip: FlagChip, flag: Flag, usage?: FlagUsage): boolean {
+  if (chip === 'stale') return usage?.stale === true
+  const g = flag.gates ?? {}
+  const share = (n: number | undefined) => (n ?? 0) > 0 && (n ?? 0) < 100
+  if (chip === 'rolling')
+    return (
+      flag.enabled !== false &&
+      !g.boolean &&
+      (share(g.percentageOfActors) ||
+        share(g.percentageOfTime) ||
+        (flag.fallthrough !== undefined && 'rollout' in flag.fallthrough))
+    )
+  const tone = summarize(flag).tone
+  if (chip === 'on')
+    return tone === 'on' || (flag.enabled !== false && (g.percentageOfActors ?? 0) >= 100)
+  return tone === 'off'
 }
 
 /** One line of "Who gets it now": a short lead (a count or a share) and what it counts. */
@@ -106,4 +141,60 @@ function phrase(node: Node, inAny = false): string {
 /** An expression as one plain sentence: `plan is pro, and country is CA or US.` */
 export function inWords(node: Node): string {
   return `${phrase(node)}.`
+}
+
+/** A part of the rollout bar: a variation, its share in percent, and its colour. */
+export interface Share {
+  variation: string
+  weight: number
+  /** `off` for the off variation, `on` for the first other variation, `alt` for the next. */
+  tone: 'on' | 'off' | 'alt'
+}
+
+/**
+ * What the flag serves now to the actors that no actor, group, expression gate or rule names
+ * (WI-10 of the console workspace PRD): the share of each variation. It reads the flag only.
+ */
+export function servingNow(flag: Flag): Share[] {
+  const off = flag.offVariation ?? 'off'
+  const on = flag.onVariation ?? 'on'
+  const g = flag.gates ?? {}
+  let parts: { variation: string; weight: number }[]
+  if (flag.enabled === false) parts = [{ variation: off, weight: 100 }]
+  else if (g.boolean) parts = [{ variation: on, weight: 100 }]
+  else if (flag.fallthrough && 'rollout' in flag.fallthrough) parts = flag.fallthrough.rollout
+  else if (g.percentageOfActors)
+    parts = [
+      { variation: on, weight: g.percentageOfActors },
+      { variation: off, weight: 100 - g.percentageOfActors },
+    ]
+  else parts = [{ variation: flag.fallthrough?.variation ?? off, weight: 100 }]
+  let others = 0
+  return parts
+    .filter(p => p.weight > 0)
+    .map(p => ({
+      ...p,
+      tone: p.variation === off ? 'off' : others++ === 0 ? 'on' : 'alt',
+    }))
+}
+
+const served = (serve: Serve) =>
+  'rollout' in serve
+    ? `rollout ${serve.rollout.map(r => `${r.variation} ${r.weight}%`).join(', ')}`
+    : serve.variation
+const short = (expression: Parameters<typeof fromExpression>[0]) =>
+  inWords(fromExpression(expression)).replace(/\.$/, '')
+
+/**
+ * The expression gate, the rules and the fallthrough of a flag as short lines, for the
+ * inspector: `if the actor is in staff → on`, then `else rollout on 50%, off 50%`.
+ */
+export function shortRules(flag: Flag): string[] {
+  const lines: string[] = []
+  const gate = flag.gates?.expression
+  if (gate !== undefined && gate !== null) lines.push(`gate: ${short(gate)}`)
+  for (const rule of flag.rules ?? [])
+    lines.push(`if ${short(rule.expression)} → ${served(rule.serve)}`)
+  if (lines.length && flag.fallthrough) lines.push(`else ${served(flag.fallthrough)}`)
+  return lines
 }

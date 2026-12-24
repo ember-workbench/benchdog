@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ember-workbench.dev/benchdog/schema/migrate/event.schema.json",
+  "title": "Ledger row of a phase or status change (Migrate 1)",
+  "type": "object",
+  "required": [
+    "id",
+    "migrationId",
+    "action",
+    "fromPhase",
+    "toPhase",
+    "fromStatus",
+    "toStatus",
+    "actor",
+    "at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "migrationId": { "type": "string" },
+    "action": {
+      "enum": [
+        "create",
+        "advance",
+        "retreat",
+        "rollback",
+        "pause",
+        "resume",
+        "fail",
+        "retry",
+        "ramp",
+        "request",
+        "withdraw"
+      ]
+    },
+    "fromPhase": { "type": ["string", "null"] },
+    "toPhase": { "type": "string" },
+    "fromStatus": { "type": ["string", "null"] },
+    "toStatus": { "type": "string" },
+    "actor": { "$ref": "#/$defs/actor" },
+    "approvedBy": { "type": ["string", "null"] },
+    "reason": { "type": ["string", "null"] },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "at": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "actor": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["person", "automation"] },
+        "id": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

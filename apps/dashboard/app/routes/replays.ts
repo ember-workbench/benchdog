@@ -26,7 +26,7 @@ export default class ReplaysRoute extends Route {
     return this.api.replayList(this.session.environment, {
       q: params.q ?? '',
       signal: params.signal ?? '',
-      days: Number(params.days || 7),
+      days: params.days === '1h' ? 1 / 24 : Number(params.days || 7),
       minDurationMs: params.min ? Number(params.min) : undefined,
     })
   }

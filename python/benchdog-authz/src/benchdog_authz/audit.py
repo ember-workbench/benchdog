@@ -38,6 +38,7 @@ CODE_AUDIT: Final[StoreAuditInput] = {"actor": {"id": "benchdog:code"}, "source"
 """The actor of a change that gives no audit input (a change in code)."""
 
 
+# skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 def next_entry(
     last: dict[str, Any] | None,
     action: AuthzAuditAction,

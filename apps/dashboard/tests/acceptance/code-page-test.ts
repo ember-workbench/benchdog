@@ -54,7 +54,7 @@ module('Acceptance | code page', function (hooks) {
       ])
     await page().selectLine(27)
     await page().command().should.equal(`benchdog code ${FILE}:27`)
-    await page().lineLinks().should.include(`Issue|/issues/${PAYMENT_DECLINED_ISSUE}`)
+    await page().lineLinks().should.include(`Issue · 1 event|/issues/${PAYMENT_DECLINED_ISSUE}`)
     await page().context().should.eql(['24', '25', '26', '27 hit', '28'])
     await auditA11y(assert)
   })

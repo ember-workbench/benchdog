@@ -1,0 +1,25 @@
+# split_customer_name with the alembic migrator on sqlite: a hook forward, an expression in reverse.
+id: alembic_sqlite_split_customer_name
+spec: 1
+shape: same_table
+adapter: { migrator: alembic, store: sqlite }
+source: { table: customers, columns: [name], key: id }
+target:
+  table: customers
+  columns:
+    - { name: first_name, type: text, nullable: true }
+    - { name: last_name, type: text, nullable: true }
+transform:
+  forward: { hook: shop.transforms.split_name }
+  reverse: { columns: { name: "trim(coalesce(first_name, '') || ' ' || coalesce(last_name, ''))" } }
+sync: { mode: app, bulkGuard: patch, triggerNet: false }
+backfill: { batch: 100, sleepMs: 0, runner: cli }
+verify:
+  invariants: ['first_name IS NOT NULL OR name IS NULL']
+  fullDiff: true
+  shadowReads: { ramp: [1, 10, 50, 100] }
+  mismatchBudget: { offline: 0 }
+  compare: { trim: true, emptyIsNull: true }
+flag: migrate.alembic_sqlite_split_customer_name
+owner: team-billing
+deadline: 2027-02-01

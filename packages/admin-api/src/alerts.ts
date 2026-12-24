@@ -21,6 +21,17 @@ const VITALS = ['LCP', 'CLS', 'INP'] as const
 const positive = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
 
+const latencyProblem = (c: Extract<AlertCondition, { kind: 'latency' }>): string | null => {
+  if (c.span !== undefined && (typeof c.span !== 'string' || !c.span))
+    return 'The span name of a latency condition must be text'
+  return positive(c.thresholdMs) ? null : 'A latency condition needs thresholdMs of 0 or more'
+}
+
+const vitalProblem = (c: Extract<AlertCondition, { kind: 'vital' }>): string | null => {
+  if (!VITALS.includes(c.name)) return 'A vital condition needs the vital LCP, CLS or INP'
+  return positive(c.threshold) ? null : 'A vital condition needs a threshold of 0 or more'
+}
+
 /** Checks one condition. Gives the problem, or `null`. */
 function conditionProblem(c: AlertCondition): string | null {
   switch (c.kind) {
@@ -31,49 +42,63 @@ function conditionProblem(c: AlertCondition): string | null {
     case 'errors':
       return positive(c.threshold) ? null : 'An errors condition needs a threshold of 0 or more'
     case 'latency':
-      if (c.span !== undefined && (typeof c.span !== 'string' || !c.span))
-        return 'The span name of a latency condition must be text'
-      return positive(c.thresholdMs) ? null : 'A latency condition needs thresholdMs of 0 or more'
+      return latencyProblem(c)
     case 'vital':
-      if (!VITALS.includes(c.name)) return 'A vital condition needs the vital LCP, CLS or INP'
-      return positive(c.threshold) ? null : 'A vital condition needs a threshold of 0 or more'
+      return vitalProblem(c)
     default:
       return 'Each condition needs a kind: issue.new, issue.regressed, errors, latency, vital or guardrail'
   }
 }
 
-/** Checks an alert rule of `PUT /observe/alerts/rules/:id`. Gives the problem, or `null`. */
-export function ruleProblem(value: unknown, id: string, channels: string[]): string | null {
-  const r = (value ?? {}) as Partial<AlertRule>
-  if (!ID.test(id)) return 'The id must be 1 to 64 lowercase letters, digits, _ and -'
-  if (typeof r.name !== 'string' || !r.name.trim()) return '"name" is required'
+const idProblem = (id: string) =>
+  ID.test(id) ? null : 'The id must be 1 to 64 lowercase letters, digits, _ and -'
+
+const nameProblem = (r: Partial<AlertRule | AlertChannel>) =>
+  typeof r.name !== 'string' || !r.name.trim() ? '"name" is required' : null
+
+const conditionsProblem = (r: Partial<AlertRule>): string | null => {
   if (!Array.isArray(r.conditions) || r.conditions.length === 0)
     return 'A rule needs one condition or more'
   for (const c of r.conditions) {
     const problem = conditionProblem((c ?? {}) as AlertCondition)
     if (problem) return problem
   }
-  if (!Number.isInteger(r.windowMinutes) || r.windowMinutes! < 1 || r.windowMinutes! > 1440)
-    return '"windowMinutes" must be a whole number from 1 to 1440'
-  if (!Array.isArray(r.channels) || r.channels.length === 0)
-    return 'A rule needs one channel or more'
-  const unknown = r.channels.find(c => !channels.includes(c))
-  if (unknown !== undefined) return `No channel "${String(unknown)}"`
-  if (typeof r.enabled !== 'boolean') return '"enabled" must be true or false'
   return null
 }
 
-/** Checks a channel. Gives the problem, or `null`. */
-export function channelProblem(value: unknown, canEmail: boolean): string | null {
-  const c = (value ?? {}) as Partial<AlertChannel>
-  if (typeof c.name !== 'string' || !c.name.trim()) return '"name" is required'
-  if (c.kind === 'email') {
-    if (!canEmail) return 'This backend cannot send email. Give createAdminApi a sendEmail function'
-    return typeof c.target === 'string' && EMAIL.test(c.target)
-      ? null
-      : 'The target of an email channel is an email address'
-  }
-  if (c.kind !== 'slack' && c.kind !== 'webhook') return '"kind" must be slack, email or webhook'
+const windowProblem = (r: Partial<AlertRule>) =>
+  !Number.isInteger(r.windowMinutes) || r.windowMinutes! < 1 || r.windowMinutes! > 1440
+    ? '"windowMinutes" must be a whole number from 1 to 1440'
+    : null
+
+const ruleChannelsProblem = (r: Partial<AlertRule>, channels: string[]): string | null => {
+  if (!Array.isArray(r.channels) || r.channels.length === 0)
+    return 'A rule needs one channel or more'
+  const unknown = r.channels.find(c => !channels.includes(c))
+  return unknown === undefined ? null : `No channel "${String(unknown)}"`
+}
+
+/** Checks an alert rule of `PUT /observe/alerts/rules/:id`. Gives the problem, or `null`. */
+export function ruleProblem(value: unknown, id: string, channels: string[]): string | null {
+  const r = (value ?? {}) as Partial<AlertRule>
+  return (
+    idProblem(id) ??
+    nameProblem(r) ??
+    conditionsProblem(r) ??
+    windowProblem(r) ??
+    ruleChannelsProblem(r, channels) ??
+    (typeof r.enabled === 'boolean' ? null : '"enabled" must be true or false')
+  )
+}
+
+const emailProblem = (c: Partial<AlertChannel>, canEmail: boolean): string | null => {
+  if (!canEmail) return 'This backend cannot send email. Give createAdminApi a sendEmail function'
+  return typeof c.target === 'string' && EMAIL.test(c.target)
+    ? null
+    : 'The target of an email channel is an email address'
+}
+
+const urlProblem = (c: Partial<AlertChannel>): string | null => {
   try {
     const url = new URL(String(c.target))
     if (url.protocol === 'https:' || url.protocol === 'http:') return null
@@ -81,6 +106,16 @@ export function channelProblem(value: unknown, canEmail: boolean): string | null
     // Falls through.
   }
   return `The target of a ${c.kind} channel is an http or https URL`
+}
+
+/** Checks a channel. Gives the problem, or `null`. */
+export function channelProblem(value: unknown, canEmail: boolean): string | null {
+  const c = (value ?? {}) as Partial<AlertChannel>
+  const named = nameProblem(c)
+  if (named) return named
+  if (c.kind === 'email') return emailProblem(c, canEmail)
+  if (c.kind !== 'slack' && c.kind !== 'webhook') return '"kind" must be slack, email or webhook'
+  return urlProblem(c)
 }
 
 /** The text of an alert, for Slack and email. */
@@ -100,11 +135,10 @@ export interface DeliveryOptions {
 /** Sends the alert lines of a rule to one channel. Throws a readable error when it fails. */
 export async function deliver(
   channel: AlertChannel,
-  rule: { id: string; name: string },
-  environment: string,
-  lines: AlertLine[],
+  alert: { rule: { id: string; name: string }; environment: string; lines: AlertLine[] },
   options: DeliveryOptions,
 ): Promise<void> {
+  const { rule, environment, lines } = alert
   const text = alertText(rule, environment, lines)
   if (channel.kind === 'email') {
     if (!options.sendEmail) throw new Error('This backend cannot send email')

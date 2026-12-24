@@ -1,0 +1,301 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the rows of the ClickHouse store > adds the span rows and the log rows of each code file 1`] = `
+[
+  {
+    "errors": 1,
+    "file": "b.ts",
+    "logs": 4,
+    "service": "web",
+    "spans": 3,
+  },
+  {
+    "errors": 0,
+    "file": "a.ts",
+    "logs": 0,
+    "service": "web",
+    "spans": 1,
+  },
+  {
+    "errors": 0,
+    "file": "c.ts",
+    "logs": 2,
+    "service": "api",
+    "spans": 0,
+  },
+]
+`;
+
+exports[`the rows of the ClickHouse store > gives the experiment units, the issues, and the AI usage 1`] = `
+[
+  {
+    "pre": 1,
+    "unit": "u1",
+    "value": 3,
+    "variant": "on",
+  },
+]
+`;
+
+exports[`the rows of the ClickHouse store > gives the experiment units, the issues, and the AI usage 2`] = `
+[
+  {
+    "count": 4,
+    "fingerprint": "fp",
+    "firstSeen": "1970-01-01T00:00:01.000000000Z",
+    "lastSeen": "1970-01-01T00:00:02.000000000Z",
+    "message": "bad",
+    "releases": [
+      {
+        "firstSeen": "1970-01-01T00:00:01.000000000Z",
+        "lastSeen": "1970-01-01T00:00:02.000000000Z",
+        "release": "1",
+      },
+    ],
+    "type": "TypeError",
+    "users": null,
+  },
+]
+`;
+
+exports[`the rows of the ClickHouse store > gives the experiment units, the issues, and the AI usage 3`] = `
+[
+  {
+    "calls": 2,
+    "costUsd": 0.5,
+    "errors": 1,
+    "inputTokens": 10,
+    "meanDurationNs": 1500,
+    "model": "m",
+    "outputTokens": 20,
+    "provider": "p",
+  },
+]
+`;
+
+exports[`the rows of the ClickHouse store > gives the replays, the metadata of a replay, and the alert metrics 1`] = `
+{
+  "replays": [
+    {
+      "activeMs": 10,
+      "anonymousId": "a",
+      "chunks": 2,
+      "consoleErrors": 5,
+      "deadClicks": 4,
+      "device": "Safari 17 · macOS",
+      "end": "1970-01-01T00:00:02.000000000Z",
+      "entryUrl": "/home",
+      "errors": 1,
+      "failedRequests": 2,
+      "pageLoad": 2,
+      "rageClicks": 3,
+      "release": "1",
+      "replayId": "r1",
+      "sessionId": "s1",
+      "start": "1970-01-01T00:00:01.000000000Z",
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15",
+      "userId": "u",
+    },
+  ],
+  "sessions": 8,
+  "total": 9,
+}
+`;
+
+exports[`the rows of the ClickHouse store > gives the replays, the metadata of a replay, and the alert metrics 2`] = `
+{
+  "anonymousId": "a",
+  "device": "Safari 17 · macOS",
+  "pageLoad": 2,
+  "pageLoads": [
+    {
+      "entryUrl": "/home",
+      "pageLoad": 2,
+      "replayId": "r1",
+    },
+  ],
+  "release": "1",
+  "sessionId": "s1",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15",
+  "userId": "u",
+}
+`;
+
+exports[`the rows of the ClickHouse store > gives the traces of a search and the facets of a search 1`] = `
+[
+  {
+    "durationNs": 2500,
+    "errorCount": 1,
+    "rootName": "GET /",
+    "rootService": "web",
+    "serviceCount": 2,
+    "services": {
+      "db": 0.5,
+      "web": 2,
+    },
+    "spanCount": 3,
+    "start": "1970-01-01T00:00:01.000000000Z",
+    "traceId": "t1",
+  },
+]
+`;
+
+exports[`the rows of the ClickHouse store > gives the traces of a search and the facets of a search 2`] = `
+{
+  "durationsMs": [
+    1,
+    2,
+    3,
+  ],
+  "hours": [
+    {
+      "bucket": 3600,
+      "errors": 1,
+      "traces": 2,
+    },
+  ],
+  "p50Ms": 2,
+  "p95Ms": 3,
+  "p99Ms": 3,
+  "releases": {
+    "1": 2,
+  },
+  "services": {
+    "web": 4,
+  },
+  "status": {
+    "error": 1,
+    "ok": 3,
+  },
+}
+`;
+
+exports[`the rows of the ClickHouse store > gives the traces of a search and the facets of a search 3`] = `
+{
+  "durationsMs": [
+    1,
+    2,
+    3,
+  ],
+  "hours": [
+    {
+      "bucket": 3600,
+      "errors": 1,
+      "traces": 2,
+    },
+  ],
+  "p50Ms": 2,
+  "p95Ms": 3,
+  "p99Ms": 3,
+  "releases": {
+    "1": 2,
+  },
+  "services": {
+    "web": 4,
+  },
+  "status": {
+    "error": 1,
+    "ok": 3,
+  },
+}
+`;
+
+exports[`the rows of the ClickHouse store > gives the traces of a search and the facets of a search 4`] = `
+{
+  "durationsMs": [],
+  "hours": [],
+  "p50Ms": 0,
+  "p95Ms": 0,
+  "p99Ms": 0,
+  "releases": {},
+  "services": {},
+  "status": {
+    "error": 0,
+    "ok": 0,
+  },
+}
+`;
+
+exports[`the rows of the ClickHouse store > joins the span rows and the log rows of each code line 1`] = `
+[
+  {
+    "context": {
+      "hit": 2,
+      "lines": [
+        "a",
+        "b",
+        "c",
+      ],
+      "start": 5,
+    },
+    "errors": 12,
+    "function": "seven",
+    "issues": [
+      "fp-2",
+      "fp-3",
+      "fp-1",
+    ],
+    "line": 7,
+    "logs": {},
+    "newestReplayId": "replay-a",
+    "p95Ms": 3,
+    "service": "web",
+    "spans": 2,
+  },
+  {
+    "errors": 0,
+    "function": "newer",
+    "issues": [],
+    "line": 9,
+    "logs": {
+      "INFO": 5,
+    },
+    "newestReplayId": "replay-b",
+    "newestTraceId": "trace-b",
+    "p95Ms": 12.5,
+    "service": "api",
+    "spans": 4,
+  },
+  {
+    "errors": 0,
+    "function": "twelve",
+    "issues": [],
+    "line": 12,
+    "logs": {
+      "WARN": 1,
+    },
+    "p95Ms": 0,
+    "service": "web",
+    "spans": 0,
+  },
+]
+`;
+
+exports[`the rows of the ClickHouse store > loads each kind of the config, and writes the next sequence number 1`] = `
+{
+  "alerts": {
+    "active": {
+      "r": [
+        "errors",
+      ],
+    },
+    "channels": [],
+    "rules": [],
+  },
+  "events": {
+    "events": {},
+  },
+  "experiments": [],
+  "issues": [
+    {
+      "at": "x",
+      "fingerprint": "f",
+      "state": "open",
+    },
+  ],
+  "releases": [],
+  "rules": {
+    "redact": [],
+  },
+}
+`;

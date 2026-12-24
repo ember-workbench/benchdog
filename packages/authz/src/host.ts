@@ -12,6 +12,7 @@ export type Outcome =
  * (also `ERROR`) is 403. The host adapters for Express, Fastify, Hono, NestJS, Next.js and Remix
  * use it.
  */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export async function authorize(
   authz: Authz,
   principal: Principal | null | undefined,

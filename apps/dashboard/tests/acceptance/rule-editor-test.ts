@@ -297,7 +297,7 @@ module('Acceptance | rule editor', function (hooks) {
       ],
     })
     await visit('/flags/theme')
-    assert.dom(`${rule(0)} [data-test-edit-rule]`).hasText('View')
+    assert.dom(`${rule(0)} [data-test-edit-rule]`).hasText('Details')
     await click(`${rule(0)} [data-test-edit-rule]`)
     assert.dom(at(GATE, 'root', '[data-test-property]')).matchesSelector(':disabled')
     assert.dom(at(rule(0), 'root', '[data-test-property]')).matchesSelector(':disabled')

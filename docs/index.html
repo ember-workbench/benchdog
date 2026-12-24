@@ -26,6 +26,7 @@
    livery variables (--accent and the three font stacks). Each tint comes from --accent, so one
    colour themes the page. Layout: a paper canvas, one document sheet, a sticky contents rail. */
 :root{
+  --sk-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --paper:#f4f3f0;--surface:#ffffff;--surface-2:#faf9f7;--line:#eceae6;--line-strong:#dcdad5;
   --muted:#5b5b5b;--text:#2e2e2e;--ink:#181818;
   --accent-soft:color-mix(in oklab,var(--accent) 12%,var(--surface));
@@ -95,10 +96,20 @@ body{margin:0;background:var(--paper);color:var(--text);font:400 16px/1.5 var(--
 .sk-group-title{font:600 12px/1.6 var(--font-mono);color:var(--muted);padding:2px var(--space-3)}
 .toc .sk-tree a{display:block;padding:4px var(--space-3);font-size:14px;overflow-wrap:anywhere}
 .toc .sk-tree a.sk-project-link{font-weight:600}
+/* each plan folds: the twist is in the left padding of the plan row (base.js) */
+.toc .sk-project{position:relative}
+.toc .sk-project>a.sk-project-link{padding-left:24px}
+.sk-twist{all:unset;box-sizing:border-box;position:absolute;left:1px;top:3px;width:22px;height:24px;display:grid;place-items:center;color:var(--muted);cursor:pointer;border-radius:var(--radius-sm)}
+.sk-twist:hover{color:var(--ink);background:var(--accent-soft)}
+.sk-twist:focus-visible{box-shadow:var(--focus-ring)}
+.sk-twist::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.sk-twist[aria-expanded="true"]::before{transform:rotate(45deg)}
+@media (prefers-reduced-motion:reduce){.sk-twist::before{transition:none}}
 .sk-project>ul{margin:2px 0 var(--space-2) var(--space-3);padding-left:var(--space-2);border-left:1px solid var(--line)}
 .toc .sk-doc>a{font-size:13px;color:var(--muted)}
 .sk-doc b{font:500 11px/1.4 var(--font-mono);color:var(--accent-ink);margin-right:6px}
 .toc .sk-tree a[aria-current]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.toc .sk-subhead{font-size:12px;color:var(--muted);padding:6px var(--space-3) 2px;list-style:none}
 .sk-sections{margin:2px 0 var(--space-2) var(--space-3);border-left:1px solid var(--line)}
 .toc .sk-sections a{font-size:13px;padding:3px var(--space-3)}
 .theme-toggle,.md-toggle,.md-actions button{font:500 13px/1 var(--font-sans);color:var(--text);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-pill);padding:7px 12px;cursor:pointer;white-space:nowrap}
@@ -230,6 +241,260 @@ img{max-width:100%;height:auto}
 [data-sk-embed] .shell{grid-template-columns:minmax(0,1fr);max-width:1080px}
 @media print{.toc,.sk-top,.md-panel,.tabs,.sk-share,.sk-part-link,.sk-toast{display:none}.shell{display:block;padding:0}.sheet{border:0;box-shadow:none;padding:0}body{background:#fff}}
 
+/* ===== The house style, 2026-12: a white page, a grey rail, a serif body and emoji tiles. =====
+   Colour: the accent is for links and controls only; the status colours are for status pills
+   and results only. Density: Airy (default) or Compact (data-density on :root, base.js). */
+:root{
+  --paper:#ffffff;--rail:#f7f7f5;--surface:#ffffff;--surface-2:#f7f7f5;--tile:#f0efec;
+  --line:#ebeae7;--line-strong:#d9d8d4;--muted:#5b5a56;--text:#2f2e2b;--ink:#191917;
+  --fs:17px;--lh:1.7;--sp:1;--measure:60ch;--wide:860px;--motion:150ms;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#191919;--rail:#1f1f1f;--surface:#191919;--surface-2:#222222;--tile:#2b2b2a;
+  --line:#2c2c2c;--line-strong:#3b3b3a;--muted:#a3a29e;--text:#d9d8d4;--ink:#f1f0ec}}
+:root[data-theme="dark"]{
+  --paper:#191919;--rail:#1f1f1f;--surface:#191919;--surface-2:#222222;--tile:#2b2b2a;
+  --line:#2c2c2c;--line-strong:#3b3b3a;--muted:#a3a29e;--text:#d9d8d4;--ink:#f1f0ec}
+:root[data-density="compact"]{--fs:15px;--lh:1.55;--sp:.6;--measure:68ch}
+@media (prefers-reduced-motion:reduce){:root{--motion:0ms}}
+
+body{background:var(--paper)}
+.shell{max-width:none;margin:0;padding:0;gap:0;grid-template-columns:272px minmax(0,1fr)}
+.toc{top:57px;height:calc(100vh - 57px);max-height:none;background:var(--rail);border-right:1px solid var(--line);padding:var(--space-6) var(--space-3)}
+.sk-top{background:var(--paper)}
+.sheet{background:none;border:0;border-radius:0;box-shadow:none;padding:calc(56px*var(--sp)) clamp(16px,5vw,72px) 96px;max-width:calc(var(--wide) + 144px)}
+@media (max-width:900px){.shell{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
+@media (max-width:640px){.sheet{padding:var(--space-6) var(--space-4)}}
+.sheet{margin-inline:auto;width:100%}
+:root[data-align="left"] .sheet{margin-left:0}
+:root[data-align="right"] .sheet{margin-right:0}
+:root[data-width="full"]{--wide:100%}
+:root[data-width="full"] .sheet{max-width:none}
+.sheet section>*{max-width:var(--measure)}
+.sheet section>.wide,.sheet section>figure,.sheet section>.table-wrap,.sheet section>.grid,.sheet section>.tabs,.sheet section>.tab-panel,.sheet section>.stage{max-width:var(--wide)}
+
+/* type: Inter for headings and controls, the serif for reading */
+.sheet{font-size:var(--fs);line-height:var(--lh)}
+.sheet p,.sheet li,.sheet dd,.sheet .lead{font-family:var(--font-serif)}
+.sheet svg p,.sheet svg li,.sheet .mermaid p{font-family:var(--font-sans);margin:0;line-height:1.3}
+.sheet p,.sheet li{margin-bottom:calc(var(--space-4)*var(--sp))}
+.overline{text-transform:none;letter-spacing:0;font-size:14px}
+.sheet h1{font-size:calc(38px - 4px*(1 - var(--sp)));letter-spacing:-.02em;margin:var(--space-2) 0 var(--space-3)}
+.sheet .lead{font-size:calc(var(--fs) + 3px);line-height:1.55;color:var(--ink)}
+.sheet h3{font-size:18px}
+
+/* each section h2 gets one emoji in a soft tile, from this map; no emoji is typed in an h2 */
+.sheet section[id]>h2{display:flex;align-items:center;gap:12px;border-top:0;padding-top:0;margin-top:calc(64px*var(--sp));font-size:24px}
+.sheet section[id]>h2:not([data-state])::before{content:var(--tile-emoji,"\1F4C4");flex:0 0 auto;width:36px;height:36px;border-radius:10px;background:var(--tile);display:grid;place-items:center;font-size:18px;line-height:1}
+#tldr{--tile-emoji:"\1F4A1"}#change,#summary{--tile-emoji:"\1F9ED"}#examples,#screens,#ui{--tile-emoji:"\1F5BC\FE0F"}
+#how{--tile-emoji:"\2699\FE0F"}#release,#rollout{--tile-emoji:"\1F680"}#risks{--tile-emoji:"\26A0\FE0F"}
+#codebase{--tile-emoji:"\1F5C2\FE0F"}#interface{--tile-emoji:"\1F9E9"}#migrations{--tile-emoji:"\1F5C4\FE0F"}#infrastructure{--tile-emoji:"\1F3D7\FE0F"}
+#interview{--tile-emoji:"\1F399\FE0F"}#changelog{--tile-emoji:"\1F4DD"}#glossary{--tile-emoji:"\1F4D6"}#problem,#context{--tile-emoji:"\1F3AF"}
+#goals{--tile-emoji:"\1F3C1"}#customers{--tile-emoji:"\1F465"}#stakeholders{--tile-emoji:"\1F91D"}#users{--tile-emoji:"\1F464"}
+#current-state{--tile-emoji:"\1F4CD"}#proposed{--tile-emoji:"\2728"}#requirements{--tile-emoji:"\2705"}#data-api{--tile-emoji:"\1F50C"}
+#security{--tile-emoji:"\1F512"}#compliance{--tile-emoji:"\1F4DC"}#observability{--tile-emoji:"\1F4C8"}#work-items{--tile-emoji:"\1F9F1"}
+#future-work{--tile-emoji:"\1F52D"}#alternatives,#options{--tile-emoji:"\1F500"}#open-questions{--tile-emoji:"\2753"}
+#drivers{--tile-emoji:"\1F9F2"}#decision{--tile-emoji:"\2696\FE0F"}#consequences{--tile-emoji:"\1F30A"}#confirmation{--tile-emoji:"\2714\FE0F"}
+#before{--tile-emoji:"\1F9F0"}#not-in-video{--tile-emoji:"\270B"}#run{--tile-emoji:"\1F3A5"}#place-hold{--tile-emoji:"\1F4D5"}#check-in{--tile-emoji:"\1F4E5"}#expiry{--tile-emoji:"\23F0"}#safety{--tile-emoji:"\1F6E1\FE0F"}#steps,#tour{--tile-emoji:"\1F3AC"}#checks{--tile-emoji:"\2705"}#coverage{--tile-emoji:"\1F5FA\FE0F"}#tests{--tile-emoji:"\1F9EA"}#results{--tile-emoji:"\1F4CA"}
+
+/* the shared top: the kind, the title, the TL;DR, then status, owner and date in one quiet row */
+.sheet>header .meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-6);border-top:0;padding:0;margin:var(--space-4) 0 0}
+.sheet>header .meta div{display:flex;align-items:baseline;gap:6px}
+.sheet>header .meta dt{text-transform:none;letter-spacing:0;font-size:13px;font-weight:400;color:var(--muted)}
+.sheet>header .meta dd{margin:0;font-family:var(--font-sans);font-size:14px}
+.sheet>header .meta div:not(:has(>dd[data-meta="status"],>dd[data-meta="owner"],>dd[data-meta="date"],>dd[data-meta="updated"])){display:none}
+.sheet>header .meta div:has(>dd[data-meta="status"])>dt{display:none}
+
+/* status: an emoji pill */
+.tag{font-family:var(--font-sans);font-size:12.5px;font-weight:500;padding:2px 10px 2px 8px;background:var(--surface-2);color:var(--text)}
+.tag::before{content:"\270F\FE0F";margin-right:5px}
+[data-status="in-review"] .tag::before,[data-status="proposed"] .tag::before,[data-status="open"] .tag::before{content:"\1F7E1"}
+[data-status="approved"] .tag::before{content:"\1F44D"}
+[data-status="building"] .tag::before{content:"\1F6E0\FE0F"}
+[data-status="planned"] .tag::before{content:"\23F3"}
+[data-status="shipped"] .tag::before,[data-status="accepted"] .tag::before,[data-status="current"] .tag::before{content:"\2705"}
+[data-status="superseded"] .tag::before,[data-status="rejected"] .tag::before,[data-status="deprecated"] .tag::before{content:"\26D4"}
+[data-status="approved"] .tag{background:var(--ok-bg);color:var(--ok)}
+[data-status="pass"] .tag::before{content:"\2705"}[data-status="fail"] .tag::before,[data-status="missing"] .tag::before{content:"\274C"}
+[data-status="suggested"] .tag{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong)}[data-status="suggested"] .tag::before{content:"\1F4A1"}
+[data-status="notrun"] .tag,[data-status="skip"] .tag,[data-status="manual"] .tag{color:var(--muted)}
+[data-status="notrun"] .tag::before,[data-status="skip"] .tag::before{content:"\23F8\FE0F"}[data-status="manual"] .tag::before{content:"\270B"}
+[data-status="custom"] .tag::before{content:"\1F527"}[data-status="missing"] .tag{background:var(--bad-bg);color:var(--bad)}
+
+/* tests: a test block with its pill, its file, its harnesses, the Shiki code and the failure */
+.sk-run{margin-left:auto}
+.sk-test{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--surface)}
+.sk-test[data-status="suggested"]{border-style:dashed;background:transparent}
+.sheet .sk-test-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 6px;font:400 13px/1.5 var(--font-sans)}
+.sk-test-head .sk-run{margin-left:0}
+.sk-test-head code{font:500 12.5px/1.5 var(--font-mono)}
+.sk-test-head .ms{color:var(--muted);margin-left:auto}
+.sheet .sk-harness{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font:400 12.5px/1.6 var(--font-sans);color:var(--muted)}
+.hchip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:0 8px;font:500 12px/1.8 var(--font-mono);color:var(--text);background:var(--surface-2)}
+.hchip small{font:400 11.5px/1.8 var(--font-sans);color:var(--muted)}
+.hchip.custom{border-color:var(--accent)}.hchip.suggested{border-style:dashed;background:transparent}
+.sheet .sk-fail{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--bad-bg);color:var(--bad);font:500 12.5px/1.5 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.sheet pre.shiki{margin:0;padding:10px 0;border-radius:8px;overflow-x:auto;background:var(--surface-2)!important;font:400 12.5px/1.6 var(--font-mono);border:1px solid var(--line)}
+pre.shiki code{display:block;min-width:max-content;background:none;padding:0;font:inherit}
+pre.shiki .line{display:inline-block;min-width:100%;box-sizing:border-box;padding:0 12px 0 14px;border-left:3px solid transparent}
+pre.shiki .line.sk-should{border-left-color:var(--ok);background:var(--ok-bg)}
+:root{--shiki-foreground:#24292e;--shiki-background:transparent;--shiki-token-constant:#005cc5;--shiki-token-string:#032f62;--shiki-token-comment:#6a737d;--shiki-token-keyword:#d73a49;--shiki-token-parameter:#e36209;--shiki-token-function:#6f42c1;--shiki-token-string-expression:#032f62;--shiki-token-punctuation:#24292e;--shiki-token-link:#032f62}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--shiki-foreground:#e1e4e8;--shiki-token-constant:#79b8ff;--shiki-token-string:#9ecbff;--shiki-token-comment:#8b949e;--shiki-token-keyword:#f97583;--shiki-token-parameter:#ffab70;--shiki-token-function:#b392f0;--shiki-token-string-expression:#9ecbff;--shiki-token-punctuation:#e1e4e8;--shiki-token-link:#9ecbff}}
+:root[data-theme="dark"]{--shiki-foreground:#e1e4e8;--shiki-token-constant:#79b8ff;--shiki-token-string:#9ecbff;--shiki-token-comment:#8b949e;--shiki-token-keyword:#f97583;--shiki-token-parameter:#ffab70;--shiki-token-function:#b392f0;--shiki-token-string-expression:#9ecbff;--shiki-token-punctuation:#e1e4e8;--shiki-token-link:#9ecbff}
+.sheet .sk-test-tabs{margin:0 0 6px;gap:4px}
+.sk-test-tabs button{font-size:12.5px;padding:2px 10px}
+.sk-test-def{margin:0 0 8px}
+.sheet .sk-unmatched{margin:4px 0 0;font:400 13px/1.6 var(--font-mono);color:var(--bad)}
+@media print{.sk-test .tab-panel[hidden]{display:block!important}.sk-test-tabs{display:none}}
+.sheet .run-line{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font:400 14px/1.6 var(--font-sans);color:var(--muted)}
+.run-line code{font:500 12.5px var(--font-mono)}
+
+/* callouts: an emoji block with a soft fill */
+.callout{position:relative;border:0;border-radius:10px;background:var(--surface-2);padding:var(--space-3) var(--space-4) var(--space-3) 46px}
+.callout::before{content:"\1F4A1";position:absolute;left:16px;top:var(--space-3);font-size:17px;line-height:var(--lh)}
+.callout.warn{background:var(--warn-bg)}.callout.warn::before{content:"\26A0\FE0F"}
+.callout.bad{background:var(--bad-bg)}.callout.bad::before{content:"\26D4"}
+.callout.ok{background:var(--ok-bg)}.callout.ok::before{content:"\2705"}
+
+/* tables: a box with grid lines */
+.table-wrap{border-radius:10px}
+.sheet table{font-size:calc(var(--fs) - 2px)}
+.sheet th{background:var(--surface-2);text-transform:none;letter-spacing:0}
+.sheet th,.sheet td{border-right:1px solid var(--line)}
+.sheet th:last-child,.sheet td:last-child{border-right:0}
+
+/* a kind index: the page frame, and one row for each page, as on the knowledge base */
+.sk-index>header .filter{margin-top:var(--space-4);width:min(100%,320px)}
+.idx-rows{list-style:none;margin:var(--space-6) 0 0;padding:0;max-width:var(--wide)}
+.idx-row{padding:var(--space-4) 0;border-top:1px solid var(--line)}
+.idx-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3)}
+.idx-head>a{font:600 17px/1.4 var(--font-sans);color:var(--ink);text-decoration:none}
+.idx-head>a:hover{color:var(--accent-strong);text-decoration:underline}
+.idx-sum{margin:var(--space-1) 0 0;max-width:var(--measure)}
+.sheet .idx-meta{margin:var(--space-1) 0 0;font:400 13px/1.5 var(--font-sans);color:var(--muted)}
+.idx-empty{padding:var(--space-8) 0;color:var(--muted)}
+.sk-index .foot{margin-top:var(--space-8);font:400 13px/1.5 var(--font-sans);color:var(--muted)}
+/* folds: a "Show more" link under the one-line summary; the details stays after the h2 */
+.sheet details.more{margin:calc(var(--space-2)*var(--sp)) 0 var(--space-4)}
+.sheet details.more>summary{display:inline-flex;align-items:center;gap:6px;list-style:none;cursor:pointer;font:500 15px/1.5 var(--font-sans);color:var(--accent-strong);border-radius:var(--radius-sm)}
+.sheet details.more>summary::-webkit-details-marker{display:none}
+.sheet details.more>summary::after,.sheet details.endpoint>summary::before{content:"";flex:0 0 auto;width:16px;height:16px;background:currentColor;-webkit-mask:var(--sk-chevron) center/16px no-repeat;mask:var(--sk-chevron) center/16px no-repeat;transition:transform var(--motion)}
+.sheet details.more[open]>summary,.sheet details.more>summary:hover{color:var(--ink)}
+.sheet details.more[open]>summary::after,.sheet details.endpoint[open]>summary::before{transform:rotate(180deg)}
+/* a row (an article with an h3 and a fold): the chevron alone at the end, and the title opens it */
+.sheet article:has(>h3+details.more)>h3{cursor:pointer}
+.sheet article>h3+details.more>summary{font-size:0;gap:0;padding:5px;border-radius:999px;color:var(--muted)}
+.sheet article>h3+details.more>summary:hover,.sheet article>h3+details.more[open]>summary{background:var(--surface-2);color:var(--ink);text-decoration:none}
+.sheet details.more>summary:hover{text-decoration:underline}
+.sheet details.more[open]>:not(summary){animation:sk-in var(--motion) ease-out}
+.sheet details.more>.more-body{padding-top:var(--space-3)}
+/* a section fold: a soft pill opens an inset that is carved into the page (paper is darker than surface in both themes) */
+.sheet details.more:not(h3+*)>summary{gap:var(--space-2);padding:6px var(--space-3) 6px var(--space-4);border-radius:var(--radius-pill);background:color-mix(in oklab,var(--accent) 9%,var(--surface));color:var(--accent-strong);font:500 14px/20px var(--font-sans);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--accent) 16%,var(--surface));transition:background-color var(--motion),color var(--motion),box-shadow var(--motion)}
+.sheet details.more:not(h3+*)>summary::after{width:14px;height:14px;-webkit-mask-size:14px;mask-size:14px;opacity:.8}
+.sheet details.more:not(h3+*)>summary:hover,.sheet details.more:not(h3+*)[open]>summary{text-decoration:none;background:color-mix(in oklab,var(--accent) 16%,var(--surface));color:var(--ink)}
+.sheet details.more:not(h3+*)>summary:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.sheet details.more:not(h3+*)>.more-body{margin:var(--space-3) 0 0;padding:var(--space-4);border-radius:var(--radius-md);background:var(--paper);box-shadow:inset 0 2px 4px color-mix(in oklab,black 9%,transparent),inset 0 0 0 1px color-mix(in oklab,black 7%,transparent)}
+.sheet details.more:not(h3+*)>.more-body>:first-child{margin-top:0}
+.sheet details.more:not(h3+*)>.more-body>:last-child{margin-bottom:0}
+@keyframes sk-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+
+/* the tree: an emoji, then the title; the subheads Plans and Walkthroughs */
+.sk-doc .sk-kind{margin-right:7px;font-size:14px}
+.sk-group-title{font:600 12px/1.6 var(--font-sans)}
+.toc .sk-subhead{font:500 12px/1.4 var(--font-sans);color:var(--muted);padding:10px var(--space-3) 4px}
+.toc .sk-tree a{border-radius:6px}
+.toc .sk-tree a[aria-current]{background:var(--tile);color:var(--ink)}
+
+/* "On this page": a column on the right on a wide screen (base.js) */
+.shell:has(>.sk-onpage){grid-template-columns:272px minmax(0,1fr) 240px}
+.sk-onpage{position:sticky;top:57px;align-self:start;max-height:calc(100vh - 57px);overflow-y:auto;padding:calc(56px*var(--sp)) var(--space-4) var(--space-6) 0;display:flex;flex-direction:column;gap:2px}
+.sk-onpage-title{font:600 12.5px/1.4 var(--font-sans);color:var(--muted);margin:0 0 var(--space-2);padding:0 var(--space-2)}
+.sk-onpage a{display:flex;gap:8px;align-items:baseline;font:400 13.5px/1.4 var(--font-sans);color:var(--muted);text-decoration:none;padding:5px var(--space-2) 5px calc(var(--space-2) + 2px);border-left:2px solid var(--line);transition:color var(--motion),border-color var(--motion),background var(--motion)}
+.sk-onpage a:hover{background:var(--surface-2);color:var(--ink)}
+.sk-onpage a.done{border-left-color:var(--accent);color:var(--text)}
+.sk-onpage a.done::after{content:"✓";margin-left:auto;padding-left:6px;color:var(--accent);font-size:12px}
+.sk-onpage a.on{border-left:4px solid var(--accent);padding-left:var(--space-2);color:var(--ink);font-weight:600}
+.sk-onpage a.on::after{content:none}
+.sk-progress{display:grid;gap:4px;margin:0 0 var(--space-3);padding:0 var(--space-2);font:500 12.5px/1.4 var(--font-sans);color:var(--muted)}
+.sk-read{color:var(--ink);font-weight:600}
+.sk-meter{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.sk-meter::before{content:"";display:block;height:100%;background:var(--accent);transform:scaleX(var(--read,0));transform-origin:left;transition:transform var(--motion)}
+.sk-onpage-top{align-self:start;margin-top:var(--space-3);padding:5px var(--space-2);border:0;background:none;font:400 12.5px/1.4 var(--font-sans);color:var(--muted);cursor:pointer;border-radius:6px}
+.sk-onpage-top:hover{background:var(--surface-2);color:var(--ink)}
+.sk-readbar{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);transform:scaleX(var(--read,0));transform-origin:left;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.sk-meter::before{transition:none}}
+.sk-onpage-emoji{flex:0 0 auto;font-size:13px}
+@media (max-width:1099px){.sk-onpage{display:none}.shell:has(>.sk-onpage){grid-template-columns:272px minmax(0,1fr)}}
+@media (max-width:900px){.shell:has(>.sk-onpage){grid-template-columns:minmax(0,1fr)}}
+[data-sk-embed]:not([data-sk-onpage]) .sk-onpage,[data-sk-embed]:not([data-sk-onpage]) .sk-readbar{display:none}
+[data-sk-embed]:not([data-sk-onpage]) .shell:has(>.sk-onpage){grid-template-columns:minmax(0,1fr)}
+[data-sk-embed][data-sk-onpage] .shell:has(>.sk-onpage){max-width:none;grid-template-columns:minmax(0,1fr) 240px}
+@media (max-width:1099px){[data-sk-embed][data-sk-onpage] .shell:has(>.sk-onpage){grid-template-columns:minmax(0,1fr)}}
+[data-sk-embed] .sk-onpage{top:0;max-height:100vh}
+body>.sk-readbar{position:fixed;top:0;bottom:auto;z-index:30}
+@media print{.sk-onpage,.sk-readbar{display:none}}
+
+/* a callout right under the shared top (the ADR decision, Before you start) */
+.sheet>.callout{max-width:var(--wide);margin:var(--space-8) 0 0}
+
+/* the TL;DR of the shared top: one sentence beside one picture, on each kind that has a picture */
+.tldr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--space-6);align-items:center;max-width:var(--wide)!important;margin:var(--space-6) 0 0}
+.tldr p{font-size:calc(var(--fs) + 3px);line-height:1.5;color:var(--ink);margin:0}
+@media (max-width:760px){.tldr{grid-template-columns:minmax(0,1fr)}}
+/* a small mono chip: a requirement id, a work item id */
+.chip{display:inline-block;font:500 12px/1.6 var(--font-mono);padding:0 6px;border-radius:var(--radius-sm);background:var(--tile);color:var(--ink);text-decoration:none;white-space:nowrap}
+a.chip:hover{background:var(--line-strong)}
+
+/* the feature toolbar: the documents of this feature, under the shared top (base.js) */
+.sk-feature{display:flex;align-items:center;gap:8px;margin:var(--space-6) 0 0;max-width:var(--wide)}
+.sk-feature-list{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.sk-feature[data-collapsed="true"] .sk-feature-list{display:none}
+.sk-feature a{display:inline-flex;align-items:center;gap:6px;font:500 14px/1 var(--font-sans);padding:7px 11px;border-radius:99px;border:1px solid var(--line-strong);background:var(--paper);color:var(--ink);text-decoration:none;transition:border-color var(--motion),background var(--motion)}
+.sk-feature a:hover{border-color:var(--accent);background:var(--surface-2)}
+.sk-feature a[aria-current="page"]{background:var(--tile);border-color:var(--tile)}
+.sk-feature a .tag{font-size:11.5px;padding:1px 7px 1px 5px}
+.sk-feature .sk-kind{font-size:14px}
+.sk-feature-toggle{flex:0 0 auto;font:500 13px/1 var(--font-sans);border:0;background:none;color:var(--muted);padding:7px 8px;border-radius:6px;cursor:pointer}
+.sk-feature-toggle:hover{background:var(--surface-2);color:var(--ink)}
+.sk-feature[data-collapsed="true"] .sk-feature-toggle{border:1px solid var(--line-strong);border-radius:99px;color:var(--ink);padding:7px 11px}
+@media print{.sk-feature{display:none}}
+
+/* the density switch, in the shared top of each page (base.js) */
+.sk-modes{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.sk-mode{display:inline-flex;gap:1px}
+.sk-mode+.sk-mode{margin-left:3px;padding-left:4px;border-left:1px solid var(--line)}
+.sk-modes button{display:inline-grid;place-items:center;width:30px;height:26px;border:0;border-radius:999px;background:none;color:var(--muted);cursor:pointer;transition:background var(--motion),color var(--motion)}
+.sk-modes button:hover{color:var(--ink);background:var(--surface-2)}
+.sk-modes button[aria-pressed="true"]{background:var(--tile);color:var(--ink)}
+.sk-modes button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+:root[data-width="full"] .sk-mode[data-attr="align"]{opacity:.45;pointer-events:none}
+@media (max-width:900px){.sk-mode[data-attr="align"],.sk-mode[data-attr="width"]{display:none}}
+[data-sk-embed][data-sk-onpage] main.sheet>header .sk-share{display:none}
+.sk-density{display:inline-flex;gap:2px;padding:3px;border-radius:8px;background:var(--surface-2);margin-top:var(--space-4)}
+.sk-density button{font:500 13px/1 var(--font-sans);border:0;background:none;color:var(--text);padding:7px 12px;border-radius:6px;cursor:pointer;transition:background var(--motion)}
+.sk-density button[aria-pressed="true"]{background:var(--paper);color:var(--ink);box-shadow:var(--shadow-subtle)}
+:root[data-density="compact"] .sheet img.shot{max-width:min(100%,520px)}
+
+/* the showcase: a picture opens large (base.js) */
+.sheet img.shot{cursor:zoom-in;border-radius:10px;border:1px solid var(--line)}
+.sk-showcase{border:0;padding:0;background:none;max-width:96vw;max-height:94vh}
+.sk-showcase::backdrop{background:rgba(10,10,10,.72)}
+.sk-showcase[open]{animation:sk-in var(--motion) ease-out}
+.sk-showcase img{display:block;max-width:96vw;max-height:88vh;border-radius:10px}
+.sk-showcase p{margin:8px 0 0;color:#f1f0ec;font:400 14px/1.4 var(--font-sans);text-align:center}
+.sk-showcase button{position:absolute;top:8px;right:8px;font:600 13px/1 var(--font-sans);padding:8px 10px;border-radius:8px;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+
+@media print{
+  .toc,.sk-modes,.sk-top,.sk-readbar{display:none!important}
+  .shell{display:block}
+  .sheet{padding:0;max-width:none}
+  :root{--fs:11.5px;--lh:1.45;--sp:.5}
+  .sheet details.more:not([open]){display:none}
+  .sheet h1{font-size:22px;margin:2px 0 6px}
+  .sheet .lead{font-size:13px}
+  .sheet th,.sheet td{padding:3px 8px}
+}
+
 /* Knowledge base styles. `skillsaw tree build` inlines this file after base.css. The frame (top
    bar and tree) comes from base.css. Colour comes from --accent and its tints only. */
 .kb-pane{min-width:0}
@@ -269,9 +534,17 @@ img{max-width:100%;height:auto}
 .kb-row .kb-rungs a b{font-weight:700}
 .kb-row .kb-rungs a:hover{border-color:var(--accent);text-decoration:none}
 .kb-row .kb-rungs li:last-child a{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+
+/* 2026-12: each kind row of a pane starts with the emoji of its kind, as in the tree */
+.kb-row>h3::before{margin-right:6px}
+.kb-row[data-kind="one-pager"]>h3::before{content:"\1F4C4"}.kb-row[data-kind="prd"]>h3::before{content:"\1F4CB"}
+.kb-row[data-kind="adr"]>h3::before{content:"\2696\FE0F"}.kb-row[data-kind="walkthrough"]>h3::before{content:"\1F3AC"}
+.kb-row[data-kind="qa-steps"]>h3::before{content:"\2705"}.kb-row[data-kind="note"]>h3::before{content:"\1F5D2\FE0F"}
+.kb-row[data-kind="design-review"]>h3::before{content:"\1F5F3\FE0F"}.kb-row[data-kind="quality"]>h3::before{content:"\1F9EA"}
+.kb-row[data-kind="triage"]>h3::before{content:"\1F9F9"}
 </style><!-- /skillsaw:style -->
   </head>
-  <body class="kb"><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"tree","kb":"#","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html"}]},{"title":"Distributed Traces and Code Links","href":"#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"tree","title":"Benchdog knowledge base","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/index.html"}]}</script><!-- /skillsaw:crumbs -->
+  <body class="kb"><!-- skillsaw:crumbs --><nav class="sk-crumbs" aria-label="Breadcrumb"><ol><li><a href="https://ember-workbench.dev/knowledge-base/">Ember Workbench</a></li></ol></nav><style>.sk-crumbs{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-left,0px)) 0;font-size:13px;color:var(--muted)}.sk-crumbs ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.sk-crumbs li+li::before{content:"\203A";margin-right:4px;color:var(--muted)}.sk-crumbs a{color:var(--accent);text-decoration:none}.sk-crumbs a:hover{text-decoration:underline}.sk-crumbs [aria-current]{color:var(--muted)}</style><script type="application/json" class="sk-nav">{"here":"tree","kb":"#","groups":[{"title":"Plan","projects":[{"title":"Benchdog: plan","href":"#p-prd-2026-12-01-benchdog-plan","docs":[{"key":"prd/2026-12-01-benchdog-plan","label":"PRD","title":"Benchdog: plan","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html","status":"Building","state":"building"},{"key":"prd/2026-12-01-benchdog-spec","label":"PRD","title":"Benchdog specification","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html","status":"Shipped","state":"shipped"}]}]},{"title":"Observe","projects":[{"title":"Replay Inspector","href":"#p-prd-2026-12-04-replay-inspector","docs":[{"key":"prd/2026-12-04-replay-inspector","label":"PRD","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-04-replay-inspector","label":"Walkthrough","title":"Replay Inspector","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html","status":"Draft","state":"draft"}]},{"title":"Distributed Traces and Code Links","href":"#p-prd-2026-12-05-trace-code-links","docs":[{"key":"prd/2026-12-05-trace-code-links","label":"PRD","title":"Distributed Traces and Code Links","href":"https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d","status":"Shipped","state":"shipped"},{"key":"walkthrough/2026-12-05-trace-code-links","label":"Walkthrough","title":"Distributed traces and code links","href":"https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html","status":"Draft","state":"draft"}]}]},{"title":"Dashboard","projects":[{"title":"Console workspace","href":"#p-prd-2026-12-07-console-workspace","docs":[{"key":"prd/2026-12-07-console-workspace","label":"PRD","title":"Console workspace","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html","status":"Approved","state":"approved"},{"key":"prd/2026-12-09-console-api-data","label":"PRD","title":"Console API data","href":"https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html","status":"Draft","state":"draft"}]}]}]}</script><script type="application/json" class="sk-share">{"key":"tree","title":"Benchdog knowledge base","publicBase":"https://ember-workbench.dev/benchdog","links":[{"kind":"public","url":"https://ember-workbench.dev/benchdog/docs/index.html"}]}</script><!-- /skillsaw:crumbs -->
     <!-- `skillsaw tree build` writes this page from the pages and tree.json. Do not edit it: edit tree.json, then build. -->
     <div class="shell">
       <nav class="toc" aria-label="Pages"></nav>
@@ -279,7 +552,7 @@ img{max-width:100%;height:auto}
         <!-- For the readers of the index: the title, the summary and the meta of the page. -->
         <header hidden>
           <h1>Benchdog knowledge base</h1>
-          <p class="lead">6 pages in 2 groups.</p>
+          <p class="lead">8 pages in 3 groups.</p>
           <dl class="meta">
             <div>
               <dt>Status</dt>
@@ -298,32 +571,42 @@ img{max-width:100%;height:auto}
         <section class="kb-pane" id="p-prd-2026-12-01-benchdog-plan" aria-labelledby="p-prd-2026-12-01-benchdog-plan-h">
 <p class="kb-path">Plan</p>
 <h2 id="p-prd-2026-12-01-benchdog-plan-h">Benchdog: plan</h2>
-<p class="kb-tags"><span class="tag">Building</span><span>Joe Gaudet</span><span>Changed 2026-12-12</span></p>
+<p class="kb-tags"><span data-status="building"><span class="tag">Building</span></span><span>Joe Gaudet</span><span>Changed 2026-12-12</span></p>
 <p class="kb-lead">Benchdog is a feature flag library for the front end and the back end.</p>
-<div class="kb-row" data-kind="one-pager"><h3>Feature one-pagers</h3><p class="kb-none">None yet</p></div>
-<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a> <span class="tag">Building</span><p>Changed 2026-12-12.</p></li><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a> <span class="tag">Shipped</span><p>This file is the source of truth for flag data and flag evaluation. Changed 2026-12-07.</p></li></ul></div>
+<div class="kb-row" data-kind="one-pager"><h3>Release one-pagers</h3><p class="kb-none">None yet</p></div>
+<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a> <span data-status="building"><span class="tag">Building</span></span><p>Changed 2026-12-12.</p></li><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a> <span data-status="shipped"><span class="tag">Shipped</span></span><p>This file is the source of truth for flag data and flag evaluation. Changed 2026-12-07.</p></li></ul></div>
 <div class="kb-row" data-kind="adr"><h3>Architecture decision records</h3><p class="kb-none">None yet</p></div>
 <div class="kb-row" data-kind="walkthrough"><h3>Walkthroughs</h3><p class="kb-none">None yet</p></div>
 </section>
 <section class="kb-pane" id="p-prd-2026-12-04-replay-inspector" aria-labelledby="p-prd-2026-12-04-replay-inspector-h">
 <p class="kb-path">Observe</p>
 <h2 id="p-prd-2026-12-04-replay-inspector-h">Replay Inspector</h2>
-<p class="kb-tags"><span class="tag">Shipped</span><span>Joe Gaudet</span><span>Changed 2026-12-07</span></p>
+<p class="kb-tags"><span data-status="shipped"><span class="tag">Shipped</span></span><span>Joe Gaudet</span><span>Changed 2026-12-07</span></p>
 <p class="kb-lead">The replay page becomes a full session inspector: a player with a timeline and speed controls, and a devtools panel with the activity, the console, the network requests with their backend traces…</p>
-<div class="kb-row" data-kind="one-pager"><h3>Feature one-pagers</h3><p class="kb-none">None yet</p></div>
-<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a> <span class="tag">Shipped</span><p>20 FRs · 6 NFRs · 17 work items · 5 future-work items · changed 2026-12-07.</p></li></ul></div>
+<div class="kb-row" data-kind="one-pager"><h3>Release one-pagers</h3><p class="kb-none">None yet</p></div>
+<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a> <span data-status="shipped"><span class="tag">Shipped</span></span><p>20 FRs · 6 NFRs · 17 work items · 5 future-work items · changed 2026-12-07.</p></li></ul></div>
 <div class="kb-row" data-kind="adr"><h3>Architecture decision records</h3><p class="kb-none">None yet</p></div>
-<div class="kb-row" data-kind="walkthrough"><h3>Walkthroughs</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html">Replay Inspector</a> <span class="tag">Draft</span><p>This walkthrough starts at a checkout error. 10 steps · QA script and help guide · changed 2026-12-04.</p></li></ul></div>
+<div class="kb-row" data-kind="walkthrough"><h3>Walkthroughs</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-04-replay-inspector/index.html">Replay Inspector</a> <span data-status="draft"><span class="tag">Draft</span></span><p>This walkthrough starts at a checkout error. 10 steps · QA script and help guide · changed 2026-12-04.</p></li></ul></div>
 </section>
 <section class="kb-pane" id="p-prd-2026-12-05-trace-code-links" aria-labelledby="p-prd-2026-12-05-trace-code-links-h">
 <p class="kb-path">Observe</p>
 <h2 id="p-prd-2026-12-05-trace-code-links-h">Distributed Traces and Code Links</h2>
-<p class="kb-tags"><span class="tag">Shipped</span><span>Joe Gaudet</span><span>Changed 2026-12-07</span></p>
+<p class="kb-tags"><span data-status="shipped"><span class="tag">Shipped</span></span><span>Joe Gaudet</span><span>Changed 2026-12-09</span></p>
 <p class="kb-lead">The trace page becomes a distributed trace view in the style of Datadog: a flame graph, a waterfall and a span list in service colours, with a span panel.</p>
-<div class="kb-row" data-kind="one-pager"><h3>Feature one-pagers</h3><p class="kb-none">None yet</p></div>
-<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a> <span class="tag">Shipped</span><p>19 FRs · 6 NFRs · 15 work items · 5 future-work items · changed 2026-12-07.</p></li></ul></div>
+<div class="kb-row" data-kind="one-pager"><h3>Release one-pagers</h3><p class="kb-none">None yet</p></div>
+<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a> <span data-status="shipped"><span class="tag">Shipped</span></span><p>19 FRs · 6 NFRs · 15 work items · 5 future-work items · changed 2026-12-09.</p></li></ul></div>
 <div class="kb-row" data-kind="adr"><h3>Architecture decision records</h3><p class="kb-none">None yet</p></div>
-<div class="kb-row" data-kind="walkthrough"><h3>Walkthroughs</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html">Distributed traces and code links</a> <span class="tag">Draft</span><p>This walkthrough starts at a browser error. 9 steps · QA script and help guide · changed 2026-12-05.</p></li></ul></div>
+<div class="kb-row" data-kind="walkthrough"><h3>Walkthroughs</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html">Distributed traces and code links</a> <span data-status="draft"><span class="tag">Draft</span></span><p>This walkthrough starts at a browser error. 9 steps · QA script and help guide · changed 2026-12-05.</p></li></ul></div>
+</section>
+<section class="kb-pane" id="p-prd-2026-12-07-console-workspace" aria-labelledby="p-prd-2026-12-07-console-workspace-h">
+<p class="kb-path">Dashboard</p>
+<h2 id="p-prd-2026-12-07-console-workspace-h">Console workspace</h2>
+<p class="kb-tags"><span data-status="approved"><span class="tag">Approved</span></span><span>Joe Gaudet</span><span>Changed 2026-12-08</span></p>
+<p class="kb-lead">Each dashboard page becomes a list in the centre and an inspector at the right.</p>
+<div class="kb-row" data-kind="one-pager"><h3>Release one-pagers</h3><p class="kb-none">None yet</p></div>
+<div class="kb-row" data-kind="prd"><h3>Product requirements</h3><ul><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a> <span data-status="approved"><span class="tag">Approved</span></span><p>13 FRs · 5 NFRs · 14 work items · 5 future-work items · changed 2026-12-08.</p></li><li><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a> <span data-status="draft"><span class="tag">Draft</span></span><p>The admin API gets the data that the console boards need. 8 FRs · 4 NFRs · 7 work items · changed 2026-12-12.</p></li></ul></div>
+<div class="kb-row" data-kind="adr"><h3>Architecture decision records</h3><p class="kb-none">None yet</p></div>
+<div class="kb-row" data-kind="walkthrough"><h3>Walkthroughs</h3><p class="kb-none">None yet</p></div>
 </section>
         <section class="kb-pane" id="whats-new" aria-labelledby="whats-new-h">
           <h2 id="whats-new-h">What's new</h2>
@@ -339,11 +622,40 @@ img{max-width:100%;height:auto}
                 </tr>
               </thead>
               <tbody>
-                <tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Decision change, Observe storage: the Collector also sends logs to OpenSearch for Lumberyard. ClickHouse stays the store of record, and no ObserveStore reads OpenSearch. Joe Gaudet chose this option.</td></tr>
+                <tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M0: spec/MIGRATE_VERSION, the schemas in spec/schema/migrate, the vectors in spec/vectors/migrate and the three cores. Change from the plan: paused and failed are a status beside the phase, not phases. The plan file uses camelCase field names, as the flag schema does.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M1: the plan compiler (@benchdog-ts/migrate/compiler), the benchdog migrate init, compile and check commands, and the Rails runtime of the benchdog-migrate gem for PostgreSQL. Decisions in the build: one compiler, in TypeScript, writes the SQL of each statement to benchdog/migrate/&lt;id&gt;.lock.json, and each runtime runs that file. The database evaluates each expression. The runtime keeps the read percent in the ledger. A flag store can replace it with the variant setting. A person attests the reference count, the flag archive and the scaffolding removal. The events have a hash chain.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M2: Django migrations from the compiler, the Django runtime (benchdog_migrate.django) with a Celery task, benchdog migrate lint, and the deploy phases (benchdog:migrate:pre and post for Rails, benchdog_deploy for Django). Decisions in the build: the lint rules read the text of a migration. Benchdog checks that strong_migrations or django-migration-linter is in the app, and does not write their rules again. The comment benchdog:phase post makes a migration post-deploy. The comment benchdog:allow permits a finding. Result of the spike on the ledger guard: the guard of Rails and Django is code of the runtime, so MySQL and SQLite need no SQL form of it. The plain SQL migrator of Phase M5 needs one.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M3: the admin API of Migrate (/benchdog/api/migrate, in the Rails engine and as Django URLs), the Migrations pages of the dashboard, the approval by a second person, the guard of the reads and the load signal. Decisions in the build: an approval has no table of its own. The events request, withdraw and approve in the ledger hold it. The person who asks cannot approve. The guard of the reads runs with the heartbeat. It moves the migration back to verifying when the shadow mismatch rate is above the policy, or when the Observe guard reports harm. The shadow counters start from zero at each entry to verifying and reads_ramping. The on_shadow callback sends the shadow counts to Benchdog Observe.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M4: sync triggers for PostgreSQL, MySQL and SQLite (sync.mode: trigger and sync.triggerNet), the Rails and Django runtimes on SQLite and MySQL, and the full-table diff with rows. Decisions in the build: the triggers do not read the phase. They keep the two sides equal in each direction, and a rule on stale values stops a loop and keeps the backfill safe. The reverse diff passes a row that the forward transform left as it is, because a lossy transform has no exact reverse. A rollback drops the triggers. Not tested here: MySQL has no server in the build container. The MySQL specs run when BENCHDOG_TEST_MYSQL_URL is set.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M6, first part: the shapes move_field and table_rewrite in the compiler (Rails and the SQL migrators) and in the Rails runtime, with tombstones. Decisions in the build: the statements of a plan with two tables have the same names and parameters as a same-table plan, so one runtime runs each shape. A row with the two sides gives each target column the name bdm_new_&lt;column&gt;, because the two tables can have equal column names. A move_field plan does not make target rows: a source row with no target row is not a part of the migration. A table_rewrite plan makes the target table with the key of the source table as a bigint. Its contract step drops the source table. A write of the backfill reads the source row in the same statement, so a deleted row does not come back. The ledger keeps a tombstone for each delete that the dual write sends to the other table. An invariant of a plan with two tables reads the new side only. Not in this part: sync triggers for two tables, Django, and a key that is not a bigint.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M5: the compiler writes migrations for the migrators sql, prisma, drizzle, kysely and alembic. New runtimes: @benchdog-ts/migrate-node, and benchdog_migrate.sqlalchemy in the Python package. Decisions in the build: the contract migration of a SQL migrator starts with a SQL form of the ledger guard. A contract migration in SQL cannot write a ledger event, so the tick of the runtime moves cleanup_merged to contracted when the old columns are gone. Trigger sync is the recommended mode for Node, because Node has no one callback for each write. With app sync the app calls dualWrite in the transaction of each write. The Python runtime has a shared layer, and the Django and SQLAlchemy layers use it. Not done: the spike of the phase filter on Prisma 8 and Drizzle 1.0. The Node runner of SQL files has its own phase filter. Not tested here: MySQL, a generated Prisma client and a real BullMQ worker.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M6, second part: the Node runtime runs move_field and table_rewrite, with dualDelete and tombstones. The Django and SQLAlchemy runtimes do not run a plan with two tables.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M7: the explainer (explainStatement and explainMigration in @benchdog-ts/migrate/compiler), the MCP server @benchdog-ts/migrate-mcp and the skills benchdog-migrate and benchdog-migrate-cleanup. Decisions in the build: a field of an explanation names its source: rule, lint or trace. There is no model source, because the server calls no model. A field is unknown when the statement does not give enough to decide. The locks and the rewrite of a MySQL schema change are unknown. No tool changes a phase or writes to the database of the app. The shadow check runs on PostgreSQL and SQLite. It does not run the reverse transform or the contract migration.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M8: the shape cross_store, from Redis hashes to a SQL table, in the compiler and in the Node runtime. Decisions in the build: only the SQL migrators take this shape. The expand migration makes the target table and an outbox table for each plan. A transform is a mapping of columns or a hook. The plan has no SQL invariants. After the cut over the app writes SQL and an outbox row in one transaction, and a relay writes Redis from the state of the SQL row. The entry to cleanup_merged needs an empty outbox. The command purge-source removes the Redis keys after the contract. No lock spans the two stores: the full diff is the last defence. Not tested here: MySQL and Redis Cluster.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Phase M9, a part: @benchdog-ts/migrate-salesforce, experimental. It has the JWT bearer flow, a Bulk API 2.0 client, the extraction to a SQL table, the destination with an outbox and an External ID upsert, the verify and the throttle signals. The spike on a scratch org did not run: the build had no org. No code ran against Salesforce. The tests use a fake server from the memory of the API, and the README lists each shape to check. The code has no Salesforce limit as a fact: it reads /limits. Not built: the field migration in one org (Metadata API deploys, the Flow or Apex dual write and the marker record). It waits for the spike.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Decision change, Observe storage: the Collector also sends logs to OpenSearch for Lumberyard. ClickHouse stays the store of record, and no ObserveStore reads OpenSearch. Joe Gaudet chose this option.</td></tr>
+<tr><td>2026-12-12</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>Joe approved DEC-6 (OBSERVE.md 0.7) on 2026-12-12. WI-5 is done. The RUM SDK adds the browser name and major version to each error record. The issue page shows the Browser column and the browser shares. The browser adds 214 bytes gzip to the RUM core, under its own allowance of 250 bytes.</td></tr>
+<tr><td>2026-12-11</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Benchdog Migrate: a new part for schema, data and stateful field migrations, with Salesforce as a target. Added the design (Proposed design), the packages in the layout and Phases M0 to M9. Added the 30 decisions of the 2026-12-11 intake (in Alternatives considered) and the Migrate risks. Joe Gaudet asked for the change.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-1: the work ships as two stacks on feature/joe/console-polish, not as seven stacked PRs on feature/joe/console-integration. WI-5 waits for DEC-6.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-2: the Users column is in events-summary.gts, and the route of the Events page asks for it.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-3: the contract data has 2 traces in one hour, so the contract test checks 2 and the acceptance test checks 4. The 24 h and 7 d ranges of Traces are whole hours. The 1 h range has no chart.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-4: spec/openapi.yaml had no issue routes; WI-4 adds them. An issue outside the 500 that the store counts gets hours: null, not a false 0.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-6: the routes set decidedAt, and the stores keep it. The demo has one rejected request, decided through the store.</td></tr>
+<tr><td>2026-12-10</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>WI-7: the ClickHouse config store and the new route of Data requests change too.</td></tr>
+<tr><td>2026-12-09</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>The summary, the goals, the trace page, FR-2 and FR-3 now give the waterfall as the default view (DEC-1).</td></tr>
+<tr><td>2026-12-09</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>DEC-1 approved: Joe approved the waterfall as the first view on 2026-12-09.</td></tr>
+<tr><td>2026-12-09</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>First draft, from FW-3 to FW-5 of the console PRD.</td></tr>
+<tr><td>2026-12-09</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-09-console-api-data/index.html">Console API data</a></td><td>Joe Gaudet (agent)</td><td>Added 10 data items from the WI PR notes. The export reason stays optional (DEC-8). WI-7 changes the assertions of the deletion test. DEC-6 adds a user-agent vector.</td></tr>
+<tr><td>2026-12-08</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>DEC-1 changed: the waterfall is the first view, and the flame graph is the second. The Option A board of the trace page shows the waterfall first (console workspace PRD, WI-12, PR #142).</td></tr>
+<tr><td>2026-12-08</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a></td><td>Joe Gaudet</td><td>WI-8: the three tools of FR-9. The CSV export is in WI-14, and the data-request history waits for FW-5. The FR-9 preview shows the mask text of core, [REDACTED].</td></tr>
+<tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet</td><td>The console workspace (Option A) gets its own PRD, 2026-12-07-console-workspace. FR-19 and FR-20 do not change.</td></tr>
 <tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Kiln Tracker WI-17: guarded rollouts. A metric store (memory and Kysely), POST /metrics, guards that halt a rollout or roll it back, POST /cron/rollouts and the Health page of the dashboard. The cron route writes rollout.completed after 24 hours at 100% with no halt.</td></tr>
 <tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a></td><td>Joe Gaudet (agent)</td><td>Kiln Tracker WI-29: section 8 has the actions rollout.step, rollout.halted and rollout.completed. No result changes, so spec/VERSION stays 1. vectors/audit.json has a rollout.step entry.</td></tr>
 <tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>Shipped: all PRs of Phase 31b and 31c (#78 to #98) are merged into main. The site and the demo show the Replay Inspector.</td></tr>
 <tr><td>2026-12-07</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>Shipped: all PRs of Phase 31d (#102 to #120) are merged into main. The site and the guide show the trace page, the code links and the Code page.</td></tr>
+<tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a></td><td>Joe Gaudet</td><td>First draft, from the Option A canvas.</td></tr>
+<tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a></td><td>Joe Gaudet</td><td>NFR-3: the example is the Issues page. A log keeps its request for the span name.</td></tr>
+<tr><td>2026-12-07</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-07-console-workspace/index.html">Console workspace</a></td><td>Joe Gaudet</td><td>The build did not match the canvas. Added FR-10…FR-13, NFR-4, NFR-5, WI-9…WI-14 and FW-3…FW-5; the banner non-goal now changes only the look.</td></tr>
 <tr><td>2026-12-06</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Merged the Observe and Authz branch (#77): its edits to BENCHDOG_PLAN.md came to this page. These are the 30 Observe decisions (in Alternatives considered), the Observe packages in the layout, Phases 19 to 33, and the Observe risk. The Observe design is in BENCHDOG_OBSERVE_PLAN.md, and the Authz plan is in AUTHZ_PLAN.md.</td></tr>
 <tr><td>2026-12-06</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Marketing site and guide: the landing page and the guide introduction show the four products. They are feature flags, experiments, Observe and Authz. Joe Gaudet asked for the change.</td></tr>
 <tr><td>2026-12-06</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a></td><td>Joe Gaudet (agent)</td><td>Merged the Observe and Authz branch (#77): its edits to spec/SPEC.md came to this page. Section 11 (Authz) is in Security and permissions. Section 9 has the rules field, and section 10 names the Observe vectors. spec/OBSERVE.md is the Observe spec.</td></tr>
@@ -360,40 +672,11 @@ img{max-width:100%;height:auto}
 <tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-8 in review: PR #112. The critical path is the longest child at each level, not the child that ends last: with the last child, a short INSERT at the end hides the slow Stripe call that the FR-3 criterion names. The title of a browser trace is its first request, because the root span is the click.</td></tr>
 <tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-7 in review: PR #111. Schema 007 has an n-gram index on CodeFile as well as the bloom filter, for the suffix match. The code of one file is 521 ms at p95 at 50 million spans; the list of all files is 1.5 s (a shortcut: to the rollup of DEC-7). Issue events use releaseCode, because release is the release name.</td></tr>
 <tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-6 in review: PR #110. The handler frame is captured when the handler starts its first child span: the capture listener of the RUM core runs before the handler. The RUM core gets a page load span, and the replay gets the document request.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-5 in review: PR #109. The Django hook is in the wheel (extra [django]), because benchdog-django has no OpenTelemetry. The OTel minimum is 1.45.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-4 in review: PR #108. Ruby 3.3 gives only the method name as the function (3.4 gives Class#method). The ActionPack instrumentation, not Rails, makes the server span. No Sidekiq hook: jobs use run_job.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-3 in review: PR #107. The http instrumentation starts the server span before the route handler, so tracedRoute(handler) gives the origin of framework routes. Exceptions become issues at the span end, so the instrumentation exceptions count too.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-2 in review: PR #106. The code metadata of a release is in the audited Observe config, not in a new ReleaseStore and bd_releases table: that store already has the audit and both backends. The vcs.* resource attributes join it in the trace route. Path maps are from=to lines, as the --path-map of the CLI.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>WI-1 in review: PR #105. The new rules are OBSERVE.md section 11, not section 9: section 9 is the list of vector files, and the code quotes the section numbers. A host of observe.codeHosts has a kind (github, gitlab or bitbucket), so a self-hosted GitLab gets the GitLab link form.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>L-2 in review: PR #104. Each grid uses the template form; no grid has generated columns, so none keeps the engine form. The tone of a replay row is now on the row element.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>L-1 in review: PR #103. Lattice 1.1.0 is less than one day old, so pnpm-workspace.yaml excludes its packages from the release age check, as it did for 1.0.0.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://claude.ai/artifact/PCNnMXJfb8A54W6Rci137d">Distributed Traces and Code Links</a></td><td>Joe Gaudet (agent)</td><td>First draft, with research on Datadog APM (trace view, Code Origin, Source Code Integration), Sentry (code mappings, stack trace linking, trace view), LogRocket (backend links), the OTel code and VCS conventions and W3C Server Timing. The design kit (_design/chrome.html, dashboard-used.css) was built again from the WI-17 demo; the Replay Inspector mock-ups keep the old chrome, because they record that design.</td></tr>
-<tr><td>2026-12-05</td><td><a href="https://ember-workbench.dev/benchdog/docs/walkthroughs/2026-12-05-trace-code-links/index.html">Distributed traces and code links</a></td><td>Joe Gaudet</td><td>Made the first draft.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Converted from BENCHDOG_PLAN.md to this page. The text is the text of the Markdown file.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-plan/index.html">Benchdog: plan</a></td><td>Joe Gaudet (agent)</td><td>Status Building: the packages are at version 0.4.0 (packages/core/package.json), and the last phase (Phase 18, 0.x to 1.0) is not done. The Markdown file has no status line.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a></td><td>Joe Gaudet (agent)</td><td>Converted from spec/SPEC.md to this page. The text is the text of the Markdown file.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-01-benchdog-spec/index.html">Benchdog specification</a></td><td>Joe Gaudet (agent)</td><td>Status Shipped: spec/VERSION is 1, and the TypeScript, Ruby and Python cores that follow it are on npm, RubyGems and PyPI (README.md). The Markdown file has no status line.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>Added FR-20 (the sidebar in groups by job, the icon rail, collapsible groups and count badges) and WI-17. Joe chose the design. A new issue is an open issue with no status.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-16 in review: PR #96. The demo mouse moves in the second before each click and input, not across the inactive time. The walkthrough has its screenshots again.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-15 in review: PR #95. The trace page did select the span; the demo trace did not have the span of the Stripe row. The demo now has it.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-14 in review: PR #94. Open trace opens the trace beside the replay; Open full page opens the trace page, so the FR-16 criteria go through the panel.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-13 in review: PR #93. DataGrid takes a fill option, so the grids of the inspector fill their panel.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-12 in review: PR #92. The dashboard harness holds Joinery&#39;s AppShellHarness, because the published 1.1.0 harness has no should.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>Added FR-17 (split view), FR-18 (the trace beside the replay), FR-19 (the Joinery AppShell), the FR-16 fixes (link colors in both themes, the trace page selects the span, kept traces in each demo replay) and the mouse of FR-4, with the work items WI-12 to WI-16. Joe found these problems in the demo.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-10 in review: PR #90.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-11 in review: PR #89. The kept traces of a replay come from a new route, GET /observe/replays/:id/traces, so Open trace is off for a trace that the sampler did not keep.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-9 in review: PR #88.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-8 in review: PR #87. Open question 3 has its answer: Lattice 1.0 has tree rows, so the session rows open in the same grid.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-7 in review: PR #86. The Elements tree is a list of buttons, not role tree, because axe refuses buttons in a tree item.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-6 in review: PR #85. Info shows no web vitals: the chunks do not carry them. The Network grid scrolls across on a phone, because Lattice has no column visibility by width.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-5 in review: PR #84. The page also takes at (an ISO time) and opens 5 s before it, because an issue event does not know the start of its replay.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-3 in review: PR #83. The Benchdog events go into the event list of the replay, not through addCustomEvent, so the order stays right with the async redaction. A signal event has the time of its first click. The stop chunk after a consent withdrawal has no person ids.</td></tr>
-<tr><td>2026-12-04</td><td><a href="https://ember-workbench.dev/benchdog/docs/prd/2026-12-04-replay-inspector/index.html">Replay Inspector</a></td><td>Joe Gaudet (agent)</td><td>WI-4 in review: PR #82. Bad query values give 422 INVALID, as for the other query routes.</td></tr>
               </tbody>
             </table>
           </div>
         </section>
-        <p class="foot">Built by skillsaw from 6 pages and tree.json.</p>
+        <p class="foot">Built by skillsaw from 8 pages and tree.json.</p>
       </main>
     </div>
     <!-- skillsaw:script --><script>
@@ -421,6 +704,8 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
   const embed = query.get('kb') === '1' && window.parent !== window;
   if (embed) {
     root.setAttribute('data-sk-embed', '');
+    // The skillsaw viewer asks for On this page; a host with its own comment margin does not.
+    if (query.get('onpage') === '1') root.setAttribute('data-sk-onpage', '');
     setTheme(query.get('theme'));
   } else {
     try { const t = localStorage.getItem(KEY); if (t === 'light' || t === 'dark') root.dataset.theme = t; } catch (e) {}
@@ -494,7 +779,9 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     const before = pre ? '' : pseudoText(el, '::before');
     const after = pre ? '' : pseudoText(el, '::after');
     if (before) node.children.push({ tag: '#before', attrs: {}, children: [before] });
-    for (const c of el.childNodes) {
+    // A fold reads "Hide …" while it is open (folds()); the text keeps its closed label.
+    if (el.tagName === 'SUMMARY' && el.dataset.closed) node.children.push(el.dataset.closed);
+    else for (const c of el.childNodes) {
       if (c.nodeType === 3) node.children.push(c.data);
       else if (c.nodeType === 1) node.children.push(mdTree(c, pre));
     }
@@ -688,10 +975,240 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     pairs.forEach((p) => io.observe(p.h.parentElement));
   }
 
+
+  const KIND_EMOJI = { 'One-pager': '\u{1F4C4}', PRD: '\u{1F4CB}', ADR: '⚖️', Walkthrough: '\u{1F3AC}',
+    'Q/A steps': '✅', Note: '\u{1F5D2}️', 'Design review': '\u{1F5F3}️', 'Quality report': '\u{1F9EA}', Triage: '\u{1F9F9}' };
+
+  // "On this page": the sections of the page in a column on the right, with the section in view marked.
+  function onPage() {
+    const shell = document.querySelector('.shell');
+    const pairs = sectionLinks();
+    if (!shell || pairs.length < 3) return;
+    const nav = make('nav', 'sk-onpage');
+    nav.setAttribute('aria-label', 'On this page');
+    nav.dataset.md = 'skip';
+    nav.append(make('p', 'sk-onpage-title', 'On this page'));
+    const read = make('p', 'sk-progress');
+    const pct = make('span', 'sk-read');
+    const left = make('span', 'sk-left');
+    const meter = make('span', 'sk-meter');
+    read.append(pct, meter, left);
+    nav.append(read);
+    for (const { a, h } of pairs) {
+      const tile = getComputedStyle(h, '::before').content;
+      const emoji = tile && tile !== 'none' && tile !== 'normal' ? tile.replace(/^"|"$/g, '') : '';
+      if (emoji) a.prepend(make('span', 'sk-onpage-emoji', emoji));
+      nav.append(a);
+    }
+    const back = make('button', 'sk-onpage-top', '↑ Back to top');
+    back.type = 'button';
+    back.addEventListener('click', () => scrollTo({ top: 0 }));
+    nav.append(back);
+    shell.append(nav);
+    railSpy(pairs);
+    readProgress(pairs, { pct, left, meter });
+  }
+
+  // How much of the page the reader read: a bar under the top bar, the percent and the minutes left.
+  // A closed fold has no innerText, so its words count only when the reader opens it.
+  function readProgress(pairs, el) {
+    const bar = make('span', 'sk-readbar');
+    bar.setAttribute('aria-hidden', 'true');
+    (embed ? document.body : document.querySelector('.sk-top'))?.append(bar);
+    const sheet = document.querySelector('main.sheet');
+    let words = 0;
+    const count = () => { words = (sheet.innerText.match(/\S+/g) || []).length; };
+    const draw = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const f = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 1;
+      const p = Math.round(f * 100);
+      for (const x of [bar, el.meter]) x.style.setProperty('--read', String(Math.round(f * 1000) / 1000));
+      el.pct.textContent = p + '% read';
+      const min = Math.ceil((words * (1 - f)) / 230);
+      el.left.textContent = p === 100 ? 'all read' : 'about ' + Math.max(1, min) + ' min left';
+      const top = innerHeight * 0.1;
+      pairs.forEach((q) => q.a.classList.toggle('done', q.h.parentElement.getBoundingClientRect().bottom < top));
+    };
+    let queued = false;
+    const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
+    addEventListener('scroll', later, { passive: true });
+    addEventListener('resize', later);
+    sheet.addEventListener('toggle', () => { count(); later(); }, true);
+    count();
+    draw();
+  }
+
+  // The documents of the feature of this page, as a row of chips that a reader can collapse.
+  function featureBar() {
+    const top = document.querySelector('main.sheet > header');
+    if (!top || !navData || !navData.groups) return;
+    let project = null;
+    for (const g of navData.groups)
+      for (const p of g.projects) if (p.docs.some((d) => d.key === navData.here)) project = p;
+    if (!project || project.docs.length < 2) return;
+    const key = 'skillsaw-feature-bar';
+    const bar = make('nav', 'sk-feature');
+    bar.setAttribute('aria-label', 'The documents of this feature');
+    bar.dataset.md = 'skip';
+    const list = make('div', 'sk-feature-list');
+    list.id = 'sk-feature-list';
+    for (const d of project.docs) {
+      const a = make('a');
+      a.href = d.href;
+      const kind = make('span', 'sk-kind', KIND_EMOJI[d.label] || '\u{1F4C4}');
+      kind.setAttribute('role', 'img');
+      kind.setAttribute('aria-label', d.label);
+      // The chip names the kind; the title of the document is its tooltip.
+      a.title = d.title;
+      a.append(kind, make('span', 'sk-feature-kind', d.label));
+      if (d.status) {
+        const s = make('span');
+        s.dataset.status = d.state || '';
+        s.append(make('span', 'tag', d.status));
+        a.append(s);
+      }
+      if (d.key === navData.here) a.setAttribute('aria-current', 'page');
+      list.append(a);
+    }
+    const toggle = make('button', 'sk-feature-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls', list.id);
+    const set = (collapsed, save) => {
+      bar.dataset.collapsed = String(collapsed);
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.textContent = collapsed ? '\u{1F4DA} ' + project.docs.length + ' documents' : 'Hide';
+      if (save) try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch { /* no storage */ }
+    };
+    toggle.addEventListener('click', () => set(bar.dataset.collapsed !== 'true', true));
+    bar.append(list, toggle);
+    top.append(bar);
+    let collapsed = false;
+    try { collapsed = localStorage.getItem(key) === '1'; } catch { /* open */ }
+    set(collapsed, false);
+  }
+
+  // Airy (default) or Compact. Compact opens the folds; back to Airy closes only the folds that it opened.
+  // Each fold has one control. "Show …" reads "Hide …" while the fold is open ("Show more" reads
+  // "Show less"), and a row (an article with an h3 and a fold) also opens from its title. The
+  // listeners are on the document, so a fold that a kind script adds later works the same way.
+  function folds() {
+    const label = (d) => {
+      const s = d.querySelector(':scope > summary');
+      if (!s || s.children.length) return;
+      if (!s.dataset.closed) s.dataset.closed = s.textContent;
+      const shut = s.dataset.closed;
+      s.textContent = !d.open ? shut : shut === 'Show more' ? 'Show less' : shut.replace(/^Show\b/, 'Hide');
+    };
+    document.addEventListener('toggle', (e) => {
+      if (e.target.matches && e.target.matches('main.sheet details.more')) label(e.target);
+    }, true);
+    document.addEventListener('click', (e) => {
+      const h = e.target.closest && e.target.closest('main.sheet article > h3');
+      if (!h || e.target.closest('a, button, summary')) return;
+      const d = h.parentElement.querySelector(':scope > h3 + details.more');
+      if (d) d.open = !d.open;
+    });
+    for (const d of document.querySelectorAll('main.sheet details.more[open]')) label(d);
+  }
+
+  // The layout modes of the page: one group of icon buttons in the top bar. Each choice is on the
+  // root and in localStorage, so the next page (and each frame of the viewer) opens the same way.
+  const svg = (d) => '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const MODES = [
+    { attr: 'density', key: 'skillsaw-density', label: 'Density', opts: [
+      ['airy', 'Airy', svg('<path d="M3 3.5h10M3 8h10M3 12.5h10"/>')],
+      ['compact', 'Compact', svg('<path d="M3 3h10M3 6.3h10M3 9.7h10M3 13h10"/>')]] },
+    { attr: 'align', key: 'skillsaw-align', label: 'Align', def: 'center', opts: [
+      ['left', 'Align left', svg('<path d="M2 3h12M2 6.5h7M2 10h12M2 13.5h7"/>')],
+      ['center', 'Align center', svg('<path d="M2 3h12M4.5 6.5h7M2 10h12M4.5 13.5h7"/>')],
+      ['right', 'Align right', svg('<path d="M2 3h12M7 6.5h7M2 10h12M7 13.5h7"/>')]] },
+    { attr: 'width', key: 'skillsaw-width', label: 'Width', opts: [
+      ['fixed', 'Fixed width', svg('<rect x="4" y="2.5" width="8" height="11" rx="1"/><path d="M1.5 2v12M14.5 2v12"/>')],
+      ['full', 'Full bleed', svg('<path d="M1.5 2v12M14.5 2v12M4 8h8M6 5.8 3.8 8 6 10.2M10 5.8 12.2 8 10 10.2"/>')]] },
+  ];
+  const modeOf = (attr) => MODES.find((m) => m.attr === attr);
+  const storedMode = (m) => {
+    try { const v = localStorage.getItem(m.key); if (m.opts.some((o) => o[0] === v)) return v; } catch { /* the default */ }
+    return m.def || m.opts[0][0];
+  };
+  function applyMode(attr, v) {
+    const m = modeOf(attr);
+    if (!m || !m.opts.some((o) => o[0] === v)) return;
+    root.dataset[attr] = v;
+    for (const b of document.querySelectorAll('.sk-modes [data-attr="' + attr + '"] button')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+    if (attr === 'density') {
+      for (const f of document.querySelectorAll('main.sheet details.more')) {
+        if (v === 'compact' && !f.open) { f.open = true; f.dataset.skOpened = '1'; }
+        if (v === 'airy' && f.dataset.skOpened) { f.open = false; delete f.dataset.skOpened; }
+      }
+    }
+  }
+  function modes() {
+    for (const m of MODES) applyMode(m.attr, storedMode(m));
+    const tools = !embed && document.querySelector('body > .sk-top .sk-tools');
+    if (!tools) return;
+    const group = make('div', 'sk-modes');
+    group.setAttribute('role', 'toolbar');
+    group.setAttribute('aria-label', 'Page layout');
+    for (const m of MODES) {
+      const seg = make('div', 'sk-mode');
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', m.label);
+      seg.dataset.attr = m.attr;
+      for (const [v, label, icon] of m.opts) {
+        const b = make('button');
+        b.type = 'button';
+        b.dataset.v = v;
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        b.innerHTML = icon;
+        b.addEventListener('click', () => {
+          applyMode(m.attr, v);
+          try { localStorage.setItem(m.key, v); } catch { /* a viewer with no storage */ }
+          // The viewer of the knowledge base passes the choice to the page in its frame.
+          document.dispatchEvent(new CustomEvent('skillsaw:mode', { detail: { attr: m.attr, v } }));
+        });
+        seg.append(b);
+      }
+      group.append(seg);
+    }
+    tools.prepend(group);
+    for (const m of MODES) applyMode(m.attr, root.dataset[m.attr]);
+  }
+
+  // A screen picture (img.shot) opens large in a dialog. Escape closes it; the focus goes back.
+  function showcase() {
+    const shots = document.querySelectorAll('main.sheet img.shot');
+    if (!shots.length || typeof HTMLDialogElement === 'undefined') return;
+    const dlg = make('dialog', 'sk-showcase');
+    dlg.dataset.md = 'skip';
+    const big = make('img');
+    const say = make('p');
+    const close = make('button', '', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.append(close, big, say);
+    document.body.append(dlg);
+    let from = null;
+    dlg.addEventListener('close', () => from && from.focus());
+    for (const img of shots) {
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      img.setAttribute('aria-label', 'Open the picture large: ' + (img.alt || ''));
+      const open = () => { from = img; big.src = img.currentSrc || img.src; big.alt = img.alt; say.textContent = img.alt; dlg.showModal(); close.focus(); };
+      img.addEventListener('click', open);
+      img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    }
+  }
+
   function tree(nav, search) {
     const onKb = navData.here === 'tree';
     const pairs = onKb ? [] : sectionLinks();
     const list = make('ul', 'sk-tree');
+    // Each plan folds. Only the plan of the page is open, so the page is near the top of a long
+    // tree. A search shows the matches of a closed plan; an empty search closes the plan again.
+    const folds = [];
     for (const g of navData.groups) {
       const gi = make('li', 'sk-group');
       const head = make('div', 'sk-group-title', g.title);
@@ -702,24 +1219,42 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
         pa.href = p.href;
         pi.dataset.text = p.title.toLowerCase();
         const docs = make('ul');
-        for (const d of p.docs) {
-          const di = make('li', 'sk-doc');
-          di.dataset.text = (d.label + ' ' + d.title).toLowerCase();
-          const da = make('a');
-          da.href = d.href;
-          da.append(make('b', '', d.label), document.createTextNode(d.title));
-          di.append(da);
-          if (d.key === navData.here) {
-            da.setAttribute('aria-current', 'page');
-            if (pairs.length) {
-              const secs = make('div', 'sk-sections');
-              pairs.forEach((x) => secs.append(x.a));
-              di.append(secs);
-            }
+        // Two subheads: the plans, then the walkthroughs and the Q/A steps. No section outline.
+        const WALK = ['Walkthrough', 'Q/A steps'];
+        for (const [name, of] of [
+          ['Plans', p.docs.filter((d) => !WALK.includes(d.label))],
+          ['Walkthroughs', p.docs.filter((d) => WALK.includes(d.label))],
+        ]) {
+          if (!of.length) continue;
+          docs.append(make('li', 'sk-subhead', name));
+          for (const d of of) {
+            const di = make('li', 'sk-doc');
+            di.dataset.text = (d.label + ' ' + d.title).toLowerCase();
+            const da = make('a');
+            da.href = d.href;
+            // The kind is an emoji before the title; its name stays for a screen reader.
+            const kind = make('span', 'sk-kind', KIND_EMOJI[d.label] || '\u{1F4C4}');
+            kind.setAttribute('aria-label', d.label);
+            kind.setAttribute('role', 'img');
+            da.append(kind, document.createTextNode(d.title));
+            di.append(da);
+            if (d.key === navData.here) da.setAttribute('aria-current', 'page');
+            docs.append(di);
           }
-          docs.append(di);
         }
-        pi.append(pa, docs);
+        const twist = make('button', 'sk-twist');
+        twist.type = 'button';
+        docs.id = 'sk-plan-' + (folds.length + 1);
+        twist.setAttribute('aria-controls', docs.id);
+        twist.setAttribute('aria-label', 'Pages of ' + p.title);
+        const set = (open) => {
+          docs.hidden = !open;
+          twist.setAttribute('aria-expanded', String(open));
+        };
+        set(p.docs.some((d) => d.key === navData.here));
+        twist.addEventListener('click', () => set(twist.getAttribute('aria-expanded') !== 'true'));
+        folds.push({ twist, docs });
+        pi.append(twist, pa, docs);
         projects.append(pi);
       }
       gi.append(head, projects);
@@ -732,9 +1267,16 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     list.append(more);
     nav.append(list);
     railSpy(pairs);
+    // The rail scrolls, not the page: show the page when its row is under the fold of the rail.
+    const here = nav.querySelector('a[aria-current="page"]');
+    if (here) {
+      const below = here.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom;
+      if (below > 0) nav.scrollTop += below + nav.clientHeight / 3;
+    }
     if (!search) return;
     search.addEventListener('input', () => {
       const t = search.value.trim().toLowerCase();
+      for (const f of folds) f.docs.hidden = !t && f.twist.getAttribute('aria-expanded') !== 'true';
       for (const p of nav.querySelectorAll('li.sk-project')) {
         let any = false;
         for (const d of p.querySelectorAll('li.sk-doc')) {
@@ -803,6 +1345,25 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     list.forEach((s) => io.observe(s));
   }
 
+  // Shows the part `go` (an element id, or '' for the top) that the viewer asks for.
+  function goTo(go) {
+    // The hash of the page follows the viewer, so a script that reads the hash (the panes of the
+    // knowledge base page) shows the part. The viewer knows of the change: no nav goes back.
+    if (decode(location.hash.slice(1)) !== go) {
+      history.replaceState(history.state, '', go ? '#' + encodeURIComponent(go) : location.pathname + location.search);
+      quiet = true;
+      dispatchEvent(new HashChangeEvent('hashchange'));
+      quiet = false;
+    }
+    const el = go && document.getElementById(go);
+    // Open each fold around the part. For a section, also open the first fold after its h2.
+    for (let f = el && el.closest('details'); f; f = f.parentElement.closest('details')) f.open = true;
+    const first = el && el.matches('section') && el.querySelector(':scope > h2 ~ details');
+    if (first) first.open = true;
+    if (el) el.scrollIntoView({ block: 'start' });
+    else if (!go) scrollTo(0, 0);
+  }
+
   function onMessage(e) {
     if (e.source !== parent || (!opaque && e.origin !== location.origin)) return;
     const d = e.data;
@@ -811,21 +1372,8 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
       setTheme(d.theme);
       document.dispatchEvent(new CustomEvent('skillsaw:theme', { detail: isDark() ? 'dark' : 'light' }));
     }
-    if (typeof d.go === 'string') {
-      // The hash of the page follows the viewer, so a script that reads the hash (the panes of the
-      // knowledge base page) shows the part. The viewer knows of the change: no nav goes back.
-      if (decode(location.hash.slice(1)) !== d.go) {
-        history.replaceState(history.state, '', d.go ? '#' + encodeURIComponent(d.go) : location.pathname + location.search);
-        quiet = true;
-        dispatchEvent(new HashChangeEvent('hashchange'));
-        quiet = false;
-      }
-      const el = d.go && document.getElementById(d.go);
-      const fold = el && el.closest('details');
-      if (fold) fold.open = true;
-      if (el) el.scrollIntoView({ block: 'start' });
-      else if (!d.go) scrollTo(0, 0);
-    }
+    if (d.mode && typeof d.mode === 'object' && typeof d.mode.attr === 'string') applyMode(d.mode.attr, d.mode.v);
+    if (typeof d.go === 'string') goTo(d.go);
     if (d.share && typeof d.share === 'object' && window.SkillsawShare) window.SkillsawShare.render(d.share);
     if (d.markdown === true && mdView) {
       mdView.btn.click();
@@ -873,12 +1421,23 @@ window.SKILLSAW={"brand":"\u003cspan class=\"brand-mark\">\u003csvg xmlns=\"http
     Promise.race([fonts || Promise.resolve(), new Promise((r) => setTimeout(r, 800))]).then(() => setTimeout(send, 0));
   }
 
+  // A table can scroll on a narrow screen, so a keyboard must reach its wrap (WCAG 2.1.1).
+  const scrollRegions = () => {
+    for (const w of document.querySelectorAll('.table-wrap:not([tabindex])')) w.tabIndex = 0;
+  };
+
   // In embed mode the top bar is there but hidden: the viewer uses its Markdown view.
   const start = () => {
     const search = topBar();
     if (embed) embedMode();
     else contents(search);
     tabs();
+    featureBar();
+    onPage();
+    folds();
+    modes();
+    showcase();
+    scrollRegions();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
@@ -1396,7 +1955,7 @@ return { textOf, escapeText, dedent, toMarkdown };
 })();
 </script>
 <script>
-// The knowledge base: one pane at a time by the #hash. The runtime (base.js) draws the tree and
+// The knowledge base: the pane of the #hash, or each pane when the hash names none. The runtime (base.js) draws the tree and
 // the search; this script waits for it. With no script, all panes show, one after the other.
 ;(() => {
   function start() {
@@ -1405,10 +1964,10 @@ return { textOf, escapeText, dedent, toMarkdown };
     document.body.classList.add('js-kb')
     function show() {
       const id = location.hash.slice(1)
-      const pane = panes.find(p => p.id === id) || panes[0]
-      for (const p of panes) p.hidden = p !== pane
+      const pane = panes.find(p => p.id === id)
+      for (const p of panes) p.hidden = !!pane && p !== pane
       for (const a of document.querySelectorAll('nav.toc a[href^="#"]')) {
-        if (a.getAttribute('href') === '#' + pane.id) a.setAttribute('aria-current', 'page')
+        if (pane && a.getAttribute('href') === '#' + pane.id) a.setAttribute('aria-current', 'page')
         else a.removeAttribute('aria-current')
       }
     }
@@ -1598,7 +2157,8 @@ return { textOf, escapeText, dedent, toMarkdown };
   });
 
   function place() {
-    const header = document.querySelector('main.sheet > header');
+    // A kind index keeps the Share button in the top bar, as the knowledge base does.
+    const header = document.querySelector('main.sheet:not(.sk-index) > header');
     if (header && !header.hidden && getComputedStyle(header).display !== 'none') {
       header.classList.add('sk-has-share');
       header.prepend(wrap);

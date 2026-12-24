@@ -64,32 +64,54 @@ const safe = <T>(read: () => T): T | null => {
   }
 }
 
+type Gtag = (...args: unknown[]) => void
+type Send = (url: string, init: RequestInit) => Promise<Response>
+
+/** The browser places that the consent service uses, with the defaults of the page. */
+interface Places {
+  storage: ConsentStorage | null
+  session: ConsentStorage | null
+  gpc: boolean
+  gtag: Gtag | null
+  send: Send
+  random: () => string
+}
+
+const resolveGpc = (options: ConsentOptions): boolean =>
+  options.gpc ??
+  (globalThis.navigator as { globalPrivacyControl?: boolean } | undefined)?.globalPrivacyControl ===
+    true
+
+const resolveGtag = (options: ConsentOptions): Gtag | null =>
+  options.gtag === undefined ? ((globalThis as { gtag?: Gtag }).gtag ?? null) : options.gtag
+
+const resolvePlaces = (options: ConsentOptions): Places => ({
+  storage: options.storage === undefined ? safe(() => globalThis.localStorage) : options.storage,
+  session: options.session === undefined ? safe(() => globalThis.sessionStorage) : options.session,
+  gpc: resolveGpc(options),
+  gtag: resolveGtag(options),
+  send: options.fetch ?? ((url, init) => globalThis.fetch(url, init)),
+  random: options.random ?? (() => globalThis.crypto.randomUUID()),
+})
+
+/** The choice that the storage holds for this version, or `null`. */
+const readChoice = (storage: ConsentStorage | null, version: string): Choice | null => {
+  const stored = safe(() => JSON.parse(storage?.getItem(CONSENT_KEY) ?? 'null')) as {
+    choice: Choice
+    version: string
+  } | null
+  return stored?.version === version ? stored.choice : null
+}
+
 /** Makes the consent service. */
 export function createConsent(options: ConsentOptions = {}): Consent {
   const mode = options.mode ?? 'opt-in'
   const version = options.version ?? '1'
   const base = (options.baseUrl ?? '/benchdog/api').replace(/\/$/, '')
-  const storage =
-    options.storage === undefined ? safe(() => globalThis.localStorage) : options.storage
-  const session =
-    options.session === undefined ? safe(() => globalThis.sessionStorage) : options.session
-  const gpc =
-    options.gpc ??
-    (globalThis.navigator as { globalPrivacyControl?: boolean } | undefined)
-      ?.globalPrivacyControl === true
-  const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
-  const gtag =
-    options.gtag === undefined
-      ? ((globalThis as { gtag?: (...args: unknown[]) => void }).gtag ?? null)
-      : options.gtag
-  const random = options.random ?? (() => globalThis.crypto.randomUUID())
+  const { storage, session, gpc, gtag, send, random } = resolvePlaces(options)
   const listeners = new Set<() => void>()
 
-  const stored = safe(() => JSON.parse(storage?.getItem(CONSENT_KEY) ?? 'null')) as {
-    choice: Choice
-    version: string
-  } | null
-  let chosen = stored?.version === version ? stored.choice : null
+  let chosen = readChoice(storage, version)
   let state: ConsentState = chosen ? { choice: chosen, gpc } : initialConsent(mode, gpc)
 
   const analytics = () => consentDecision(state, 'event') === 'full'

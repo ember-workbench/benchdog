@@ -11,6 +11,7 @@ import type {
   Guard,
   GuardHealth,
   EventCount,
+  HourCount,
   EventsFile,
   ObserveAuditEntry,
   ObserveConfig,
@@ -18,6 +19,7 @@ import type {
   RejectCount,
   SubjectExport,
   Experiment,
+  BrowserCount,
   IssueGroup,
   IssueState,
   IssueStatus,
@@ -39,6 +41,7 @@ import type {
   TraceSummary,
 } from '@benchdog-ts/core'
 import type { IssueEvent, References } from '@benchdog-ts/admin-api'
+import type { MigrationActionInput, MigrationDetail, MigrationSummary } from '@benchdog-ts/migrate'
 import type { LogSearchFields, ReleaseCode } from '../code-links.ts'
 import type { TraceListQuery } from '../observe.ts'
 
@@ -109,10 +112,29 @@ export interface ExperimentResults {
   metrics: { id: string; role: 'primary' | 'guardrail'; comparisons: ResultComparison[] }[]
 }
 
+/**
+ * `GET /observe/exposures`: the exposures of each flag with one in the range. `any` is false when
+ * the environment has no exposure at all.
+ */
+export interface Exposures {
+  any: boolean
+  flags: Record<string, { total: number; hours: HourCount[] }>
+}
+
 /** An issue, as `GET /observe/issues` gives it: the group, its state and its status. */
 export interface Issue extends IssueGroup {
   state: IssueState | 'regressed'
   status: IssueStatus | null
+  /**
+   * With `hours=24` (WI-4 of the console API data PRD): the error records of the 24 hours, oldest
+   * first, or `null` when the host did not count them.
+   */
+  hours?: HourCount[] | null
+  /**
+   * On the issue page (WI-5 of the console API data PRD): the error records of each browser, the
+   * most first. An older host does not give it.
+   */
+  browsers?: BrowserCount[]
 }
 
 /** An error event of an issue, with the spans and the logs of its trace. */
@@ -163,6 +185,19 @@ export class ApiError extends Error {
     message: string,
   ) {
     super(message)
+  }
+}
+
+/** The phase machine of Benchdog Migrate refused an action (`409`, code `REFUSED`). */
+export class MigrationRefused extends ApiError {
+  constructor(
+    message: string,
+    /** The code of the phase machine, for example `gate_failed`. */
+    readonly refusal: string,
+    /** The closed gates of a `gate_failed`. */
+    readonly missing: string[],
+  ) {
+    super(409, 'REFUSED', message)
   }
 }
 
@@ -278,12 +313,20 @@ export default class ApiService extends Service {
     const type = response.headers.get('content-type') ?? ''
     const data = type.includes('json') ? await response.json() : undefined
     if (!response.ok) {
-      const problem = (data ?? {}) as { code?: string; title?: string }
-      throw new ApiError(
-        response.status,
-        problem.code ?? 'ERROR',
-        problem.title ?? `Request failed (${response.status})`,
-      )
+      const problem = (data ?? {}) as {
+        code?: string
+        title?: string
+        refusal?: unknown
+        missing?: unknown
+      }
+      const title = problem.title ?? `Request failed (${response.status})`
+      if (response.status === 409 && typeof problem.refusal === 'string')
+        throw new MigrationRefused(
+          title,
+          problem.refusal,
+          Array.isArray(problem.missing) ? problem.missing.map(String) : [],
+        )
+      throw new ApiError(response.status, problem.code ?? 'ERROR', title)
     }
     return { data: data as T, etag: response.headers.get('etag'), status: response.status }
   }
@@ -463,9 +506,15 @@ export default class ApiService extends Service {
       )
     ).data
   }
-  async approvals(env: string) {
-    return (await this.#call<{ approvals: Approval[] }>('GET', `/environments/${env}/approvals`))
-      .data.approvals
+  /**
+   * The approval requests of `state`: `pending` (the default), or the decided ones (`applied`,
+   * `rejected` or `decided`), newest decision first.
+   */
+  async approvals(env: string, state = 'pending') {
+    const q = state === 'pending' ? '' : `?state=${state}`
+    return (
+      await this.#call<{ approvals: Approval[] }>('GET', `/environments/${env}/approvals${q}`)
+    ).data.approvals
   }
   async decide(env: string, id: string, decision: 'approve' | 'reject', reason: string) {
     return (
@@ -502,11 +551,58 @@ export default class ApiService extends Service {
     return (await this.#call<ChainResult>('GET', `/environments/${env}/audit/verify`)).data
   }
 
+  // ---- Migrate ----
+
+  /** The migrations, or `null` when the host has no Migrate runtime (`404`). */
+  async migrations(): Promise<MigrationSummary[] | null> {
+    try {
+      return (await this.#call<{ migrations: MigrationSummary[] }>('GET', '/migrate/migrations'))
+        .data.migrations
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null
+      throw e
+    }
+  }
+  async migration(id: string) {
+    return (
+      await this.#call<MigrationDetail>('GET', `/migrate/migrations/${encodeURIComponent(id)}`)
+    ).data
+  }
+  /** Does an action. A refusal of the phase machine throws `MigrationRefused`. */
+  async migrationAction(id: string, input: MigrationActionInput) {
+    return (
+      await this.#call<MigrationDetail>(
+        'POST',
+        `/migrate/migrations/${encodeURIComponent(id)}/actions`,
+        input,
+      )
+    ).data
+  }
+
   // ---- Observe ----
 
   async eventCounts(env: string, from: string, to: string, interval: 'hour' | 'day' = 'day') {
     const q = new URLSearchParams({ environment: env, from, to, interval })
     return (await this.#call<{ counts: EventCount[] }>('GET', `/observe/events?${q}`)).data.counts
+  }
+  /**
+   * The counts of each event name by day, and the users of each name (`users=true`, WI-2 of the
+   * console API data PRD). The range must be 7 days or less. `users` is `undefined` when the host
+   * does not give it.
+   */
+  async eventCountsWithUsers(env: string, from: string, to: string) {
+    const q = new URLSearchParams({ environment: env, from, to, interval: 'day', users: 'true' })
+    return (
+      await this.#call<{ counts: EventCount[]; users?: Record<string, number | null> }>(
+        'GET',
+        `/observe/events?${q}`,
+      )
+    ).data
+  }
+  /** The exposures of each flag by hour (`GET /observe/exposures`, WI-1 of the console API data PRD). */
+  async exposures(env: string, from: string, to: string, flag?: string) {
+    const q = new URLSearchParams({ environment: env, from, to, ...(flag ? { flag } : {}) })
+    return (await this.#call<Exposures>('GET', `/observe/exposures?${q}`)).data
   }
   async rejectCounts(env: string, from: string, to: string) {
     const q = new URLSearchParams({ environment: env, from, to })
@@ -565,8 +661,18 @@ export default class ApiService extends Service {
       )
     ).data
   }
-  async exportSubject(env: string, subject: string) {
-    const q = new URLSearchParams({ environment: env })
+  /**
+   * The data requests (the `observe.subject.*` entries of the Observe audit log), newest first
+   * (FR-8 of the console API data PRD). The API gives them to the admin role only.
+   */
+  async dataRequests(env: string) {
+    return (await this.observeAudit(env))
+      .filter(e => e.action.startsWith('observe.subject.'))
+      .sort((a, b) => b.seq - a.seq)
+  }
+  /** Exports the data of one person. The reason is optional (DEC-8 of the console API data PRD). */
+  async exportSubject(env: string, subject: string, reason = '') {
+    const q = new URLSearchParams({ environment: env, ...(reason ? { reason } : {}) })
     return (
       await this.#call<SubjectExport>(
         'GET',
@@ -578,8 +684,13 @@ export default class ApiService extends Service {
     const q = new URLSearchParams({ environment: env, reason })
     await this.#call('DELETE', `/observe/subjects/${encodeURIComponent(subject)}?${q}`)
   }
-  async issues(env: string, state?: string) {
-    const q = new URLSearchParams({ environment: env, ...(state ? { state } : {}) })
+  /** The issues. With `day`, each issue has the error records of the last 24 hours (`hours`). */
+  async issues(env: string, state?: string, day = false) {
+    const q = new URLSearchParams({
+      environment: env,
+      ...(state ? { state } : {}),
+      ...(day ? { hours: '24' } : {}),
+    })
     return (await this.#call<{ issues: Issue[] }>('GET', `/observe/issues?${q}`)).data.issues
   }
   async issue(env: string, fingerprint: string, limit = 10) {
@@ -685,12 +796,21 @@ export default class ApiService extends Service {
    * The traces of the last `hours` hours that match, newest first, and the facets of the same
    * search (FR-10).
    */
-  async searchTraces(env: string, search: TraceListQuery, hours = 24 * 7) {
+  /**
+   * The traces of the search and its facets. `window` gives the range; with none, the range is the
+   * last `hours` hours to now.
+   */
+  async searchTraces(
+    env: string,
+    search: TraceListQuery,
+    hours = 24 * 7,
+    window?: { from: string; to: string },
+  ) {
     const to = Date.now()
     const q = new URLSearchParams({
       environment: env,
-      from: new Date(to - hours * 3_600_000).toISOString(),
-      to: new Date(to + 1).toISOString(),
+      from: window?.from ?? new Date(to - hours * 3_600_000).toISOString(),
+      to: window?.to ?? new Date(to + 1).toISOString(),
       ...(search.service ? { service: search.service } : {}),
       ...(search.name ? { name: search.name } : {}),
       ...(search.errors ? { errors: 'true' } : {}),
@@ -719,13 +839,12 @@ export default class ApiService extends Service {
     })
     return (await this.#call<{ models: AiModelUsage[] }>('GET', `/observe/ai?${q}`)).data.models
   }
-  /** The log records of the last `days` days, newest first, with text in the body. */
-  /** The log records of a search (FR-17): the text and the `trace:`, `span:` and `code:` fields. */
-  async searchLogs(env: string, search: LogSearchFields, days = 7) {
+  /** The log records of a search (FR-17): the text and the `trace:`, `span:` and `code:` fields. `from` replaces the start of the last `days` days. */
+  async searchLogs(env: string, search: LogSearchFields, days = 7, from?: string) {
     const to = Date.now()
     const q = new URLSearchParams({
       environment: env,
-      from: new Date(to - days * 86_400_000).toISOString(),
+      from: from ?? new Date(to - days * 86_400_000).toISOString(),
       to: new Date(to + 1).toISOString(),
       limit: '100',
       ...(search.q ? { q: search.q } : {}),
@@ -783,12 +902,24 @@ export default class ApiService extends Service {
     return (await this.#call<{ replays: ReplaySummary[] }>('GET', `/observe/replays?${q}`)).data
       .replays
   }
-  /** The replays of the last `days` days that match the filters, and the counts (FR-14). */
+  /**
+   * The replays of the last `days` days that match the filters, and the counts (FR-14). Less than
+   * a day (the 1 h range of console WI-11) goes as `from` and `to`: `days` takes 1, 7 or 30.
+   */
   async replayList(
     env: string,
     filters: { q: string; signal: string; days: number; minDurationMs?: number | undefined },
   ): Promise<ReplayListData> {
-    const q = new URLSearchParams({ environment: env, days: String(filters.days) })
+    const to = Date.now()
+    const q = new URLSearchParams(
+      filters.days < 1
+        ? {
+            environment: env,
+            from: new Date(to - filters.days * 86_400_000).toISOString(),
+            to: new Date(to + 1).toISOString(),
+          }
+        : { environment: env, days: String(filters.days) },
+    )
     if (filters.q.trim()) q.set('q', filters.q.trim())
     if (filters.signal) q.append('signal', filters.signal)
     if (filters.minDurationMs) q.set('minDurationMs', String(filters.minDurationMs))

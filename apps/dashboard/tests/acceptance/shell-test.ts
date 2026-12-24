@@ -45,8 +45,9 @@ module('Acceptance | shell', function (hooks) {
   })
 
   test('only Main scrolls, and the sidebar stays in place', async function () {
-    for (let n = 0; n < 60; n++) await backend().seed('development', { key: `flag-${n}` })
-    await visit('/')
+    await backend().seed('development', { key: 'flag-0' })
+    // The list pages (Flags, the audit log) scroll their lists in the inspector layout. The page of a flag is long.
+    await visit('/flags/flag-0')
     await shell().onlyMainScrolls().should.be.true()
     await shell().scrollMain(400).should.equal(0)
   })
@@ -63,7 +64,7 @@ module('Acceptance | shell', function (hooks) {
     await shell().liveBanner().should.equal('')
     await shell().selectEnvironment('production')
     await shell().environment().should.equal('production')
-    await shell().liveBanner().should.equal('production')
+    await shell().liveBanner().should.equal('production Live. Changes reach users at once.')
     await auditA11y(assert)
   })
 

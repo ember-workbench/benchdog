@@ -1,0 +1,291 @@
+{
+  "spec": 1,
+  "id": "sql_sqlite_move_email",
+  "planHash": "9cd1d89edbc35764f3beed5ad3bc816063ef321a53237d62d07841a1ac40c56c",
+  "shape": "move_field",
+  "migrator": "sql",
+  "store": "sqlite",
+  "source": {
+    "table": "users",
+    "key": "id",
+    "columns": [
+      "email"
+    ]
+  },
+  "target": {
+    "table": "profiles",
+    "key": "id",
+    "columns": [
+      "email"
+    ],
+    "joinKey": "user_id",
+    "link": "user_id",
+    "aliases": {
+      "email": "bdm_new_email"
+    }
+  },
+  "forwardHook": null,
+  "reverseHook": null,
+  "sync": {
+    "mode": "app",
+    "bulkGuard": "patch",
+    "triggerNet": false
+  },
+  "backfill": {
+    "batch": 500,
+    "minBatch": 100,
+    "maxBatch": 10000,
+    "targetBatchMs": 1000,
+    "sleepMs": 100,
+    "backoffMs": 5000,
+    "throttle": [
+      "fixed"
+    ],
+    "limits": {
+      "replicationLagMs": 5000,
+      "lockWaits": 0,
+      "load": 0.8,
+      "apiRemaining": 0.2
+    },
+    "runner": "cli"
+  },
+  "policy": {
+    "fullDiff": true,
+    "shadowReads": false,
+    "minSamples": 0,
+    "offlineBudget": 0,
+    "shadowRate": 0,
+    "soakHours": 24
+  },
+  "ramp": [
+    100
+  ],
+  "compare": {},
+  "invariants": [
+    {
+      "name": "invariant1",
+      "expr": "email = lower(email)"
+    }
+  ],
+  "flag": "migrate.sql_sqlite_move_email",
+  "owner": "it's-a-team",
+  "deadline": null,
+  "paramStyle": "question",
+  "statements": {
+    "rangeEndFirst": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"users\" ORDER BY \"id\" LIMIT ?) AS page",
+      "binds": [
+        "limit"
+      ]
+    },
+    "rangeEnd": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"users\" WHERE \"id\" > ? ORDER BY \"id\" LIMIT ?) AS page",
+      "binds": [
+        "lo",
+        "limit"
+      ]
+    },
+    "total": {
+      "sql": "SELECT count(*) AS n FROM \"users\"",
+      "binds": []
+    },
+    "remaining": {
+      "sql": "SELECT count(*) AS n FROM \"users\" WHERE \"id\" > ?",
+      "binds": [
+        "lo"
+      ]
+    },
+    "selectRangeFirst": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" LEFT JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= ? ORDER BY \"s\".\"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "lockRangeFirst": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" LEFT JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= ? ORDER BY \"s\".\"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "selectRange": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" LEFT JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > ? AND \"s\".\"id\" <= ? ORDER BY \"s\".\"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "lockRange": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" LEFT JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > ? AND \"s\".\"id\" <= ? ORDER BY \"s\".\"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "selectKey": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" LEFT JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" = ?",
+      "binds": [
+        "key"
+      ]
+    },
+    "lockKey": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" LEFT JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" = ?",
+      "binds": [
+        "key"
+      ]
+    },
+    "writeTarget": {
+      "sql": "UPDATE \"profiles\" SET \"email\" = ? WHERE \"user_id\" = ?",
+      "binds": [
+        "email",
+        "key"
+      ]
+    },
+    "writeSource": {
+      "sql": "UPDATE \"users\" SET \"email\" = ? WHERE \"id\" = ?",
+      "binds": [
+        "email",
+        "key"
+      ]
+    },
+    "syncForward": {
+      "sql": "UPDATE \"profiles\" SET \"email\" = lower(trim(\"s\".\"email\")) FROM \"users\" AS \"s\" WHERE \"profiles\".\"user_id\" = \"s\".\"id\" AND \"s\".\"id\" = ?",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillForwardFirst": {
+      "sql": "UPDATE \"profiles\" SET \"email\" = lower(trim(\"s\".\"email\")) FROM \"users\" AS \"s\" WHERE \"profiles\".\"user_id\" = \"s\".\"id\" AND \"s\".\"id\" <= ?",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardFirst": {
+      "sql": "SELECT count(*) AS n FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= ? AND ((\"t\".\"email\" IS NOT lower(trim(\"s\".\"email\"))))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardRowsFirst": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= ? AND ((\"t\".\"email\" IS NOT lower(trim(\"s\".\"email\")))) ORDER BY \"s\".\"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardKeysFirst": {
+      "sql": "SELECT \"s\".\"id\" AS k FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= ? AND ((\"t\".\"email\" IS NOT lower(trim(\"s\".\"email\")))) ORDER BY \"s\".\"id\" LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillForward": {
+      "sql": "UPDATE \"profiles\" SET \"email\" = lower(trim(\"s\".\"email\")) FROM \"users\" AS \"s\" WHERE \"profiles\".\"user_id\" = \"s\".\"id\" AND \"s\".\"id\" > ? AND \"s\".\"id\" <= ?",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForward": {
+      "sql": "SELECT count(*) AS n FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > ? AND \"s\".\"id\" <= ? AND ((\"t\".\"email\" IS NOT lower(trim(\"s\".\"email\"))))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForwardRows": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > ? AND \"s\".\"id\" <= ? AND ((\"t\".\"email\" IS NOT lower(trim(\"s\".\"email\")))) ORDER BY \"s\".\"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForwardKeys": {
+      "sql": "SELECT \"s\".\"id\" AS k FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > ? AND \"s\".\"id\" <= ? AND ((\"t\".\"email\" IS NOT lower(trim(\"s\".\"email\")))) ORDER BY \"s\".\"id\" LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "syncReverse": {
+      "sql": "UPDATE \"users\" SET \"email\" = \"t\".\"email\" FROM (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" WHERE \"users\".\"id\" = \"t\".\"id\" AND \"t\".\"id\" = ?",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillReverseFirst": {
+      "sql": "UPDATE \"users\" SET \"email\" = \"t\".\"email\" FROM (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" WHERE \"users\".\"id\" = \"t\".\"id\" AND \"t\".\"id\" <= ?",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseFirst": {
+      "sql": "SELECT count(*) AS n FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= ? AND ((\"s\".\"email\" IS NOT \"t\".\"email\"))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseRowsFirst": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= ? AND ((\"s\".\"email\" IS NOT \"t\".\"email\")) ORDER BY \"s\".\"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseKeysFirst": {
+      "sql": "SELECT \"s\".\"id\" AS k FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= ? AND ((\"s\".\"email\" IS NOT \"t\".\"email\")) ORDER BY \"s\".\"id\" LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillReverse": {
+      "sql": "UPDATE \"users\" SET \"email\" = \"t\".\"email\" FROM (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" WHERE \"users\".\"id\" = \"t\".\"id\" AND \"t\".\"id\" > ? AND \"t\".\"id\" <= ?",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverse": {
+      "sql": "SELECT count(*) AS n FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > ? AND \"s\".\"id\" <= ? AND ((\"s\".\"email\" IS NOT \"t\".\"email\"))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseRows": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"email\" AS \"email\", \"t\".\"email\" AS \"bdm_new_email\" FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > ? AND \"s\".\"id\" <= ? AND ((\"s\".\"email\" IS NOT \"t\".\"email\")) ORDER BY \"s\".\"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseKeys": {
+      "sql": "SELECT \"s\".\"id\" AS k FROM \"users\" AS \"s\" JOIN (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > ? AND \"s\".\"id\" <= ? AND ((\"s\".\"email\" IS NOT \"t\".\"email\")) ORDER BY \"s\".\"id\" LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "invariant1": {
+      "sql": "SELECT count(*) AS n FROM (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" WHERE NOT (\"t\".\"email\" = lower(\"t\".\"email\"))",
+      "binds": []
+    },
+    "invariant1Keys": {
+      "sql": "SELECT \"t\".\"id\" AS k FROM (SELECT \"user_id\" AS \"id\", \"email\" FROM \"profiles\") AS \"t\" WHERE NOT (\"t\".\"email\" = lower(\"t\".\"email\")) ORDER BY \"t\".\"id\" LIMIT 20",
+      "binds": []
+    }
+  },
+  "triggers": null,
+  "migrations": {
+    "expand": {
+      "version": "20261212070000",
+      "name": "benchdog_sql_sqlite_move_email_expand",
+      "file": "db/migrations/20261212070000_benchdog_sql_sqlite_move_email_expand.sql"
+    },
+    "contract": {
+      "version": "20261212070001",
+      "name": "benchdog_sql_sqlite_move_email_contract",
+      "file": "db/migrations/20261212070001_benchdog_sql_sqlite_move_email_contract.sql"
+    }
+  },
+  "host": {
+    "dir": "db/migrations"
+  }
+}

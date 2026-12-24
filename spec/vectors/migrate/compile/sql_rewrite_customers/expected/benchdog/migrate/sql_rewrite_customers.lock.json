@@ -1,0 +1,317 @@
+{
+  "spec": 1,
+  "id": "sql_rewrite_customers",
+  "planHash": "01b26f812087ca896e3ee60d17a1295ce49a5c8ec3ad0f2512b71c81e2c29b06",
+  "shape": "table_rewrite",
+  "migrator": "sql",
+  "store": "postgres",
+  "source": {
+    "table": "customers",
+    "key": "id",
+    "columns": [
+      "name"
+    ]
+  },
+  "target": {
+    "table": "clients",
+    "key": "id",
+    "columns": [
+      "display_name",
+      "name_key"
+    ],
+    "link": "id",
+    "aliases": {
+      "display_name": "bdm_new_display_name",
+      "name_key": "bdm_new_name_key"
+    }
+  },
+  "forwardHook": null,
+  "reverseHook": null,
+  "sync": {
+    "mode": "app",
+    "bulkGuard": "patch",
+    "triggerNet": false
+  },
+  "backfill": {
+    "batch": 500,
+    "minBatch": 100,
+    "maxBatch": 10000,
+    "targetBatchMs": 1000,
+    "sleepMs": 100,
+    "backoffMs": 5000,
+    "throttle": [
+      "fixed"
+    ],
+    "limits": {
+      "replicationLagMs": 5000,
+      "lockWaits": 0,
+      "load": 0.8,
+      "apiRemaining": 0.2
+    },
+    "runner": "cli"
+  },
+  "policy": {
+    "fullDiff": true,
+    "shadowReads": false,
+    "minSamples": 0,
+    "offlineBudget": 0,
+    "shadowRate": 0,
+    "soakHours": 24
+  },
+  "ramp": [
+    100
+  ],
+  "compare": {},
+  "invariants": [
+    {
+      "name": "invariant1",
+      "expr": "display_name <> ''"
+    }
+  ],
+  "flag": "migrate.sql_rewrite_customers",
+  "owner": "it's-a-team",
+  "deadline": null,
+  "paramStyle": "numbered",
+  "statements": {
+    "rangeEndFirst": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"customers\" ORDER BY \"id\" LIMIT $1) AS page",
+      "binds": [
+        "limit"
+      ]
+    },
+    "rangeEnd": {
+      "sql": "SELECT max(k) AS hi FROM (SELECT \"id\" AS k FROM \"customers\" WHERE \"id\" > $1 ORDER BY \"id\" LIMIT $2) AS page",
+      "binds": [
+        "lo",
+        "limit"
+      ]
+    },
+    "total": {
+      "sql": "SELECT count(*) AS n FROM \"customers\"",
+      "binds": []
+    },
+    "remaining": {
+      "sql": "SELECT count(*) AS n FROM \"customers\" WHERE \"id\" > $1",
+      "binds": [
+        "lo"
+      ]
+    },
+    "selectRangeFirst": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= $1 ORDER BY \"s\".\"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "lockRangeFirst": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= $1 ORDER BY \"s\".\"id\" FOR UPDATE OF \"s\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "selectRange": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > $1 AND \"s\".\"id\" <= $2 ORDER BY \"s\".\"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "lockRange": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > $1 AND \"s\".\"id\" <= $2 ORDER BY \"s\".\"id\" FOR UPDATE OF \"s\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "selectKey": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" = $1",
+      "binds": [
+        "key"
+      ]
+    },
+    "lockKey": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" = $1 FOR UPDATE OF \"s\"",
+      "binds": [
+        "key"
+      ]
+    },
+    "writeTarget": {
+      "sql": "INSERT INTO \"clients\" (\"id\", \"display_name\", \"name_key\") SELECT \"s\".\"id\", $1, $2 FROM \"customers\" AS \"s\" WHERE \"s\".\"id\" = $3 ON CONFLICT (\"id\") DO UPDATE SET \"display_name\" = excluded.\"display_name\", \"name_key\" = excluded.\"name_key\"",
+      "binds": [
+        "display_name",
+        "name_key",
+        "key"
+      ]
+    },
+    "writeSource": {
+      "sql": "UPDATE \"customers\" SET \"name\" = $1 WHERE \"id\" = $2",
+      "binds": [
+        "name",
+        "key"
+      ]
+    },
+    "syncForward": {
+      "sql": "INSERT INTO \"clients\" (\"id\", \"display_name\", \"name_key\") SELECT \"s\".\"id\", trim(\"s\".\"name\"), lower(trim(\"s\".\"name\")) FROM \"customers\" AS \"s\" WHERE \"s\".\"id\" = $1 ON CONFLICT (\"id\") DO UPDATE SET \"display_name\" = excluded.\"display_name\", \"name_key\" = excluded.\"name_key\"",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillForwardFirst": {
+      "sql": "INSERT INTO \"clients\" (\"id\", \"display_name\", \"name_key\") SELECT \"s\".\"id\", trim(\"s\".\"name\"), lower(trim(\"s\".\"name\")) FROM \"customers\" AS \"s\" WHERE \"s\".\"id\" <= $1 ON CONFLICT (\"id\") DO UPDATE SET \"display_name\" = excluded.\"display_name\", \"name_key\" = excluded.\"name_key\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardFirst": {
+      "sql": "SELECT count(*) AS n FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= $1 AND (\"t\".\"id\" IS NULL OR (\"t\".\"display_name\" IS DISTINCT FROM trim(\"s\".\"name\")) OR (\"t\".\"name_key\" IS DISTINCT FROM lower(trim(\"s\".\"name\"))))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardRowsFirst": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= $1 AND (\"t\".\"id\" IS NULL OR (\"t\".\"display_name\" IS DISTINCT FROM trim(\"s\".\"name\")) OR (\"t\".\"name_key\" IS DISTINCT FROM lower(trim(\"s\".\"name\")))) ORDER BY \"s\".\"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffForwardKeysFirst": {
+      "sql": "SELECT \"s\".\"id\" AS k FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= $1 AND (\"t\".\"id\" IS NULL OR (\"t\".\"display_name\" IS DISTINCT FROM trim(\"s\".\"name\")) OR (\"t\".\"name_key\" IS DISTINCT FROM lower(trim(\"s\".\"name\")))) ORDER BY \"s\".\"id\" LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillForward": {
+      "sql": "INSERT INTO \"clients\" (\"id\", \"display_name\", \"name_key\") SELECT \"s\".\"id\", trim(\"s\".\"name\"), lower(trim(\"s\".\"name\")) FROM \"customers\" AS \"s\" WHERE \"s\".\"id\" > $1 AND \"s\".\"id\" <= $2 ON CONFLICT (\"id\") DO UPDATE SET \"display_name\" = excluded.\"display_name\", \"name_key\" = excluded.\"name_key\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForward": {
+      "sql": "SELECT count(*) AS n FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > $1 AND \"s\".\"id\" <= $2 AND (\"t\".\"id\" IS NULL OR (\"t\".\"display_name\" IS DISTINCT FROM trim(\"s\".\"name\")) OR (\"t\".\"name_key\" IS DISTINCT FROM lower(trim(\"s\".\"name\"))))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForwardRows": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > $1 AND \"s\".\"id\" <= $2 AND (\"t\".\"id\" IS NULL OR (\"t\".\"display_name\" IS DISTINCT FROM trim(\"s\".\"name\")) OR (\"t\".\"name_key\" IS DISTINCT FROM lower(trim(\"s\".\"name\")))) ORDER BY \"s\".\"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffForwardKeys": {
+      "sql": "SELECT \"s\".\"id\" AS k FROM \"customers\" AS \"s\" LEFT JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > $1 AND \"s\".\"id\" <= $2 AND (\"t\".\"id\" IS NULL OR (\"t\".\"display_name\" IS DISTINCT FROM trim(\"s\".\"name\")) OR (\"t\".\"name_key\" IS DISTINCT FROM lower(trim(\"s\".\"name\")))) ORDER BY \"s\".\"id\" LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "syncReverse": {
+      "sql": "UPDATE \"customers\" SET \"name\" = \"t\".\"display_name\" FROM (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" WHERE \"customers\".\"id\" = \"t\".\"id\" AND \"t\".\"id\" = $1",
+      "binds": [
+        "key"
+      ]
+    },
+    "backfillReverseFirst": {
+      "sql": "UPDATE \"customers\" SET \"name\" = \"t\".\"display_name\" FROM (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" WHERE \"customers\".\"id\" = \"t\".\"id\" AND \"t\".\"id\" <= $1",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseFirst": {
+      "sql": "SELECT count(*) AS n FROM \"customers\" AS \"s\" JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= $1 AND ((\"s\".\"name\" IS DISTINCT FROM \"t\".\"display_name\"))",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseRowsFirst": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= $1 AND ((\"s\".\"name\" IS DISTINCT FROM \"t\".\"display_name\")) ORDER BY \"s\".\"id\"",
+      "binds": [
+        "hi"
+      ]
+    },
+    "diffReverseKeysFirst": {
+      "sql": "SELECT \"s\".\"id\" AS k FROM \"customers\" AS \"s\" JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" <= $1 AND ((\"s\".\"name\" IS DISTINCT FROM \"t\".\"display_name\")) ORDER BY \"s\".\"id\" LIMIT 20",
+      "binds": [
+        "hi"
+      ]
+    },
+    "backfillReverse": {
+      "sql": "UPDATE \"customers\" SET \"name\" = \"t\".\"display_name\" FROM (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" WHERE \"customers\".\"id\" = \"t\".\"id\" AND \"t\".\"id\" > $1 AND \"t\".\"id\" <= $2",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverse": {
+      "sql": "SELECT count(*) AS n FROM \"customers\" AS \"s\" JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > $1 AND \"s\".\"id\" <= $2 AND ((\"s\".\"name\" IS DISTINCT FROM \"t\".\"display_name\"))",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseRows": {
+      "sql": "SELECT \"s\".\"id\" AS \"id\", \"s\".\"name\" AS \"name\", \"t\".\"display_name\" AS \"bdm_new_display_name\", \"t\".\"name_key\" AS \"bdm_new_name_key\" FROM \"customers\" AS \"s\" JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > $1 AND \"s\".\"id\" <= $2 AND ((\"s\".\"name\" IS DISTINCT FROM \"t\".\"display_name\")) ORDER BY \"s\".\"id\"",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "diffReverseKeys": {
+      "sql": "SELECT \"s\".\"id\" AS k FROM \"customers\" AS \"s\" JOIN (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" ON \"t\".\"id\" = \"s\".\"id\" WHERE \"s\".\"id\" > $1 AND \"s\".\"id\" <= $2 AND ((\"s\".\"name\" IS DISTINCT FROM \"t\".\"display_name\")) ORDER BY \"s\".\"id\" LIMIT 20",
+      "binds": [
+        "lo",
+        "hi"
+      ]
+    },
+    "deleteTarget": {
+      "sql": "DELETE FROM \"clients\" WHERE \"id\" = $1",
+      "binds": [
+        "key"
+      ]
+    },
+    "deleteSource": {
+      "sql": "DELETE FROM \"customers\" WHERE \"id\" = $1",
+      "binds": [
+        "key"
+      ]
+    },
+    "orphans": {
+      "sql": "SELECT count(*) AS n FROM \"clients\" WHERE NOT EXISTS (SELECT 1 FROM \"customers\" WHERE \"customers\".\"id\" = \"clients\".\"id\")",
+      "binds": []
+    },
+    "orphanKeys": {
+      "sql": "SELECT \"id\" AS k FROM \"clients\" WHERE NOT EXISTS (SELECT 1 FROM \"customers\" WHERE \"customers\".\"id\" = \"clients\".\"id\") ORDER BY \"id\" LIMIT 20",
+      "binds": []
+    },
+    "deleteOrphans": {
+      "sql": "DELETE FROM \"clients\" WHERE NOT EXISTS (SELECT 1 FROM \"customers\" WHERE \"customers\".\"id\" = \"clients\".\"id\")",
+      "binds": []
+    },
+    "invariant1": {
+      "sql": "SELECT count(*) AS n FROM (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" WHERE NOT (\"t\".\"display_name\" <> '')",
+      "binds": []
+    },
+    "invariant1Keys": {
+      "sql": "SELECT \"t\".\"id\" AS k FROM (SELECT \"id\" AS \"id\", \"display_name\", \"name_key\" FROM \"clients\") AS \"t\" WHERE NOT (\"t\".\"display_name\" <> '') ORDER BY \"t\".\"id\" LIMIT 20",
+      "binds": []
+    }
+  },
+  "triggers": null,
+  "migrations": {
+    "expand": {
+      "version": "20261212070000",
+      "name": "benchdog_sql_rewrite_customers_expand",
+      "file": "db/migrations/20261212070000_benchdog_sql_rewrite_customers_expand.sql"
+    },
+    "contract": {
+      "version": "20261212070001",
+      "name": "benchdog_sql_rewrite_customers_contract",
+      "file": "db/migrations/20261212070001_benchdog_sql_rewrite_customers_contract.sql"
+    }
+  },
+  "host": {
+    "dir": "db/migrations"
+  }
+}

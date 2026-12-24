@@ -1,0 +1,20 @@
+# normalize_email with the drizzle migrator on postgres.
+id: drizzle_normalize_email
+spec: 1
+shape: same_table
+adapter: { migrator: drizzle, store: postgres }
+source: { table: users, columns: [email] }
+target:
+  table: users
+  columns:
+    - { name: email_normalized, type: string, nullable: false, limit: 320 }
+transform:
+  forward: { columns: { email_normalized: "lower(trim(email))" } }
+  reverse: { columns: { email: email_normalized } }
+sync: { mode: app }
+backfill: { batch: 500, runner: bullmq }
+verify:
+  invariants: ["email_normalized = lower(email_normalized)"]
+  fullDiff: true
+flag: migrate.drizzle_normalize_email
+owner: it's-a-team

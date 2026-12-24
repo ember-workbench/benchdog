@@ -78,3 +78,12 @@ export { parsePathMap, setReleaseCode } from './releases.js'
 export type { ReleaseSetOptions } from './releases.js'
 export { uploadSourceMaps } from './sourcemaps.js'
 export type { UploadOptions } from './sourcemaps.js'
+export { detectMigrator, migrateCompile, migrateInit, migrateLint } from './migrate.js'
+export type {
+  MigrateCompileOptions,
+  MigrateInitOptions,
+  MigrateLintOptions,
+  MigrateResult,
+} from './migrate.js'
+export { RAILWAY_CLICKHOUSE_HOST, railwaySpec } from './railway.js'
+export type { RailwaySpecOptions } from './railway.js'

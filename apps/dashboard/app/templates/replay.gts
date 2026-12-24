@@ -1,13 +1,14 @@
 import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
-import { hash } from '@ember/helper'
+import { concat, hash } from '@ember/helper'
 import { on } from '@ember/modifier'
 import { LinkTo } from '@ember/routing'
 import { service } from '@ember/service'
 import type RouterService from '@ember/routing/router-service'
 import { Button } from '@ember-joinery/ember'
 
+import PageToolbar from '../components/page-toolbar.gts'
 import ReplayInspector from '../components/replay-inspector.gts'
 import ReplayPlayer from '../components/replay-player.gts'
 import ReplaySplit from '../components/replay-split.gts'
@@ -87,10 +88,6 @@ class ReplayView extends Component<{ Args: { model: Loaded; controller: ReplayCo
     ].filter(Boolean) as { tone: string; text: string }[]
   }
 
-  get atEnd() {
-    return this.clock.duration > 0 && this.clock.time >= this.clock.duration
-  }
-
   get copyText() {
     return `Copy link at ${clockText(this.clock.time).replace(/\.\d$/, '')}`
   }
@@ -122,37 +119,37 @@ class ReplayView extends Component<{ Args: { model: Loaded; controller: ReplayCo
 
   <template>
     <div class="bd-replay-page" data-test-replay-page>
-      <div class="bd-page-header bd-replay-head">
-        <div>
-          <LinkTo @route="replays" class="bd-back">← Replays</LinkTo>
-          <h1>Replay of <span class="bd-mono">{{this.person}}</span></h1>
-          <ul class="bd-replay-facts" aria-label="About this replay" data-test-replay-facts>
-            <li><b>{{this.started}}</b> · {{this.duration}}</li>
-            {{#if this.meta.pageLoad}}
-              <li data-test-fact="page-load">Page load <b>{{this.meta.pageLoad}} of {{this.pageLoads.length}}</b> in session <span class="bd-mono">{{this.meta.sessionId}}</span></li>
+      <PageToolbar @title={{concat "Replay of " this.person}}>
+        <:crumb><LinkTo @route="replays">Replays</LinkTo></:crumb>
+        <:sub>{{#if this.meta.pageLoad}}· page {{this.meta.pageLoad}} of {{this.pageLoads.length}}{{/if}}</:sub>
+        <:default>
+          <div class="bd-replay-actions">
+            {{#if this.previous}}
+              <LinkTo @route="replay" @model={{this.previous.replayId}} @query={{hash t=null tab=null row=null at=null}} class="bd-link-button" title="Page load {{this.previous.pageLoad}} in this session" data-test-previous-page>← Previous</LinkTo>
             {{/if}}
-            {{#if this.meta.device}}
-              <li>{{this.meta.device}}{{#if this.viewport}} · {{this.viewport}}{{/if}}</li>
+            {{#if this.next}}
+              <LinkTo @route="replay" @model={{this.next.replayId}} @query={{hash t=null tab=null row=null at=null}} class="bd-link-button" title="Page load {{this.next.pageLoad}} in this session" data-test-next-page>Next →</LinkTo>
             {{/if}}
-            {{#if this.meta.release}}
-              <li>Release <span class="bd-mono">{{this.meta.release}}</span></li>
-            {{/if}}
-            {{#if this.counts.length}}
-              <li>{{#each this.counts as |c|}}<span class="bd-signal" data-tone={{c.tone}}>{{c.text}}</span> {{/each}}</li>
-            {{/if}}
-          </ul>
-        </div>
-        <div class="bd-replay-actions">
-          {{#if this.previous}}
-            <LinkTo @route="replay" @model={{this.previous.replayId}} @query={{hash t=null tab=null row=null at=null}} class="bd-link-button" title="The previous page load in this session" data-test-previous-page>‹ Page load {{this.previous.pageLoad}}</LinkTo>
-          {{/if}}
-          {{#if this.next}}
-            <LinkTo @route="replay" @model={{this.next.replayId}} @query={{hash t=null tab=null row=null at=null}} class="bd-link-button" title="The next page load in this session" data-test-next-page>Page load {{this.next.pageLoad}} ›</LinkTo>
-          {{/if}}
-          <Button @variant="outline" data-test-copy-link {{on "click" this.copyLink}}>{{this.copyText}}</Button>
-          <span class="bd-muted" role="status" data-test-copied>{{this.copied}}</span>
-        </div>
-      </div>
+            <Button @variant="outline" data-test-copy-link {{on "click" this.copyLink}}>{{this.copyText}}</Button>
+            <span class="bd-muted" role="status" data-test-copied>{{this.copied}}</span>
+          </div>
+        </:default>
+      </PageToolbar>
+      <ul class="bd-replay-facts" aria-label="About this replay" data-test-replay-facts>
+        <li><b>{{this.started}}</b> · {{this.duration}}</li>
+        {{#if this.meta.pageLoad}}
+          <li data-test-fact="page-load">Page load <b>{{this.meta.pageLoad}} of {{this.pageLoads.length}}</b> in session <span class="bd-mono">{{this.meta.sessionId}}</span></li>
+        {{/if}}
+        {{#if this.meta.device}}
+          <li>{{this.meta.device}}{{#if this.viewport}} · {{this.viewport}}{{/if}}</li>
+        {{/if}}
+        {{#if this.meta.release}}
+          <li>Release <span class="bd-mono">{{this.meta.release}}</span></li>
+        {{/if}}
+        {{#if this.counts.length}}
+          <li>{{#each this.counts as |c|}}<span class="bd-signal" data-tone={{c.tone}}>{{c.text}}</span> {{/each}}</li>
+        {{/if}}
+      </ul>
       <ReplaySplit @trace={{this.traces.shown}} class="bd-replay-body">
         <:player>
           <ReplayPlayer
@@ -163,10 +160,9 @@ class ReplayView extends Component<{ Args: { model: Loaded; controller: ReplayCo
             @fitHeight={{true}}
             @onSelect={{@controller.select}}
           />
-          {{#if this.atEnd}}
-            {{#if this.next}}
-              <p class="bd-replay-next"><Button @variant="default" data-test-play-next {{on "click" this.playNext}}>Play the next page load</Button></p>
-            {{/if}}
+          {{! As on the board: the button shows the whole time, not only at the end. }}
+          {{#if this.next}}
+            <p class="bd-replay-next"><Button @variant="default" data-test-play-next {{on "click" this.playNext}}>Play the next page load</Button></p>
           {{/if}}
         </:player>
         <:inspector>

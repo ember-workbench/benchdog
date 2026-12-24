@@ -149,14 +149,23 @@ const replayChunk = (time: string, seq: number, events: unknown[]) => ({
   ],
 })
 
-/** A browser error on 2026-12-02, as the RUM sends it. */
-const browserError = (time: string, message: string) => ({
+/**
+ * A browser error on 2026-12-02, as the RUM sends it. A record from before OBSERVE.md 0.7 has no
+ * browser.
+ */
+const browserError = (
+  time: string,
+  message: string,
+  userId: string,
+  browser?: [string, string],
+) => ({
   timeUnixNano: ns(time),
   severityText: 'ERROR',
   severityNumber: 17,
   traceId: '2af7651916cd43dd8448eb211c80319c',
   spanId: 'c7ad6b7169203331',
   attributes: [
+    { key: 'user.id', value: { stringValue: userId } },
     { key: 'exception.type', value: { stringValue: 'TypeError' } },
     { key: 'exception.message', value: { stringValue: message } },
     {
@@ -169,6 +178,12 @@ const browserError = (time: string, message: string) => ({
     { key: 'benchdog.breadcrumbs', value: { stringValue: '["click [data-test-pay]"]' } },
     { key: 'url.path', value: { stringValue: '/cart' } },
     { key: 'benchdog.replay.id', value: { stringValue: 'replay-1' } },
+    ...(browser
+      ? [
+          { key: 'user_agent.name', value: { stringValue: browser[0] } },
+          { key: 'user_agent.version', value: { stringValue: browser[1] } },
+        ]
+      : []),
   ],
 })
 
@@ -475,8 +490,8 @@ export const OBSERVE_FIXTURE = {
         scopeLogs: [
           {
             logRecords: [
-              browserError('2026-12-02T10:00:00Z', 'No user'),
-              browserError('2026-12-02T11:00:00Z', 'No user 2'),
+              browserError('2026-12-02T10:00:00Z', 'No user', 'user:eve'),
+              browserError('2026-12-02T11:00:00Z', 'No user 2', 'user:bo', ['Safari', '18']),
             ],
           },
         ],
@@ -737,8 +752,16 @@ export class ObserveApiHarness extends ComponentHarness {
   async configAudit(environment: string): Promise<string[]> {
     const { body } = await this.get(`/observe/config/audit?environment=${environment}`)
     return (
-      body.entries as { seq: number; action: string; actor: { id: string }; reason: string }[]
-    ).map(e => `${e.seq} ${e.action} ${e.actor.id} ${e.reason}`)
+      body.entries as { seq: number; action: string; actor: { id: string }; reason?: string }[]
+    ).map(e =>
+      [e.seq, e.action, e.actor.id, ...(e.reason === undefined ? [] : [e.reason])].join(' '),
+    )
+  }
+
+  /** The `after` of each entry of the Observe audit log, as JSON. */
+  async configAuditAfter(environment: string): Promise<string[]> {
+    const { body } = await this.get(`/observe/config/audit?environment=${environment}`)
+    return (body.entries as { after: unknown }[]).map(e => JSON.stringify(e.after))
   }
 
   /** The `rules` field of `GET /client`. */
@@ -780,6 +803,18 @@ export class ObserveApiHarness extends ComponentHarness {
    * ok<n> error<n> <release:count,...> d<durations> p<p50>/<p95>/<p99>`. A problem gives
    * `<status> <code>: <title>`.
    */
+  /**
+   * `facets.hours` of `GET /observe/traces` (WI-3 of the console API data PRD), each as
+   * `<bucket ISO> <traces> <errors>`.
+   */
+  async traceHours(query: string): Promise<string[]> {
+    const { status, body } = await this.get(`/observe/traces?${query}`)
+    if (status !== 200) return [`${status} ${String(body.code)}: ${String(body.title)}`]
+    const hours = (body.facets as { hours: { bucket: number; traces: number; errors: number }[] })
+      .hours
+    return hours.map(h => `${new Date(h.bucket * 1000).toISOString()} ${h.traces} ${h.errors}`)
+  }
+
   async traceList(query: string): Promise<string[]> {
     const { status, body } = await this.get(`/observe/traces?${query}`)
     if (status !== 200) return [`${status} ${String(body.code)}: ${String(body.title)}`]
@@ -999,12 +1034,35 @@ export class ObserveApiHarness extends ComponentHarness {
     )
   }
 
+  /**
+   * The users and the hours of each issue (WI-4 of the console API data PRD), as
+   * `<fingerprint 1 char> <users or -> <count of each hour, or none>`.
+   */
+  async issueUsers(query: string): Promise<string[]> {
+    const { status, body } = await this.get(`/observe/issues?${query}`)
+    if (status !== 200) return [`${status} ${String(body.code)}`]
+    return (
+      body.issues as {
+        fingerprint: string
+        users: number | null
+        hours?: { bucket: number; count: number }[] | null
+      }[]
+    ).map(
+      i =>
+        `${i.fingerprint[0]} ${i.users ?? '-'} ${i.hours === undefined ? 'none' : i.hours === null ? 'unknown' : `${new Date((i.hours[0]?.bucket ?? 0) * 1000).toISOString()} ${i.hours.map(h => h.count).join('')}`}`,
+    )
+  }
+
   /** An issue page: the state, and each event with its stack, breadcrumbs and trace. */
   async issue(query: string) {
     const { status, body } = await this.get(`/observe/issues/${ISSUE}?${query}`)
     if (status !== 200) return `${status} ${String(body.code)}`
     const { issue, events } = body as {
-      issue: { state: string; status: { state: string; release?: string } | null }
+      issue: {
+        state: string
+        status: { state: string; release?: string } | null
+        browsers: { browser: string; count: number }[]
+      }
       events: {
         timestamp: string
         release: string
@@ -1014,11 +1072,14 @@ export class ObserveApiHarness extends ComponentHarness {
         breadcrumbs: string[]
         traceId: string
         replayId: string
+        userId: string
+        browser: string
       }[]
     }
     return {
       state: issue.state,
       release: issue.status?.release ?? null,
+      browsers: issue.browsers.map(b => `${b.browser} ${b.count}`),
       events: events.map(e => ({
         at: e.timestamp.slice(0, 19),
         release: e.release,
@@ -1028,8 +1089,20 @@ export class ObserveApiHarness extends ComponentHarness {
         breadcrumbs: e.breadcrumbs,
         traceId: e.traceId,
         replayId: e.replayId,
+        userId: e.userId,
+        browser: e.browser,
       })),
     }
+  }
+
+  /**
+   * The browser shares of the issue as `<browser> <count>`, then each event as
+   * `<message> <browser or ->` (FR-6 of the console API data PRD).
+   */
+  async issueEventBrowsers(query: string): Promise<string[]> {
+    const page = await this.issue(query)
+    if (typeof page === 'string') return [page]
+    return [...page.browsers, ...page.events.map(e => `${e.message} ${e.browser || '-'}`)]
   }
 
   /** The stack lines of the newest event of the issue. */
@@ -1303,6 +1376,9 @@ export function observeApiContract(
         await as(host, 'val')
           .status(`/observe/ai?environment=production&${RANGE}`)
           .should.equal('404 NOT_FOUND')
+        await as(host, 'val')
+          .status(`/observe/exposures?environment=production&${RANGE}`)
+          .should.equal('404 NOT_FOUND')
       }),
     )
 
@@ -1330,6 +1406,86 @@ export function observeApiContract(
           .should.eql({
             counts: [{ name: 'checkout.completed', bucket: '2026-12-03T00:00:00.000Z', count: 2 }],
           })
+      }),
+    )
+
+    // The console API data PRD, FR-1 and FR-2: GET /observe/exposures.
+    it(
+      'counts the exposures of each flag by hour',
+      withHost(true, async host => {
+        const api = as(host, 'val')
+        const day = 'from=2026-12-05T00:00:00Z&to=2026-12-06T00:00:00Z'
+        // The 6 exposures of EXPERIMENT_RECORDS, at 10:00 on 2026-12-05.
+        const checkout = { total: 6, hours: [{ bucket: 1796464800, count: 6 }] }
+        await api
+          .body(`/observe/exposures?environment=production&${day}`)
+          .should.eql({ any: true, flags: { checkout } })
+        await api
+          .body(`/observe/exposures?environment=production&${day}&flag=checkout`)
+          .should.eql({ any: true, flags: { checkout } })
+        // `any` is for the environment: a flag with no exposure is not in the response.
+        await api
+          .body(`/observe/exposures?environment=production&${day}&flag=search`)
+          .should.eql({ any: true, flags: {} })
+        await api
+          .body(`/observe/exposures?environment=development&${day}`)
+          .should.eql({ any: false, flags: {} })
+        await api
+          .status(
+            '/observe/exposures?environment=production&from=2026-12-01T00:00:00Z&to=2026-12-08T00:00:00Z',
+          )
+          .should.equal('200')
+        await api
+          .status(
+            '/observe/exposures?environment=production&from=2026-12-01T00:00:00Z&to=2026-12-09T00:00:00Z',
+          )
+          .should.equal('422 INVALID')
+        await api.status('/observe/exposures?environment=production').should.equal('422 INVALID')
+      }),
+    )
+
+    // The console API data PRD, FR-3: GET /observe/events?users=true.
+    it(
+      'counts the users of each event name',
+      withHost(true, async host => {
+        const api = as(host, 'val')
+        const day = 'from=2026-12-05T00:00:00Z&to=2026-12-06T00:00:00Z'
+        await api
+          .body(`/observe/events?environment=production&${day}&interval=day&users=true`)
+          .should.eql({
+            counts: [
+              { name: 'error.shown', bucket: '2026-12-05T00:00:00.000Z', count: 3 },
+              { name: 'feature_flag.evaluation', bucket: '2026-12-05T00:00:00.000Z', count: 6 },
+              { name: 'page.opened', bucket: '2026-12-05T00:00:00.000Z', count: 1 },
+              { name: 'purchase', bucket: '2026-12-05T00:00:00.000Z', count: 6 },
+              { name: 'signup.completed', bucket: '2026-12-05T00:00:00.000Z', count: 1 },
+            ],
+            users: {
+              'error.shown': 3,
+              'feature_flag.evaluation': 6,
+              'page.opened': 1,
+              purchase: 6,
+              'signup.completed': 1,
+            },
+          })
+        // The events of 2026-12-03 have no user.id and no benchdog.anonymous_id.
+        await api
+          .body(`/observe/events?environment=production&${RANGE}&interval=day&users=true`)
+          .should.eql({
+            counts: [
+              { name: 'cart.viewed', bucket: '2026-12-03T00:00:00.000Z', count: 1 },
+              { name: 'checkout.completed', bucket: '2026-12-03T00:00:00.000Z', count: 2 },
+            ],
+            users: { 'cart.viewed': null, 'checkout.completed': null },
+          })
+        // Without users=true, the response is the same as before, and a long range is valid.
+        const week = 'from=2026-12-01T00:00:00Z&to=2026-12-09T00:00:00Z'
+        await api
+          .status(`/observe/events?environment=production&${week}&interval=day`)
+          .should.equal('200')
+        await api
+          .status(`/observe/events?environment=production&${week}&interval=day&users=true`)
+          .should.equal('422 INVALID')
       }),
     )
 
@@ -1619,6 +1775,19 @@ export function observeApiContract(
         // The release of a span of the trace: the browser span of shop-web is 1.1.
         await api.traceList(`${code}&release=1.1&service=shop-api`).should.eql(orders)
         await api.traceList(`${code}&release=1.0`).should.eql(['facets  ok0 error0  d p0/0/0'])
+        // The console API data PRD, FR-4: the traces of the same search by hour.
+        await api.traceHours(query).should.eql(['2026-12-03T10:00:00.000Z 2 1'])
+        await api
+          .traceHours(`${query}&maxDurationMs=300`)
+          .should.eql(['2026-12-03T10:00:00.000Z 1 1'])
+        await api
+          .traceHours(`${code}&release=1.1&service=shop-api`)
+          .should.eql(['2026-12-04T10:00:00.000Z 1 1'])
+        await api.traceHours(`${code}&release=1.0`).should.eql([])
+        // A range of more than 7 days keeps the list, with no hours (NFR-2).
+        await api
+          .traceHours('environment=production&from=2026-11-26T00:00:00Z&to=2026-12-04T00:00:00Z')
+          .should.eql([])
         await api
           .traceList(`${query}&maxDurationMs=-1`)
           .should.eql(['422 INVALID: "maxDurationMs" must be a number of 0 or more'])
@@ -1984,6 +2153,20 @@ export function observeApiContract(
         await as(host, 'val')
           .issues(`environment=production&${ISSUE_RANGE}&state=bad`)
           .should.eql(['422 INVALID'])
+        // The console API data PRD, FR-5: the users of each issue, and the hours with hours=24.
+        await as(host, 'val')
+          .issueUsers(`environment=production&${ISSUE_RANGE}`)
+          .should.eql(['c 2 none'])
+        await as(host, 'val')
+          .issueUsers(`environment=production&${ISSUE_RANGE}&hours=24`)
+          .should.eql(['c 2 2026-12-02T00:00:00.000Z 000000000011000000000000'])
+        // A backend error record has no identity: the count of users is not known.
+        await as(host, 'val')
+          .issueUsers('environment=development&from=2026-12-05T00:00:00Z&to=2026-12-06T00:00:00Z')
+          .should.eql(['f - none'])
+        await as(host, 'val')
+          .issueUsers(`environment=production&${ISSUE_RANGE}&hours=7`)
+          .should.eql(['422 INVALID'])
       }),
     )
 
@@ -1995,6 +2178,7 @@ export function observeApiContract(
           .should.eql({
             state: 'open',
             release: null,
+            browsers: ['Safari 18 1'],
             events: [
               {
                 at: '2026-12-02T11:00:00',
@@ -2008,9 +2192,16 @@ export function observeApiContract(
                 breadcrumbs: ['click [data-test-pay]'],
                 traceId: '2af7651916cd43dd8448eb211c80319c',
                 replayId: 'replay-1',
+                userId: 'user:bo',
+                browser: 'Safari 18',
               },
             ],
           })
+        // The console API data PRD, FR-6: a record from before OBSERVE.md 0.7 has no browser, and
+        // the shares count only the records with a browser.
+        await as(host, 'val')
+          .issueEventBrowsers(`environment=production&${ISSUE_RANGE}`)
+          .should.eql(['Safari 18 1', 'No user 2 Safari 18', 'No user -'])
         await as(host, 'val')
           .issue(`environment=development&${ISSUE_RANGE}`)
           .should.equal('404 NOT_FOUND')
@@ -2407,6 +2598,10 @@ export function observeApiContract(
         await as(host, 'eve')
           .post('/observe/identify', { environment: 'production', anonymousId: 'anon-1' })
           .should.equal('204')
+        // The console API data PRD, NFR-3: the count of users reads the records at query time.
+        await as(host, 'val')
+          .issueUsers(`environment=production&${ISSUE_RANGE}`)
+          .should.eql(['c 2 none'])
         await as(host, 'alice')
           .delete('/observe/subjects/user%3Aeve?environment=production')
           .should.equal('422 INVALID')
@@ -2425,8 +2620,47 @@ export function observeApiContract(
             aliases: [],
           })
         await as(host, 'val')
+          .issueUsers(`environment=production&${ISSUE_RANGE}`)
+          .should.eql(['c 1 none'])
+        // The console API data PRD, WI-7: this changes an assertion that passed before. Each
+        // export above writes an observe.subject.export entry (DEC-8), and the observe.subject.*
+        // entries are for the admin role only (FR-8, NFR-3). val, a viewer, gets none of them.
+        await as(host, 'alice')
           .configAudit('production')
-          .should.eql(['1 observe.subject.delete alice GDPR request 42'])
+          .should.eql([
+            '1 observe.subject.delete alice GDPR request 42',
+            '2 observe.subject.export alice',
+            '3 observe.subject.export alice',
+          ])
+        await as(host, 'val').configAudit('production').should.eql([])
+      }),
+    )
+
+    // The console API data PRD, FR-8 and DEC-8: an export writes an audit entry, and the reason
+    // is optional.
+    it(
+      'writes an audit entry for each export, with the reason when the caller sends one',
+      withHost(true, async host => {
+        await as(host, 'val')
+          .status('/observe/subjects/user%3Aeve?environment=production&reason=Ticket%201')
+          .should.equal('403 FORBIDDEN')
+        await as(host, 'alice')
+          .status('/observe/subjects/user%3Aeve?environment=production&reason=')
+          .should.equal('422 INVALID')
+        await as(host, 'alice').configAudit('production').should.eql([])
+        await as(host, 'alice')
+          .status('/observe/subjects/user%3Aeve?environment=production&reason=Ticket%201')
+          .should.equal('200')
+        await as(host, 'alice')
+          .status('/observe/subjects/anon-1?environment=production')
+          .should.equal('200')
+        await as(host, 'alice')
+          .configAudit('production')
+          .should.eql(['1 observe.subject.export alice Ticket 1', '2 observe.subject.export alice'])
+        await as(host, 'alice')
+          .configAuditAfter('production')
+          .should.eql(['{"subject":"user:eve"}', '{"subject":"anon-1"}'])
+        await as(host, 'val').configAudit('production').should.eql([])
       }),
     )
 

@@ -52,8 +52,8 @@ module('Acceptance | traces list', function (hooks) {
     await list()
       .rows()
       .should.eql([
-        '<time> GET /recs shop-recs 64.0 ms 1 1',
-        '<time> click [data-test-place-order] error shop-web 1050.0 ms 15 5',
+        '<time> shop-recs GET /recs 64.0 ms 1 1',
+        '<time> shop-web click [data-test-place-order] error 1050.0 ms 15 5',
       ])
     await list()
       .timeBar('click [data-test-place-order]')
@@ -84,7 +84,7 @@ module('Acceptance | traces list', function (hooks) {
     await list().searchText().should.equal('status:error')
     await list()
       .rows()
-      .should.eql(['<time> click [data-test-place-order] error shop-web 1050.0 ms 15 5'])
+      .should.eql(['<time> shop-web click [data-test-place-order] error 1050.0 ms 15 5'])
     await list().histogram().should.equal('1 trace · p50 1.05 s · p95 1.05 s · p99 1.05 s')
     await list()
       .facets()
@@ -109,17 +109,17 @@ module('Acceptance | traces list', function (hooks) {
     await list().searchText().should.equal('duration:750ms..1.5s')
     await list()
       .rows()
-      .should.eql(['<time> click [data-test-place-order] error shop-web 1050.0 ms 15 5'])
+      .should.eql(['<time> shop-web click [data-test-place-order] error 1050.0 ms 15 5'])
   })
 
   test('the search field takes service:, release:, duration: and text; the range buttons (FR-10)', async function (assert) {
     await visit('/traces')
     await list().search('service:shop-recs release:1.1')
-    await list().rows().should.eql(['<time> GET /recs shop-recs 64.0 ms 1 1'])
+    await list().rows().should.eql(['<time> shop-recs GET /recs 64.0 ms 1 1'])
     await list().search('duration:>500ms')
     await list()
       .rows()
-      .should.eql(['<time> click [data-test-place-order] error shop-web 1050.0 ms 15 5'])
+      .should.eql(['<time> shop-web click [data-test-place-order] error 1050.0 ms 15 5'])
     await list().search('duration:fast')
     await list()
       .fieldErrors()
@@ -137,6 +137,6 @@ module('Acceptance | traces list', function (hooks) {
     await list().searchText().should.equal('service:shop-web click [data-test-place-order]')
     await list()
       .rows()
-      .should.eql(['<time> click [data-test-place-order] error shop-web 1050.0 ms 15 5'])
+      .should.eql(['<time> shop-web click [data-test-place-order] error 1050.0 ms 15 5'])
   })
 })

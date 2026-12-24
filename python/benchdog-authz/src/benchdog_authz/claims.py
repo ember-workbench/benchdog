@@ -70,6 +70,7 @@ def is_service_token(claims: Claims) -> bool:
     return claims.get("gty") == "client-credentials" or claims.get("idtyp") == "app"
 
 
+# skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 def make_principal(
     claims: Claims,
     *,
