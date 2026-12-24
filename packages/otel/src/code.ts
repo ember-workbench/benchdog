@@ -150,6 +150,10 @@ async function frameContext(
  * text of a user that looks like a frame. The result is -1 when the message is not in the header
  * of the stack. V8 makes the text of a stack one time, so a later change of the message is not in
  * it, and the header can still have the frames of the old message.
+ *
+ * shortcut: a message that the app cut at the end of a line, after the first read of the stack, is
+ * still in the header. A frame in the cut text then stays a frame, because the text of a stack
+ * cannot tell the two apart.
  */
 const framesStart = (stack: string, message: string): number => {
   const text = `${stack}\n`
