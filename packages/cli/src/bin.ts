@@ -515,15 +515,38 @@ async function migratePlans(argv: string[]) {
 // ClickHouse schema of Benchdog Observe.
 const MIGRATE_PLAN_COMMANDS = new Set(['init', 'compile', 'lint', 'check'])
 
-const [command, ...rest] = process.argv.slice(2)
-if (command === 'refs') await refs(rest)
-else if (command === 'audit-verify') await auditVerify(rest)
-else if (command === 'collector-config') collectorConfigCommand(rest)
-else if (command === 'deploy') deploy(rest)
-else if (command === 'migrate' && MIGRATE_PLAN_COMMANDS.has(rest[0] ?? '')) await migratePlans(rest)
-else if (command === 'migrate') await migrateCommand(rest)
-else if (command === 'events') events(rest)
-else if (command === 'sourcemaps') await sourcemaps(rest)
-else if (command === 'releases') await releases(rest)
-else if (command === 'code') await code(rest)
-else process.stdout.write(HELP)
+const COMMANDS = new Map<string, (argv: string[]) => void | Promise<void>>([
+  ['refs', refs],
+  ['audit-verify', auditVerify],
+  ['collector-config', collectorConfigCommand],
+  ['deploy', deploy],
+  [
+    'migrate',
+    argv => (MIGRATE_PLAN_COMMANDS.has(argv[0] ?? '') ? migratePlans : migrateCommand)(argv),
+  ],
+  ['events', events],
+  ['sourcemaps', sourcemaps],
+  ['releases', releases],
+  ['code', code],
+])
+const HELP_COMMANDS = new Set(['help', '--help', '-h'])
+
+/** The message of an error, with its cause: `fetch` tells the reason only there. */
+function messageOf(error: unknown): string {
+  const { message, cause } = error as Error
+  return cause instanceof Error && cause.message ? `${message}: ${cause.message}` : message
+}
+
+async function main([command, ...rest]: string[]) {
+  if (command === undefined || HELP_COMMANDS.has(command)) return void process.stdout.write(HELP)
+  const run = COMMANDS.get(command)
+  if (!run) return fail(`benchdog has no command ${command}. For the commands, run: benchdog help`)
+  try {
+    await run(rest)
+  } catch (e) {
+    // The exit code 1 is the answer of a check, for example a broken audit chain.
+    fail(messageOf(e))
+  }
+}
+
+await main(process.argv.slice(2))
