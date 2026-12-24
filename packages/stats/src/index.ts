@@ -111,39 +111,43 @@ const lnGamma = (z: number): number => {
   return 0.5 * Math.log(2 * Math.PI) + (zz + 0.5) * Math.log(t) - t + Math.log(a)
 }
 
-/** The regularized upper incomplete gamma function Q(a, x). */
-function upperGamma(a: number, x: number): number {
-  const front = Math.exp(-x + a * Math.log(x) - lnGamma(a))
-  if (x < a + 1) {
-    // The series for P(a, x), then Q = 1 - P.
-    let sum = 1 / a
-    let term = sum
-    for (let n = 1; n < 1000; n++) {
-      term *= x / (a + n)
-      sum += term
-      if (Math.abs(term) < Math.abs(sum) * 1e-17) break
-    }
-    return 1 - sum * front
+/** The series for P(a, x), without its front factor. */
+function lowerGammaSeries(a: number, x: number): number {
+  let sum = 1 / a
+  let term = sum
+  for (let n = 1; n < 1000; n++) {
+    term *= x / (a + n)
+    sum += term
+    if (Math.abs(term) < Math.abs(sum) * 1e-17) break
   }
-  // The continued fraction for Q(a, x) (Lentz).
-  const tiny = 1e-300
+  return sum
+}
+
+const TINY = 1e-300
+const awayFromZero = (n: number): number => (Math.abs(n) < TINY ? TINY : n)
+
+/** The continued fraction for Q(a, x) (Lentz), without its front factor. */
+function upperGammaFraction(a: number, x: number): number {
   let b = x + 1 - a
-  let c = 1 / tiny
+  let c = 1 / TINY
   let d = 1 / b
   let h = d
   for (let i = 1; i < 1000; i++) {
     const an = -i * (i - a)
     b += 2
-    d = an * d + b
-    if (Math.abs(d) < tiny) d = tiny
-    c = b + an / c
-    if (Math.abs(c) < tiny) c = tiny
-    d = 1 / d
+    d = 1 / awayFromZero(an * d + b)
+    c = awayFromZero(b + an / c)
     const delta = d * c
     h *= delta
     if (Math.abs(delta - 1) < 1e-17) break
   }
-  return front * h
+  return h
+}
+
+/** The regularized upper incomplete gamma function Q(a, x). */
+function upperGamma(a: number, x: number): number {
+  const front = Math.exp(-x + a * Math.log(x) - lnGamma(a))
+  return x < a + 1 ? 1 - lowerGammaSeries(a, x) * front : front * upperGammaFraction(a, x)
 }
 
 /** One unit of an experiment: its variation, the metric after the exposure, and before it. */
