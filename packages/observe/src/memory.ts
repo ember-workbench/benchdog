@@ -472,10 +472,10 @@ function codeLine(number: number, line: LineTotals): CodeLine {
  * Collector does. It does not redact or sample: the SDKs and the Collector do that.
  */
 export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMapStore {
-  private readonly spans: Row<SpanRecord>[] = []
-  private readonly logRecords: Row<LogRecord>[] = []
-  private readonly rejects: Row<LogRecord>[] = []
-  private readonly replayRecords: Row<LogRecord>[] = []
+  private spans: Row<SpanRecord>[] = []
+  private logRecords: Row<LogRecord>[] = []
+  private rejects: Row<LogRecord>[] = []
+  private replayRecords: Row<LogRecord>[] = []
   private consentLog: ConsentEntry[] = []
   private aliases: AliasEntry[] = []
   private readonly maps: (SourceMap & { environment: string })[] = []
@@ -649,12 +649,12 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
     const mine = (attributes: Record<string, string>) =>
       ids.includes(attributes['user.id'] ?? '') ||
       ids.includes(attributes['benchdog.anonymous_id'] ?? '')
-    const keep = <T>(rows: Row<T & { attributes: Record<string, string> }>[]) =>
+    const keep = <T extends { attributes: Record<string, string> }>(rows: Row<T>[]) =>
       rows.filter(row => row.environment !== environment || !mine(row.record.attributes))
-    this.logRecords.splice(0, this.logRecords.length, ...keep(this.logRecords))
-    this.rejects.splice(0, this.rejects.length, ...keep(this.rejects))
-    this.spans.splice(0, this.spans.length, ...keep(this.spans))
-    this.replayRecords.splice(0, this.replayRecords.length, ...keep(this.replayRecords))
+    this.logRecords = keep(this.logRecords)
+    this.rejects = keep(this.rejects)
+    this.spans = keep(this.spans)
+    this.replayRecords = keep(this.replayRecords)
     this.consentLog = this.consentLog.filter(
       c => c.environment !== environment || !ids.includes(c.subject),
     )
