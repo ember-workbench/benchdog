@@ -108,6 +108,9 @@ function groupEnd(pattern: string, start: number): number {
   return pattern.length
 }
 
+/** A text as an OTTL string. */
+const ottlString = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+
 const escapeRe2 = (text: string): string => text.replace(/[\\.*+?()[\]{}|^$]/g, '\\$&')
 
 /**
@@ -197,7 +200,7 @@ function transformProcessor(dropKeys: string[]) {
   const statements = (target: string) => [
     `flatten(${target})`,
     ...(dropKeys.length > 0
-      ? [`delete_matching_keys(${target}, "${keyPattern(dropKeys).replace(/\\/g, '\\\\')}")`]
+      ? [`delete_matching_keys(${target}, ${ottlString(keyPattern(dropKeys))})`]
       : []),
   ]
   const group = (context: string) => [
@@ -230,7 +233,6 @@ function hashProcessor(blocked: Record<string, unknown>, salt: string) {
   return { ...blocked, hash_function: 'hmac-sha256', hmac_key: salt, summary: 'silent' }
 }
 
-const ottlString = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 const pointer = (name: string) => `/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
