@@ -357,6 +357,17 @@ export function serverTiming(): (
   }
 }
 
+/** Adds the header. The headers of a `fetch()` response cannot change, so it gets a copy. */
+const appendServerTiming = (c: { res: Response }, value: string): void => {
+  try {
+    c.res.headers.append('Server-Timing', value)
+  } catch {
+    const copy = new Response(c.res.body, c.res)
+    copy.headers.append('Server-Timing', value)
+    c.res = copy
+  }
+}
+
 /** The Hono form of {@link serverTiming}: `app.use(honoServerTiming())`. */
 export function honoServerTiming(): (
   c: { res: Response },
@@ -366,7 +377,7 @@ export function honoServerTiming(): (
     const value = serverTimingValue()
     await next()
     if (value && isHtml(c.res.headers.get('content-type'))) {
-      c.res.headers.append('Server-Timing', value)
+      appendServerTiming(c, value)
     }
   }
 }
