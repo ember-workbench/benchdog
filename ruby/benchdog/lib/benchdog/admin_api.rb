@@ -180,16 +180,19 @@ module Benchdog
 
     # Applies a change, or, in a protected environment, keeps it as an approval request and
     # answers 202. The kill switch does not use this: it never waits.
-    def change(request, user, env, next_change, reason, action = nil)
-      if @known.dig(env, :protected)
-        approval = { "id" => SecureRandom.uuid, "environment" => env, "state" => "pending",
-                     "requestedBy" => user["id"], "requestedAt" => Time.now.utc.iso8601(3), "reason" => reason,
-                     "decidedBy" => nil, "change" => next_change }
-        @approvals.create(approval)
-        return json(approval, 202)
-      end
-      write(env, next_change, audit_input(request, user, reason, action))
+    def change(env, next_change, input)
+      return ask_approval(env, next_change, input) if @known.dig(env, :protected)
+
+      write(env, next_change, input)
       yield
+    end
+
+    def ask_approval(env, next_change, input)
+      approval = { "id" => SecureRandom.uuid, "environment" => env, "state" => "pending",
+                   "requestedBy" => input["actor"]["id"], "requestedAt" => Time.now.utc.iso8601(3),
+                   "reason" => input["reason"], "decidedBy" => nil, "change" => next_change }
+      @approvals.create(approval)
+      json(approval, 202)
     end
 
     def flag_in(env, key)
