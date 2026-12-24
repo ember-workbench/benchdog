@@ -145,6 +145,12 @@ async function frameContext(
   return { ...window, lines: clean }
 }
 
+/** The stack after the message: the message can hold text of a user that looks like a frame. */
+const framesPart = (stack: string, message: string): string => {
+  const at = stack.indexOf(message)
+  return at < 0 ? stack : stack.slice(at + message.length)
+}
+
 /**
  * The attributes of the error record of an exception (OBSERVE.md section 6 and 11.3): the
  * exception, the fingerprint and `benchdog.frames`.
@@ -153,7 +159,7 @@ export async function issueAttributes(exception: Attributes): Promise<Attributes
   const type = String(exception['exception.type'] ?? 'Error')
   const message = String(exception['exception.message'] ?? '')
   const stack = String(exception['exception.stacktrace'] ?? '')
-  const parsed = stack
+  const parsed = framesPart(stack, message)
     .split('\n')
     .map(parseFrame)
     .filter((f): f is StackFrame => f !== null)
