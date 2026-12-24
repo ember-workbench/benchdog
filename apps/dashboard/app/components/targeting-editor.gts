@@ -61,7 +61,7 @@ class Targeting {
     if (this.expression) gates.expression = toExpression(this.expression)
     else delete gates.expression
     const rules: Rule[] = this.rules.map(r => ({
-      id: r.id,
+      id: r.id.trim(),
       expression: toExpression(r.expression!),
       serve: r.serve,
     }))
