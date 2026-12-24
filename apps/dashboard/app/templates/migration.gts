@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import { array } from '@ember/helper'
 import { service } from '@ember/service'
 import { LinkTo } from '@ember/routing'
 import type RouterService from '@ember/routing/router-service'
@@ -64,7 +65,10 @@ export default class MigrationPage extends Component<{ Args: { model: MigrationD
     </div>
 
     <div class="bd-migration-grid">
-      <MigrationNext @migration={{@model}} @onChanged={{this.refresh}} />
+      {{! A new form for each migration, so a reason or a rollback question does not go to another one. }}
+      {{#each (array @model.id) key="@identity"}}
+        <MigrationNext @migration={{@model}} @onChanged={{this.refresh}} />
+      {{/each}}
 
       <section class="bd-card" aria-label="Plan" data-test-plan>
         <div class="bd-card-head"><h2>Plan</h2></div>

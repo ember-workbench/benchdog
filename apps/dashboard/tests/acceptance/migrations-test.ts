@@ -272,6 +272,17 @@ module('Acceptance | migrations', function (hooks) {
     assert.dom('[data-test-next-phase] button').doesNotExist()
   })
 
+  test('the question for a rollback does not go to another migration', async function (assert) {
+    backend().migrations = migrations()
+    await visit(USERS)
+    await fillIn(REASON, 'The new column is wrong')
+    await click('[data-test-rollback]')
+    assert.dom('[data-test-rollback-confirm]').exists()
+    await visit(ORDERS)
+    assert.dom('[data-test-rollback-confirm]').doesNotExist()
+    assert.dom(REASON).hasValue('')
+  })
+
   test('Pause and Resume change the status', async function (assert) {
     backend().migrations = migrations()
     await visit(USERS)
