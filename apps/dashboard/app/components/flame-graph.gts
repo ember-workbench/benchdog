@@ -171,9 +171,16 @@ export default class FlameGraph extends Component<Signature> {
     return htmlSafe(`height:${this.args.trace.depthCount * ROW_PX}px`)
   }
 
-  /** The bar that has the tab stop: the focused one, else the selected one, else the root. */
+  /**
+   * The bar that has the tab stop: the focused one, else the selected one, else the root. A bar
+   * that the zoom hides cannot have it, so then the first bar has it.
+   */
+  @cached
   get tabStop() {
-    return this.focusId || this.args.selected || this.args.trace.root?.id || ''
+    const { bars } = this.layout
+    const ids = new Set(bars.map(bar => bar.node.id))
+    const wanted = [this.focusId, this.args.selected, this.args.trace.root?.id ?? '']
+    return wanted.find(id => ids.has(id)) ?? bars[0]?.node.id ?? ''
   }
 
   mergedStyle = (m: Merged) =>
