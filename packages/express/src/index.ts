@@ -54,7 +54,7 @@ const toRequest = (req: NodeRequest): Request => {
 }
 
 /** Runs the handler. A request that is no correct `Request` rejects: it does not throw. */
-const respond = (handler: FetchHandler, req: NodeRequest): Promise<Response> =>
+const respond = async (handler: FetchHandler, req: NodeRequest): Promise<Response> =>
   handler(toRequest(req))
 
 const send = async (response: Response, res: ServerResponse): Promise<void> => {
