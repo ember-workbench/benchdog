@@ -191,12 +191,15 @@ export class ReplayClock {
       return
     }
     if (this.message && !this.index.inactiveAt(this.time)) this.message = ''
-    if (this.time >= this.duration) {
-      this.time = this.duration
-      this.playing = false
-      this.driver.pause(this.duration)
-      this.frameVersion++
-    }
+    if (this.time >= this.duration) this.#end(this.driver)
+  }
+
+  /** Stops at the last frame. */
+  #end(driver: ReplayDriver): void {
+    this.time = this.duration
+    this.playing = false
+    driver.pause(this.duration)
+    this.frameVersion++
   }
 
   /**

@@ -139,36 +139,60 @@ export function fromExpression(expression: Expression): Node {
     : node
 }
 
+const raw = (expression: Expression) => new Raw(JSON.stringify(expression, null, 2))
+
+const isGroup = (fn: string): fn is 'All' | 'Any' => fn === 'All' || fn === 'Any'
+
 function visual(expression: Expression): Node {
   const c = call(expression)
-  if (c) {
-    const [fn, args] = c
-    if ((fn === 'All' || fn === 'Any') && Array.isArray(args))
-      return new Group(
-        fn,
-        args.map(a => fromExpression(a as Expression)),
-      )
-    if (fn === 'Segment' && typeof args === 'string') return new SegmentRef(args)
-    if (Array.isArray(args) && args.length === 2) {
-      const [left, right] = args as unknown[]
-      const name = property(left)
-      if (isOperator(fn) && name !== null) {
-        if (typeof right === 'string') return new Condition(name, fn, 'string', right)
-        if (typeof right === 'number') return new Condition(name, fn, 'number', String(right))
-        if (typeof right === 'boolean') return new Condition(name, fn, 'boolean', String(right))
-      }
-      const time = call(right)
-      if (isOperator(fn) && isNow(left) && time?.[0] === 'Time' && typeof time[1] === 'string')
-        return new TimeCondition(fn, time[1])
-      if (fn === 'PercentageOfActors' && name !== null && typeof right === 'number')
-        return new Percentage(name, String(right))
-    }
-  }
-  return new Raw(JSON.stringify(expression, null, 2))
+  if (!c) return raw(expression)
+  const [fn, args] = c
+  if (isGroup(fn) && Array.isArray(args))
+    return new Group(
+      fn,
+      args.map(a => fromExpression(a as Expression)),
+    )
+  return segment(c) ?? compared(c) ?? raw(expression)
+}
+
+const segment = ([fn, args]: Call): Node | null =>
+  fn === 'Segment' && typeof args === 'string' ? new SegmentRef(args) : null
+
+/** The forms with a left side and a right side. */
+function compared([fn, args]: Call): Node | null {
+  if (!Array.isArray(args) || args.length !== 2) return null
+  const [left, right] = args as unknown[]
+  if (isOperator(fn)) return condition(fn, left, right) ?? timeCondition(fn, left, right)
+  const name = property(left)
+  return fn === 'PercentageOfActors' && name !== null && typeof right === 'number'
+    ? new Percentage(name, String(right))
+    : null
+}
+
+function condition(fn: Operator, left: unknown, right: unknown): Node | null {
+  const name = property(left)
+  if (name === null) return null
+  const type = typeof right
+  return type === 'string' || type === 'number' || type === 'boolean'
+    ? new Condition(name, fn, type, String(right))
+    : null
+}
+
+function timeCondition(fn: Operator, left: unknown, right: unknown): Node | null {
+  const time = call(right)
+  return isNow(left) && time?.[0] === 'Time' && typeof time[1] === 'string'
+    ? new TimeCondition(fn, time[1])
+    : null
 }
 
 const number = (text: string): number | null =>
   text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : null
+
+/** The value of a condition, in its type. */
+function valueOf(node: Condition): string | number | boolean | null {
+  if (node.type === 'number') return number(node.value)
+  return node.type === 'boolean' ? node.value === 'true' : node.value
+}
 
 /** The JSON of a tree. Call `problems` first: text that is not valid gives `null` in its place. */
 export function toExpression(node: Node): Expression {
@@ -177,15 +201,8 @@ export function toExpression(node: Node): Expression {
       return parse(node.text)
     case 'group':
       return { [node.op]: node.children.map(toExpression) }
-    case 'condition': {
-      const value =
-        node.type === 'number'
-          ? number(node.value)
-          : node.type === 'boolean'
-            ? node.value === 'true'
-            : node.value
-      return { [node.operator]: [{ Property: node.property }, value] }
-    }
+    case 'condition':
+      return { [node.operator]: [{ Property: node.property }, valueOf(node)] }
     case 'segment':
       return { Segment: node.name }
     case 'percentage':
@@ -222,57 +239,77 @@ export function checkExpression(value: unknown): string | null {
     return 'An expression is a value or a function call.'
   const c = call(value)
   if (!c) return 'A function call is an object with one key.'
-  const [fn, args] = c
-  if (!FUNCTIONS.has(fn)) return `Unknown function "${fn}".`
-  if ((fn === 'All' || fn === 'Any') && Array.isArray(args) && args.length === 0)
-    return `"${fn}" needs at least one argument.`
-  for (const arg of Array.isArray(args) ? args : [args]) {
-    const error = checkExpression(arg)
-    if (error) return error
+  const error = checkCall(c)
+  if (error) return error
+  for (const arg of argsOf(c)) {
+    const problem = checkExpression(arg)
+    if (problem) return problem
   }
   return null
 }
 
+const argsOf = ([, args]: Call): unknown[] => (Array.isArray(args) ? args : [args])
+
+/** The error of the call itself, with no look at its arguments. */
+function checkCall(c: Call): string | null {
+  const [fn] = c
+  if (!FUNCTIONS.has(fn)) return `Unknown function "${fn}".`
+  return isGroup(fn) && argsOf(c).length === 0 ? `"${fn}" needs at least one argument.` : null
+}
+
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
+
+const NO_PROPERTY = 'Each condition needs a property name.'
+
+/** The problems of one node, with no look at its children. */
+function ownProblems(n: Node): string[] {
+  switch (n.kind) {
+    case 'raw': {
+      const read = readJson(n.text)
+      return 'error' in read ? [read.error] : []
+    }
+    case 'group':
+      return n.children.length === 0 ? ['A group needs at least one condition.'] : []
+    case 'segment':
+      return n.name ? [] : ['Pick a segment.']
+    case 'time':
+      return TIME.test(n.at.trim()) && !Number.isNaN(Date.parse(n.at))
+        ? []
+        : ['Use a time like 2027-01-01T00:00:00Z.']
+    default:
+      return propertyProblems(n)
+  }
+}
+
+/** The problems of a node that reads a property. */
+function propertyProblems(n: Condition | Percentage): string[] {
+  const found = n.property.trim() ? [] : [NO_PROPERTY]
+  if (n.kind === 'percentage') {
+    const pct = number(n.percentage)
+    return pct === null || pct < 0 || pct > 100
+      ? [...found, 'A percentage is a number from 0 to 100.']
+      : found
+  }
+  return n.type === 'number' && number(n.value) === null
+    ? [...found, `"${n.value.trim()}" is not a number.`]
+    : found
+}
 
 /** What a writer must refuse in a tree (SPEC 6.2), in words for the user. */
 export function problems(node: Node | null): string[] {
   const found = new Set<string>()
   const walk = (n: Node) => {
-    switch (n.kind) {
-      case 'raw': {
-        const read = readJson(n.text)
-        if ('error' in read) found.add(read.error)
-        return
-      }
-      case 'group':
-        if (n.children.length === 0) found.add('A group needs at least one condition.')
-        n.children.forEach(walk)
-        return
-      case 'condition':
-        if (!n.property.trim()) found.add('Each condition needs a property name.')
-        if (n.type === 'number' && number(n.value) === null)
-          found.add(`"${n.value.trim()}" is not a number.`)
-        return
-      case 'segment':
-        if (!n.name) found.add('Pick a segment.')
-        return
-      case 'percentage': {
-        if (!n.property.trim()) found.add('Each condition needs a property name.')
-        const pct = number(n.percentage)
-        if (pct === null || pct < 0 || pct > 100)
-          found.add('A percentage is a number from 0 to 100.')
-        return
-      }
-      case 'time':
-        if (!TIME.test(n.at.trim()) || Number.isNaN(Date.parse(n.at)))
-          found.add('Use a time like 2027-01-01T00:00:00Z.')
-        return
-    }
+    for (const problem of ownProblems(n)) found.add(problem)
+    if (n.kind === 'group') n.children.forEach(walk)
   }
   if (node) walk(node)
   return [...found]
 }
+
+const describeCondition = (node: Condition): string =>
+  `${node.property} ${SYMBOLS[node.operator]} ${
+    node.type === 'string' ? JSON.stringify(node.value) : node.value
+  }`
 
 /** A short text for a tree, for lists: `plan = "pro" and seats ≥ 3`. */
 export function describe(node: Node): string {
@@ -284,9 +321,7 @@ export function describe(node: Node): string {
     case 'group':
       return node.children.map(inner).join(node.op === 'All' ? ' and ' : ' or ')
     case 'condition':
-      return `${node.property} ${SYMBOLS[node.operator]} ${
-        node.type === 'string' ? JSON.stringify(node.value) : node.value
-      }`
+      return describeCondition(node)
     case 'segment':
       return `in segment ${node.name}`
     case 'percentage':
@@ -312,13 +347,19 @@ export function actorListOf(expression: Expression | undefined): string[] | null
   if (!c || c[0] !== 'Any' || !Array.isArray(c[1]) || c[1].length === 0) return null
   const ids: string[] = []
   for (const child of c[1] as unknown[]) {
-    const equal = call(child)
-    const args = equal?.[0] === 'Equal' && Array.isArray(equal[1]) ? (equal[1] as unknown[]) : []
-    const id = args[1]
-    if (args.length !== 2 || property(args[0]) !== ACTOR_ID || typeof id !== 'string') return null
+    const id = actorIdOf(child)
+    if (id === null) return null
     ids.push(id)
   }
   return [...new Set(ids)]
+}
+
+/** The id of `{"Equal": [{"Property": "flipper_id"}, id]}`. Other forms give `null`. */
+function actorIdOf(e: unknown): string | null {
+  const equal = call(e)
+  const args = equal?.[0] === 'Equal' && Array.isArray(equal[1]) ? (equal[1] as unknown[]) : []
+  if (args.length !== 2 || property(args[0]) !== ACTOR_ID) return null
+  return typeof args[1] === 'string' ? args[1] : null
 }
 
 /** Is the tree empty, or does it hold only conditions with no text? Such a tree can become a list. */

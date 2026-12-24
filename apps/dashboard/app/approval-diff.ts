@@ -27,11 +27,10 @@ export const kindOf = (c: Change) => (c.kind.endsWith('Flag') ? 'Flag' : 'Segmen
 export const subjectOf = (c: Change) =>
   c.kind === 'putFlag' ? c.flag.key : c.kind === 'deleteFlag' ? c.key : c.name
 
-/** The lines of `before` and `after`, with the longest run of common lines kept (LCS). */
-export function diffLines(before: string[], after: string[]): DiffLine[] {
+/** `[i][j]`: the length of the longest common run of `before[i..]` and `after[j..]`. */
+function commonRuns(before: string[], after: string[]): number[][] {
   const n = before.length
   const m = after.length
-  // lcs[i][j]: the length of the longest common run of before[i..] and after[j..].
   const lcs = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--)
@@ -39,10 +38,16 @@ export function diffLines(before: string[], after: string[]): DiffLine[] {
         before[i] === after[j]
           ? lcs[i + 1]![j + 1]! + 1
           : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!)
+  return lcs
+}
+
+/** The lines of `before` and `after`, with the longest run of common lines kept (LCS). */
+export function diffLines(before: string[], after: string[]): DiffLine[] {
+  const lcs = commonRuns(before, after)
   const out: DiffLine[] = []
   let i = 0
   let j = 0
-  while (i < n && j < m) {
+  while (i < before.length && j < after.length) {
     if (before[i] === after[j]) {
       out.push({ sign: ' ', text: before[i]! })
       i++
@@ -50,8 +55,8 @@ export function diffLines(before: string[], after: string[]): DiffLine[] {
     } else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) out.push({ sign: '-', text: before[i++]! })
     else out.push({ sign: '+', text: after[j++]! })
   }
-  while (i < n) out.push({ sign: '-', text: before[i++]! })
-  while (j < m) out.push({ sign: '+', text: after[j++]! })
+  while (i < before.length) out.push({ sign: '-', text: before[i++]! })
+  while (j < after.length) out.push({ sign: '+', text: after[j++]! })
   return out
 }
 

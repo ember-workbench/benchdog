@@ -206,29 +206,36 @@ export function navGroups({
   /** The saved views of the current page. */
   views?: NavView[]
 }): NavGroup[] {
-  const section = sectionOf(current)
+  const has = (page: Page) =>
+    (observe || !page.observe) && (authz || !page.authz) && (migrate || !page.migrate)
   return GROUPS.map(group => {
-    const items = group.pages
-      .filter(
-        page => (observe || !page.observe) && (authz || !page.authz) && (migrate || !page.migrate),
-      )
-      .map(page => {
-        const count = page.count ? counts[page.count.of] : 0
-        const active = sectionOf(page.route) === section
-        return {
-          route: page.route,
-          label: page.label,
-          icon: page.icon,
-          active,
-          count,
-          countLabel: page.count && count > 0 ? `${count} ${page.count.noun}` : '',
-          id: page.id ?? (page.route === 'index' ? 'flags' : page.route),
-          // Only the list itself: the views are filters of its list, not of a page under it.
-          views: active && page.route === current ? views : [],
-        }
-      })
+    const items = group.pages.filter(has).map(page => navItem(page, { current, counts, views }))
     return { id: group.id, label: group.label, current: items.some(i => i.active), items }
   }).filter(group => group.items.length > 0)
+}
+
+/** The count of a page, with its words for a screen reader. */
+function countOf(page: Page, counts: NavCounts): { count: number; countLabel: string } {
+  if (!page.count) return { count: 0, countLabel: '' }
+  const count = counts[page.count.of]
+  return { count, countLabel: count > 0 ? `${count} ${page.count.noun}` : '' }
+}
+
+function navItem(
+  page: Page,
+  { current, counts, views }: { current: string; counts: NavCounts; views: NavView[] },
+): NavItem {
+  const active = sectionOf(page.route) === sectionOf(current)
+  return {
+    route: page.route,
+    label: page.label,
+    icon: page.icon,
+    active,
+    ...countOf(page, counts),
+    id: page.id ?? (page.route === 'index' ? 'flags' : page.route),
+    // Only the list itself: the views are filters of its list, not of a page under it.
+    views: active && page.route === current ? views : [],
+  }
 }
 
 /**

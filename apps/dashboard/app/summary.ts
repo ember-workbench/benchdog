@@ -1,4 +1,4 @@
-import type { Flag, FlagUsage, Serve } from '@benchdog-ts/core'
+import type { Flag, FlagUsage, Gates, Serve } from '@benchdog-ts/core'
 
 import { fromExpression } from './expression-model.ts'
 import type { Node, Operator } from './expression-model.ts'
@@ -6,19 +6,35 @@ import type { Node, Operator } from './expression-model.ts'
 /** A short state of a flag for the list: what decides who gets it. */
 export function summarize(flag: Flag): { text: string; tone: 'off' | 'on' | 'partial' } {
   if (flag.enabled === false) return { text: 'Killed', tone: 'off' }
-  const g = flag.gates ?? {}
-  if (g.boolean) return { text: 'On for everyone', tone: 'on' }
-  const parts: string[] = []
-  if (g.actors?.length) parts.push(`${g.actors.length} actor${g.actors.length === 1 ? '' : 's'}`)
-  if (g.groups?.length) parts.push(`groups: ${g.groups.join(', ')}`)
-  if (g.expression != null) parts.push('expression')
-  if (flag.rules?.length)
-    parts.push(`${flag.rules.length} rule${flag.rules.length === 1 ? '' : 's'}`)
-  if (g.percentageOfActors) parts.push(`${g.percentageOfActors}% of actors`)
-  if (g.percentageOfTime) parts.push(`${g.percentageOfTime}% of the time`)
-  if (flag.fallthrough && 'rollout' in flag.fallthrough) parts.push('rollout')
+  if (flag.gates?.boolean) return { text: 'On for everyone', tone: 'on' }
+  const parts = [...gateParts(flag), ...(hasRollout(flag) ? ['rollout'] : [])]
   return parts.length ? { text: parts.join(' · '), tone: 'partial' } : { text: 'Off', tone: 'off' }
 }
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** `true` when the flag serves a share of the actors with its fallthrough. */
+const hasRollout = (flag: Flag) =>
+  flag.fallthrough !== undefined && flag.fallthrough !== null && 'rollout' in flag.fallthrough
+
+/** One short text for each gate that is set, and for the rules. */
+function gateParts(flag: Flag): string[] {
+  const g = flag.gates ?? {}
+  return [
+    g.actors?.length ? count(g.actors.length, 'actor') : '',
+    g.groups?.length ? `groups: ${g.groups.join(', ')}` : '',
+    isSet(g.expression) ? 'expression' : '',
+    flag.rules?.length ? count(flag.rules.length, 'rule') : '',
+    ...shareParts(g),
+  ].filter(Boolean)
+}
+
+const isSet = (expression: unknown) => expression !== undefined && expression !== null
+
+const shareParts = (g: Gates): string[] => [
+  g.percentageOfActors ? `${g.percentageOfActors}% of actors` : '',
+  g.percentageOfTime ? `${g.percentageOfTime}% of the time` : '',
+]
 
 /** A chip of the Flags page and a saved view of the sidebar (FR-10, FR-12 of the console workspace PRD). */
 export type FlagChip = 'rolling' | 'on' | 'off' | 'stale'
@@ -38,21 +54,22 @@ export const FLAG_CHIPS: { id: FlagChip; label: string }[] = [
  */
 export function inFlagChip(chip: FlagChip, flag: Flag, usage?: FlagUsage): boolean {
   if (chip === 'stale') return usage?.stale === true
-  const g = flag.gates ?? {}
-  const share = (n: number | undefined) => (n ?? 0) > 0 && (n ?? 0) < 100
-  if (chip === 'rolling')
-    return (
-      flag.enabled !== false &&
-      !g.boolean &&
-      (share(g.percentageOfActors) ||
-        share(g.percentageOfTime) ||
-        (flag.fallthrough !== undefined && 'rollout' in flag.fallthrough))
-    )
+  if (chip === 'rolling') return isRollingOut(flag)
   const tone = summarize(flag).tone
-  if (chip === 'on')
-    return tone === 'on' || (flag.enabled !== false && (g.percentageOfActors ?? 0) >= 100)
-  return tone === 'off'
+  return chip === 'on' ? tone === 'on' || isAtAll(flag) : tone === 'off'
 }
+
+const isPartial = (n = 0) => n > 0 && n < 100
+
+function isRollingOut(flag: Flag): boolean {
+  const g = flag.gates ?? {}
+  if (flag.enabled === false || g.boolean) return false
+  return isPartial(g.percentageOfActors) || isPartial(g.percentageOfTime) || hasRollout(flag)
+}
+
+/** `true` for an enabled flag at 100% of the actors. */
+const isAtAll = (flag: Flag) =>
+  flag.enabled !== false && (flag.gates?.percentageOfActors ?? 0) >= 100
 
 /** One line of "Who gets it now": a short lead (a count or a share) and what it counts. */
 export interface WhoLine {
@@ -62,17 +79,20 @@ export interface WhoLine {
   muted?: boolean
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
 /** Who gets a flag, in plain words, one line for each gate that is set. */
 export function whoGetsIt(flag: Flag): WhoLine[] {
   if (flag.enabled === false)
     return [{ lead: 'No one', text: 'The flag is not enabled.', muted: true }]
-  const g = flag.gates ?? {}
-  if (g.boolean) return [{ lead: 'All', text: 'actors: the flag is on for everyone' }]
+  if (flag.gates?.boolean) return [{ lead: 'All', text: 'actors: the flag is on for everyone' }]
+  const lines = [...namedLines(flag), ...shareLines(flag), ...moreLines(flag)]
+  return lines.length ? lines : [{ lead: 'No one', text: 'No gate is set.', muted: true }]
+}
+
+/** The lines of the actors and the groups that the flag names. */
+function namedLines(flag: Flag): WhoLine[] {
+  const actors = flag.gates?.actors?.length ?? 0
+  const groups = flag.gates?.groups ?? []
   const lines: WhoLine[] = []
-  const actors = g.actors?.length ?? 0
-  const groups = g.groups ?? []
   if (actors)
     lines.push({ lead: String(actors), text: actors === 1 ? 'actor by id' : 'actors by id' })
   if (groups.length)
@@ -80,18 +100,29 @@ export function whoGetsIt(flag: Flag): WhoLine[] {
       lead: String(groups.length),
       text: `${groups.length === 1 ? 'group' : 'groups'}: ${groups.join(', ')}`,
     })
+  return lines
+}
+
+/** The lines of the percentage gates. */
+function shareLines(flag: Flag): WhoLine[] {
+  const g = flag.gates ?? {}
+  const lines: WhoLine[] = []
   if (g.percentageOfActors)
     lines.push({
       lead: `${g.percentageOfActors}%`,
-      text: actors || groups.length ? 'of all other actors' : 'of all actors',
+      text: namedLines(flag).length ? 'of all other actors' : 'of all actors',
     })
   if (g.percentageOfTime) lines.push({ lead: `${g.percentageOfTime}%`, text: 'of all checks' })
+  return lines
+}
+
+/** One line for the expression gate and the rules. */
+function moreLines(flag: Flag): WhoLine[] {
   const more = [
-    ...(g.expression != null ? ['1 expression gate'] : []),
+    ...(isSet(flag.gates?.expression) ? ['1 expression gate'] : []),
     ...(flag.rules?.length ? [count(flag.rules.length, 'rule')] : []),
   ]
-  if (more.length) lines.push({ lead: '+', text: more.join(', '), muted: true })
-  return lines.length ? lines : [{ lead: 'No one', text: 'No gate is set.', muted: true }]
+  return more.length ? [{ lead: '+', text: more.join(', '), muted: true }] : []
 }
 
 const VERBS: Record<Operator, string> = {
@@ -111,30 +142,38 @@ const TIMES: Record<Operator, string> = {
   LessThanOrEqualTo: 'until',
 }
 
+/** The text between two parts of a group. */
+function joiner(all: boolean, next: Node): string {
+  if (!all) return ' or '
+  // "for 25% of actors" and "from <time>" read well after a comma, with no "and".
+  return next.kind === 'percentage' || next.kind === 'time' ? ', ' : ', and '
+}
+
 function phrase(node: Node, inAny = false): string {
+  if (node.kind !== 'group') return leafPhrase(node)
+  if (node.children.length === 0) return 'no condition'
+  const all = node.op === 'All'
+  const text = node.children.map((c, i) => `${i ? joiner(all, c) : ''}${phrase(c, !all)}`).join('')
+  // An `All` in an `Any` gets brackets, so "a or b, and c" has one meaning.
+  return all && inAny && node.children.length > 1 ? `(${text})` : text
+}
+
+const orDots = (text: string) => text || '…'
+
+function leafPhrase(node: Exclude<Node, { kind: 'group' }>): string {
   switch (node.kind) {
     case 'raw':
       return 'a JSON expression matches'
-    case 'group': {
-      if (node.children.length === 0) return 'no condition'
-      const all = node.op === 'All'
-      // "for 25% of actors" and "from <time>" read well after a comma, with no "and".
-      const join = (c: Node) =>
-        !all ? ' or ' : c.kind === 'percentage' || c.kind === 'time' ? ', ' : ', and '
-      const text = node.children.map((c, i) => `${i ? join(c) : ''}${phrase(c, !all)}`).join('')
-      // An `All` in an `Any` gets brackets, so "a or b, and c" has one meaning.
-      return all && inAny && node.children.length > 1 ? `(${text})` : text
-    }
     case 'condition':
-      return `${node.property || '…'} ${VERBS[node.operator]} ${node.value || '…'}`
+      return `${orDots(node.property)} ${VERBS[node.operator]} ${orDots(node.value)}`
     case 'segment':
-      return `the actor is in ${node.name || '…'}`
+      return `the actor is in ${orDots(node.name)}`
     case 'percentage':
-      return `for ${node.percentage || '…'}% of actors${
-        node.property === 'flipper_id' ? '' : ` by ${node.property || '…'}`
+      return `for ${orDots(node.percentage)}% of actors${
+        node.property === 'flipper_id' ? '' : ` by ${orDots(node.property)}`
       }`
     case 'time':
-      return `${TIMES[node.operator]} ${node.at || '…'}`
+      return `${TIMES[node.operator]} ${orDots(node.at)}`
   }
 }
 
@@ -157,25 +196,26 @@ export interface Share {
  */
 export function servingNow(flag: Flag): Share[] {
   const off = flag.offVariation ?? 'off'
-  const on = flag.onVariation ?? 'on'
-  const g = flag.gates ?? {}
-  let parts: { variation: string; weight: number }[]
-  if (flag.enabled === false) parts = [{ variation: off, weight: 100 }]
-  else if (g.boolean) parts = [{ variation: on, weight: 100 }]
-  else if (flag.fallthrough && 'rollout' in flag.fallthrough) parts = flag.fallthrough.rollout
-  else if (g.percentageOfActors)
-    parts = [
-      { variation: on, weight: g.percentageOfActors },
-      { variation: off, weight: 100 - g.percentageOfActors },
-    ]
-  else parts = [{ variation: flag.fallthrough?.variation ?? off, weight: 100 }]
   let others = 0
-  return parts
+  return partsOf(flag, off)
     .filter(p => p.weight > 0)
     .map(p => ({
       ...p,
       tone: p.variation === off ? 'off' : others++ === 0 ? 'on' : 'alt',
     }))
+}
+
+function partsOf(flag: Flag, off: string): { variation: string; weight: number }[] {
+  const on = flag.onVariation ?? 'on'
+  if (flag.enabled === false) return [{ variation: off, weight: 100 }]
+  if (flag.gates?.boolean) return [{ variation: on, weight: 100 }]
+  if (flag.fallthrough && 'rollout' in flag.fallthrough) return flag.fallthrough.rollout
+  const share = flag.gates?.percentageOfActors
+  if (!share) return [{ variation: flag.fallthrough?.variation ?? off, weight: 100 }]
+  return [
+    { variation: on, weight: share },
+    { variation: off, weight: 100 - share },
+  ]
 }
 
 const served = (serve: Serve) =>
