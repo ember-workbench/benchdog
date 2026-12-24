@@ -508,19 +508,10 @@ function handleSignal(run: ReplayRun, redaction: Redaction, signal: RumSignal) {
 /** Clicks, changes and the tab, for the signals and the visibility events. */
 function listenPage(run: ReplayRun) {
   const { detector, win, now } = run
-  on(
-    run,
-    'click',
-    (event: Event) => detector?.click(now(), event.target as Element | null),
-    win,
-    true,
-  )
-  on(run, 'scroll', () => detector?.change(now()), win, true)
-  on(
-    run,
-    'visibilitychange',
-    () => write(run, { kind: 'visibility', hidden: win.document?.visibilityState === 'hidden' }),
-    win.document ?? null,
+  on(run, 'click', (event: Event) => detector?.click(now(), event.target as Element | null), true)
+  on(run, 'scroll', () => detector?.change(now()), true)
+  on(run, 'visibilitychange', () =>
+    write(run, { kind: 'visibility', hidden: win.document?.visibilityState === 'hidden' }),
   )
   if (detector && typeof MutationObserver !== 'undefined' && win.document) {
     const mutations = new MutationObserver(() => detector.change(now()))

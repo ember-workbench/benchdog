@@ -12,14 +12,9 @@ interface Page {
   readonly cleanups: (() => void)[]
 }
 
-/** Adds a listener to a target, and the removal to the cleanups. */
-export function on(
-  c: Page,
-  type: string,
-  handler: (event: never) => void,
-  target: EventTarget | null = c.win,
-  capture?: boolean,
-) {
+/** Adds a listener to the window (or the document, for its event), and the removal to the cleanups. */
+export function on(c: Page, type: string, handler: (event: never) => void, capture?: boolean) {
+  const target: EventTarget | undefined = type === 'visibilitychange' ? c.win.document : c.win
   target?.addEventListener?.(type, handler as EventListener, capture)
   c.cleanups.push(() => target?.removeEventListener?.(type, handler as EventListener, capture))
 }

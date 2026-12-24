@@ -680,7 +680,7 @@ function installXhr(core: Core) {
 /** The listeners of the page: interactions, errors and the back button. */
 function installListeners(core: Core) {
   for (const type of ['click', 'submit'])
-    on(core, type, (event: Event) => onInteraction(core, event), core.win, true)
+    on(core, type, (event: Event) => onInteraction(core, event), true)
   on(core, 'error', (event: ErrorEvent) => report(core, event.error ?? event.message))
   on(core, 'unhandledrejection', (event: PromiseRejectionEvent) => report(core, event.reason))
   on(core, 'popstate', () => {
@@ -759,7 +759,7 @@ function installSending(core: Core, sendVitals: () => void) {
   const onVisibility = () => {
     if (core.win.document?.visibilityState === 'hidden') onHide()
   }
-  on(core, 'visibilitychange', onVisibility, core.win.document ?? null)
+  on(core, 'visibilitychange', onVisibility)
   const every = core.options.flushIntervalMs ?? 5000
   if (every > 0) {
     const timer = setInterval(() => flush(core), every)
