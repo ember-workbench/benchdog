@@ -106,7 +106,12 @@ describe('a name that only Object.prototype gives', () => {
 
   it('has no active alert signals', () => {
     const config = { alerts: { rules: [], channels: [], active: {} } } as unknown as ObserveConfig
-    const change = { kind: 'alertState', rule: 'constructor', active: [], fired: [] } as const
+    const change = {
+      kind: 'alertState' as const,
+      rule: 'constructor',
+      active: [],
+      fired: [],
+    }
     expect(observeAuditEntry('p', config, change, who, 1, 0).before).toEqual([])
   })
 
