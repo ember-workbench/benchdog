@@ -464,7 +464,7 @@ class _Api:
 
     def need(self, user: User, env: str, role: str) -> None:
         actual = self.role_for(user, env)
-        if not actual or RANK[actual] < RANK[role]:
+        if not actual or RANK.get(actual, 0) < RANK[role]:
             raise Problem(403, "FORBIDDEN", f"This needs the {role} role in {env}")
 
     def any_role(self, user: User) -> None:
