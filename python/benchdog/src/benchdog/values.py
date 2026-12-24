@@ -17,6 +17,11 @@ class TimeValue:
     seconds: float
 
 
+def to_utf8(text: str) -> bytes:
+    """The text as UTF-8. A lone surrogate becomes U+FFFD, as ``TextEncoder`` does it."""
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").encode()
+
+
 def is_number(value: object) -> TypeGuard[int | float]:
     """A JSON number. ``True`` and ``False`` are not numbers here, as in JSON."""
     return isinstance(value, int | float) and not isinstance(value, bool)

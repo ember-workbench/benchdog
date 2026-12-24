@@ -11,6 +11,7 @@ from typing import Any, Final
 from urllib.parse import quote, urlsplit
 
 from .audit import canonical_json
+from .values import to_utf8
 
 OBSERVE_VERSION: Final = "0.7"
 """The version of spec/OBSERVE_VERSION that this package follows."""
@@ -206,7 +207,7 @@ def _luhn(text: str) -> bool:
 def _replace(rule: dict[str, Any], salt: str, text: str) -> str:
     if rule["action"] == "mask":
         return MASK
-    return hmac.new(salt.encode("utf-8"), text.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(salt.encode("utf-8"), to_utf8(text), hashlib.sha256).hexdigest()
 
 
 def _value_patterns(rule: dict[str, Any]) -> list[tuple[re.Pattern[str], bool]]:
@@ -401,7 +402,7 @@ def fingerprint_text(error: dict[str, Any]) -> str:
 
 def fingerprint(error: dict[str, Any]) -> str:
     """The lowercase hex SHA-256 of :func:`fingerprint_text`."""
-    return hashlib.sha256(fingerprint_text(error).encode("utf-8")).hexdigest()
+    return hashlib.sha256(to_utf8(fingerprint_text(error))).hexdigest()
 
 
 # ---- Code origin and code links (section 11) ----
