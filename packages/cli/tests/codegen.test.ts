@@ -95,3 +95,34 @@ describe('enums in Python', () => {
       .should.contain('mode: Literal["a", 1, True, False, None]')
   })
 })
+
+describe('a type that the spec does not name, in Python', () => {
+  // Each unknown type is an object type, also a name that is on Object.prototype.
+  it.each(['object', 'unknown', 'constructor', 'toString', 'valueOf', '__proto__'])(
+    'writes dict[str, Any] for the type %s',
+    async type => {
+      const file = JSON.parse(
+        `{"events":{"e":{"properties":{"p":{"type":"${type}"}},"required":["p"]}}}`,
+      ) as EventsFile
+      await codegen.generate(file, 'python').should.contain('    p: dict[str, Any]\n')
+    },
+  )
+})
+
+describe('a type that is not a text, in Python', () => {
+  const python = (json: string) => codegen.generate(JSON.parse(json) as EventsFile, 'python')
+
+  it('writes dict[str, Any] for a type that is null', async () => {
+    await python(
+      '{"events":{"e":{"properties":{"p":{"type":null}},"required":["p"]}}}',
+    ).should.contain('    p: dict[str, Any]\n')
+    await python(
+      '{"events":{"e":{"properties":{"p":{"type":["string",null]}},"required":["p"]}}}',
+    ).should.contain('    p: str | dict[str, Any]\n')
+  })
+
+  it('throws a TypeError for an enum value that JSON cannot write', async () => {
+    const file = { events: { e: { properties: { p: { enum: [undefined, 1] } } } } } as EventsFile
+    await codegen.error(file, 'python').should.match(/reading 'replace'/)
+  })
+})

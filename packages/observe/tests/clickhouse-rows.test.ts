@@ -5,6 +5,7 @@ import {
   ClickHouseObserveConfigStore,
   ClickHouseObserveStore,
 } from '../src/index.js'
+import type { ObserveConfigChange } from '@benchdog-ts/core'
 
 /** A store on a fake `fetch`. `respond` gives the rows for the SQL text of each request. */
 function fake(respond: (sql: string) => unknown[]) {
@@ -328,5 +329,48 @@ describe('the rows of the ClickHouse store', () => {
     )
     expect(entry.seq).toBe(5)
     expect(sent.at(-1)).toContain('bd_config')
+  })
+
+  it('keeps the order of the keys of a code line: the replay id comes first when its row does', async () => {
+    const row = (trace: string, traceAt: string, replay: string, replayAt: string) => ({
+      line: '3',
+      spans: '1',
+      p95: 1,
+      newest: '10',
+      fn: 'f',
+      service: 's',
+      trace,
+      traceAt,
+      replay,
+      replayAt,
+    })
+    const { store } = fake(sql =>
+      sql.includes('otel_traces') ? [row('', '0', 'rp', '5'), row('tr', '6', '', '0')] : [],
+    )
+    const [line] = await store.codeLines('prod', { ...range, file: 'src/a.ts' })
+    expect(Object.keys(line!)).toEqual([
+      'line',
+      'function',
+      'service',
+      'spans',
+      'p95Ms',
+      'errors',
+      'issues',
+      'logs',
+      'newestReplayId',
+      'newestTraceId',
+    ])
+  })
+
+  it('writes an alerts row for a kind of change that the config does not know', async () => {
+    // The old code gave each kind that is not typed to `alerts`, also a name of Object.prototype.
+    for (const kind of ['bogus', 'constructor', 'toString', '__proto__']) {
+      const { config, sent } = fake(sql => (sql.includes('max(Seq)') ? [{ seq: '1' }] : []))
+      const change = JSON.parse(`{"kind":"${kind}"}`) as ObserveConfigChange
+      await config.write('prod', change, { actor: { id: 'joe' }, source: 'api' })
+      const insert = sent.at(-1) ?? ''
+      expect(insert).toContain('bd_config FORMAT')
+      expect(insert).toContain('"Kind":"alerts"')
+    }
   })
 })

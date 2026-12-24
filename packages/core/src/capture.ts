@@ -135,16 +135,16 @@ export function cutText(text: string, max: number): string {
  */
 export function captureErrors(capture: CaptureRules | undefined): string[] {
   return [
-    ...(capture?.headers ?? [])
+    ...[...(capture?.headers ?? [])]
       .filter(name => DENIED_HEADERS.includes(asciiLower(name)))
       .map(name => `${name} is never recorded`),
-    ...(capture?.networkAllow ?? [])
+    ...[...(capture?.networkAllow ?? [])]
       .filter(pattern => !urlPatternValid(pattern))
       .map(
         pattern =>
           `${pattern} is not a URL pattern. Use an http or https URL with no query, and * only as a whole path segment.`,
       ),
-    ...(capture?.console ?? [])
+    ...[...(capture?.console ?? [])]
       .filter(level => !CONSOLE_LEVELS.includes(level))
       .map(level => `${level} is not a console level`),
   ]

@@ -200,4 +200,34 @@ describe('directorySyncWebhook (WorkOS Directory Sync)', () => {
     expect((await post(body, 't=1, v1=00')).status).toBe(401)
     expect(await store.list()).toEqual([])
   })
+
+  it('does not call subjectOf for an event that it does not handle', async () => {
+    const calls: string[] = []
+    const store = new MemoryGrantStore()
+    const handle = directorySyncWebhook({
+      workos: new WorkOS('sk_test'),
+      secret,
+      store,
+      groupRoles: { Finance: 'accountant' },
+      subjectOf: u => {
+        calls.push(u.id)
+        throw new Error('subjectOf must not run')
+      },
+    })
+    const body = event('dsync.group.updated', added)
+    const request = new Request('http://x/w', {
+      method: 'POST',
+      headers: { 'workos-signature': sign(body) },
+      body,
+    })
+    expect((await handle(request)).status).toBe(200)
+    expect(calls).toEqual([])
+  })
+
+  it('reads the organization of the event first: a body with no data gives that TypeError', async () => {
+    const { post } = setup()
+    const noData = JSON.stringify({ event: 'dsync.group.user_added' })
+    await expect(post(noData)).rejects.toThrow("reading 'organization_id'")
+    await expect(post('null')).rejects.toThrow("Cannot destructure property 'data' of 'event'")
+  })
 })
