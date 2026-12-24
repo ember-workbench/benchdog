@@ -68,28 +68,23 @@ def iso_time(seconds: float, *, keep_millis: bool = False) -> str:
     return text if keep_millis or not text.endswith(".000Z") else text[:-5] + "Z"
 
 
-def describe_change(flag_set: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
-    """The action, the subject, and the before and after values of a change."""
-    kind = change["kind"]
-    flags = flag_set["flags"]
+def _describe_put_flag(flag_set: dict[str, Any], flag: dict[str, Any]) -> dict[str, Any]:
+    before = flag_set["flags"].get(flag["key"])
+    action = "flag.update" if before else "flag.create"
+    return {"action": action, "flag": flag["key"], "before": before, "after": flag}
+
+
+def _describe_delete_flag(flag_set: dict[str, Any], key: str) -> dict[str, Any]:
+    if key not in flag_set["flags"]:
+        raise NotFoundError(f'No flag "{key}"')
+    return {"action": "flag.delete", "flag": key, "before": flag_set["flags"][key], "after": None}
+
+
+def _describe_segment(flag_set: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     segments = flag_set.get("segments", {})
-    if kind == "putFlag":
-        key = change["flag"]["key"]
-        before = flags.get(key)
-        action = "flag.update" if before else "flag.create"
-        return {"action": action, "flag": key, "before": before, "after": change["flag"]}
-    if kind == "deleteFlag":
-        if change["key"] not in flags:
-            raise NotFoundError(f'No flag "{change["key"]}"')
-        return {
-            "action": "flag.delete",
-            "flag": change["key"],
-            "before": flags[change["key"]],
-            "after": None,
-        }
     name = change["name"]
     before = {"expression": segments[name]} if name in segments else None
-    if kind == "putSegment":
+    if change["kind"] == "putSegment":
         return {
             "action": "segment.create" if before is None else "segment.update",
             "segment": name,
@@ -99,6 +94,15 @@ def describe_change(flag_set: dict[str, Any], change: dict[str, Any]) -> dict[st
     if before is None:
         raise NotFoundError(f'No segment "{name}"')
     return {"action": "segment.delete", "segment": name, "before": before, "after": None}
+
+
+def describe_change(flag_set: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """The action, the subject, and the before and after values of a change."""
+    if change["kind"] == "putFlag":
+        return _describe_put_flag(flag_set, change["flag"])
+    if change["kind"] == "deleteFlag":
+        return _describe_delete_flag(flag_set, change["key"])
+    return _describe_segment(flag_set, change)
 
 
 def apply_change(flag_set: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:

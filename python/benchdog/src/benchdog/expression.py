@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .bucket import bucket
-from .values import TimeValue, string_of, to_number, to_time
+from .values import TimeValue, is_number, string_of, to_number, to_time
 
 
 @dataclass(frozen=True)
@@ -23,10 +23,6 @@ def truthy(value: object) -> bool:
     return value is not None and value is not False
 
 
-def _number(value: object) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool)
-
-
 def _equal_times(left: object, right: object) -> bool:
     return (
         isinstance(left, TimeValue)
@@ -39,26 +35,24 @@ def _equal_booleans(left: object, right: object) -> bool:
     return isinstance(left, bool) and isinstance(right, bool) and left == right
 
 
+def _equal_scalars(left: object, right: object) -> bool:
+    """Two strings or two ``None``. An array or an object is equal to nothing."""
+    return (left is None or isinstance(left, str)) and type(left) is type(right) and left == right
+
+
 def equal(left: object, right: object) -> bool:
     if isinstance(left, TimeValue) or isinstance(right, TimeValue):
         return _equal_times(left, right)
     if isinstance(left, bool) or isinstance(right, bool):
         return _equal_booleans(left, right)
-    if _number(left) and _number(right):
+    if is_number(left) and is_number(right):
         return left == right
-    if left is None or isinstance(left, str):
-        return type(left) is type(right) and left == right
-    return False
+    return _equal_scalars(left, right)
 
 
 def compare(left: object, right: object) -> float | None:
     """The order of two numbers, two strings (by code point) or two times, else ``None``."""
-    if (
-        isinstance(left, int | float)
-        and isinstance(right, int | float)
-        and _number(left)
-        and _number(right)
-    ):
+    if is_number(left) and is_number(right):
         return float(left - right)
     if isinstance(left, str) and isinstance(right, str):
         return float((left > right) - (left < right))
@@ -84,7 +78,7 @@ def _property(scope: Scope, name: str) -> Any:
 
 
 def _percentage(scope: Scope, text: Any, pct: Any) -> bool:
-    if not _number(pct):
+    if not is_number(pct):
         return False
     return bool(bucket(scope.flag_key + string_of(text)) < pct * 1000)
 
@@ -97,7 +91,7 @@ def _segment(scope: Scope, name: str, visiting: list[str]) -> Any:
 
 
 def _boolean(value: object) -> bool:
-    return value is True or (_number(value) and value == 1) or value in ("true", "1")
+    return value is True or (is_number(value) and value == 1) or value in ("true", "1")
 
 
 Function = Callable[[list[Any], Scope, list[str]], Any]
@@ -123,6 +117,12 @@ FUNCTIONS: dict[str, tuple[int | None, Function]] = {
 }
 
 
+def _function(name: str, count: int) -> Function | None:
+    """The function with this name for ``count`` arguments, or ``None``."""
+    arity, function = FUNCTIONS.get(name, (None, None))
+    return function if arity is None or arity == count else None
+
+
 def run(expression: Any, scope: Scope, visiting: list[str]) -> Any:
     if not isinstance(expression, dict):
         return expression
@@ -130,13 +130,8 @@ def run(expression: Any, scope: Scope, visiting: list[str]) -> Any:
         return None
     ((name, raw),) = expression.items()
     args = [run(arg, scope, visiting) for arg in (raw if isinstance(raw, list) else [raw])]
-    entry = FUNCTIONS.get(name)
-    if entry is None:
-        return None
-    arity, function = entry
-    if arity is not None and arity != len(args):
-        return None
-    return function(args, scope, visiting)
+    function = _function(name, len(args))
+    return None if function is None else function(args, scope, visiting)
 
 
 def evaluate_expression(expression: Any, scope: Scope) -> Any:

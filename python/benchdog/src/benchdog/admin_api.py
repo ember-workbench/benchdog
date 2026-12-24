@@ -231,25 +231,27 @@ def _uses_segment(expression: Any, name: str) -> bool:
         return False
     for fn, args in expression.items():
         items = args if isinstance(args, list) else [args]
-        if fn == "Segment" and items and items[0] == name:
+        if fn == "Segment" and items[:1] == [name]:
             return True
         if any(_uses_segment(arg, name) for arg in items):
             return True
     return False
 
 
+def _flag_expressions(flag: dict[str, Any]) -> list[Any]:
+    """The expressions of the gate, the rules and the schedule of a flag."""
+    return [
+        flag.get("gates", {}).get("expression"),
+        *(r["expression"] for r in flag.get("rules", [])),
+        *(s["set"].get("gates", {}).get("expression") for s in flag.get("schedule", [])),
+    ]
+
+
 def _segment_users(flag_set: dict[str, Any], name: str) -> list[str]:
     flags = [
         f'flag "{flag["key"]}"'
         for flag in flag_set["flags"].values()
-        if any(
-            _uses_segment(e, name)
-            for e in [
-                flag.get("gates", {}).get("expression"),
-                *(r["expression"] for r in flag.get("rules", [])),
-                *(s["set"].get("gates", {}).get("expression") for s in flag.get("schedule", [])),
-            ]
-        )
+        if any(_uses_segment(e, name) for e in _flag_expressions(flag))
     ]
     segments = [
         f'segment "{other}"'
@@ -259,15 +261,20 @@ def _segment_users(flag_set: dict[str, Any], name: str) -> list[str]:
     return flags + segments
 
 
-def _targeted(flag: dict[str, Any]) -> bool:
-    """Can the flag give different actors different values?"""
-    g = flag.get("gates", {})
+def _targeting_gates(g: dict[str, Any]) -> bool:
     return (
         len(g.get("actors", [])) > 0
         or len(g.get("groups", [])) > 0
         or g.get("expression") is not None
         or g.get("percentageOfActors", 0) > 0
         or g.get("percentageOfTime", 0) > 0
+    )
+
+
+def _targeted(flag: dict[str, Any]) -> bool:
+    """Can the flag give different actors different values?"""
+    return (
+        _targeting_gates(flag.get("gates", {}))
         or len(flag.get("rules", [])) > 0
         or "rollout" in flag.get("fallthrough", {})
         or len(flag.get("schedule", [])) > 0
@@ -357,6 +364,10 @@ def _audit_matches(entry: dict[str, Any], before: float, query: Mapping[str, str
     )
 
 
+def _actor_ids(query: Mapping[str, str]) -> list[str] | None:
+    return [i for i in query["ids"].split(",") if i][:50] if "ids" in query else None
+
+
 def _actor_limit(asked: float, ids: list[str] | None) -> int:
     # With `ids`, the default is one actor for each id.
     wanted = int(asked) if math.isfinite(asked) else len(ids) if ids is not None else 10
@@ -371,18 +382,18 @@ def _actor_query(query: Mapping[str, str], ids: list[str] | None, limit: int) ->
     }
 
 
+def _matching_group(flag: dict[str, Any], registry: Groups, actor: dict[str, Any]) -> str | None:
+    for name in flag.get("gates", {}).get("groups", []):
+        if name in registry and registry[name](actor) is True:
+            return str(name)
+    return None
+
+
 def _check_reason(
     result: Result, flag: dict[str, Any], registry: Groups, actor: dict[str, Any]
 ) -> str:
     """The text of ``GET /flags/:key/check`` for the result of an evaluation."""
-    group = next(
-        (
-            name
-            for name in flag.get("gates", {}).get("groups", [])
-            if name in registry and registry[name](actor) is True
-        ),
-        None,
-    )
+    group = _matching_group(flag, registry, actor)
     if result.gate is None:
         return "The flag is not valid"
     if result.gate == "group" and group:
@@ -390,6 +401,19 @@ def _check_reason(
     if result.gate == "rule" and result.rule_id:
         return f'The rule "{result.rule_id}" matches'
     return CHECK_REASONS[result.gate]
+
+
+def _flags_by_group(flag_set: dict[str, Any]) -> dict[str, list[str]]:
+    """The keys of the flags that name each group."""
+    flags: dict[str, list[str]] = {}
+    for flag in flag_set["flags"].values():
+        for key in dict.fromkeys(flag.get("gates", {}).get("groups", [])):
+            flags.setdefault(key, []).append(flag["key"])
+    return flags
+
+
+def _description(text: Any) -> dict[str, Any]:
+    return {} if text is None else {"description": text}
 
 
 @dataclass(frozen=True)
@@ -801,10 +825,7 @@ class _Api:
         self.need(user, env, "viewer")
         options: Audience = self.audience or {}
         descriptions = {g["key"]: g.get("description") for g in options.get("groups", [])}
-        flags: dict[str, list[str]] = {}
-        for flag in self.store.load(env)["flags"].values():
-            for key in dict.fromkeys(flag.get("gates", {}).get("groups", [])):
-                flags.setdefault(key, []).append(flag["key"])
+        flags = _flags_by_group(self.store.load(env))
         keys = sorted({*descriptions, *self.registry, *flags})
         lookup = "lookup_actors" in options
         return _json(
@@ -812,11 +833,7 @@ class _Api:
                 "groups": [
                     {
                         "key": key,
-                        **(
-                            {"description": descriptions[key]}
-                            if descriptions.get(key) is not None
-                            else {}
-                        ),
+                        **_description(descriptions.get(key)),
                         "registered": key in self.registry,
                         "flags": sorted(flags.get(key, [])),
                     }
@@ -833,7 +850,7 @@ class _Api:
         q = request.query
         if "q" not in q and "ids" not in q:
             raise _invalid('"q" or "ids" is required')
-        ids = [i for i in q["ids"].split(",") if i][:50] if "ids" in q else None
+        ids = _actor_ids(q)
         limit = _actor_limit(_number(q.get("limit")), ids)
         query = _actor_query(q, ids, limit)
         lookup = (self.audience or {}).get("lookup_actors")
