@@ -158,7 +158,10 @@ const ExperimentActions: TOC<{ Args: { experiment: Experiment; results: Record<s
   <div class="bd-inspector-buttons">
     <ShipLink @experiment={{@experiment}} @results={{@results}} />
     {{#if (eq @experiment.status "running")}}
-      <StopExperiment @experiment={{@experiment}} />
+      {{! A new form for each experiment, so a reason does not go to another experiment. }}
+      {{#each (one @experiment.key) key="@identity"}}
+        <StopExperiment @experiment={{@experiment}} />
+      {{/each}}
     {{/if}}
     <LinkTo @route="experiment" @model={{@experiment.key}} class="bd-open-link">Open as page ↵</LinkTo>
   </div>
