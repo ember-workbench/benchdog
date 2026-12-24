@@ -78,7 +78,27 @@ export interface ClickHouseOptions {
 }
 
 /** A parameter of a query. ClickHouse binds it as `{name:Type}`, so no value is in the SQL. */
-type Param = string | number | bigint
+type Param = string | number | bigint | string[]
+
+const PARAM_ESCAPES: [RegExp, string][] = [
+  [/\\/g, '\\\\'],
+  [/\t/g, '\\t'],
+  [/\n/g, '\\n'],
+  [/\r/g, '\\r'],
+]
+
+/** A list of strings as a ClickHouse `Array(String)` parameter. */
+const chArray = (items: string[]) =>
+  `[${items.map(i => `'${i.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`).join(',')}]`
+
+/**
+ * The text of a parameter. ClickHouse reads a `String` in its "escaped" format: with no escape, a
+ * tab or a new line is an error, and `\\n` in the text is a new line.
+ */
+const paramText = (value: Param): string => {
+  if (Array.isArray(value)) return chArray(value)
+  return PARAM_ESCAPES.reduce((text, [from, to]) => text.replace(from, () => to), String(value))
+}
 
 /** The headers of a request: the content type, and the user and the password when there are any. */
 function credentialHeaders(options: ClickHouseOptions, url: URL): Record<string, string> {
@@ -109,7 +129,7 @@ export class ClickHouseClient {
     url.username = ''
     url.password = ''
     for (const [name, value] of Object.entries(params)) {
-      url.searchParams.set(`param_${name}`, String(value))
+      url.searchParams.set(`param_${name}`, paramText(value))
     }
     const response = await (this.options.fetch ?? globalThis.fetch)(url, {
       method: 'POST',
@@ -665,10 +685,6 @@ const replaySummary = (r: ReplayRow): ReplaySummary => ({
   consoleErrors: Number(r.console),
 })
 
-/** A list of strings as a ClickHouse `Array(String)` parameter. */
-const chArray = (items: string[]) =>
-  `[${items.map(i => `'${i.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`).join(',')}]`
-
 const logRecord = (r: LogRow): LogRecord => ({
   timestamp: nanosToIso(r.nanos),
   traceId: r.TraceId,
@@ -1145,7 +1161,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
 
   async exportSubject(environment: string, subject: string): Promise<SubjectExport> {
     const ids = await this.ids(environment, subject)
-    const params = { env: environment, ids: chArray(ids) }
+    const params = { env: environment, ids }
     const [consent, aliases, events] = await Promise.all([
       this.client.query<ConsentRow>(consentSql(this.db), params),
       this.client.query<AliasRow>(aliasesSql(this.db), params),
@@ -1167,7 +1183,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
 
   async deleteSubject(environment: string, subject: string): Promise<void> {
     const ids = await this.ids(environment, subject)
-    const params = { env: environment, ids: chArray(ids) }
+    const params = { env: environment, ids }
     const where = (map: string) =>
       `Environment = {env:String} AND (${map}['user.id'] IN {ids:Array(String)} OR ${map}['benchdog.anonymous_id'] IN {ids:Array(String)})`
     for (const [table, map] of [
