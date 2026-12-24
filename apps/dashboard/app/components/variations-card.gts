@@ -46,8 +46,9 @@ interface Signature {
  */
 export default class VariationsCard extends Component<Signature> {
   @tracked rows: VariationDraft[]
-  @tracked off: string
-  @tracked on: string
+  /** The rows of the off value and the on value. `undefined` when no row has the key. */
+  @tracked off: VariationDraft | undefined
+  @tracked on: VariationDraft | undefined
   @tracked reason = ''
   @tracked problems: string[] = []
   name = guidFor(this)
@@ -55,30 +56,33 @@ export default class VariationsCard extends Component<Signature> {
   constructor(owner: Owner, args: Signature['Args']) {
     super(owner, args)
     this.rows = (args.flag.variations ?? []).map(v => new VariationDraft(v.key, JSON.stringify(v.value)))
-    this.off = args.flag.offVariation ?? this.rows[0]?.key ?? ''
-    this.on = args.flag.onVariation ?? this.rows[1]?.key ?? ''
+    const row = (key: string | undefined, i: number) =>
+      key === undefined ? this.rows[i] : this.rows.find(r => r.key === key)
+    this.off = row(args.flag.offVariation, 0)
+    this.on = row(args.flag.onVariation, 1)
   }
 
   add = () => {
-    this.rows = [...this.rows, new VariationDraft('', '')]
+    const row = new VariationDraft('', '')
+    this.rows = [...this.rows, row]
+    // The first variation is the off value and the on value, until the user chooses.
+    if (this.rows.length > 1) return
+    this.off = row
+    this.on = row
   }
 
   remove = (row: VariationDraft) => {
     this.rows = this.rows.filter(r => r !== row)
   }
 
-  setKey = (row: VariationDraft, key: string) => {
-    if (this.off === row.key) this.off = key
-    if (this.on === row.key) this.on = key
-    row.key = key
-  }
+  setKey = (row: VariationDraft, key: string) => (row.key = key)
 
   setValue = (row: VariationDraft, value: string) => (row.value = value)
-  setOff = (row: VariationDraft) => (this.off = row.key)
-  setOn = (row: VariationDraft) => (this.on = row.key)
-  isOn = (row: VariationDraft) => row.key === this.on
+  setOff = (row: VariationDraft) => (this.off = row)
+  setOn = (row: VariationDraft) => (this.on = row)
+  isOn = (row: VariationDraft) => row === this.on
   setReason = (reason: string) => (this.reason = reason)
-  isOff = (row: VariationDraft) => row.key === this.off
+  isOff = (row: VariationDraft) => row === this.off
 
   save = async () => {
     const keys = this.rows.map(r => r.key.trim())
@@ -89,14 +93,15 @@ export default class VariationsCard extends Component<Signature> {
       return { key: r.key.trim(), value: parsed.ok ? parsed.value : null }
     })
     if (!this.reason.trim()) found.push('Say why you make this change. It goes in the audit log.')
-    if (variations.length && !(keys.includes(this.off) && keys.includes(this.on)))
+    const has = (row: VariationDraft | undefined) => row !== undefined && this.rows.includes(row)
+    if (variations.length && !(has(this.off) && has(this.on)))
       found.push('Choose the on value and the off value.')
     this.problems = found
     if (found.length) return
     const { variations: _v, offVariation: _o, onVariation: _n, ...rest } = this.args.flag
     const flag: Flag = {
       ...rest,
-      ...(variations.length ? { variations, offVariation: this.off, onVariation: this.on } : {}),
+      ...(variations.length ? { variations, offVariation: this.off!.key.trim(), onVariation: this.on!.key.trim() } : {}),
     }
     await this.args.onSave(flag, this.reason)
   }
