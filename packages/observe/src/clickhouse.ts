@@ -93,7 +93,7 @@ const chArray = (items: string[]) =>
 
 /**
  * The text of a parameter. ClickHouse reads a `String` in its "escaped" format: with no escape, a
- * tab or a new line is an error, and `\\n` in the text is a new line.
+ * tab or a new line is an error, and the two characters `\n` are a new line.
  */
 const paramText = (value: Param): string => {
   if (Array.isArray(value)) return chArray(value)
