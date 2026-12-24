@@ -413,7 +413,10 @@ class _Body:
         for e in self.exprs:
             if any(e is b for b in self.binders):
                 continue
-            c = self.expr(e)
+            terms = e["terms"]
+            # A support rule is a term. It goes straight to the translator: a level of the
+            # chain of support rules costs three stack frames, as it always did.
+            c = self.expr(e) if isinstance(terms, list) else self.translator.term(terms)
             if c is not None:
                 parts.append(negate(c) if e.get("negated") else c)
         return parts
@@ -440,10 +443,7 @@ class _Body:
         return values
 
     def expr(self, e: Expr) -> Condition | None:
-        terms = e["terms"]
-        if not isinstance(terms, list):
-            return self.translator.term(terms)
-        f, *args = terms
+        f, *args = e["terms"]
         name = _op_name(f)
         if name == "object.get":
             return self.object_get(f, args)
@@ -510,7 +510,8 @@ class _Translator:
         rules = self.support.get(".".join(parts) if parts is not None else "")
         if rules is None:
             raise _unsupported(f"the term {_dumps(terms)}")
-        return self.bodies([r["body"] for r in rules])
+        # Not `self.bodies`: that call would cost one more stack frame for each level.
+        return combine("or", [self.body(r["body"]) for r in rules])
 
 
 def _implies(part: Condition, guard: str, key: str) -> bool:

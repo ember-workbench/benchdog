@@ -381,6 +381,44 @@ describe.each(ENGINES)('destination on $engine', ({ engine, skip }) => {
     expect((await outbox())[0]).toMatchObject({ job_id: 'other', done_at: null })
   })
 
+  it('reads the clock for done_at of the rows before it reads it for finished_at of the job', async () => {
+    await save(1, 'One')
+    let tick = Date.UTC(2026, 0, 1)
+    const now = (): Date => new Date((tick += 1000))
+    await relay({ ...options, now })
+    const [row] = await db.sql('SELECT done_at FROM bdm_sf_outbox')
+    const [job] = await db.sql('SELECT finished_at FROM bdm_sf_jobs')
+    expect(String(job!.finished_at) > String(row!.done_at)).toBe(true)
+  })
+
+  it('reads the results of a job that is Open after the wait', async () => {
+    await save(1, 'One')
+    // The client gives a job that has not ended, and then an Open job. The package client never
+    // gives an Open job from a wait, so this is a client that the host built.
+    const wrapped = new Proxy(client, {
+      get(target, name) {
+        if (name === 'getIngestJob') {
+          return async (id: string) => ({
+            ...(await target.getIngestJob(id)),
+            state: 'UploadComplete',
+          })
+        }
+        if (name === 'waitForIngestJob') {
+          return async (id: string, wait: object) => ({
+            ...(await target.waitForIngestJob(id, wait)),
+            state: 'Open',
+          })
+        }
+        const value = Reflect.get(target, name, target) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const result = await relay({ ...options, client: wrapped })
+    expect(result).toMatchObject({ done: 1, failed: 0, unprocessed: 0 })
+    expect(result.jobs.map(job => job.state)).toEqual(['Open'])
+    expect((await outbox())[0]).toMatchObject({ done_at: expect.any(String) })
+  })
+
   it('refuses a mapping that is empty or that uses a field two times', async () => {
     await expect(relay({ ...options, mapping: {} })).rejects.toThrow(
       'The mapping of the relay is empty.',

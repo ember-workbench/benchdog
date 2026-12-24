@@ -323,3 +323,20 @@ def test_plan_raises_when_the_resource_attributes_can_change_the_result() -> Non
         plan_with(False, True, True)
     with pytest.raises(UnsupportedPlanError, match="depends on resource attributes"):
         plan_with(False, False, True)
+
+
+def test_open_fga_model_gives_a_new_this_to_each_model() -> None:
+    a = open_fga_model(POLICY).model
+    b = open_fga_model(POLICY).model
+    a_role = a["type_definitions"][1]["relations"]["assignee"]
+    a_rule = a["type_definitions"][2]["relations"]
+    b_role = b["type_definitions"][1]["relations"]["assignee"]
+    # One model shares one dict. Two models share none.
+    assert a_role is a_rule["active"]
+    assert a_role is a_rule["linked"]
+    assert a_role is not b_role
+    a_role["this"]["changed"] = True
+    assert b_role == {"this": {}}
+    assert open_fga_model(POLICY).model["type_definitions"][1]["relations"]["assignee"] == {
+        "this": {}
+    }

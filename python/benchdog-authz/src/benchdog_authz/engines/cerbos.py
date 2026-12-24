@@ -355,11 +355,9 @@ def _reads_null(test: PlanNode) -> bool:
     return test["operator"] == "eq" and "name" in first and str(first["name"]).endswith("bd_has_id")
 
 
-def _translate_if(operands: list[PlanNode]) -> _Out:
+def _translate_if(test: PlanNode, otherwise: PlanNode, out: _Out) -> _Out:
     """``has(x) ? x : null`` and ``bd_has_id == true ? R.id : null`` read a missing value
-    as null."""
-    test, then, otherwise = operands
-    out = _translate(then)
+    as null. ``out`` is the translated ``then`` operand."""
     if (
         _reads_null(test)
         and "value" in otherwise
@@ -392,10 +390,9 @@ def _translate_binary(name: str, args: list[_Out]) -> _Out:
     return _Cond({name: [_operand_of(args[0]), _operand_of(args[1])]})
 
 
-def _translate_operator(operator: str, operands: list[PlanNode]) -> _Out:
-    if operator == "if":
-        return _translate_if(operands)
-    args = [_translate(n) for n in operands]
+def _translate_operator(operator: str, args: list[_Out]) -> _Out:
+    """The result of an operator node from its translated operands. It never calls
+    ``_translate``: a level of the plan costs one stack frame."""
     if operator == "or":
         return _translate_or(args)
     if operator == "not":
@@ -419,9 +416,14 @@ def _translate(node: PlanNode) -> _Out:
         return _value(node["value"])
     if not _is_op(node):
         raise _unsupported("an unknown node")
-    if node["operator"] == "and":
+    operator: str = node["operator"]
+    operands: list[PlanNode] = node["operands"]
+    if operator == "and":
         return _Cond(_and_of([_translate(n) for n in _conjuncts(node)]))
-    return _translate_operator(node["operator"], node["operands"])
+    if operator == "if":
+        test, then, otherwise = operands
+        return _translate_if(test, otherwise, _translate(then))
+    return _translate_operator(operator, [_translate(n) for n in operands])
 
 
 def _implied(part: Condition, g: _Guard) -> bool:
@@ -477,6 +479,14 @@ def _decision_of(allowed: bool, explain: Explain) -> Decision:
         if name is not None:
             return {"allow": True, "reason": "ALLOW", "policy": f"{prefix}:{name}"}
     raise RuntimeError("Cerbos: the decision and the explain policies do not agree.")
+
+
+def _explain_val(output: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The ``val`` object of an explain output that has no error, or None."""
+    if output is None or output.get("error"):
+        return None
+    val = output.get("val")
+    return val if isinstance(val, dict) else None
 
 
 def _reserved_check(attributes: dict[str, Any], what: str) -> dict[str, Any]:
@@ -549,10 +559,10 @@ class CerbosEngine:
         explain = results[1] if len(results) > 1 else None
         outputs = (explain or {}).get("outputs") or []
         output = next((o for o in outputs if o.get("action") == EXPLAIN_ACTION), None)
-        if output is None or output.get("error") or not isinstance(output.get("val"), dict):
+        val = _explain_val(output)
+        if results[:1] == [None] or val is None:
             error = (output or {}).get("error", "")
             raise RuntimeError(f"Cerbos: no explain output for {self.kind}_explain. {error}")
-        val: dict[str, Any] = output["val"]
         return val
 
     def check(
@@ -569,8 +579,6 @@ class CerbosEngine:
             self._resource(resource),
             cerbos_action,
         )
-        if not results:
-            raise RuntimeError(f"Cerbos: no explain output for {self.kind}_explain. ")
         explain = self._explain(results)
         allowed = (results[0].get("actions") or {}).get(cerbos_action) == "EFFECT_ALLOW"
         return _decision_of(allowed, explain)
