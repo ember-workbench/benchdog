@@ -25,6 +25,7 @@ import type {
 
 import { elementName } from './element.js'
 import { serverTrace } from './index.js'
+import { on, randomHex } from './page.js'
 import type { Rum, RumRequest, RumSignal } from './index.js'
 
 /** The options of rrweb's `record` that the replay sets. */
@@ -125,11 +126,6 @@ export function maskOptions(unmask: string[]): Omit<RecordOptions, 'emit' | 'plu
     maskInputFn: (text, element) => (masked(element) ? hide(text) : text),
   }
 }
-
-const randomId = () =>
-  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), b =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
 
 /** The elements that a dead click can be on (OBSERVE.md section 8.3). */
 const CONTROL = 'a, button, input[type=submit], input[type=button], [role=button]'
@@ -249,6 +245,7 @@ function createBuffer(): EventBuffer {
       if (n < 0) n = events.length
       return events.splice(0, n)
     },
+    events,
     clear() {
       events.length = 0
     },
@@ -393,7 +390,7 @@ interface ReplayRun {
 function createRun(rum: Rum, options: ReplayOptions, session: string): ReplayRun {
   return {
     rum,
-    id: options.id ?? randomId(),
+    id: options.id ?? randomHex(16),
     pageLoad: session ? nextPageLoad(session) : 1,
     now: options.now ?? Date.now,
     win: globalThis as PageWindow,
@@ -412,7 +409,6 @@ function write(run: ReplayRun, payload: BenchdogEvent, time = run.now()) {
 /** Sends one chunk of events, with its summary attributes. */
 function sendChunk(run: ReplayRun, list: unknown[]) {
   const { rum, win, seq } = run
-  const body = JSON.stringify(list)
   const summary = replayChunkSummary(list as ReplayEvent[])
   rum.replayChunk(run.id, seq, list, {
     'benchdog.replay.page': run.pageLoad,
@@ -428,7 +424,7 @@ function sendChunk(run: ReplayRun, list: unknown[]) {
     'benchdog.replay.dead_clicks': summary.deadClicks,
     'benchdog.replay.console_errors': summary.consoleErrors,
     'benchdog.replay.active_ms': summary.activeMs,
-    'benchdog.replay.bytes': new TextEncoder().encode(body).length,
+    'benchdog.replay.bytes': new TextEncoder().encode(JSON.stringify(list)).length,
     'benchdog.replay.console_dropped': run.consoleStats.dropped,
   })
   run.seq++
@@ -455,8 +451,13 @@ function flushRun(run: ReplayRun, final = false) {
     if (dropped) write(run, { kind: 'console-dropped', count: dropped })
     write(run, { kind: 'stop', reason: 'stop' })
   }
+  sendRest(run)
+}
+
+/** Sends the events that are ready, when the user still consents. */
+function sendRest(run: ReplayRun) {
   const list = run.buffer.take()
-  if (list.length) sendChunk(run, list)
+  if (run.rum.decision('replay') === 'full' && list.length) sendChunk(run, list)
 }
 
 function stopRun(run: ReplayRun) {
@@ -500,18 +501,20 @@ function handleSignal(run: ReplayRun, redaction: Redaction, signal: RumSignal) {
 /** Clicks, changes and the tab, for the signals and the visibility events. */
 function listenPage(run: ReplayRun) {
   const { detector, win, now } = run
-  const onClick = (event: Event) => detector?.click(now(), event.target as Element | null)
-  const onScroll = () => detector?.change(now())
-  const onVisibility = () =>
-    write(run, { kind: 'visibility', hidden: win.document?.visibilityState === 'hidden' })
-  win.addEventListener?.('click', onClick, true)
-  win.addEventListener?.('scroll', onScroll, true)
-  win.document?.addEventListener?.('visibilitychange', onVisibility)
-  run.cleanups.push(() => {
-    win.removeEventListener?.('click', onClick, true)
-    win.removeEventListener?.('scroll', onScroll, true)
-    win.document?.removeEventListener?.('visibilitychange', onVisibility)
-  })
+  on(
+    run,
+    'click',
+    (event: Event) => detector?.click(now(), event.target as Element | null),
+    win,
+    true,
+  )
+  on(run, 'scroll', () => detector?.change(now()), win, true)
+  on(
+    run,
+    'visibilitychange',
+    () => write(run, { kind: 'visibility', hidden: win.document?.visibilityState === 'hidden' }),
+    win.document ?? null,
+  )
   if (detector && typeof MutationObserver !== 'undefined' && win.document) {
     const mutations = new MutationObserver(() => detector.change(now()))
     mutations.observe(win.document, {
@@ -687,12 +690,10 @@ function connect(run: ReplayRun, options: ReplayOptions, redaction: Redaction) {
   listenPage(run)
   run.cleanups.push(watchResources(run, cleaner, options.observeResources ?? observeResourceTiming))
   run.timer = setInterval(() => flushRun(run), options.chunkMs ?? 5000)
-  const onHide = () => {
+  on(run, 'pagehide', () => {
     flushRun(run)
     rum.flush()
-  }
-  globalThis.addEventListener?.('pagehide', onHide)
-  run.cleanups.push(() => globalThis.removeEventListener?.('pagehide', onHide))
+  })
 }
 
 /**
