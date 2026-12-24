@@ -16,6 +16,13 @@ class PlainJob
   def perform(*) = nil
 end
 
+# The class that Sidekiq runs for each Active Job. The payload names the real class in `wrapped`.
+class JobWrapper
+  include Sidekiq::Job
+
+  def perform(*) = nil
+end
+
 RSpec.describe Benchdog::Sidekiq do
   let(:policy) { { "roles" => { "analyst" => { "permissions" => ["report.export"] } }, "rules" => [] } }
   let(:analyst) { { "id" => "ana", "kind" => "user", "roles" => ["analyst"], "attributes" => {} } }
@@ -58,5 +65,24 @@ RSpec.describe Benchdog::Sidekiq do
 
   it "does not check a job with no benchdog_authz option" do
     expect(run(enqueue(nil, "PlainJob"), PlainJob.new)).to be_nil
+  end
+
+  it "checks the class that a wrapper runs" do
+    denied = enqueue(guest, "JobWrapper").merge("wrapped" => "ExportJob")
+    expect { run(denied, JobWrapper.new) }.to raise_error(Benchdog::Sidekiq::Denied, /NO_MATCH/)
+    allowed = enqueue(analyst, "JobWrapper").merge("wrapped" => "ExportJob")
+    expect(run(allowed, JobWrapper.new)).to eq(analyst)
+  end
+
+  it "runs a wrapped job with no option, and a job whose wrapped value is no class" do
+    ["PlainJob", "NoSuchJob", "a label", nil].each do |name|
+      job = enqueue(guest, "JobWrapper").merge("wrapped" => name)
+      expect(run(job, JobWrapper.new)).to eq(guest)
+    end
+  end
+
+  it "needs config.authz for a job with the option" do
+    described_class.config.authz = nil
+    expect { run(enqueue(analyst), ExportJob.new) }.to raise_error(ArgumentError, /config\.authz/)
   end
 end
