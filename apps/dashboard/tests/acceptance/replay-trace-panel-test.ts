@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
-import { visit } from '@ember/test-helpers'
+import { click, currentURL, visit } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 
 import { HERO_ORDER_SPAN, HERO_TRACE } from 'benchdog-dashboard/demo-replay'
@@ -82,6 +82,17 @@ module('Acceptance | trace beside the replay', function (hooks) {
     await panel().waterfall().pick('POST /orders')
     await player().time().should.equal('00:55.1 / 01:42.0')
     await panel().waterfall().atPlayhead().should.equal('POST /orders')
+  })
+
+  test('after "Next", the rows of the new replay open their traces', async function (assert) {
+    const start = ingestHeroSession(backend().observe)
+    ingestOrderTrace(backend().observe, start)
+    await visit('/replays/replay-product')
+    await click('[data-test-next-page]')
+    assert.true(currentURL().startsWith('/replays/replay-checkout'), currentURL())
+    await inspector().open('Network')
+    await inspector().openTrace('Network', 'name', '/orders')
+    await panel().traceId().should.equal(HERO_TRACE)
   })
 
   test('"Open full page" opens the trace page at the selected span', async function () {
