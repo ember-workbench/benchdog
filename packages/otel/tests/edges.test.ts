@@ -1,5 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -8,6 +10,7 @@ import type { ExportResult } from '@opentelemetry/core'
 import { InMemoryLogRecordExporter } from '@opentelemetry/sdk-logs'
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace-base'
 import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace-base'
+import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
@@ -242,5 +245,30 @@ describe('honoServerTiming', () => {
     })
     expect(c.res.headers.get('server-timing')).toMatch(/^traceparent;desc="00-/)
     expect(await c.res.text()).toBe('<p>hi</p>')
+  })
+
+  it('adds its entry to the Server-Timing header of a fetch() response in Hono', async () => {
+    const upstream = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html', 'server-timing': 'db;dur=5' })
+      res.end('<p>hi</p>')
+    })
+    await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve))
+    const { port } = upstream.address() as AddressInfo
+    const { tracer } = start()
+    const app = new Hono()
+    app.use(honoServerTiming())
+    app.get('/', () => fetch(`http://127.0.0.1:${port}/`))
+    const response = await tracer.startActiveSpan(
+      'GET /',
+      { kind: SpanKind.SERVER },
+      async span => {
+        const r = await app.request('/')
+        span.end()
+        return r
+      },
+    )
+    expect(response.headers.get('server-timing')).toMatch(/^db;dur=5, traceparent;desc="00-/)
+    expect(await response.text()).toBe('<p>hi</p>')
+    await new Promise(resolve => upstream.close(resolve))
   })
 })

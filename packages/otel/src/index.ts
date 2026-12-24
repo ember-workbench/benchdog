@@ -357,14 +357,16 @@ export function serverTiming(): (
   }
 }
 
-/** Adds the header. The headers of a `fetch()` response cannot change, so it gets a copy. */
+/**
+ * Adds the header. The headers of a `fetch()` response cannot change, so it gets a copy. The `res`
+ * setter of Hono puts the headers of the old response on the new one, so the header comes last.
+ */
 const appendServerTiming = (c: { res: Response }, value: string): void => {
   try {
     c.res.headers.append('Server-Timing', value)
   } catch {
-    const copy = new Response(c.res.body, c.res)
-    copy.headers.append('Server-Timing', value)
-    c.res = copy
+    c.res = new Response(c.res.body, c.res)
+    c.res.headers.append('Server-Timing', value)
   }
 }
 
