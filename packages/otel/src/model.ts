@@ -67,6 +67,16 @@ const usageAttributes = (
   }
 }
 
+/** A value as JSON. A value with no JSON gives no attribute: the model call was correct. */
+const jsonAttribute = (key: string, value: unknown): Attributes => {
+  if (value === undefined) return {}
+  try {
+    return { [key]: JSON.stringify(value) }
+  } catch {
+    return {}
+  }
+}
+
 /** The messages of a call and of its result, with `captureContent` only. */
 const contentAttributes = (
   call: ModelCall,
@@ -75,10 +85,8 @@ const contentAttributes = (
 ): Attributes =>
   options.captureContent
     ? {
-        ...(call.input === undefined
-          ? {}
-          : { 'gen_ai.input.messages': JSON.stringify(call.input) }),
-        ...(r.output === undefined ? {} : { 'gen_ai.output.messages': JSON.stringify(r.output) }),
+        ...jsonAttribute('gen_ai.input.messages', call.input),
+        ...jsonAttribute('gen_ai.output.messages', r.output),
       }
     : {}
 
