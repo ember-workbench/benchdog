@@ -50,6 +50,15 @@ describe('lintMigration for Rails', () => {
     ])
   })
 
+  it('reads SQL in lowercase', () => {
+    expect(codes(rails('    execute "update users set locale = 1"'), 'rails')).toEqual([
+      'data_in_chain',
+    ])
+    expect(codes(rails('    execute "alter table users drop column a"'), 'rails')).toEqual([
+      'destructive_pre_deploy',
+    ])
+  })
+
   it('refuses a schema change and a data change in one migration', () => {
     const text = rails('    add_column :users, :locale, :string\n    User.find_each(&:save!)')
     const report = lintMigration(text, 'rails')

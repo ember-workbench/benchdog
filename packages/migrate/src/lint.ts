@@ -39,9 +39,9 @@ const DJANGO_DATA = /\bmigrations\.(RunPython)\s*\(/g
 const DJANGO_DESTRUCTIVE =
   /\bmigrations\.(DeleteModel|RenameModel|AlterModelTable|RemoveField|RenameField)\b/g
 
-const SQL_DATA = /\b(UPDATE\s+[\w."`]+\s+SET|INSERT\s+INTO|DELETE\s+FROM)\b/g
-const SQL_SCHEMA = /\b(ALTER\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|CREATE\s+TABLE)\b/g
-const SQL_DESTRUCTIVE = /\b(DROP\s+TABLE|DROP\s+COLUMN|RENAME\s+(?:COLUMN|TO))\b/g
+const SQL_DATA = /\b(UPDATE\s+[\w."`]+\s+SET|INSERT\s+INTO|DELETE\s+FROM)\b/gi
+const SQL_SCHEMA = /\b(ALTER\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|CREATE\s+TABLE)\b/gi
+const SQL_DESTRUCTIVE = /\b(DROP\s+TABLE|DROP\s+COLUMN|RENAME\s+(?:COLUMN|TO))\b/gi
 
 const POST_MARK = /\(post-deploy\)|benchdog:phase\s+post\b/
 const GENERATED_MARK = /Benchdog wrote this file/
