@@ -198,14 +198,20 @@ export async function migrate(client: ClickHouseClient, retention: Retention = {
     }
   }
   for (const [key, table, column] of TTL_COLUMNS) {
-    const days = retention[key]
+    const days = retentionDays(retention, key)
     if (days === undefined) continue
-    if (!Number.isInteger(days) || days < 1)
-      throw new RangeError(`${key} must be a whole number of 1 or more`)
     await client.exec(
       `ALTER TABLE ${client.database}.${table} MODIFY TTL toDateTime(${column}) + toIntervalDay(${days})`,
     )
   }
+}
+
+/** The days of a type of data, or `undefined` when they do not change. Throws for a bad number. */
+function retentionDays(retention: Retention, key: keyof Retention): number | undefined {
+  const days = retention[key]
+  if (days !== undefined && (!Number.isInteger(days) || days < 1))
+    throw new RangeError(`${key} must be a whole number of 1 or more`)
+  return days
 }
 
 const RANGE = `Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})`
@@ -591,7 +597,6 @@ interface LogRow {
 const chTime = (iso: string) => iso.replace('T', ' ').replace(/Z$/, '')
 /** A ClickHouse `DateTime64(3)` text in UTC as ISO 8601. */
 const isoTime = (text: string) => `${text.replace(' ', 'T')}Z`
-/** A list of strings as a ClickHouse `Array(String)` parameter. */
 /** The column of the summary of a replay for each signal filter. */
 const REPLAY_SIGNAL_COLUMNS = {
   error: 'errors',
@@ -660,6 +665,7 @@ const replaySummary = (r: ReplayRow): ReplaySummary => ({
   consoleErrors: Number(r.console),
 })
 
+/** A list of strings as a ClickHouse `Array(String)` parameter. */
 const chArray = (items: string[]) =>
   `[${items.map(i => `'${i.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`).join(',')}]`
 
@@ -699,6 +705,13 @@ const logParams = (query: LogQuery) => ({
   ...(query.spanId === undefined ? {} : { span: query.spanId }),
   ...(query.codeFile === undefined ? {} : fileParams(query.codeFile)),
   ...(query.codeLine === undefined ? {} : { line: query.codeLine }),
+})
+
+/** The parameters of the filters of a code query. */
+const codeParams = (query: CodeQuery) => ({
+  ...(query.release === undefined ? {} : { release: query.release }),
+  ...(query.service === undefined ? {} : { service: query.service }),
+  ...(query.file === undefined ? {} : fileParams(query.file)),
 })
 
 const issueWhere = () => `Environment = {env:String} AND ${RANGE} AND EventName = ''
@@ -1022,13 +1035,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
       query.file === undefined ? '' : `AND ${FILE_MATCH}`,
       attributes === 'LogAttributes' ? "AND EventName = ''" : '',
     ].join(' ')
-    const params = {
-      env: environment,
-      ...rangeParams(query),
-      ...(query.release === undefined ? {} : { release: query.release }),
-      ...(query.service === undefined ? {} : { service: query.service }),
-      ...(query.file === undefined ? {} : fileParams(query.file)),
-    }
+    const params = { env: environment, ...rangeParams(query), ...codeParams(query) }
     return { where, params }
   }
 
@@ -1217,8 +1224,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
   }
 
   async issueHours(environment: string, range: TimeRange): Promise<IssueHour[]> {
-    const where = `Environment = {env:String} AND ${RANGE} AND EventName = ''
-         AND LogAttributes['${FINGERPRINT_ATTRIBUTE}'] != ''`
+    const where = issueWhere()
     const rows = await this.client.query<{ fingerprint: string; bucket: number; count: string }>(
       `SELECT LogAttributes['${FINGERPRINT_ATTRIBUTE}'] AS fingerprint,
               toUnixTimestamp(toStartOfHour(Timestamp, 'UTC')) AS bucket, count() AS count

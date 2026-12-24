@@ -88,24 +88,22 @@ export function re2Pattern(pattern: string): string {
   return out
 }
 
+const PARENTHESIS = new Map([
+  ['(', 1],
+  [')', -1],
+])
+
 /** The index after the `)` that closes the group that starts at `start`. */
 function groupEnd(pattern: string, start: number): number {
   let depth = 0
   let inClass = false
   for (let i = start; i < pattern.length; i++) {
-    const c = pattern[i]
-    if (c === '\\') {
-      i += 1
-      continue
-    }
-    if (inClass) {
-      inClass = c !== ']'
-      continue
-    }
-    if (c === '[') inClass = true
-    if (c === '(') depth += 1
-    if (c === ')') depth -= 1
-    if (c === ')' && depth === 0) return i + 1
+    const c = pattern[i]!
+    if (c === '\\') i += 1
+    else if (inClass) inClass = c !== ']'
+    else if (c === '[') inClass = true
+    else depth += PARENTHESIS.get(c) ?? 0
+    if (depth === 0) return i + 1
   }
   return pattern.length
 }

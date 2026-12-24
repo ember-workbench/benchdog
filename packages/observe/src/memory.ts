@@ -109,6 +109,15 @@ const codeIs = (code: CodeOrigin | null, file?: string, line?: number): boolean 
   (file === undefined || (code !== null && fileMatches(code.file, file))) &&
   (line === undefined || code?.line === line)
 
+/** The start of the hour or the day of a time, in ms since the epoch. */
+const bucketMs = (nanos: bigint, size: number): number => {
+  const ms = Number(nanos / 1_000_000n)
+  return ms - (ms % size)
+}
+
+/** Text order. Two equal texts keep their order. */
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
 const byNanos = <T>(a: Row<T>, b: Row<T>) => (a.nanos < b.nanos ? -1 : a.nanos > b.nanos ? 1 : 0)
 
 /** One line of a file while {@link MemoryObserveStore.codeLines} adds its records. */
@@ -125,12 +134,45 @@ interface LineTotals {
   error?: { nanos: bigint; frames: string | undefined; file: string }
 }
 
+/** `true` when a span passes the filters of a trace search. `name` is in lower case. */
+const spanMatches = (span: SpanRecord, query: TraceQuery, name: string | undefined): boolean =>
+  (query.service === undefined || span.serviceName === query.service) &&
+  (name === undefined || span.name.toLowerCase().includes(name)) &&
+  (!query.errors || span.statusCode === 'Error') &&
+  (query.minDurationNs === undefined || span.durationNs >= query.minDurationNs)
+
+/** `true` when a record has the release and the service of a code query. */
+const deployMatches = (record: SpanRecord | LogRecord, query: CodeQuery): boolean =>
+  (query.release === undefined || record.resource['service.version'] === query.release) &&
+  (query.service === undefined || record.serviceName === query.service)
+
+/** `true` when no release is asked for, or when a row has it. */
+const hasRelease = (rows: Row<SpanRecord>[], release: string | undefined): boolean =>
+  release === undefined || rows.some(row => row.record.resource['service.version'] === release)
+
+/** Adds one to the count of each key. A key that is there two times counts one time. */
+function countEach(counts: Map<string, number>, keys: string[]): void {
+  for (const key of new Set(keys)) counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
+/** Adds a trace to its hour. */
+function addTraceHour(hours: Map<number, TraceHour>, bucket: number, failed: boolean): void {
+  const hour = hours.get(bucket) ?? { bucket, traces: 0, errors: 0 }
+  hours.set(bucket, hour)
+  hour.traces += 1
+  if (failed) hour.errors += 1
+}
+
 /** `true` when a log record passes the filters of a log search (not the range). */
 const logMatches = (record: LogRecord, query: LogQuery, text: string | undefined): boolean =>
   (text === undefined || record.body.toLowerCase().includes(text)) &&
   (query.traceId === undefined || record.traceId === query.traceId) &&
   (query.spanId === undefined || record.spanId === query.spanId) &&
   codeIs(recordCode(record.attributes), query.codeFile, query.codeLine)
+
+/** `true` for an event record, with the name when it is given. */
+const isEvent = (record: LogRecord, name: string | undefined): boolean =>
+  record.eventName !== '' && (name === undefined || record.eventName === name)
 
 const orEmpty = (value: string | undefined): string => value ?? ''
 
@@ -347,6 +389,15 @@ function addRelease(group: IssueGroup, record: LogRecord): void {
   }
 }
 
+/** Adds an error record to its group. The records come oldest first, so the newest text stays. */
+function addErrorRecord(group: IssueGroup, record: LogRecord): void {
+  group.type = record.attributes['exception.type'] ?? ''
+  group.message = record.attributes['exception.message'] ?? ''
+  group.count += 1
+  group.lastSeen = record.timestamp
+  addRelease(group, record)
+}
+
 const newLineTotals = (): LineTotals => ({
   durationsMs: [],
   errors: 0,
@@ -462,18 +513,14 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
     const size = query.interval === 'hour' ? HOUR : DAY
     const counts = new Map<string, EventCount>()
     for (const { environment: env, nanos, record } of this.logRecords) {
-      if (env !== environment || !record.eventName || !inRange(nanos, query)) continue
-      if (query.name !== undefined && record.eventName !== query.name) continue
-      const ms = Number(nanos / 1_000_000n)
-      const bucket = new Date(ms - (ms % size)).toISOString()
+      if (env !== environment || !isEvent(record, query.name) || !inRange(nanos, query)) continue
+      const bucket = new Date(bucketMs(nanos, size)).toISOString()
       const key = `${bucket} ${record.eventName}`
       const count = counts.get(key) ?? { name: record.eventName, bucket, count: 0 }
       count.count += 1
       counts.set(key, count)
     }
-    return [...counts.values()].sort((a, b) =>
-      a.bucket === b.bucket ? (a.name < b.name ? -1 : 1) : a.bucket < b.bucket ? -1 : 1,
-    )
+    return [...counts.values()].sort((a, b) => byText(a.bucket, b.bucket) || byText(a.name, b.name))
   }
 
   async eventUsers(environment: string, range: TimeRange): Promise<EventUsers[]> {
@@ -483,7 +530,7 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
       const name = names.get(record.eventName) ?? { events: 0, ids: new Set<string>() }
       names.set(record.eventName, name)
       name.events += 1
-      const id = record.attributes['user.id'] || record.attributes['benchdog.anonymous_id']
+      const id = unitOf(record.attributes)
       if (id) name.ids.add(id)
     }
     // The names with the most events, then by name (as the ClickHouse store).
@@ -501,8 +548,7 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
       const flag = record.attributes['feature_flag.key']
       if (env !== environment || record.eventName !== EXPOSURE_EVENT || !flag) continue
       if (!inRange(nanos, range)) continue
-      const ms = Number(nanos / 1_000_000n)
-      const bucket = (ms - (ms % HOUR)) / 1000
+      const bucket = bucketMs(nanos, HOUR) / 1000
       const key = `${flag}\n${bucket}`
       const count = counts.get(key) ?? { flag, bucket, count: 0 }
       count.count += 1
@@ -531,9 +577,7 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
       count.count += 1
       counts.set(key, count)
     }
-    return [...counts.values()].sort((a, b) =>
-      a.name === b.name ? (a.reason < b.reason ? -1 : 1) : a.name < b.name ? -1 : 1,
-    )
+    return [...counts.values()].sort((a, b) => byText(a.name, b.name) || byText(a.reason, b.reason))
   }
 
   async trace(environment: string, traceId: string): Promise<SpanRecord[]> {
@@ -656,14 +700,10 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
       const group = groups.get(print) ?? newIssueGroup(print, record)
       const users = ids.get(print) ?? new Set<string>()
       ids.set(print, users)
-      const id = record.attributes['user.id'] || record.attributes['benchdog.anonymous_id']
+      const id = unitOf(record.attributes)
       if (id) users.add(id)
       group.users = users.size || null
-      group.type = record.attributes['exception.type'] ?? ''
-      group.message = record.attributes['exception.message'] ?? ''
-      group.count += 1
-      group.lastSeen = record.timestamp
-      addRelease(group, record)
+      addErrorRecord(group, record)
       groups.set(print, group)
     }
     return [...groups.values()].sort((a, b) => (a.lastSeen > b.lastSeen ? -1 : 1))
@@ -674,8 +714,7 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
     const newest = new Map<string, bigint>()
     for (const { nanos, record } of this.errors(environment, range)) {
       const fingerprint = record.attributes[FINGERPRINT_ATTRIBUTE]!
-      const ms = Number(nanos / 1_000_000n)
-      const bucket = (ms - (ms % HOUR)) / 1000
+      const bucket = bucketMs(nanos, HOUR) / 1000
       const hour = hours.get(`${fingerprint}\n${bucket}`) ?? { fingerprint, bucket, count: 0 }
       hour.count += 1
       hours.set(`${fingerprint}\n${bucket}`, hour)
@@ -690,13 +729,7 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
     )
     return [...hours.values()]
       .filter(h => kept.has(h.fingerprint))
-      .sort((a, b) =>
-        a.fingerprint === b.fingerprint
-          ? a.bucket - b.bucket
-          : a.fingerprint < b.fingerprint
-            ? -1
-            : 1,
-      )
+      .sort((a, b) => byText(a.fingerprint, b.fingerprint) || a.bucket - b.bucket)
   }
 
   async issueBrowsers(environment: string, query: IssueBrowserQuery): Promise<BrowserCount[]> {
@@ -754,28 +787,26 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
   /** The spans in the range of each trace with a span that matches the search, sorted. */
   private matchedTraces(environment: string, query: TraceQuery): Map<string, Row<SpanRecord>[]> {
     const name = query.name?.toLowerCase()
-    const matches = (span: SpanRecord) =>
-      (query.service === undefined || span.serviceName === query.service) &&
-      (name === undefined || span.name.toLowerCase().includes(name)) &&
-      (!query.errors || span.statusCode === 'Error') &&
-      (query.minDurationNs === undefined || span.durationNs >= query.minDurationNs)
-    const traces = new Map<string, Row<SpanRecord>[]>()
-    for (const row of this.spans) {
-      if (row.environment !== environment || !inRange(row.nanos, query)) continue
-      const rows = traces.get(row.record.traceId)
-      if (rows) rows.push(row)
-      else traces.set(row.record.traceId, [row])
-    }
-    const keep = (rows: Row<SpanRecord>[]) =>
-      rows.some(row => matches(row.record)) &&
-      (query.release === undefined ||
-        rows.some(row => row.record.resource['service.version'] === query.release))
+    const traces = this.tracesIn(environment, query)
     for (const [traceId, rows] of traces) {
       rows.sort(byNanos)
       const long =
         query.maxDurationNs !== undefined &&
         MemoryObserveStore.traceDuration(rows) > BigInt(Math.floor(query.maxDurationNs))
-      if (!keep(rows) || long) traces.delete(traceId)
+      const found = rows.some(row => spanMatches(row.record, query, name))
+      if (long || !found || !hasRelease(rows, query.release)) traces.delete(traceId)
+    }
+    return traces
+  }
+
+  /** The spans of an environment in a range, by trace. */
+  private tracesIn(environment: string, range: TimeRange): Map<string, Row<SpanRecord>[]> {
+    const traces = new Map<string, Row<SpanRecord>[]>()
+    for (const row of this.spans) {
+      if (row.environment !== environment || !inRange(row.nanos, range)) continue
+      const rows = traces.get(row.record.traceId)
+      if (rows) rows.push(row)
+      else traces.set(row.record.traceId, [row])
     }
     return traces
   }
@@ -805,50 +836,38 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
   }
 
   async traceFacets(environment: string, query: TraceQuery): Promise<TraceFacets> {
-    const facets: TraceFacets = {
-      services: {},
-      status: { ok: 0, error: 0 },
-      releases: {},
-      durationsMs: [],
-      p50Ms: 0,
-      p95Ms: 0,
-      p99Ms: 0,
-      hours: [],
-    }
+    const services = new Map<string, number>()
+    const releases = new Map<string, number>()
+    const status = { ok: 0, error: 0 }
     const durations: number[] = []
     const hours = new Map<number, TraceHour>()
     for (const rows of this.matchedTraces(environment, query).values()) {
+      const failed = rows.some(row => row.record.statusCode === 'Error')
       // The hour of the first span of the trace (DEC-4 of the console API data PRD).
-      const ms = Number(
-        rows.reduce((min, row) => (row.nanos < min ? row.nanos : min), rows[0]!.nanos) / 1_000_000n,
-      )
-      const bucket = (ms - (ms % HOUR)) / 1000
-      const hour = hours.get(bucket) ?? { bucket, traces: 0, errors: 0 }
-      hours.set(bucket, hour)
-      hour.traces += 1
-      if (rows.some(row => row.record.statusCode === 'Error')) hour.errors += 1
-      const add = (map: Record<string, number>, keys: string[]) => {
-        for (const key of new Set(keys)) map[key] = (map[key] ?? 0) + 1
-      }
-      add(
-        facets.services,
+      addTraceHour(hours, bucketMs(rows[0]!.nanos, HOUR) / 1000, failed)
+      status[failed ? 'error' : 'ok'] += 1
+      countEach(
+        services,
         rows.map(row => row.record.serviceName),
       )
-      add(
-        facets.releases,
+      countEach(
+        releases,
         rows.map(row => row.record.resource['service.version'] ?? '').filter(Boolean),
       )
-      if (rows.some(row => row.record.statusCode === 'Error')) facets.status.error += 1
-      else facets.status.ok += 1
       durations.push(Number(MemoryObserveStore.traceDuration(rows)) / 1e6)
     }
     durations.sort((a, b) => a - b)
-    facets.durationsMs = durationSample(durations)
-    facets.p50Ms = nearestRank(durations, 0.5) ?? 0
-    facets.p95Ms = nearestRank(durations, 0.95) ?? 0
-    facets.p99Ms = nearestRank(durations, 0.99) ?? 0
-    if (hasTraceHours(query)) facets.hours = [...hours.values()].sort((a, b) => a.bucket - b.bucket)
-    return facets
+    const quantile = (q: number) => nearestRank(durations, q) ?? 0
+    return {
+      services: Object.fromEntries(services),
+      status,
+      releases: Object.fromEntries(releases),
+      durationsMs: durationSample(durations),
+      p50Ms: quantile(0.5),
+      p95Ms: quantile(0.95),
+      p99Ms: quantile(0.99),
+      hours: hasTraceHours(query) ? [...hours.values()].sort((a, b) => a.bucket - b.bucket) : [],
+    }
   }
 
   /** The spans and the log records (not events) of the code query, each with its code. */
@@ -857,8 +876,7 @@ export class MemoryObserveStore implements ObserveStore, PrivacyStore, SourceMap
       code !== null &&
       row.environment === environment &&
       inRange(row.nanos, query) &&
-      (query.release === undefined || row.record.resource['service.version'] === query.release) &&
-      (query.service === undefined || row.record.serviceName === query.service) &&
+      deployMatches(row.record, query) &&
       (query.file === undefined || fileMatches(code.file, query.file))
     const spans = this.spans.flatMap(row => {
       const code = codeOrigin(row.record.attributes)
