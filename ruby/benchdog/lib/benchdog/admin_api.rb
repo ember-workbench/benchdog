@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "openssl"
 require "securerandom"
 require "uri"
 require_relative "admin_api/request"
