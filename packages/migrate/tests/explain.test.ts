@@ -653,6 +653,97 @@ DROP TABLE users;`
   })
 })
 
+describe('a migration file that a person wrote', () => {
+  const kinds = (text: string, migrator: 'rails' | 'django' | 'kysely' | 'alembic'): string[] =>
+    explainMigration(text, { dialect: 'postgres', migrator }).statements.map(record => record.kind)
+  const django = (...operations: string[]): string[] =>
+    kinds(
+      `class Migration(migrations.Migration):\n    operations = [\n${operations.join(',\n')},\n    ]\n`,
+      'django',
+    )
+  const rails = (...lines: string[]): string[] =>
+    kinds(['  def up', ...lines.map(line => `    ${line}`), '  end'].join('\n'), 'rails')
+  const kysely = (body: string): string[] =>
+    kinds(`export async function up(trx: Kysely<unknown>) {\n${body}\n}\n`, 'kysely')
+
+  it('reads a Django call with a quote or a parenthesis in a comment', () => {
+    const sql = `migrations.RunSQL(  # don't lock :(
+            "UPDATE t SET a = 1 WHERE b = 2")`
+    expect(django(sql, 'migrations.RemoveField(model_name="t", name="a")')).toEqual([
+      'update',
+      'drop_column',
+    ])
+  })
+
+  it('has a record for each Django operation that it does not know', () => {
+    expect(
+      django(
+        'AddIndexConcurrently("t", models.Index(fields=["a"], name="i"))',
+        'RunSQL("DROP TABLE t")',
+        'drop_all()',
+        '*more',
+      ),
+    ).toEqual(['unknown', 'drop_table', 'unknown', 'unknown'])
+    expect(kinds('class Migration:\n    operations = make()\n', 'django')).toEqual(['unknown'])
+    expect(
+      kinds('    operations = [migrations.RunSQL("DROP TABLE t")] + more\n', 'django'),
+    ).toEqual(['drop_table', 'unknown'])
+  })
+
+  it('reads the database operations of SeparateDatabaseAndState', () => {
+    const drop = 'migrations.RunSQL("DROP TABLE t")'
+    expect(django(`migrations.SeparateDatabaseAndState([${drop}, own()], [])`)).toEqual([
+      'drop_table',
+      'unknown',
+    ])
+    expect(django(`migrations.SeparateDatabaseAndState(state_operations=[${drop}])`)).toEqual([])
+  })
+
+  it('has a record when a call has no end', () => {
+    expect(kinds('migrations.RunSQL("DROP TABLE t"', 'django')).toEqual(['unknown'])
+    const alembic = 'def upgrade() -> None:\n    op.execute("DROP TABLE t"'
+    expect(kinds(alembic, 'alembic')).toEqual(['unknown'])
+  })
+
+  it('joins two strings of Python that have only a space between them', () => {
+    const result = explainMigration(
+      'def upgrade() -> None:\n    op.execute("ALTER TABLE t ADD COLUMN a int "\n        "NOT NULL")\n',
+      { dialect: 'postgres' },
+    )
+    expect(result.statements).toHaveLength(1)
+    expect(result.statements[0]!.nMinusOne.compatible).toBe(false)
+  })
+
+  it('finds a Kysely call on a variable with another name', () => {
+    expect(kysely("  await trx.schema.dropTable('users').execute()")).toEqual(['unknown'])
+    expect(kysely("  await trx.withSchema('a').schema.dropTable('b').execute()")).toEqual([
+      'unknown',
+    ])
+    expect(kysely("  await trx.deleteFrom('users').execute()")).toEqual(['unknown'])
+    expect(kysely('  await sql<number>`DELETE FROM users`.execute(trx)')).toEqual(['unknown'])
+    expect(kysely("  // don't ask (\n  await sql.raw('DROP TABLE t').execute(trx)")).toEqual([
+      'drop_table',
+    ])
+  })
+
+  it('does not guess for a Rails call that also changes data', () => {
+    expect(rails('create_table :users, force: :cascade do |t|', 'end')).toEqual(['unknown'])
+    expect(rails('create_table :users do |t|', 'end')).toEqual(['create_table'])
+    expect(rails('change_column_null :users, :a, false, 0')).toEqual(['unknown'])
+    expect(rails('change_column_null :users, :a, false')).toEqual(['set_not_null'])
+  })
+
+  it('does not guess for a Rails heredoc with an interpolation', () => {
+    const body = ['  DROP TABLE a', '  #{suffix}', 'SQL']
+    expect(rails('execute <<~SQL', ...body)).toEqual(['unknown'])
+    expect(rails("execute <<~'SQL'", '  DROP TABLE a', 'SQL')).toEqual(['drop_table'])
+  })
+
+  it('reads the class method of an old Rails migration', () => {
+    expect(kinds('  def self.up\n    drop_table :users\n  end', 'rails')).toEqual(['drop_table'])
+  })
+})
+
 describe('explainMigration', () => {
   const kinds = (text: string, dialect: 'postgres' | 'mysql' | 'sqlite' = 'postgres'): string[] =>
     explainMigration(text, { dialect }).statements.map(record => record.kind)

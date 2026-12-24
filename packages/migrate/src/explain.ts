@@ -1768,32 +1768,82 @@ export function splitSql(text: string): string[] {
   return fileStatements(text)
 }
 
+/** The index after the string of Ruby, Python or TypeScript that starts at `at`. */
+function codeStringEnd(text: string, at: number): number {
+  const triple = text.slice(at, at + 3)
+  if (triple === '"""' || triple === "'''") {
+    const end = text.indexOf(triple, at + 3)
+    return end === -1 ? text.length : end + 3
+  }
+  let i = at + 1
+  while (i < text.length && text[i] !== text[at]) i += text[i] === '\\' ? 2 : 1
+  return i + 1
+}
+
+/** The code with no comments, so that a quote or a parenthesis in a comment does not count. */
+function withoutComments(text: string, language: 'python' | 'typescript'): string {
+  const comment = language === 'python' ? /^#[^\n]*/ : /^(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)/
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const char = text[i]!
+    if (/["'`]/.test(char)) {
+      const end = codeStringEnd(text, i)
+      out += text.slice(i, end)
+      i = end
+      continue
+    }
+    const found = /[#/]/.test(char) ? comment.exec(text.slice(i)) : null
+    if (found) i += found[0].length
+    else {
+      out += char
+      i++
+    }
+  }
+  return out
+}
+
 /** The index of the `)` that closes the `(` at `open`. It skips the strings. */
 function closeParen(text: string, open: number): number {
   let depth = 0
   let i = open
   while (i < text.length) {
     const char = text[i]!
-    const triple = text.slice(i, i + 3)
-    if (triple === '"""' || triple === "'''") {
-      const end = text.indexOf(triple, i + 3)
-      i = end === -1 ? text.length : end + 3
+    if (/["'`]/.test(char)) {
+      i = codeStringEnd(text, i)
       continue
     }
-    if (char === '"' || char === "'" || char === '`') {
-      let j = i + 1
-      while (j < text.length && text[j] !== char) j += text[j] === '\\' ? 2 : 1
-      i = j + 1
-      continue
-    }
-    if (char === '(' || char === '[' || char === '{') depth++
-    else if (char === ')' || char === ']' || char === '}') {
+    if (/[([{]/.test(char)) depth++
+    else if (/[)\]}]/.test(char)) {
       depth--
       if (depth === 0) return i
     }
     i++
   }
   return -1
+}
+
+/** The parts of a list of code at the commas that are not in brackets or in a string. */
+function codeParts(text: string): string[] {
+  const parts: string[] = []
+  let start = 0
+  let i = 0
+  while (i < text.length) {
+    const char = text[i]!
+    if (/["'`]/.test(char)) i = codeStringEnd(text, i)
+    else if (/[([{]/.test(char)) {
+      const close = closeParen(text, i)
+      i = close === -1 ? text.length : close + 1
+    } else {
+      if (char === ',') {
+        parts.push(text.slice(start, i).trim())
+        start = i + 1
+      }
+      i++
+    }
+  }
+  parts.push(text.slice(start).trim())
+  return parts.filter(part => part !== '')
 }
 
 const STRING_LITERAL =
@@ -1819,11 +1869,21 @@ function decode(literal: string): string {
  * of them). Null when it has a variable, a call or an interpolation: its SQL is not known.
  */
 function literalStrings(expression: string): string[] | null {
-  const found = expression.match(STRING_LITERAL) ?? []
+  const found = [...expression.matchAll(STRING_LITERAL)]
   const rest = expression.replace(STRING_LITERAL, '').replace(/[\s,[\]()]/g, '')
   if (found.length === 0 || rest !== '') return null
   if (/^[fFrRbB]+["']/.test(expression.trim())) return null
-  return found.map(decode)
+  const out: string[] = []
+  let end = 0
+  for (const match of found) {
+    const text = decode(match[0])
+    // Ruby and Python join two strings that have only a space between them.
+    const joined = out.length > 0 && expression.slice(end, match.index).trim() === ''
+    if (joined) out[out.length - 1] += text
+    else out.push(text)
+    end = match.index + match[0].length
+  }
+  return out
 }
 
 /** One part of a migration file: SQL, or a call that the explainer cannot read. */
@@ -1879,6 +1939,8 @@ const sqlDefault = (value: string): string => {
 const RAILS_IGNORE =
   /^(?:#.*|end|reversible do \|\w+\||\w+\.up do|benchdog_safety_assured do|safety_assured do|safety_assured \{|\}|disable_ddl_transaction!|private|)$/
 
+const NO_CALL_END = 'The explainer cannot find the end of this call. It did not read the rest.'
+
 /** The parts of a Rails migration: the `up` or the `change` method. */
 function railsPieces(text: string, dialect: Dialect): Piece[] {
   const pieces: Piece[] = []
@@ -1896,7 +1958,7 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
   while (i < lines.length) {
     const line = lines[i]!
     const trimmed = line.trim()
-    if (/^def\s+(?:up|change)\b/.test(trimmed)) {
+    if (/^def\s+(?:self\.)?(?:up|change)\b/.test(trimmed)) {
       inBody = true
       i++
       continue
@@ -1914,12 +1976,19 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
       i = skipBlock(i) + 1
       continue
     }
-    const heredoc = /^execute\(?\s*<<[~-]?['"]?(\w+)['"]?\)?$/.exec(trimmed)
+    const heredoc = /^execute\(?\s*<<[~-]?(['"]?)(\w+)['"]?\)?$/.exec(trimmed)
     if (heredoc) {
       let j = i + 1
       const body: string[] = []
-      while (j < lines.length && lines[j]!.trim() !== heredoc[1]) body.push(lines[j++]!)
-      pieces.push(...sqlPieces(body.join('\n'), dialect))
+      while (j < lines.length && lines[j]!.trim() !== heredoc[2]) body.push(lines[j++]!)
+      const sql = body.join('\n')
+      // Only a heredoc in single quotes keeps `#{` as text.
+      const open = heredoc[1] !== "'" && sql.includes('#{')
+      pieces.push(
+        ...(open
+          ? codeSql([trimmed, ...body].join('\n'), 'interpolation', dialect)
+          : sqlPieces(sql, dialect)),
+      )
       i = j + 1
       continue
     }
@@ -1943,7 +2012,7 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
     }
     const call = /^(\w+)[\s(]+(.*?)\)?(\s+do\s*\|\w+\|)?$/.exec(trimmed)
     const method = call?.[1]
-    const args = call ? splitTop(call[2]!) : []
+    const args = call ? codeParts(call[2]!) : []
     const table = rubyName(args[0])
     const column = rubyName(args[1])
     let sql: string | null = null
@@ -1957,7 +2026,8 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
       ].join(' ')
     } else if (method === 'remove_column' && table && column) {
       sql = `ALTER TABLE ${q(table)} DROP COLUMN ${q(column)}`
-    } else if (method === 'create_table' && table) {
+    } else if (method === 'create_table' && table && !rubyOption(args, 'force')) {
+      // With `force` it also drops the table that is there. That stays unknown.
       sql = `CREATE TABLE ${q(table)} ()`
     } else if (method === 'drop_table' && table) {
       sql = `DROP TABLE ${q(table)}`
@@ -1965,7 +2035,9 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
       method === 'change_column_null' &&
       table &&
       column &&
-      /^(?:true|false)$/.test(args[2] ?? '')
+      // A fourth argument also changes the rows that have NULL.
+      args.length === 3 &&
+      /^(?:true|false)$/.test(args[2]!)
     ) {
       sql = `ALTER TABLE ${q(table)} ALTER COLUMN ${q(column)} ${args[2] === 'false' ? 'SET' : 'DROP'} NOT NULL`
     } else if (method === 'add_check_constraint' && table && /^"[^"#]*"$/.test(args[1] ?? '')) {
@@ -2022,29 +2094,74 @@ const withFinding =
   (item: ExplainFinding) =>
   (draft: Draft): Draft => ({ ...draft, findings: [...(draft.findings ?? []), item] })
 
-/** The parts of the operations of a Django migration, in the order of the file. */
-function djangoPieces(text: string, dialect: Dialect): Piece[] {
-  const pieces: Piece[] = []
+/** One operation of a Django migration: a call, or code that is not a call of an operation. */
+type Operation = { name: string; call: string; inner: string } | { other: string }
+
+/** The operations of a list, for example of `operations = [...]`. */
+function listedOperations(list: string): Operation[] {
+  const close = list.startsWith('[') ? closeParen(list, 0) : -1
+  if (close === -1) return [{ other: list }]
+  const rest = list.slice(close + 1).trim()
+  return [...codeParts(list.slice(1, close)), ...(rest === '' ? [] : [rest])].map(part => {
+    const m = /^(?:migrations\.)?([A-Z]\w+)\s*\(/.exec(part)
+    if (!m || closeParen(part, m[0].length - 1) !== part.length - 1) return { other: part }
+    return { name: m[1]!, call: part, inner: part.slice(m[0].length, -1) }
+  })
+}
+
+/** The operations of a migration file, or of a text that has only calls of `migrations`. */
+function djangoOperations(text: string): Operation[] {
+  const start = /^[ \t]*operations\s*(?::[^=\n]+)?=[ \t]*/m.exec(text)
+  if (start) {
+    const from = start.index + start[0].length
+    const close = text[from] === '[' ? closeParen(text, from) : from
+    const lineEnd = close === -1 ? -1 : text.indexOf('\n', close)
+    return listedOperations(text.slice(from, lineEnd === -1 ? text.length : lineEnd).trim())
+  }
+  const out: Operation[] = []
   const pattern = /\bmigrations\.([A-Z]\w+)\s*\(/g
   let m: RegExpExecArray | null
   while ((m = pattern.exec(text))) {
-    const name = m[1]!
-    if (name === 'Migration') continue
+    if (m[1] === 'Migration') continue
     const open = m.index + m[0].length - 1
     const close = closeParen(text, open)
-    if (close === -1) break
-    const call = text.slice(m.index, close + 1)
-    const inner = text.slice(open + 1, close)
-    const args = splitTop(inner)
+    if (close === -1) return [...out, { other: text.slice(m.index) }]
+    out.push({
+      name: m[1]!,
+      call: text.slice(m.index, close + 1),
+      inner: text.slice(open + 1, close),
+    })
+    pattern.lastIndex = close + 1
+  }
+  return out
+}
+
+/** The parts of the operations of a Django migration, in the order of the file. */
+function djangoPieces(source: string, dialect: Dialect): Piece[] {
+  const text = withoutComments(source, 'python')
+  return operationPieces(djangoOperations(text), text, dialect)
+}
+
+function operationPieces(operations: Operation[], text: string, dialect: Dialect): Piece[] {
+  const pieces: Piece[] = []
+  for (const operation of operations) {
+    if ('other' in operation) {
+      pieces.push({
+        type: 'unknown',
+        statement: oneLine(operation.other),
+        why: 'This is not a call of a Django operation that the explainer knows. It does not run code.',
+      })
+      continue
+    }
+    const { name, call, inner } = operation
+    const args = codeParts(inner)
     const statement = oneLine(call)
     if (name === 'SeparateDatabaseAndState') {
       // Only the database operations change the database.
-      const database = pyArg(args, 'database_operations')
-      if (database) pieces.push(...djangoPieces(database, dialect))
-      pattern.lastIndex = close + 1
+      const database = pyArg(args, 'database_operations') ?? args.find(arg => arg.startsWith('['))
+      if (database) pieces.push(...operationPieces(listedOperations(database), text, dialect))
       continue
     }
-    pattern.lastIndex = close + 1
     const model = pyString(pyArg(args, 'model_name'))
     const field = pyString(pyArg(args, 'name'))
     if (name === 'RunSQL') {
@@ -2072,7 +2189,7 @@ function djangoPieces(text: string, dialect: Dialect): Piece[] {
       const type = /^models\.(\w+)/.exec(definition)?.[1]
       const open2 = definition.indexOf('(')
       const options =
-        open2 === -1 ? [] : splitTop(definition.slice(open2 + 1, closeParen(definition, open2)))
+        open2 === -1 ? [] : codeParts(definition.slice(open2 + 1, closeParen(definition, open2)))
       const nullable = pyArg(options, 'null') === 'True'
       const value = pyArg(options, 'default')
       const dbDefault = pyArg(options, 'db_default')
@@ -2140,7 +2257,7 @@ function djangoPieces(text: string, dialect: Dialect): Piece[] {
 }
 
 /** The SQL calls of a Kysely or an Alembic migration that the compiler writes. */
-function codePieces(text: string, format: 'kysely' | 'alembic', dialect: Dialect): Piece[] {
+function codePieces(source: string, format: 'kysely' | 'alembic', dialect: Dialect): Piece[] {
   const start =
     format === 'kysely'
       ? /export\s+(?:async\s+)?function\s+up\b|export\s+const\s+up\b/
@@ -2149,6 +2266,7 @@ function codePieces(text: string, format: 'kysely' | 'alembic', dialect: Dialect
     format === 'kysely'
       ? /export\s+(?:async\s+)?function\s+down\b|export\s+const\s+down\b/
       : /^def\s+downgrade\b/m
+  const text = withoutComments(source, format === 'kysely' ? 'typescript' : 'python')
   const from = start.exec(text)
   if (!from)
     return [
@@ -2165,7 +2283,7 @@ function codePieces(text: string, format: 'kysely' | 'alembic', dialect: Dialect
   const pieces: Piece[] = []
   const pattern =
     format === 'kysely'
-      ? /\bsql\.raw\s*\(|\bsql\s*`|\bdb\s*\.\s*schema\b[^\n]*|\bdb\s*\.\s*(?:insertInto|updateTable|deleteFrom)\b[^\n]*/g
+      ? /\bsql\.raw\s*\(|\bsql\s*(?:<[^`]*>\s*)?`|(?:\b\w+|\))\s*\.\s*(?:schema|insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\b[^\n]*/g
       : /\b(?:\w+\.exec_driver_sql|op\.execute|\w+\.execute)\s*\(|\bop\.(?!get_bind\b|get_context\b|execute\b)\w+\s*\(/g
   let m: RegExpExecArray | null
   while ((m = pattern.exec(body))) {
@@ -2173,11 +2291,14 @@ function codePieces(text: string, format: 'kysely' | 'alembic', dialect: Dialect
     if (found.endsWith('(')) {
       const open = m.index + found.length - 1
       const close = closeParen(body, open)
-      if (close === -1) break
+      if (close === -1) {
+        pieces.push({ type: 'unknown', statement: oneLine(found), why: NO_CALL_END })
+        break
+      }
       const call = body.slice(m.index, close + 1)
       pattern.lastIndex = close + 1
       if (/sql\.raw|exec_driver_sql|execute/.test(found)) {
-        pieces.push(...codeSql(call, splitTop(body.slice(open + 1, close))[0] ?? '', dialect))
+        pieces.push(...codeSql(call, codeParts(body.slice(open + 1, close))[0] ?? '', dialect))
       } else {
         pieces.push({
           type: 'unknown',
