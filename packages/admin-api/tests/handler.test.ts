@@ -134,7 +134,15 @@ describe('a value of roleFor that is not a role of the API', () => {
     return { store, call, putFlag }
   }
 
-  const VALUES = [['owner'], ['constructor'], ['__proto__'], [['admin']], [''], [undefined], [null]]
+  const VALUES: [unknown][] = [
+    ['owner'],
+    ['constructor'],
+    ['__proto__'],
+    [['admin']],
+    [''],
+    [undefined],
+    [null],
+  ]
 
   it.each(VALUES)('refuses a write for %j, as for a role that is too low', async role => {
     const { store, putFlag } = setup(role)
