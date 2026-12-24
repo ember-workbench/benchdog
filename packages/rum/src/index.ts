@@ -439,7 +439,7 @@ function allowed(c: Core, url: URL) {
 }
 
 function spanFor(c: Core, method: string, href: string) {
-  const url = new URL(href, c.origin || 'http://localhost')
+  const url = new URL(href, c.win.document?.baseURI ?? 'http://localhost')
   const same = url.origin === c.origin
   return {
     url,
