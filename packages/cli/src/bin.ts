@@ -86,7 +86,7 @@ async function auditVerify(argv: string[]) {
   })
   if (!values.api || !values.env) fail('audit-verify needs --api <url> and --env <name>')
   const response = await fetch(
-    `${values.api!.replace(/\/$/, '')}/environments/${values.env}/audit/verify`,
+    `${values.api!.replace(/\/$/, '')}/environments/${encodeURIComponent(values.env!)}/audit/verify`,
     {
       headers: values.token ? { authorization: `Bearer ${values.token}` } : {},
     },
