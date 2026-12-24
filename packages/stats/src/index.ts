@@ -82,6 +82,8 @@ export function srm(counts: number[], weights: number[]): SrmResult {
   let statistic = 0
   counts.forEach((count, i) => {
     const expected = (total * weights[i]!) / sum
+    // An arm that expects nothing and has nothing is correct: 0 / 0 is not a number.
+    if (expected === 0 && count === 0) return
     statistic += (count - expected) ** 2 / expected
   })
   return { statistic, p: chiSquareSurvival(statistic, counts.length - 1) }
@@ -93,6 +95,7 @@ export const SRM_THRESHOLD = 0.001
 /** `P(X > x)` for a chi-square variable with `k` degrees of freedom. */
 export function chiSquareSurvival(x: number, k: number): number {
   if (x <= 0) return 1
+  if (x === Infinity) return 0
   return upperGamma(k / 2, x / 2)
 }
 
