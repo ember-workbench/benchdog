@@ -529,7 +529,7 @@ def code_host(repository_url: str, hosts: dict[str, str] | None = None) -> dict[
         return None
     if url.scheme != "https" or not url.netloc:
         return None
-    host = url.netloc.lower()
+    host = url.netloc.lower().removesuffix(":443")
     kind = _HOSTS.get(host) or (hosts or {}).get(host)
     if kind is None:
         return None
