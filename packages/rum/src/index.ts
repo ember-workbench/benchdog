@@ -499,6 +499,8 @@ function report(c: Core, error: unknown) {
         { severityText: 'ERROR', severityNumber: 17, ...trace },
       ),
     )
+    // A rejection with no handler is an error of the page: the report of it would never end.
+    .catch(() => undefined)
     .finally(() => c.pending.delete(done))
   c.pending.add(done)
 }
