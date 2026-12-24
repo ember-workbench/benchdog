@@ -46,6 +46,11 @@ const costOf = (r: ModelResult, price: { input: number; output: number }): numbe
   Math.round(((r.inputTokens ?? 0) * price.input + (r.outputTokens ?? 0) * price.output) * 1e3) /
   1e9
 
+const tokenAttributes = (r: ModelResult): Attributes => ({
+  ...(r.inputTokens === undefined ? {} : { 'gen_ai.usage.input_tokens': r.inputTokens }),
+  ...(r.outputTokens === undefined ? {} : { 'gen_ai.usage.output_tokens': r.outputTokens }),
+})
+
 /** The attributes of a result: the response, the tokens, the finish reasons and the cost. */
 const usageAttributes = (
   call: ModelCall,
@@ -56,8 +61,7 @@ const usageAttributes = (
   const price = options.prices?.[model] ?? options.prices?.[call.model]
   return {
     ...(r.responseModel ? { 'gen_ai.response.model': r.responseModel } : {}),
-    ...(r.inputTokens === undefined ? {} : { 'gen_ai.usage.input_tokens': r.inputTokens }),
-    ...(r.outputTokens === undefined ? {} : { 'gen_ai.usage.output_tokens': r.outputTokens }),
+    ...tokenAttributes(r),
     ...(r.finishReasons ? { 'gen_ai.response.finish_reasons': r.finishReasons } : {}),
     ...(price ? { 'benchdog.gen_ai.cost_usd': costOf(r, price) } : {}),
   }

@@ -178,6 +178,10 @@ export async function issueAttributes(exception: Attributes): Promise<Attributes
   }
 }
 
+/** An entry span: a server span with no local parent. */
+const isEntry = (span: Span): boolean =>
+  span.kind === SpanKind.SERVER && (!span.parentSpanContext || !!span.parentSpanContext.isRemote)
+
 /** The most error records that the dedupe keeps in mind. */
 const SEEN_LIMIT = 1000
 
@@ -200,7 +204,7 @@ export class CodeOriginProcessor implements SpanProcessor {
   onStart(span: Span, _parentContext: Context): void {
     const id = span.spanContext().spanId
     const parent = span.parentSpanContext
-    if (span.kind === SpanKind.SERVER && (!parent || parent.isRemote)) {
+    if (isEntry(span)) {
       this.entries.set(id, span)
       this.members.set(span, [id])
       // The http instrumentation starts its span in `Server#emit`, where no app frame is.
@@ -223,22 +227,33 @@ export class CodeOriginProcessor implements SpanProcessor {
     }
     for (const event of span.events) {
       if (event.name !== 'exception' || !event.attributes) continue
-      const key = `${span.spanContext().traceId}\n${String(event.attributes['exception.stacktrace'] ?? event.attributes['exception.message'])}`
-      if (this.seen.has(key)) continue
-      if (this.seen.size >= SEEN_LIMIT) this.seen.clear()
-      this.seen.add(key)
-      const done = issueAttributes(event.attributes).then(attributes =>
-        this.logger.emit({
-          severityNumber: SeverityNumber.ERROR,
-          severityText: 'ERROR',
-          body: `${String(attributes['exception.type'])}: ${String(attributes['exception.message'])}`,
-          attributes,
-          context: trace.setSpanContext(ROOT_CONTEXT, span.spanContext()),
-        }),
-      )
-      this.pending.add(done)
-      void done.finally(() => this.pending.delete(done))
+      if (this.isNew(span, event.attributes)) this.writeIssue(span, event.attributes)
     }
+  }
+
+  /** `false` when a span of the same trace had the exception. */
+  private isNew(span: ReadableSpan, exception: Attributes): boolean {
+    const text = exception['exception.stacktrace'] ?? exception['exception.message']
+    const key = `${span.spanContext().traceId}\n${String(text)}`
+    if (this.seen.has(key)) return false
+    if (this.seen.size >= SEEN_LIMIT) this.seen.clear()
+    this.seen.add(key)
+    return true
+  }
+
+  /** Writes the error record of an exception, in the context of its span. */
+  private writeIssue(span: ReadableSpan, exception: Attributes): void {
+    const done = issueAttributes(exception).then(attributes =>
+      this.logger.emit({
+        severityNumber: SeverityNumber.ERROR,
+        severityText: 'ERROR',
+        body: `${String(attributes['exception.type'])}: ${String(attributes['exception.message'])}`,
+        attributes,
+        context: trace.setSpanContext(ROOT_CONTEXT, span.spanContext()),
+      }),
+    )
+    this.pending.add(done)
+    void done.finally(() => this.pending.delete(done))
   }
 
   /** The entry span of an open span, or `undefined`. */
