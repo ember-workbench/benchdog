@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
-import { visit } from '@ember/test-helpers'
+import { visit, waitFor, waitUntil } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 
 import { auditA11y, setupBackend } from '../helpers.ts'
@@ -71,6 +71,38 @@ module('Acceptance | access (Authz)', function (hooks) {
     await page.show('auth0|1', 'other')
     assert.strictEqual(await page.effectiveRoles.count(), 0)
     await auditA11y(assert)
+  })
+
+  test('the decision of one user does not show under another user', async function (assert) {
+    for (const subject of ['auth0|1', 'auth0|2'])
+      await backend().authzStore.grant({ subject, role: 'accountant' })
+    await visit('/access/users?sel=auth0%7C1&tab=explain')
+    const page = new UsersPage(ember())
+    await page.explain('approve', 'invoice')
+    assert.strictEqual(await page.explainResult.count(), 1)
+    await visit('/access/users?sel=auth0%7C2&tab=explain')
+    assert.strictEqual(await page.explainResult.count(), 0)
+  })
+
+  test('a late error of one user does not show under another user', async function (assert) {
+    for (const subject of ['auth0|1', 'auth0|2'])
+      await backend().authzStore.grant({ subject, role: 'accountant' })
+    const api = this.owner.lookup('service:api') as unknown as {
+      effective: (subject: string, tenant?: string) => Promise<unknown>
+    }
+    const effective = api.effective
+    let fail = () => {}
+    api.effective = (subject, tenant) =>
+      subject === 'auth0|1'
+        ? new Promise((_, reject) => (fail = () => reject(new Error('Too late'))))
+        : effective.call(api, subject, tenant)
+    void visit('/access/users?sel=auth0%7C1')
+    await waitFor('[data-test-user-tenant]')
+    const second = visit('/access/users?sel=auth0%7C2')
+    await waitUntil(() => document.querySelector('[data-test-effective-role]'))
+    fail()
+    await second
+    assert.dom('[data-test-access-error]').doesNotExist()
   })
 
   test('explains a decision, step by step', async function (assert) {

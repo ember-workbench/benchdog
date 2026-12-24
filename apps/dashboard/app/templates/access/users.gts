@@ -205,7 +205,8 @@ export default class AccessUsers extends Component<{
   @tracked reason = ''
   @tracked action = ''
   @tracked kind = ''
-  @tracked decision: AuthzDecision | null = null
+  /** The last answer of Explain, for its user only. */
+  @tracked explained: { subject: string; decision: AuthzDecision } | null = null
 
   get rows(): Row[] {
     const { users, grants } = this.args.model
@@ -252,6 +253,11 @@ export default class AccessUsers extends Component<{
     return tenants.length === 1 ? tenants[0]! : ''
   }
 
+  get decision(): AuthzDecision | null {
+    const { explained } = this
+    return explained?.subject === this.args.controller.sel ? explained.decision : null
+  }
+
   setTenant = (e: Event) => (this.tenant = valueOf(e))
   setRole = (e: Event) => (this.role = valueOf(e))
   setGrantTenant = (e: Event) => (this.grantTenant = valueOf(e))
@@ -266,16 +272,17 @@ export default class AccessUsers extends Component<{
   load = modifier((_element: HTMLElement, [subject, tenant]: [string, string, number]) => {
     this.error = ''
     this.effective = null
+    // An older answer must not replace the answer for the user and tenant of now.
+    const isCurrent = () =>
+      this.args.controller.sel === subject && this.effectiveTenant === tenant
     void waitForPromise(
       this.api
         .effective(subject, tenant.trim() || undefined)
         .then(result => {
-          // An older answer must not replace the answer for the user and tenant of now.
-          if (this.args.controller.sel === subject && this.effectiveTenant === tenant)
-            this.effective = { subject, tenant, ...result }
+          if (isCurrent()) this.effective = { subject, tenant, ...result }
         })
         .catch((err: unknown) => {
-          this.error = messageOf(err)
+          if (isCurrent()) this.error = messageOf(err)
         }),
     )
   })
@@ -308,15 +315,17 @@ export default class AccessUsers extends Component<{
   explain = async (e: Event) => {
     e.preventDefault()
     this.error = ''
-    this.decision = null
+    this.explained = null
     try {
       const tenant = this.tenant.trim()
-      this.decision = await this.api.explain({
-        subject: this.args.controller.sel,
+      const subject = this.args.controller.sel
+      const decision = await this.api.explain({
+        subject,
         action: this.action.trim(),
         resource: { kind: this.kind.trim(), ...(tenant ? { tenant } : {}), attributes: {} },
         context: {},
       })
+      this.explained = { subject, decision }
     } catch (err) {
       this.error = messageOf(err)
     }
