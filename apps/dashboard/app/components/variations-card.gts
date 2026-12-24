@@ -25,6 +25,13 @@ const parse = (text: string): { ok: true; value: Json } | { ok: false } => {
   }
 }
 
+const keyProblems = (keys: string[]): string[] => {
+  const found: string[] = []
+  if (keys.some(k => !k)) found.push('Each variation needs a key.')
+  if (new Set(keys).size !== keys.length) found.push('Each variation needs its own key.')
+  return found
+}
+
 interface Signature {
   Args: {
     flag: Flag
@@ -74,10 +81,8 @@ export default class VariationsCard extends Component<Signature> {
   isOff = (row: VariationDraft) => row.key === this.off
 
   save = async () => {
-    const found: string[] = []
     const keys = this.rows.map(r => r.key.trim())
-    if (keys.some(k => !k)) found.push('Each variation needs a key.')
-    if (new Set(keys).size !== keys.length) found.push('Each variation needs its own key.')
+    const found = keyProblems(keys)
     const variations = this.rows.map(r => {
       const parsed = parse(r.value)
       if (!parsed.ok) found.push(`The value of ${r.key || 'a variation'} is not JSON. Put a string in quotes.`)

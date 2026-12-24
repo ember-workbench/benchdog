@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { service } from '@ember/service'
 import { on } from '@ember/modifier'
@@ -40,6 +41,65 @@ interface Signature {
     placeholder?: string
   }
 }
+
+const Token: TOC<{ Args: { token: ActorField['tokens'][number]; disabled: boolean | undefined; onRemove: (key: string) => void } }> = <template>
+  <span class="bd-token" data-test-token={{@token.key}}>
+    {{#if @token.type}}<span class="bd-token-type">{{@token.type}}</span>{{/if}}
+    <span class="bd-mono">{{@token.id}}</span>
+    {{#if @token.name}}<span class="bd-muted">{{@token.name}}</span>{{/if}}
+    {{#unless @disabled}}
+      <button type="button" class="bd-token-remove" aria-label="Remove {{@token.key}}" {{on "click" (fn @onRemove @token.key)}}>×</button>
+    {{/unless}}
+  </span>
+</template>
+
+const Suggestion: TOC<{
+  Args: {
+    suggestion: ActorField['suggestions'][number]
+    index: number
+    active: number
+    listId: string
+    onPick: (match: ActorMatch) => void
+  }
+}> = <template>
+  <div
+    id={{optionId @listId @index}}
+    class="bd-suggestion"
+    role="option"
+    aria-selected={{if (eq @index @active) "true" "false"}}
+    data-test-suggestion={{@suggestion.match.id}}
+    {{on "click" (fn @onPick @suggestion.match)}}
+  >
+    {{#if @suggestion.type}}<span class="bd-token-type">{{@suggestion.type}}</span>{{/if}}
+    <span class="bd-mono">{{@suggestion.id}}</span>
+    <span class="bd-suggestion-name">{{@suggestion.match.name}}</span>
+    <span class="bd-suggestion-note">{{@suggestion.match.note}}</span>
+  </div>
+</template>
+
+const SuggestionList: TOC<{ Args: { field: ActorField } }> = <template>
+  {{#if @field.showList}}
+    {{! The pointer adds an actor with a click. The keyboard uses the arrow keys and Enter in the input. }}
+    <div class="bd-suggestions" data-test-suggestions {{on "mousedown" @field.keepFocus}}>
+      {{#if @field.suggestions.length}}
+      <div id={{@field.listId}} role="listbox" aria-label="Actors that match">
+        {{#each @field.suggestions as |s i|}}
+          <Suggestion
+            @suggestion={{s}}
+            @index={{i}}
+            @active={{@field.active}}
+            @listId={{@field.listId}}
+            @onPick={{@field.pick}}
+          />
+        {{/each}}
+      </div>
+      {{/if}}
+      <p class="bd-suggestions-foot" data-test-add-as-typed>
+        Press Enter to add <span class="bd-mono">{{@field.text}}</span> as typed. Paste a list to add many at one time.
+      </p>
+    </div>
+  {{/if}}
+</template>
 
 /**
  * A chip field for actor ids. Enter adds the typed id, a paste adds a list, and Backspace in the
@@ -132,26 +192,39 @@ export default class ActorField extends Component<Signature> {
     if (run === this.#search && !this.isDestroying) this.matches = found
   }
 
+  /** The suggestions that the keyboard moves in. */
+  get #keyList() {
+    return this.showList ? this.suggestions : []
+  }
+
+  #onEnter(event: KeyboardEvent) {
+    const list = this.#keyList
+    if (event.isComposing) return
+    // Enter adds a chip. It must not send the form.
+    event.preventDefault()
+    const picked = list[this.active]
+    if (picked) this.pick(picked.match)
+    else this.#add(split(this.text))
+  }
+
+  #onArrow(event: KeyboardEvent) {
+    const { length } = this.#keyList
+    if (!length) return
+    event.preventDefault()
+    this.active =
+      event.key === 'ArrowDown'
+        ? (this.active + 1) % length
+        : (this.active <= 0 ? length : this.active) - 1
+  }
+
   onKeydown = (event: KeyboardEvent) => {
-    const list = this.showList ? this.suggestions : []
     switch (event.key) {
-      case 'Enter': {
-        if (event.isComposing) return
-        // Enter adds a chip. It must not send the form.
-        event.preventDefault()
-        const picked = list[this.active]
-        if (picked) this.pick(picked.match)
-        else this.#add(split(this.text))
+      case 'Enter':
+        this.#onEnter(event)
         return
-      }
       case 'ArrowDown':
       case 'ArrowUp':
-        if (!list.length) return
-        event.preventDefault()
-        this.active =
-          event.key === 'ArrowDown'
-            ? (this.active + 1) % list.length
-            : (this.active <= 0 ? list.length : this.active) - 1
+        this.#onArrow(event)
         return
       case 'Escape':
         this.open = false
@@ -177,14 +250,7 @@ export default class ActorField extends Component<Signature> {
     <div class="bd-tokens-field" ...attributes>
       <div class="bd-tokens" data-disabled={{if @disabled "true"}} data-invalid={{if @invalid "true"}}>
         {{#each this.tokens key="key" as |t|}}
-          <span class="bd-token" data-test-token={{t.key}}>
-            {{#if t.type}}<span class="bd-token-type">{{t.type}}</span>{{/if}}
-            <span class="bd-mono">{{t.id}}</span>
-            {{#if t.name}}<span class="bd-muted">{{t.name}}</span>{{/if}}
-            {{#unless @disabled}}
-              <button type="button" class="bd-token-remove" aria-label="Remove {{t.key}}" {{on "click" (fn this.remove t.key)}}>×</button>
-            {{/unless}}
-          </span>
+          <Token @token={{t}} @disabled={{@disabled}} @onRemove={{this.remove}} />
         {{/each}}
         <input
           id={{@id}}
@@ -208,33 +274,7 @@ export default class ActorField extends Component<Signature> {
           {{on "blur" this.close}}
         />
       </div>
-      {{#if this.showList}}
-        {{! The pointer adds an actor with a click. The keyboard uses the arrow keys and Enter in the input. }}
-        <div class="bd-suggestions" data-test-suggestions {{on "mousedown" this.keepFocus}}>
-          {{#if this.suggestions.length}}
-          <div id={{this.listId}} role="listbox" aria-label="Actors that match">
-            {{#each this.suggestions as |s i|}}
-              <div
-                id={{optionId this.listId i}}
-                class="bd-suggestion"
-                role="option"
-                aria-selected={{if (eq i this.active) "true" "false"}}
-                data-test-suggestion={{s.match.id}}
-                {{on "click" (fn this.pick s.match)}}
-              >
-                {{#if s.type}}<span class="bd-token-type">{{s.type}}</span>{{/if}}
-                <span class="bd-mono">{{s.id}}</span>
-                <span class="bd-suggestion-name">{{s.match.name}}</span>
-                <span class="bd-suggestion-note">{{s.match.note}}</span>
-              </div>
-            {{/each}}
-          </div>
-          {{/if}}
-          <p class="bd-suggestions-foot" data-test-add-as-typed>
-            Press Enter to add <span class="bd-mono">{{this.text}}</span> as typed. Paste a list to add many at one time.
-          </p>
-        </div>
-      {{/if}}
+      <SuggestionList @field={{this}} />
     </div>
   </template>
 }

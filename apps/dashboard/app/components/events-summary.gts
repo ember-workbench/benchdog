@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { hash } from '@ember/helper'
 import { LinkTo } from '@ember/routing'
 import type { EventCount, EventsFile, RejectCount } from '@benchdog-ts/core'
@@ -94,6 +95,38 @@ interface Signature {
   }
 }
 
+const Users: TOC<{ Args: { row: EventRow } }> = <template>
+  {{#if (isNull @row.users)}}
+    <span title={{NO_EVENT_USERS}} data-test-event-users-unknown>—</span>
+  {{else}}
+    {{usersText @row}}
+  {{/if}}
+</template>
+
+const NoEvents: TOC<{ Args: { filtered: boolean } }> = <template>
+  {{#if @filtered}}
+    <p class="bd-card-padded bd-muted" data-test-no-match>No events match the filter.</p>
+  {{else}}
+    <p class="bd-card-padded bd-muted">No events in this time. Send one with track().</p>
+  {{/if}}
+</template>
+
+const Rejects: TOC<{ Args: { rejects: RejectCount[] } }> = <template>
+  {{#if @rejects.length}}
+    <DataGrid @label="Rejected events" @rows={{@rejects}} as |g|>
+      <g.Column @id="name" @label="Name" @value={{name}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
+        <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+      </g.Column>
+      <g.Column @id="reason" @label="Reason" @value={{reason}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
+        <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+      </g.Column>
+      <g.Column @id="count" @label="Count" @value={{count}} @sortable={{true}} @align="end" />
+    </DataGrid>
+  {{else}}
+    <p class="bd-card-padded bd-muted">No rejected events.</p>
+  {{/if}}
+</template>
+
 /**
  * The events of a time range: the count of each name, if the events file has the name, and the
  * events that the ingest rejected, with the reason.
@@ -142,11 +175,7 @@ export default class EventsSummary extends Component<Signature> {
             {{#if @users}}
               <g.Column @id="users" @label="Users" @value={{usersOf}} @sortable={{true}} @align="end">
                 <:cell as |c|>
-                  {{#if (isNull c.data.users)}}
-                    <span title={{NO_EVENT_USERS}} data-test-event-users-unknown>—</span>
-                  {{else}}
-                    {{usersText c.data}}
-                  {{/if}}
+                  <Users @row={{c.data}} />
                 </:cell>
               </g.Column>
             {{/if}}
@@ -155,11 +184,7 @@ export default class EventsSummary extends Component<Signature> {
             </g.Column>
           </DataGrid>
         {{else}}
-          {{#if this.filtered}}
-            <p class="bd-card-padded bd-muted" data-test-no-match>No events match the filter.</p>
-          {{else}}
-            <p class="bd-card-padded bd-muted">No events in this time. Send one with track().</p>
-          {{/if}}
+          <NoEvents @filtered={{this.filtered}} />
         {{/if}}
       </section>
       <section class="bd-card" aria-labelledby="bd-rejects-title">
@@ -167,19 +192,7 @@ export default class EventsSummary extends Component<Signature> {
           <h2 id="bd-rejects-title">Rejected events</h2>
           <p class="bd-subtitle">The events that do not match the events file. They are not in the counts.</p>
         </div>
-        {{#if @rejects.length}}
-          <DataGrid @label="Rejected events" @rows={{@rejects}} as |g|>
-            <g.Column @id="name" @label="Name" @value={{name}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
-              <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-            </g.Column>
-            <g.Column @id="reason" @label="Reason" @value={{reason}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
-              <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-            </g.Column>
-            <g.Column @id="count" @label="Count" @value={{count}} @sortable={{true}} @align="end" />
-          </DataGrid>
-        {{else}}
-          <p class="bd-card-padded bd-muted">No rejected events.</p>
-        {{/if}}
+        <Rejects @rejects={{@rejects}} />
       </section>
     </div>
   </template>

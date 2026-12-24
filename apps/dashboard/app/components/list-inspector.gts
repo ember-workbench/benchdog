@@ -67,13 +67,17 @@ export default class ListInspector extends Component<{
 
   keydown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
-    const target = event.target as HTMLElement
     if (event.key === 'Escape' && this.isOpen) {
       event.preventDefault()
       this.args.onClose()
       return
     }
-    if (target.closest(OWNS_KEYS)) return
+    const target = event.target as HTMLElement
+    if (!target.closest(OWNS_KEYS)) this.#listKey(event, target)
+  }
+
+  /** J, K and Enter, with the focus on no field, button or link. */
+  #listKey(event: KeyboardEvent, target: HTMLElement) {
     const key = event.key.toLowerCase()
     if (key === 'j' || key === 'k') {
       event.preventDefault()

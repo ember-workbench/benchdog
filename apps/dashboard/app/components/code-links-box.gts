@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { on } from '@ember/modifier'
 import { service } from '@ember/service'
 import { codeHost } from '@benchdog-ts/core'
@@ -19,6 +20,18 @@ interface Signature {
     hosts?: Record<string, CodeHostKind>
   }
 }
+
+const Facts: TOC<{ Args: { box: CodeLinksBox; pathMaps: ReleaseCode['pathMaps'] } }> = <template>
+  <dl class="bd-kv">
+    {{#if @box.repository}}<div data-test-code-fact><dt>Repository</dt> <dd>{{@box.repository}}</dd></div>{{/if}}
+    {{#if @box.commit}}
+      <div data-test-code-fact><dt>Commit</dt> <dd>{{#if @box.commitLink}}<a href={{@box.commitLink}} target="_blank" rel="noopener noreferrer">{{@box.commit}}</a>{{else}}{{@box.commit}}{{/if}}</dd></div>
+    {{/if}}
+    {{#each @pathMaps as |m|}}
+      <div data-test-code-fact><dt>Path map</dt> <dd>{{m.from}} → {{m.to}}</dd></div>
+    {{/each}}
+  </dl>
+</template>
 
 /**
  * The Code links box (FR-11, FR-15): the repository, the commit and the path maps of the release
@@ -49,15 +62,7 @@ export default class CodeLinksBox extends Component<Signature> {
     <aside class="bd-card bd-card-padded bd-code-links" aria-label="Code links" data-test-code-links ...attributes>
       <h2>Code links</h2>
       {{#if @releaseCode}}
-        <dl class="bd-kv">
-          {{#if this.repository}}<div data-test-code-fact><dt>Repository</dt> <dd>{{this.repository}}</dd></div>{{/if}}
-          {{#if this.commit}}
-            <div data-test-code-fact><dt>Commit</dt> <dd>{{#if this.commitLink}}<a href={{this.commitLink}} target="_blank" rel="noopener noreferrer">{{this.commit}}</a>{{else}}{{this.commit}}{{/if}}</dd></div>
-          {{/if}}
-          {{#each @releaseCode.pathMaps as |m|}}
-            <div data-test-code-fact><dt>Path map</dt> <dd>{{m.from}} → {{m.to}}</dd></div>
-          {{/each}}
-        </dl>
+        <Facts @box={{this}} @pathMaps={{@releaseCode.pathMaps}} />
         <p class="bd-muted">The repository and the commit come from the release {{@release}}. The editor and its folder are your choice in this browser.</p>
       {{else}}
         <p class="bd-muted" data-test-code-hint>Release {{if @release @release "(none)"}} has no repository. Set it with benchdog releases set, or on the Releases page, to link to GitHub.</p>
