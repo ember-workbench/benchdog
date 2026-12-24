@@ -53,6 +53,100 @@ const rejectedText = (rejects: RejectCount[]) => {
   return `${n} rejected ${n === 1 ? 'event' : 'events'}`
 }
 
+/** What the events file says about the event, and its rejects. */
+const EventFile: TOC<{ Args: { schema: EventSchema | undefined; rejects: RejectCount[] } }> = <template>
+  {{#if @schema}}
+    <section data-test-event-schema aria-label="Schema in the events file">
+      <JsonTree @value={{@schema}} @name="schema" />
+    </section>
+  {{else}}
+    <p class="bd-muted">The events file does not have this event.</p>
+  {{/if}}
+  <h3 id="bd-event-rejects-title" class="bd-inspector-heading">Rejects of this event</h3>
+  <section aria-labelledby="bd-event-rejects-title" data-test-event-rejects>
+    {{#each @rejects as |r|}}
+      <p><span class="bd-mono">{{r.reason}}</span> {{r.count}}</p>
+    {{else}}
+      <p class="bd-muted">No rejected events.</p>
+    {{/each}}
+  </section>
+</template>
+
+const EventFacts: TOC<{ Args: { event: NonNullable<ReturnType<typeof find>>; schema: EventSchema | undefined } }> = <template>
+  <dl class="bd-kv" data-test-event-facts>
+    <dt>Count</dt><dd>{{@event.count}}</dd>
+    <dt>Schema</dt><dd>{{@event.schema}}</dd>
+    {{#if @schema.description}}
+      <dt>Description</dt><dd>{{@schema.description}}</dd>
+    {{/if}}
+    {{#if @schema.required.length}}
+      <dt>Required</dt><dd class="bd-mono">{{list @schema.required}}</dd>
+    {{/if}}
+  </dl>
+</template>
+
+const Properties: TOC<{ Args: { schema: EventSchema | undefined } }> = <template>
+  {{#if @schema.properties}}
+    <h3 class="bd-inspector-heading">Properties in the file</h3>
+    <dl class="bd-kv bd-event-properties" data-test-event-properties>
+      {{#each (properties @schema) as |p|}}
+        <dt class="bd-mono">{{p.name}}</dt><dd>{{p.kind}}</dd>
+      {{/each}}
+    </dl>
+  {{/if}}
+</template>
+
+const FileCard: TOC<{ Args: { model: Model } }> = <template>
+  {{#if @model.config}}
+    <h3 class="bd-inspector-heading">Events file</h3>
+    <section class="bd-file-card" aria-label="Events file" data-test-events-file>
+      <p class="bd-mono">benchdog.events.json</p>
+      <p class="bd-muted">The ingest rejects an event that does not match. {{rejectedText @model.rejects}} in 7 days.</p>
+      <p class="bd-file-card-actions">
+        <LinkTo @route="events-schema" class="bd-button-link">Upload a new version</LinkTo>
+        <LinkTo @route="events" @query={{hash chip="rejected" sel="" tab="properties"}}>See the rejects</LinkTo>
+      </p>
+    </section>
+  {{/if}}
+</template>
+
+const EventOverview: TOC<{ Args: { event: NonNullable<ReturnType<typeof find>>; schema: EventSchema | undefined; model: Model } }> = <template>
+  <h3 class="bd-inspector-heading">Count per day</h3>
+  <Sparkline @label="Count per day" @values={{@event.days}} @bars={{true}} data-test-event-days />
+  <EventFacts @event={{@event}} @schema={{@schema}} />
+  <Properties @schema={{@schema}} />
+  <FileCard @model={{@model}} />
+</template>
+
+const EventList: TOC<{ Args: { model: Model; controller: EventsController } }> = <template>
+  <QueryBar
+    @label="Filter events"
+    @placeholder="Search events…"
+    @query={{@controller.q}}
+    @onQuery={{@controller.setQuery}}
+    @chips={{@controller.chips}}
+    @active={{@controller.chip}}
+    @onChip={{@controller.setChip}}
+  />
+  <EventsSummary
+    @counts={{@model.counts}}
+    @rejects={{@model.rejects}}
+    @events={{fileOf @model}}
+    @from={{@model.from}}
+    @users={{@model.users}}
+    @keep={{@controller.keep}}
+    @selected={{@controller.sel}}
+    @onSelect={{@controller.select}}
+  />
+</template>
+
+const NoObserve: TOC<{ Args: object }> = <template>
+  <Alert data-test-no-observe as |a|>
+    <a.Title>This backend does not have Benchdog Observe</a.Title>
+    <a.Description>Give createAdminApi an observe store (see the guide, Observe).</a.Description>
+  </Alert>
+</template>
+
 /**
  * The events of the last 7 days, with the selected event in the inspector (the console workspace
  * PRD, FR-1 to FR-3, WI-13): its count on each day, what the events file says about it and its
@@ -73,30 +167,9 @@ const EventsPage: TOC<{ Args: { model: Model; controller: EventsController } }> 
         {{/if}}
       </PageToolbar>
       {{#if @model.observe}}
-        <QueryBar
-          @label="Filter events"
-          @placeholder="Search events…"
-          @query={{@controller.q}}
-          @onQuery={{@controller.setQuery}}
-          @chips={{@controller.chips}}
-          @active={{@controller.chip}}
-          @onChip={{@controller.setChip}}
-        />
-        <EventsSummary
-          @counts={{@model.counts}}
-          @rejects={{@model.rejects}}
-          @events={{fileOf @model}}
-          @from={{@model.from}}
-          @users={{@model.users}}
-          @keep={{@controller.keep}}
-          @selected={{@controller.sel}}
-          @onSelect={{@controller.select}}
-        />
+        <EventList @model={{@model}} @controller={{@controller}} />
       {{else}}
-        <Alert data-test-no-observe as |a|>
-          <a.Title>This backend does not have Benchdog Observe</a.Title>
-          <a.Description>Give createAdminApi an observe store (see the guide, Observe).</a.Description>
-        </Alert>
+        <NoObserve />
       {{/if}}
       <KeyHints @keys={{LIST_KEYS}} />
     </:list>
@@ -107,53 +180,9 @@ const EventsPage: TOC<{ Args: { model: Model; controller: EventsController } }> 
             <:title><span class="bd-mono">{{event.name}}</span></:title>
             <:tab as |tab|>
               {{#if (eq tab "file")}}
-                {{#if schema}}
-                  <section data-test-event-schema aria-label="Schema in the events file">
-                    <JsonTree @value={{schema}} @name="schema" />
-                  </section>
-                {{else}}
-                  <p class="bd-muted">The events file does not have this event.</p>
-                {{/if}}
-                <h3 id="bd-event-rejects-title" class="bd-inspector-heading">Rejects of this event</h3>
-                <section aria-labelledby="bd-event-rejects-title" data-test-event-rejects>
-                  {{#each (rejectsOf @model event.name) as |r|}}
-                    <p><span class="bd-mono">{{r.reason}}</span> {{r.count}}</p>
-                  {{else}}
-                    <p class="bd-muted">No rejected events.</p>
-                  {{/each}}
-                </section>
+                <EventFile @schema={{schema}} @rejects={{(rejectsOf @model event.name)}} />
               {{else}}
-                <h3 class="bd-inspector-heading">Count per day</h3>
-                <Sparkline @label="Count per day" @values={{event.days}} @bars={{true}} data-test-event-days />
-                <dl class="bd-kv" data-test-event-facts>
-                  <dt>Count</dt><dd>{{event.count}}</dd>
-                  <dt>Schema</dt><dd>{{event.schema}}</dd>
-                  {{#if schema.description}}
-                    <dt>Description</dt><dd>{{schema.description}}</dd>
-                  {{/if}}
-                  {{#if schema.required.length}}
-                    <dt>Required</dt><dd class="bd-mono">{{list schema.required}}</dd>
-                  {{/if}}
-                </dl>
-                {{#if schema.properties}}
-                  <h3 class="bd-inspector-heading">Properties in the file</h3>
-                  <dl class="bd-kv bd-event-properties" data-test-event-properties>
-                    {{#each (properties schema) as |p|}}
-                      <dt class="bd-mono">{{p.name}}</dt><dd>{{p.kind}}</dd>
-                    {{/each}}
-                  </dl>
-                {{/if}}
-                {{#if @model.config}}
-                  <h3 class="bd-inspector-heading">Events file</h3>
-                  <section class="bd-file-card" aria-label="Events file" data-test-events-file>
-                    <p class="bd-mono">benchdog.events.json</p>
-                    <p class="bd-muted">The ingest rejects an event that does not match. {{rejectedText @model.rejects}} in 7 days.</p>
-                    <p class="bd-file-card-actions">
-                      <LinkTo @route="events-schema" class="bd-button-link">Upload a new version</LinkTo>
-                      <LinkTo @route="events" @query={{hash chip="rejected" sel="" tab="properties"}}>See the rejects</LinkTo>
-                    </p>
-                  </section>
-                {{/if}}
+                <EventOverview @event={{event}} @schema={{schema}} @model={{@model}} />
               {{/if}}
             </:tab>
           </Header>

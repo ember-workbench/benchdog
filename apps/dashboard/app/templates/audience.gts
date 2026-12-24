@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { service } from '@ember/service'
 import { fn, hash } from '@ember/helper'
 import { on } from '@ember/modifier'
@@ -13,6 +14,7 @@ import { selectRow } from '../row-select.ts'
 import type { Audience } from '../services/api.ts'
 import type SessionService from '../services/session.ts'
 import PageToolbar from '../components/page-toolbar.gts'
+import FlagLinks from '../components/flag-links.gts'
 
 const flagCount = (n: number) => `${n} flag${n === 1 ? '' : 's'}:`
 
@@ -25,6 +27,160 @@ interface Signature {
 const eq = (a: unknown, b: unknown) => a === b
 const groupId = (key: string) => `group:${key}`
 const listId = (name: string) => `list:${name}`
+
+/** The flags that use a group or a list, with their count. */
+const UsedBy: TOC<{ Args: { flags: string[] } }> = <template>
+  {{#if @flags.length}}<span class="bd-muted">{{flagCount @flags.length}}</span>{{/if}}
+  <FlagLinks @keys={{@flags}}><span class="bd-muted">Not used</span></FlagLinks>
+</template>
+
+const AudienceTabs: TOC<{ Args: { page: AudiencePage; controller: AudienceController } }> = <template>
+  <span class="bd-segmented bd-page-tabs" role="tablist" aria-label="Audience" data-test-page-tabs>
+    {{#each @page.views as |v|}}
+      <button
+        type="button"
+        role="tab"
+        id="bd-audience-tab-{{v.id}}"
+        aria-selected={{if (eq v.id @page.view) "true" "false"}}
+        aria-controls="bd-audience-panel"
+        {{on "click" (fn @controller.setView v.id)}}
+      >{{v.label}}</button>
+    {{/each}}
+  </span>
+</template>
+
+const GroupSource: TOC<{ Args: { registered: boolean } }> = <template>
+  {{#if @registered}}
+    <Badge @variant="secondary">In code</Badge>
+  {{else}}
+    <Badge @variant="outline" class="bd-badge-warn" title="A flag names this group, but the app does not register it. No actor is in it.">Not registered</Badge>
+  {{/if}}
+</template>
+
+const GroupsCard: TOC<{ Args: { groups: Audience['groups'] | undefined; controller: AudienceController } }> = <template>
+  <section class="bd-card" aria-labelledby="bd-groups-title">
+    <div class="bd-card-head">
+      <h2 id="bd-groups-title">Groups</h2>
+      <p class="bd-subtitle">A group is a function in the code of your app. You cannot change it here.</p>
+    </div>
+    {{#if @groups.length}}
+      <Table as |t|>
+        <t.Header>
+          <t.Row>
+            <t.Head>Key</t.Head>
+            <t.Head>What it means</t.Head>
+            <t.Head>Source</t.Head>
+            <t.Head>Used by</t.Head>
+          </t.Row>
+        </t.Header>
+        <t.Body>
+          {{#each @groups key="key" as |g|}}
+            <t.Row
+              class="bd-selectable-row"
+              data-selected={{if (eq (groupId g.key) @controller.sel) "true"}}
+              data-test-group-row={{g.key}}
+              {{selectRow (groupId g.key) @controller.select}}
+            >
+              <t.Cell class="bd-mono bd-segment-cell"><LinkTo @route="audience" @query={{hash sel=(groupId g.key)}}>{{g.key}}</LinkTo></t.Cell>
+              <t.Cell class="bd-wrap" data-test-group-about>{{g.description}}</t.Cell>
+              <t.Cell data-test-group-source>
+                <GroupSource @registered={{g.registered}} />
+              </t.Cell>
+              <t.Cell class="bd-wrap bd-used-by" data-test-group-used>
+                <UsedBy @flags={{g.flags}} />
+              </t.Cell>
+            </t.Row>
+          {{/each}}
+        </t.Body>
+      </Table>
+    {{else}}
+      <p class="bd-card-part bd-empty" data-test-groups-empty>No groups yet. Register a group in the code of your app, and it shows here.</p>
+    {{/if}}
+  </section>
+</template>
+
+const ListsCard: TOC<{ Args: { page: AudiencePage; controller: AudienceController } }> = <template>
+  <section class="bd-card" aria-labelledby="bd-lists-title">
+    <div class="bd-card-head bd-card-head-row">
+      <div>
+        <h2 id="bd-lists-title">Actor lists</h2>
+        <p class="bd-subtitle">A list of actors that you keep in the dashboard. A rule or an expression gate names it.</p>
+      </div>
+    </div>
+    {{#if @page.lists.length}}
+      <Table as |t|>
+        <t.Header>
+          <t.Row>
+            <t.Head>Key</t.Head>
+            <t.Head>Actors</t.Head>
+            <t.Head>Used by</t.Head>
+          </t.Row>
+        </t.Header>
+        <t.Body>
+          {{#each @page.lists key="name" as |list|}}
+            <t.Row
+              class="bd-selectable-row"
+              data-selected={{if (eq (listId list.name) @controller.sel) "true"}}
+              data-test-list-row={{list.name}}
+              {{selectRow (listId list.name) @controller.select}}
+            >
+              <t.Cell class="bd-mono bd-segment-cell"><LinkTo @route="audience" @query={{hash sel=(listId list.name)}}>{{list.name}}</LinkTo></t.Cell>
+              <t.Cell data-test-list-count>{{list.actors}}</t.Cell>
+              <t.Cell class="bd-wrap bd-used-by" data-test-list-used>
+                <UsedBy @flags={{list.flags}} />
+              </t.Cell>
+            </t.Row>
+          {{/each}}
+        </t.Body>
+      </Table>
+    {{else}}
+      <p class="bd-card-part bd-empty" data-test-lists-empty>No actor lists in {{@page.session.environment}} yet.</p>
+    {{/if}}
+    <p class="bd-card-foot" data-test-lists-note>
+      An actor list is a segment. A segment can also have conditions, for example each actor on the pro plan.
+      <LinkTo @route="segments" data-test-segments-link>Go to Segments</LinkTo>
+    </p>
+  </section>
+</template>
+
+const TypesCard: TOC<{ Args: { types: Audience['actorTypes'] | undefined } }> = <template>
+  <section class="bd-card" aria-labelledby="bd-types-title">
+    <div class="bd-card-head">
+      <h2 id="bd-types-title">Actor types</h2>
+      <p class="bd-subtitle">The first part of an actor id. A lookup lets the flag form find an actor by name.</p>
+    </div>
+    <ul class="bd-actor-types">
+      {{#each @types key="type" as |t|}}
+        <li data-test-actor-type={{t.type}}>
+          <span class="bd-token-type bd-mono">{{t.type}}</span>
+          <span class="bd-actor-type-label">{{t.label}}</span>
+          {{#if t.lookup}}
+            <span class="bd-lookup bd-lookup-on">Lookup works</span>
+          {{else}}
+            <span class="bd-lookup">Ids only</span>
+          {{/if}}
+        </li>
+      {{else}}
+        <li class="bd-muted" data-test-actor-types-empty>No actor types. The flag form takes each id as it is.</li>
+      {{/each}}
+    </ul>
+    <p class="bd-card-foot" data-test-actor-types-note>
+      The host sets the actor types and the lookup in the <code>audience</code> option of <code>createAdminApi</code>. With no lookup, the flag form takes each id as it is and shows no name.
+    </p>
+  </section>
+</template>
+
+/** The link to the form of a new actor list. A viewer does not get it. */
+const NewListLink: TOC<{ Args: { page: AudiencePage } }> = <template>
+  {{#if (eq @page.view "lists")}}
+    {{#if @page.session.canWrite}}
+      <LinkTo class={{@page.buttonClass}} @route="segments" @query={{hash new="list"}} data-test-new-list>
+        <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+        New actor list
+      </LinkTo>
+    {{/if}}
+  {{/if}}
+</template>
 
 export default class AudiencePage extends Component<Signature> {
   @service declare session: SessionService
@@ -89,83 +245,16 @@ export default class AudiencePage extends Component<Signature> {
   <:list>
   <PageToolbar @title="Audience">
     <:sub>
-      <span class="bd-segmented bd-page-tabs" role="tablist" aria-label="Audience" data-test-page-tabs>
-        {{#each this.views as |v|}}
-          <button
-            type="button"
-            role="tab"
-            id="bd-audience-tab-{{v.id}}"
-            aria-selected={{if (eq v.id this.view) "true" "false"}}
-            aria-controls="bd-audience-panel"
-            {{on "click" (fn @controller.setView v.id)}}
-          >{{v.label}}</button>
-        {{/each}}
-      </span>
+      <AudienceTabs @page={{this}} @controller={{@controller}} />
     </:sub>
     <:default>
-      {{#if (eq this.view "lists")}}
-        {{#if this.session.canWrite}}
-          <LinkTo class={{this.buttonClass}} @route="segments" @query={{hash new="list"}} data-test-new-list>
-            <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-            New actor list
-          </LinkTo>
-        {{/if}}
-      {{/if}}
+      <NewListLink @page={{this}} />
     </:default>
   </PageToolbar>
   <div id="bd-audience-panel" role="tabpanel" aria-labelledby="bd-audience-tab-{{this.view}}" class="bd-audience-panel">
 
   {{#if (eq this.view "groups")}}
-    <section class="bd-card" aria-labelledby="bd-groups-title">
-      <div class="bd-card-head">
-        <h2 id="bd-groups-title">Groups</h2>
-        <p class="bd-subtitle">A group is a function in the code of your app. You cannot change it here.</p>
-      </div>
-      {{#if @model.audience.groups.length}}
-        <Table as |t|>
-          <t.Header>
-            <t.Row>
-              <t.Head>Key</t.Head>
-              <t.Head>What it means</t.Head>
-              <t.Head>Source</t.Head>
-              <t.Head>Used by</t.Head>
-            </t.Row>
-          </t.Header>
-          <t.Body>
-            {{#each @model.audience.groups key="key" as |g|}}
-              <t.Row
-                class="bd-selectable-row"
-                data-selected={{if (eq (groupId g.key) @controller.sel) "true"}}
-                data-test-group-row={{g.key}}
-                {{selectRow (groupId g.key) @controller.select}}
-              >
-                <t.Cell class="bd-mono bd-segment-cell"><LinkTo @route="audience" @query={{hash sel=(groupId g.key)}}>{{g.key}}</LinkTo></t.Cell>
-                <t.Cell class="bd-wrap" data-test-group-about>{{g.description}}</t.Cell>
-                <t.Cell data-test-group-source>
-                  {{#if g.registered}}
-                    <Badge @variant="secondary">In code</Badge>
-                  {{else}}
-                    <Badge @variant="outline" class="bd-badge-warn" title="A flag names this group, but the app does not register it. No actor is in it.">Not registered</Badge>
-                  {{/if}}
-                </t.Cell>
-                <t.Cell class="bd-wrap bd-used-by" data-test-group-used>
-                  {{#if g.flags.length}}
-                    <span class="bd-muted">{{flagCount g.flags.length}}</span>
-                    {{#each g.flags as |key|}}
-                      <LinkTo class="bd-flag-key" @route="flag" @model={{key}}>{{key}}</LinkTo>
-                    {{/each}}
-                  {{else}}
-                    <span class="bd-muted">Not used</span>
-                  {{/if}}
-                </t.Cell>
-              </t.Row>
-            {{/each}}
-          </t.Body>
-        </Table>
-      {{else}}
-        <p class="bd-card-part bd-empty" data-test-groups-empty>No groups yet. Register a group in the code of your app, and it shows here.</p>
-      {{/if}}
-    </section>
+    <GroupsCard @groups={{@model.audience.groups}} @controller={{@controller}} />
 
   {{/if}}
   {{#unless @model.audience}}
@@ -176,81 +265,11 @@ export default class AudiencePage extends Component<Signature> {
   {{/unless}}
 
   {{#if (eq this.view "lists")}}
-  <section class="bd-card" aria-labelledby="bd-lists-title">
-    <div class="bd-card-head bd-card-head-row">
-      <div>
-        <h2 id="bd-lists-title">Actor lists</h2>
-        <p class="bd-subtitle">A list of actors that you keep in the dashboard. A rule or an expression gate names it.</p>
-      </div>
-    </div>
-    {{#if this.lists.length}}
-      <Table as |t|>
-        <t.Header>
-          <t.Row>
-            <t.Head>Key</t.Head>
-            <t.Head>Actors</t.Head>
-            <t.Head>Used by</t.Head>
-          </t.Row>
-        </t.Header>
-        <t.Body>
-          {{#each this.lists key="name" as |list|}}
-            <t.Row
-              class="bd-selectable-row"
-              data-selected={{if (eq (listId list.name) @controller.sel) "true"}}
-              data-test-list-row={{list.name}}
-              {{selectRow (listId list.name) @controller.select}}
-            >
-              <t.Cell class="bd-mono bd-segment-cell"><LinkTo @route="audience" @query={{hash sel=(listId list.name)}}>{{list.name}}</LinkTo></t.Cell>
-              <t.Cell data-test-list-count>{{list.actors}}</t.Cell>
-              <t.Cell class="bd-wrap bd-used-by" data-test-list-used>
-                {{#if list.flags.length}}
-                  <span class="bd-muted">{{flagCount list.flags.length}}</span>
-                  {{#each list.flags as |key|}}
-                    <LinkTo class="bd-flag-key" @route="flag" @model={{key}}>{{key}}</LinkTo>
-                  {{/each}}
-                {{else}}
-                  <span class="bd-muted">Not used</span>
-                {{/if}}
-              </t.Cell>
-            </t.Row>
-          {{/each}}
-        </t.Body>
-      </Table>
-    {{else}}
-      <p class="bd-card-part bd-empty" data-test-lists-empty>No actor lists in {{this.session.environment}} yet.</p>
-    {{/if}}
-    <p class="bd-card-foot" data-test-lists-note>
-      An actor list is a segment. A segment can also have conditions, for example each actor on the pro plan.
-      <LinkTo @route="segments" data-test-segments-link>Go to Segments</LinkTo>
-    </p>
-  </section>
+  <ListsCard @page={{this}} @controller={{@controller}} />
   {{/if}}
 
   {{#if (eq this.view "types")}}
-    <section class="bd-card" aria-labelledby="bd-types-title">
-      <div class="bd-card-head">
-        <h2 id="bd-types-title">Actor types</h2>
-        <p class="bd-subtitle">The first part of an actor id. A lookup lets the flag form find an actor by name.</p>
-      </div>
-      <ul class="bd-actor-types">
-        {{#each @model.audience.actorTypes key="type" as |t|}}
-          <li data-test-actor-type={{t.type}}>
-            <span class="bd-token-type bd-mono">{{t.type}}</span>
-            <span class="bd-actor-type-label">{{t.label}}</span>
-            {{#if t.lookup}}
-              <span class="bd-lookup bd-lookup-on">Lookup works</span>
-            {{else}}
-              <span class="bd-lookup">Ids only</span>
-            {{/if}}
-          </li>
-        {{else}}
-          <li class="bd-muted" data-test-actor-types-empty>No actor types. The flag form takes each id as it is.</li>
-        {{/each}}
-      </ul>
-      <p class="bd-card-foot" data-test-actor-types-note>
-        The host sets the actor types and the lookup in the <code>audience</code> option of <code>createAdminApi</code>. With no lookup, the flag form takes each id as it is and shows no name.
-      </p>
-    </section>
+    <TypesCard @types={{@model.audience.actorTypes}} />
   {{/if}}
   </div>
   </:list>
@@ -265,11 +284,7 @@ export default class AudiencePage extends Component<Signature> {
             <dt>Source</dt><dd>{{if g.registered "In code" "Not registered"}}</dd>
             <dt>Used by</dt>
             <dd class="bd-used-by" data-test-audience-used>
-              {{#each g.flags as |key|}}
-                <LinkTo class="bd-flag-key" @route="flag" @model={{key}}>{{key}}</LinkTo>
-              {{else}}
-                <span class="bd-muted">Not used</span>
-              {{/each}}
+              <FlagLinks @keys={{g.flags}}><span class="bd-muted">Not used</span></FlagLinks>
             </dd>
           </dl>
           <p class="bd-muted">A group is a function in the code of your app. You cannot change it here.</p>
@@ -284,11 +299,7 @@ export default class AudiencePage extends Component<Signature> {
             <dt>Actors</dt><dd>{{list.actors}}</dd>
             <dt>Used by</dt>
             <dd class="bd-used-by" data-test-audience-used>
-              {{#each list.flags as |key|}}
-                <LinkTo class="bd-flag-key" @route="flag" @model={{key}}>{{key}}</LinkTo>
-              {{else}}
-                <span class="bd-muted">Not used</span>
-              {{/each}}
+              <FlagLinks @keys={{list.flags}}><span class="bd-muted">Not used</span></FlagLinks>
             </dd>
           </dl>
           <ul class="bd-actor-ids" data-test-audience-actors>

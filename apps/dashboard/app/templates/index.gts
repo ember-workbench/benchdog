@@ -1,11 +1,12 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { service } from '@ember/service'
 import { on } from '@ember/modifier'
 import { fn, hash } from '@ember/helper'
 import { LinkTo } from '@ember/routing'
 import type RouterService from '@ember/routing/router-service'
-import { Alert, Badge, Button, Input, buttonClasses } from '@ember-joinery/ember'
+import { Badge, Button, Input, buttonClasses } from '@ember-joinery/ember'
 import type { Approval, AuditEntry, Flag, FlagUsage } from '@benchdog-ts/core'
 
 import { describe, subjectOf } from '../approval-diff.ts'
@@ -23,6 +24,8 @@ import { RELATED_UNKNOWN, eventCount, lastChange, minutesAfter, suspectIssues } 
 import type ApiService from '../services/api.ts'
 import type { Exposures, Issue } from '../services/api.ts'
 import type SessionService from '../services/session.ts'
+import ChangeHistory from '../components/change-history.gts'
+import ErrorAlert from '../components/error-alert.gts'
 
 export interface FlagsModel {
   flags: Flag[]
@@ -56,6 +59,178 @@ const tabs = (changes: number, known: boolean, usage: boolean) => [
   { id: 'history', label: known ? `History · ${changes}` : 'History' },
 ]
 const has = (value: unknown) => Boolean(value)
+/** Why the list is empty: the search, the chip, or no flags at all. */
+const emptyText = (q: string, chip: string, environment: string) => {
+  if (q) return `No flag matches "${q}".`
+  return chip ? 'No flag is in this filter.' : `No flags in ${environment} yet.`
+}
+
+const NoFlags: TOC<{ Args: { page: FlagsPage; controller: IndexController } }> = <template>
+  <div class="bd-card bd-empty-state">
+    <svg class="bd-empty-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17V3m0 1h9l-1.5 3L13 10H4" /></svg>
+    <p class="bd-empty" data-test-empty>
+      {{emptyText @controller.q @controller.chip @page.session.environment}}
+    </p>
+    {{#if @controller.q}}
+      <p class="bd-empty-hint">Try another key, tag or owner.</p>
+    {{else if @controller.chip}}
+      <p class="bd-empty-hint">Turn off the chip to see each flag.</p>
+    {{else if @page.session.canWrite}}
+      <p class="bd-empty-hint">Create a flag, then turn it on for the people who need it.</p>
+      <LinkTo @route="new-flag" class={{@page.buttonClass}}>New flag</LinkTo>
+    {{/if}}
+  </div>
+</template>
+
+/** The reason field for an approver, or who can decide. */
+const Decision: TOC<{ Args: { page: FlagsPage; row: ReturnType<FlagsPage['pendingOf']>[number] } }> = <template>
+  {{#if @row.canDecide}}
+    <Input
+      aria-label="Reason for the decision"
+      placeholder="Reason for your decision"
+      data-test-pending-reason
+      @value={{@page.reason}}
+      @onValueChange={{@page.setReason}}
+    />
+    <ErrorAlert @error={{@page.error}} data-test-error />
+  {{else if @row.own}}
+    <p class="bd-muted">Another person must decide your request.</p>
+  {{else}}
+    <p class="bd-muted">A person with the approver role must decide.</p>
+  {{/if}}
+</template>
+
+const PendingChange: TOC<{ Args: { page: FlagsPage; row: ReturnType<FlagsPage['pendingOf']>[number] } }> = <template>
+  <section class="bd-callout" aria-label="Pending change" data-test-pending-change>
+    <p class="bd-callout-title">
+      <strong>Pending: {{@row.text}}</strong>
+      <span class="bd-muted">by {{@row.approval.requestedBy}} · <RelativeTime @iso={{@row.approval.requestedAt}} /></span>
+    </p>
+    <p>“{{@row.approval.reason}}”</p>
+    <Decision @page={{@page}} @row={{@row}} />
+    <div class="bd-actions">
+      {{#if @row.canDecide}}
+        <Button @size="sm" {{on "click" (fn @page.approve @row.approval.id)}}>Approve</Button>
+      {{/if}}
+      <LinkTo @route="approvals" @query={{hash sel=@row.approval.id}} class="bd-button-link">Review the diff</LinkTo>
+    </div>
+  </section>
+</template>
+
+const Rules: TOC<{ Args: { flag: Flag } }> = <template>
+  {{#let (shortRules @flag) as |rules|}}
+    {{#if rules.length}}
+      <section aria-labelledby="bd-rules-title">
+        <h3 class="bd-eyebrow bd-eyebrow-row" id="bd-rules-title">
+          Rules
+          <LinkTo @route="flag" @model={{@flag.key}} aria-label="Edit the rules of {{@flag.key}}">Edit</LinkTo>
+        </h3>
+        <pre class="bd-short-rules" data-test-short-rules>{{#each rules as |line i|}}{{if i "\n"}}{{line}}{{/each}}</pre>
+      </section>
+    {{/if}}
+  {{/let}}
+</template>
+
+const RelatedIssue: TOC<{ Args: { issue: Issue; minutes: number } }> = <template>
+  <div class="bd-related-issue">
+    <p class="bd-callout-title">
+      <span class="bd-pill bd-dot-pill" data-tone="off">{{@issue.state}}</span>
+      <LinkTo @route="issues" @query={{hash sel=@issue.fingerprint}} class="bd-related-link"><span class="bd-mono">{{@issue.type}}</span> {{@issue.message}}</LinkTo>
+    </p>
+    <p class="bd-muted">First seen {{@minutes}} min after the last change · {{eventCount @issue.count}}</p>
+  </div>
+</template>
+
+/** The issues that came after the last change of the flag (FR-7). */
+const Related: TOC<{ Args: { related: ReturnType<FlagsPage['relatedOf']> } }> = <template>
+  {{#if (isNull @related)}}
+    <section aria-labelledby="bd-related-title" data-test-related-unknown>
+      <h3 class="bd-eyebrow" id="bd-related-title">Related in Observe</h3>
+      <p><span class="bd-muted" title={{RELATED_UNKNOWN}}>Not known</span></p>
+    </section>
+  {{/if}}
+  {{#if @related.length}}
+    <section aria-labelledby="bd-related-title" data-test-related-issues>
+      <h3 class="bd-eyebrow" id="bd-related-title">Related in Observe</h3>
+      {{#each @related as |r|}}
+        <RelatedIssue @issue={{r.issue}} @minutes={{r.minutes}} />
+      {{/each}}
+    </section>
+  {{/if}}
+</template>
+
+const Who: TOC<{ Args: { flag: Flag } }> = <template>
+  <section aria-labelledby="bd-who-title">
+    <h3 class="bd-eyebrow" id="bd-who-title">Who gets it</h3>
+    <ul class="bd-who-lines" data-test-flag-who>
+      {{#each (whoGetsIt @flag) as |line|}}
+        <li class={{if line.muted "bd-muted"}}><strong>{{line.lead}}</strong> {{line.text}}</li>
+      {{/each}}
+    </ul>
+  </section>
+</template>
+
+const Facts: TOC<{ Args: { flag: Flag; usages: Record<string, FlagUsage> } }> = <template>
+  {{#let (usageOf @usages @flag.key) as |usage|}}
+    <dl class="bd-kv">
+      <dt>Type</dt><dd data-test-flag-type>{{if @flag.type @flag.type "boolean"}}</dd>
+      <dt>Owner</dt><dd data-test-flag-owner>{{@flag.owner}}</dd>
+      <dt>Tags</dt><dd data-test-flag-tags>{{#each @flag.tags as |tag|}}<Badge @variant="outline">{{tag}}</Badge> {{/each}}</dd>
+      <dt>Last used</dt>
+      <dd>
+        <span data-test-flag-last-used>{{ago usage.lastEvaluatedAt}}</span>
+        {{#if usage.stale}}<Badge @variant="outline" title={{usage.staleReason}}>Stale</Badge>{{/if}}
+      </dd>
+    </dl>
+  {{/let}}
+</template>
+
+const Overview: TOC<{ Args: { page: FlagsPage; flag: Flag; usages: Record<string, FlagUsage> } }> = <template>
+  {{#each (@page.pendingOf @flag.key) as |row|}}
+    <PendingChange @page={{@page}} @row={{row}} />
+  {{/each}}
+  <section aria-labelledby="bd-serving-title">
+    <h3 class="bd-eyebrow" id="bd-serving-title">Serving now</h3>
+    <div class="bd-serving" data-test-serving-now><RolloutBar @flag={{@flag}} @legend={{true}} /></div>
+  </section>
+  <Rules @flag={{@flag}} />
+  <Related @related={{@page.relatedOf @flag.key}} />
+  <Who @flag={{@flag}} />
+  <Facts @flag={{@flag}} @usages={{@usages}} />
+</template>
+
+/** The panel of the selected tab of the inspector. */
+const FlagTab: TOC<{
+  Args: {
+    page: FlagsPage
+    model: FlagsModel
+    flag: Flag
+    tab: string
+    history: AuditEntry[]
+  }
+}> = <template>
+  {{#if (eq @tab "usage")}}
+    {{#if @model.exposures}}
+      <FlagExposures
+        @flagKey={{@flag.key}}
+        @exposures={{@model.exposures}}
+        @start={{@model.exposureStart}}
+        @history={{@history}}
+      />
+    {{/if}}
+  {{else if (eq @tab "targeting")}}
+    <TargetingEditor @flag={{@flag}} @segments={{@model.segments}} @readonly={{true}} @onSave={{noSave}} />
+  {{else if (eq @tab "history")}}
+    {{#unless @model.auditRead}}
+      <p class="bd-muted" title={{AUDIT_UNKNOWN}} data-test-history-unknown>Not known</p>
+    {{else}}
+      <ChangeHistory @entries={{@history}} data-test-flag-history />
+    {{/unless}}
+    <LinkTo @route="audit">All changes in the audit log</LinkTo>
+  {{else}}
+    <Overview @page={{@page}} @flag={{@flag}} @usages={{@model.usage}} />
+  {{/if}}
+</template>
 
 /**
  * The flags, with the selected flag in the inspector (the console workspace PRD, FR-1 to FR-3,
@@ -164,20 +339,7 @@ export default class FlagsPage extends Component<{ Args: { model: FlagsModel; co
             @onSelect={{@controller.select}}
           />
         {{else}}
-          <div class="bd-card bd-empty-state">
-            <svg class="bd-empty-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17V3m0 1h9l-1.5 3L13 10H4" /></svg>
-            <p class="bd-empty" data-test-empty>
-              {{#if @controller.q}}No flag matches "{{@controller.q}}".{{else if @controller.chip}}No flag is in this filter.{{else}}No flags in {{this.session.environment}} yet.{{/if}}
-            </p>
-            {{#if @controller.q}}
-              <p class="bd-empty-hint">Try another key, tag or owner.</p>
-            {{else if @controller.chip}}
-              <p class="bd-empty-hint">Turn off the chip to see each flag.</p>
-            {{else if this.session.canWrite}}
-              <p class="bd-empty-hint">Create a flag, then turn it on for the people who need it.</p>
-              <LinkTo @route="new-flag" class={{this.buttonClass}}>New flag</LinkTo>
-            {{/if}}
-          </div>
+          <NoFlags @page={{this}} @controller={{@controller}} />
         {{/if}}
         <KeyHints @keys={{LIST_KEYS}} />
       </:list>
@@ -199,121 +361,13 @@ export default class FlagsPage extends Component<{ Args: { model: FlagsModel; co
                   </p>
                 </:actions>
                 <:tab as |tab|>
-                  {{#if (eq tab "usage")}}
-                    {{#if @model.exposures}}
-                      <FlagExposures
-                        @flagKey={{flag.key}}
-                        @exposures={{@model.exposures}}
-                        @start={{@model.exposureStart}}
-                        @history={{history}}
-                      />
-                    {{/if}}
-                  {{else if (eq tab "targeting")}}
-                    <TargetingEditor @flag={{flag}} @segments={{@model.segments}} @readonly={{true}} @onSave={{noSave}} />
-                  {{else if (eq tab "history")}}
-                    {{#unless @model.auditRead}}
-                      <p class="bd-muted" title={{AUDIT_UNKNOWN}} data-test-history-unknown>Not known</p>
-                    {{else}}
-                      <ol class="bd-change-history" data-test-flag-history>
-                        {{#each history as |e|}}
-                          <li>
-                            <strong>{{e.action}}</strong>
-                            <span class="bd-muted">{{if e.actor.name e.actor.name e.actor.id}} · <RelativeTime @iso={{e.at}} />{{#if e.reason}} · “{{e.reason}}”{{/if}}</span>
-                          </li>
-                        {{else}}
-                          <li class="bd-muted">No changes in the audit log.</li>
-                        {{/each}}
-                      </ol>
-                    {{/unless}}
-                    <LinkTo @route="audit">All changes in the audit log</LinkTo>
-                  {{else}}
-                    {{#each (this.pendingOf flag.key) as |row|}}
-                      <section class="bd-callout" aria-label="Pending change" data-test-pending-change>
-                        <p class="bd-callout-title">
-                          <strong>Pending: {{row.text}}</strong>
-                          <span class="bd-muted">by {{row.approval.requestedBy}} · <RelativeTime @iso={{row.approval.requestedAt}} /></span>
-                        </p>
-                        <p>“{{row.approval.reason}}”</p>
-                        {{#if row.canDecide}}
-                          <Input
-                            aria-label="Reason for the decision"
-                            placeholder="Reason for your decision"
-                            data-test-pending-reason
-                            @value={{this.reason}}
-                            @onValueChange={{this.setReason}}
-                          />
-                          {{#if this.error}}<Alert @variant="destructive" data-test-error as |a|><a.Description>{{this.error}}</a.Description></Alert>{{/if}}
-                        {{else if row.own}}
-                          <p class="bd-muted">Another person must decide your request.</p>
-                        {{else}}
-                          <p class="bd-muted">A person with the approver role must decide.</p>
-                        {{/if}}
-                        <div class="bd-actions">
-                          {{#if row.canDecide}}
-                            <Button @size="sm" {{on "click" (fn this.approve row.approval.id)}}>Approve</Button>
-                          {{/if}}
-                          <LinkTo @route="approvals" @query={{hash sel=row.approval.id}} class="bd-button-link">Review the diff</LinkTo>
-                        </div>
-                      </section>
-                    {{/each}}
-                    <section aria-labelledby="bd-serving-title">
-                      <h3 class="bd-eyebrow" id="bd-serving-title">Serving now</h3>
-                      <div class="bd-serving" data-test-serving-now><RolloutBar @flag={{flag}} @legend={{true}} /></div>
-                    </section>
-                    {{#let (shortRules flag) as |rules|}}
-                      {{#if rules.length}}
-                        <section aria-labelledby="bd-rules-title">
-                          <h3 class="bd-eyebrow bd-eyebrow-row" id="bd-rules-title">
-                            Rules
-                            <LinkTo @route="flag" @model={{flag.key}} aria-label="Edit the rules of {{flag.key}}">Edit</LinkTo>
-                          </h3>
-                          <pre class="bd-short-rules" data-test-short-rules>{{#each rules as |line i|}}{{if i "\n"}}{{line}}{{/each}}</pre>
-                        </section>
-                      {{/if}}
-                    {{/let}}
-                    {{#let (this.relatedOf flag.key) as |related|}}
-                      {{#if (isNull related)}}
-                        <section aria-labelledby="bd-related-title" data-test-related-unknown>
-                          <h3 class="bd-eyebrow" id="bd-related-title">Related in Observe</h3>
-                          <p><span class="bd-muted" title={{RELATED_UNKNOWN}}>Not known</span></p>
-                        </section>
-                      {{/if}}
-                      {{#if related.length}}
-                        <section aria-labelledby="bd-related-title" data-test-related-issues>
-                          <h3 class="bd-eyebrow" id="bd-related-title">Related in Observe</h3>
-                          {{#each related as |r|}}
-                            <div class="bd-related-issue">
-                              <p class="bd-callout-title">
-                                <span class="bd-pill bd-dot-pill" data-tone="off">{{r.issue.state}}</span>
-                                <LinkTo @route="issues" @query={{hash sel=r.issue.fingerprint}} class="bd-related-link"><span class="bd-mono">{{r.issue.type}}</span> {{r.issue.message}}</LinkTo>
-                              </p>
-                              <p class="bd-muted">First seen {{r.minutes}} min after the last change · {{eventCount r.issue.count}}</p>
-                            </div>
-                          {{/each}}
-                        </section>
-                      {{/if}}
-                    {{/let}}
-                    <section aria-labelledby="bd-who-title">
-                      <h3 class="bd-eyebrow" id="bd-who-title">Who gets it</h3>
-                      <ul class="bd-who-lines" data-test-flag-who>
-                        {{#each (whoGetsIt flag) as |line|}}
-                          <li class={{if line.muted "bd-muted"}}><strong>{{line.lead}}</strong> {{line.text}}</li>
-                        {{/each}}
-                      </ul>
-                    </section>
-                    {{#let (usageOf @model.usage flag.key) as |usage|}}
-                      <dl class="bd-kv">
-                        <dt>Type</dt><dd data-test-flag-type>{{if flag.type flag.type "boolean"}}</dd>
-                        <dt>Owner</dt><dd data-test-flag-owner>{{flag.owner}}</dd>
-                        <dt>Tags</dt><dd data-test-flag-tags>{{#each flag.tags as |tag|}}<Badge @variant="outline">{{tag}}</Badge> {{/each}}</dd>
-                        <dt>Last used</dt>
-                        <dd>
-                          <span data-test-flag-last-used>{{ago usage.lastEvaluatedAt}}</span>
-                          {{#if usage.stale}}<Badge @variant="outline" title={{usage.staleReason}}>Stale</Badge>{{/if}}
-                        </dd>
-                      </dl>
-                    {{/let}}
-                  {{/if}}
+                  <FlagTab
+                    @page={{this}}
+                    @model={{@model}}
+                    @flag={{flag}}
+                    @tab={{tab}}
+                    @history={{history}}
+                  />
                 </:tab>
               </Header>
             {{/let}}
