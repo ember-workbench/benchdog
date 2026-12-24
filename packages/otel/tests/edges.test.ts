@@ -69,6 +69,48 @@ describe('an error message that looks like stack frames', () => {
     expect(first!.file).toMatch(/edges\.test\.ts$/)
   })
 
+  it.each([
+    ['gets a prefix', (m: string) => `load user: ${m}`],
+    ['loses its end', (m: string) => m.slice(0, 5)],
+    ['becomes empty', () => ''],
+  ])('sends no line of a file when the message %s after the stack', async (_name, change) => {
+    const dir = await mkdtemp(join(tmpdir(), 'benchdog-otel-'))
+    const file = join(dir, 'a.txt')
+    const line = `line ${Date.now()}`
+    writeFileSync(file, `${line}\n`)
+    start()
+    const error = new Error(`Bad input:\n    at evil (${file}:1:1)`)
+    // V8 makes the text of the stack at the first read, with the message of that time.
+    expect(error.stack).toContain(file)
+    error.message = change(error.message)
+    const record = await recordOf(error)
+    await rm(dir, { recursive: true })
+    expect(record['benchdog.frames']).toContain('edges.test.ts')
+    expect(record['benchdog.frames']).not.toContain(line)
+  })
+
+  it('keeps the top frame when the new message is also a word of its path', async () => {
+    start()
+    const error = new Error('users')
+    error.stack = 'Error: old\n    at f (/app/users/late.mjs:1:2)\n    at g (/app/b.mjs:3:4)'
+    const record = await recordOf(error)
+    expect(JSON.parse(String(record['benchdog.frames']))).toMatchObject([
+      { function: 'f', file: '/app/users/late.mjs' },
+      { function: 'g', file: '/app/b.mjs' },
+    ])
+  })
+
+  it.each([
+    ['a message', new Error('Error')],
+    ['no message', new Error()],
+    ['a message of two lines', new Error('one\n\n1 !== 2\n')],
+  ])('still sends the lines around a frame of an error with %s', async (_name, error) => {
+    start()
+    const record = await recordOf(error)
+    const [first] = JSON.parse(String(record['benchdog.frames'])) as { context: unknown }[]
+    expect(first!.context).toMatchObject({ lines: expect.any(Array) })
+  })
+
   it('still gives a record when the message is not in the stack', async () => {
     start()
     const error = new Error('before')

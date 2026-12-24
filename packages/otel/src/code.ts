@@ -145,10 +145,19 @@ async function frameContext(
   return { ...window, lines: clean }
 }
 
-/** The stack after the message: the message can hold text of a user that looks like a frame. */
-const framesPart = (stack: string, message: string): string => {
-  const at = stack.indexOf(message)
-  return at < 0 ? stack : stack.slice(at + message.length)
+/**
+ * The place in the stack where its frames start: after the message, because the message can hold
+ * text of a user that looks like a frame. The result is -1 when the message is not in the header
+ * of the stack. V8 makes the text of a stack one time, so a later change of the message is not in
+ * it, and the header can still have the frames of the old message.
+ */
+const framesStart = (stack: string, message: string): number => {
+  const text = `${stack}\n`
+  // With no message, the header is only the name of the error. Some tools write `Error: `.
+  if (!message) return /^.*: ./.test(text) ? -1 : 0
+  if (text.startsWith(`${message}\n`)) return message.length
+  const at = text.indexOf(`: ${message}\n`)
+  return at < 0 || /^[ \t]*at /m.test(text.slice(0, at)) ? -1 : at + 2 + message.length
 }
 
 /**
@@ -159,7 +168,9 @@ export async function issueAttributes(exception: Attributes): Promise<Attributes
   const type = String(exception['exception.type'] ?? 'Error')
   const message = String(exception['exception.message'] ?? '')
   const stack = String(exception['exception.stacktrace'] ?? '')
-  const parsed = framesPart(stack, message)
+  const start = framesStart(stack, message)
+  const parsed = stack
+    .slice(Math.max(start, 0))
     .split('\n')
     .map(parseFrame)
     .filter((f): f is StackFrame => f !== null)
@@ -171,13 +182,15 @@ export async function issueAttributes(exception: Attributes): Promise<Attributes
     column: f.column,
     inApp: inApp(f.path),
   }))
+  // A frame of an old message can name each file, so such a stack gets no context lines.
+  const contextLines = settings.contextLines && start >= 0
   const files = new Map<string, Promise<string[] | null>>()
   let withContext = 0
   const coded: CodeFrame[] = await Promise.all(
     frames.map(async (frame, i) => {
       const { column: _column, ...rest } = frame
       const out: CodeFrame = { ...rest, inApp: frame.inApp === true, column: frame.column ?? null }
-      if (settings.contextLines && frame.inApp && withContext < CONTEXT_FRAMES) {
+      if (contextLines && frame.inApp && withContext < CONTEXT_FRAMES) {
         withContext += 1
         out.context = await frameContext(parsed[i]!.path, parsed[i]!.line, files).catch(() => null)
       }
