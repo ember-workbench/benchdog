@@ -142,7 +142,7 @@ module Benchdog
 
     def need(user, env, role)
       actual = role(user, env)
-      return if actual && RANK.fetch(actual) >= RANK.fetch(role)
+      return if actual && RANK.fetch(actual, 0) >= RANK.fetch(role)
 
       raise Problem.new(403, "FORBIDDEN", "This needs the #{role} role in #{env}")
     end
