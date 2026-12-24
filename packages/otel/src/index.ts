@@ -178,8 +178,11 @@ function handleOf(
   loggerProvider: LoggerProvider,
 ): BenchdogOtel {
   const flush = async () => {
-    await tracerProvider.forceFlush()
-    await loggerProvider.forceFlush()
+    try {
+      await tracerProvider.forceFlush()
+    } finally {
+      await loggerProvider.forceFlush()
+    }
     // A redacting exporter exports after a microtask or two.
     await new Promise(resolve => setTimeout(resolve, 0))
   }
@@ -188,14 +191,18 @@ function handleOf(
     logger: logs.getLogger('benchdog'),
     flush,
     async shutdown() {
-      await flush()
-      await tracerProvider.shutdown()
-      await loggerProvider.shutdown()
-      trace.disable()
-      logs.disable()
-      propagation.disable()
-      context.disable()
-      resetSettings()
+      // The globals go also when the Collector does not answer: a later start needs them.
+      try {
+        await flush()
+        await tracerProvider.shutdown()
+        await loggerProvider.shutdown()
+      } finally {
+        trace.disable()
+        logs.disable()
+        propagation.disable()
+        context.disable()
+        resetSettings()
+      }
     },
   }
 }
