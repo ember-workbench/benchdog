@@ -62,6 +62,18 @@ describe('spec/vectors/migrate/compile', () => {
     })
   }
 
+  it.each(['normalize_email', 'sql_normalize_email'])(
+    '%s: the contract does not take the version of the expand',
+    name => {
+      // Another migration of the app has the second of this compile.
+      const taken = ['20261212070000']
+      const result = compilePlan(planText(name), { now: NOW, contract: true, taken })
+      if (!result.ok) throw new Error('compile failed')
+      const { expand, contract } = result.manifest.migrations
+      expect([expand?.version, contract?.version]).toEqual(['20261212070001', '20261212070002'])
+    },
+  )
+
   it('init writes the ledger migration', () => {
     const files = initFiles({ migrator: 'rails', now: NOW })
     expect(files).toHaveLength(1)
