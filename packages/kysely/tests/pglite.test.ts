@@ -1,10 +1,11 @@
 import { PGlite } from '@electric-sql/pglite'
+import type { Change } from '@benchdog-ts/core'
 import { storeContract } from '@benchdog-ts/store-tests'
 import { Kysely, PGliteDialect } from 'kysely'
 import { Migrator } from 'kysely/migration'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { benchdogMigrations, KyselyStore } from '../src/index.js'
+import { benchdogMigrations, KyselyStore, metricMigrations } from '../src/index.js'
 import type { BenchdogTables } from '../src/index.js'
 
 // PGlite is Postgres in WebAssembly, in the test process: the gate runs the real SQL with no
@@ -64,5 +65,85 @@ describe('KyselyStore on a pooler in transaction mode (Neon, Supavisor)', () => 
       ['flag', 'text', true],
       ['data', 'text', false],
     ])
+  })
+})
+
+describe('KyselyStore.write', () => {
+  const audit = { actor: { id: 'user:1' }, source: 'api' as const }
+
+  it('writes the audit entry first, then the change, in one transaction', async () => {
+    const store = new KyselyStore(db)
+    const e = `env-order-${Date.now()}`
+    const changes: Change[] = [
+      { kind: 'putFlag', flag: { key: 'a' } },
+      { kind: 'putFlag', flag: { key: 'a', enabled: true } },
+      { kind: 'putSegment', name: 's', expression: true },
+      { kind: 'putSegment', name: 's', expression: false },
+      { kind: 'putSegment', name: 't', expression: true },
+      { kind: 'deleteSegment', name: 't' },
+      { kind: 'putFlag', flag: { key: 'b' } },
+      { kind: 'deleteFlag', key: 'b' },
+    ]
+    const writes: string[][] = []
+    for (const change of changes) {
+      statements.length = 0
+      await store.write(e, change, audit)
+      writes.push(statements.map(sql => sql.match(/^(insert into|delete from) "\w+"/)?.[0] ?? ''))
+    }
+    const entry = 'insert into "benchdog_audit_entries"'
+    expect(writes.map(w => w.filter(Boolean))).toEqual([
+      [entry, 'insert into "benchdog_flags"'],
+      [entry, 'insert into "benchdog_flags"'],
+      [entry, 'insert into "benchdog_segments"'],
+      [entry, 'insert into "benchdog_segments"'],
+      [entry, 'insert into "benchdog_segments"'],
+      [entry, 'delete from "benchdog_segments"'],
+      [entry, 'insert into "benchdog_flags"'],
+      [entry, 'delete from "benchdog_flags"'],
+    ])
+    const set = await store.load(e)
+    expect(set.flags).toEqual({ a: expect.objectContaining({ key: 'a', enabled: true }) })
+    expect(set.segments).toEqual({ s: false })
+  })
+
+  it('writes nothing when the change fails', async () => {
+    const store = new KyselyStore(db)
+    const e = `env-fail-${Date.now()}`
+    const flag = {
+      key: 'a',
+      toJSON() {
+        throw new Error('no JSON')
+      },
+    }
+    await expect(store.write(e, { kind: 'putFlag', flag }, audit)).rejects.toThrow('no JSON')
+    expect(await store.auditLog(e)).toEqual([])
+    expect(await store.version(e)).toBe('0')
+  })
+})
+
+describe('benchdogMigrations', () => {
+  it('removes its tables on the way down', async () => {
+    const other = new Kysely<BenchdogTables>({
+      dialect: new PGliteDialect({ pglite: new PGlite() }),
+    })
+    const migrations = { ...benchdogMigrations, ...metricMigrations }
+    const migrator = new Migrator({
+      db: other,
+      provider: { getMigrations: async () => migrations },
+    })
+    const names = async () => (await other.introspection.getTables()).map(t => t.name).sort()
+    expect((await migrator.migrateToLatest()).error).toBeUndefined()
+    expect(await names()).toEqual([
+      'benchdog_audit_entries',
+      'benchdog_flags',
+      'benchdog_guards',
+      'benchdog_metrics',
+      'benchdog_segments',
+    ])
+    await migrator.migrateDown()
+    expect(await names()).toEqual(['benchdog_audit_entries', 'benchdog_flags', 'benchdog_segments'])
+    await migrator.migrateDown()
+    expect(await names()).toEqual([])
+    await other.destroy()
   })
 })
