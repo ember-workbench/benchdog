@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-import { compilePlan, contractSql, expandSql } from '../src/compiler/index.js'
+import { STATEMENT_BREAK, compilePlan, contractSql, expandSql } from '../src/compiler/index.js'
 import { explainMigration, explainStatement, splitSql } from '../src/explain.js'
+import type { Dialect } from '../src/expr.js'
 import type { Explanation } from '../src/explain.js'
 
 const vector = (path: string): string =>
@@ -557,6 +558,54 @@ DROP TABLE t;`
     expect(parts[0]).toMatch(/^CREATE FUNCTION[\s\S]*plpgsql$/)
     expect(parts[2]).toMatch(/END$/)
     expect(parts[3]).toBe('DROP TABLE t')
+  })
+})
+
+describe('the statements of a SQL file', () => {
+  const kinds = (text: string, dialect: Dialect): string[] =>
+    explainMigration(text, { dialect, migrator: 'sql' }).statements.map(record => record.kind)
+
+  it('finds the statement after a string with an escaped quote', () => {
+    const text = String.raw`INSERT INTO t VALUES ('it\'s'); DROP TABLE users; INSERT INTO t VALUES ('x');`
+    expect(kinds(text, 'mysql')).toEqual(['insert', 'drop_table', 'insert'])
+    expect(kinds(text.replaceAll("('it", "(E'it"), 'postgres')).toEqual([
+      'insert',
+      'drop_table',
+      'insert',
+    ])
+  })
+
+  it('keeps a backslash as a character in a plain string of PostgreSQL', () => {
+    const text = String.raw`INSERT INTO t VALUES ('C:\'); DROP TABLE users;`
+    expect(kinds(text, 'postgres')).toEqual(['insert', 'drop_table'])
+  })
+
+  it('finds the statement after a MySQL comment with a quote', () => {
+    expect(kinds("# don't wait\nDROP TABLE users;\nDROP TABLE a;", 'mysql')).toEqual([
+      'drop_table',
+      'drop_table',
+    ])
+  })
+
+  it('reads each statement between two marks of the runner', () => {
+    const text = `ALTER TABLE t ADD COLUMN a int;\nDROP TABLE users;\n${STATEMENT_BREAK}\nDROP TABLE b;\n`
+    expect(kinds(text, 'postgres')).toEqual(['add_column', 'drop_table', 'drop_table'])
+  })
+
+  it('keeps a body whose tag has a digit', () => {
+    const text =
+      'CREATE FUNCTION f() RETURNS void AS $f1$ BEGIN DELETE FROM t; END $f1$ LANGUAGE plpgsql;'
+    expect(kinds(text, 'postgres')).toEqual(['create_function'])
+  })
+
+  it('keeps a body with a CASE, and the body of a procedure', () => {
+    const text = `CREATE TRIGGER t BEFORE INSERT ON u FOR EACH ROW BEGIN
+  SET NEW.a = CASE WHEN NEW.b = 1 THEN 1 ELSE 2 END;
+  IF NEW.a = 1 THEN DELETE FROM log; END IF;
+END;
+CREATE PROCEDURE p() BEGIN DELETE FROM log; END;
+DROP TABLE users;`
+    expect(kinds(text, 'mysql')).toEqual(['create_trigger', 'create_function', 'drop_table'])
   })
 })
 

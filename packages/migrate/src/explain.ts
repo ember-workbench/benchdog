@@ -154,16 +154,38 @@ function bare(name: string): string {
   return last.toLowerCase()
 }
 
+/** The start of a dollar-quoted body: `$$` or `$tag$`. */
+const DOLLAR = /^\$(?:[A-Za-z_]\w*)?\$/
+
+/**
+ * The index after the string that starts at `at`. Two quotes are one quote in the string. In
+ * MySQL, and in an `E'...'` string of PostgreSQL, a backslash takes the next character.
+ */
+function stringEnd(sql: string, at: number, dialect?: Dialect): number {
+  const quote = sql[at]!
+  const escapes =
+    dialect === 'mysql' ||
+    (quote === "'" && /(?:^|[^\w$])E$/i.test(sql.slice(Math.max(0, at - 2), at)))
+  let i = at + 1
+  while (i < sql.length) {
+    if (escapes && sql[i] === '\\') i += 2
+    else if (sql[i] !== quote) i++
+    else if (sql[i + 1] === quote) i += 2
+    else return i + 1
+  }
+  return sql.length
+}
+
 /**
  * The statement with no comments, with each string as `'?'` and each dollar-quoted body as
  * `$$`, and with one space between words. The rules match this form.
  */
-function skeleton(sql: string): string {
+function skeleton(sql: string, dialect?: Dialect): string {
   let out = ''
   let i = 0
   while (i < sql.length) {
     const rest = sql.slice(i)
-    if (rest.startsWith('--')) {
+    if (rest.startsWith('--') || (dialect === 'mysql' && rest.startsWith('#'))) {
       const end = sql.indexOf('\n', i)
       i = end === -1 ? sql.length : end
       continue
@@ -174,7 +196,7 @@ function skeleton(sql: string): string {
       out += ' '
       continue
     }
-    const dollar = /^\$[A-Za-z_]*\$/.exec(rest)
+    const dollar = DOLLAR.exec(rest)
     if (dollar) {
       const end = sql.indexOf(dollar[0], i + dollar[0].length)
       i = end === -1 ? sql.length : end + dollar[0].length
@@ -183,13 +205,7 @@ function skeleton(sql: string): string {
     }
     const char = sql[i]!
     if (char === "'") {
-      let j = i + 1
-      while (j < sql.length) {
-        if (sql[j] === "'" && sql[j + 1] === "'") j += 2
-        else if (sql[j] === "'") break
-        else j++
-      }
-      i = j + 1
+      i = stringEnd(sql, i, dialect)
       out += "'?'"
       continue
     }
@@ -1113,7 +1129,7 @@ function dml(
 
 /** The record of one statement, with what the statements before it made. */
 function explainSql(sql: string, dialect: Dialect, context: Context): Draft {
-  const s = skeleton(sql)
+  const s = skeleton(sql, dialect)
   let m: RegExpExecArray | null
   const ddlFindings = (strong: boolean): ExplainFinding[] => [
     ...(dialect === 'postgres' && strong ? [LOCK_QUEUE] : []),
@@ -1663,48 +1679,66 @@ export function explainStatement(sql: string, options: ExplainOptions): Explanat
  * The text of a migration file
  * ---------------------------------------------------------------------------------------- */
 
-/** The statements of a SQL file. A `;` in a string, a dollar-quoted body or a trigger body stays. */
-export function splitSql(text: string): string[] {
-  if (text.includes(STATEMENT_BREAK)) {
-    return text
-      .split(STATEMENT_BREAK)
-      .map(clean)
-      .filter(part => skeleton(part) !== '')
-  }
+/**
+ * True when the text is all of a trigger or a routine. Its body can have a `;` after each
+ * statement, between BEGIN and END. A CASE also ends with END.
+ */
+function bodyClosed(skeletonText: string): boolean {
+  const head =
+    /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:DEFINER\s*=\s*\S+\s+)?(?:TEMP(?:ORARY)?\s+)?(?:TRIGGER|FUNCTION|PROCEDURE)\b/i
+  if (!head.test(skeletonText) || !/\bBEGIN\b/i.test(skeletonText)) return true
+  const words = skeletonText
+    .replace(/"[^"]*"|`[^`]*`/g, '')
+    .replace(/\bEND\s+(?:IF|LOOP|WHILE|REPEAT)\b/gi, '')
+    .replace(/\bEND\s+CASE\b/gi, 'END')
+  const count = (pattern: RegExp): number => (words.match(pattern) ?? []).length
+  return count(/\bEND\b/gi) >= count(/\b(?:BEGIN|CASE)\b/gi)
+}
+
+/** The statements of a SQL text, at each `;` that is not in a string, a comment or a body. */
+function splitStatements(text: string, dialect?: Dialect): string[] {
   const out: string[] = []
   let start = 0
   let i = 0
   const push = (end: number): void => {
     const part = clean(text.slice(start, end))
-    if (skeleton(part) !== '') out.push(part)
+    if (skeleton(part, dialect) !== '') out.push(part)
     start = end + 1
   }
   while (i < text.length) {
     const rest = text.slice(i)
     const char = text[i]!
-    if (rest.startsWith('--')) {
+    if (rest.startsWith('--') || (dialect === 'mysql' && rest.startsWith('#'))) {
       const end = text.indexOf('\n', i)
       i = end === -1 ? text.length : end + 1
     } else if (rest.startsWith('/*')) {
       const end = text.indexOf('*/', i + 2)
       i = end === -1 ? text.length : end + 2
-    } else if (char === "'" || char === '"' || char === '`') {
+    } else if (char === "'") {
+      i = stringEnd(text, i, dialect)
+    } else if (char === '"' || char === '`') {
       const end = text.indexOf(char, i + 1)
       i = end === -1 ? text.length : end + 1
-    } else if (char === '$' && /^\$[A-Za-z_]*\$/.test(rest)) {
-      const tag = /^\$[A-Za-z_]*\$/.exec(rest)![0]
+    } else if (char === '$' && DOLLAR.test(rest)) {
+      const tag = DOLLAR.exec(rest)![0]
       const end = text.indexOf(tag, i + tag.length)
       i = end === -1 ? text.length : end + tag.length
     } else if (char === ';') {
-      const so = skeleton(text.slice(start, i))
-      // The body of a trigger of SQLite or MySQL has a `;` after each statement. It ends at END.
-      const compound = /^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TRIGGER\b.*\bBEGIN\b/i.test(so)
-      if (!compound || /\bEND$/i.test(so)) push(i)
+      if (bodyClosed(skeleton(text.slice(start, i), dialect))) push(i)
       i++
     } else i++
   }
   push(text.length)
   return out
+}
+
+/** The statements of a SQL file: the mark of the runner and each `;` end a statement. */
+const fileStatements = (text: string, dialect?: Dialect): string[] =>
+  text.split(STATEMENT_BREAK).flatMap(part => splitStatements(part, dialect))
+
+/** The statements of a SQL file. A `;` in a string, a dollar-quoted body or a trigger body stays. */
+export function splitSql(text: string): string[] {
+  return fileStatements(text)
 }
 
 /** The index of the `)` that closes the `(` at `open`. It skips the strings. */
@@ -1773,11 +1807,11 @@ type Piece =
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-const sqlPieces = (text: string, statement?: string): Piece[] =>
-  splitSql(text).map(sql => ({ type: 'sql', statement: statement ?? sql, sql }))
+const sqlPieces = (text: string, dialect: Dialect): Piece[] =>
+  fileStatements(text, dialect).map(sql => ({ type: 'sql', statement: sql, sql }))
 
 /** A string argument of code: SQL when it is a literal, and unknown for the rest. */
-function codeSql(call: string, expression: string): Piece[] {
+function codeSql(call: string, expression: string, dialect: Dialect): Piece[] {
   const strings = literalStrings(expression)
   if (!strings) {
     return [
@@ -1788,7 +1822,7 @@ function codeSql(call: string, expression: string): Piece[] {
       },
     ]
   }
-  return strings.flatMap(text => sqlPieces(text))
+  return strings.flatMap(text => sqlPieces(text, dialect))
 }
 
 const q = (name: string): string => `"${name.replaceAll('"', '""')}"`
@@ -1819,7 +1853,7 @@ const RAILS_IGNORE =
   /^(?:#.*|end|reversible do \|\w+\||\w+\.up do|benchdog_safety_assured do|safety_assured do|safety_assured \{|\}|disable_ddl_transaction!|private|)$/
 
 /** The parts of a Rails migration: the `up` or the `change` method. */
-function railsPieces(text: string): Piece[] {
+function railsPieces(text: string, dialect: Dialect): Piece[] {
   const pieces: Piece[] = []
   const lines = text.split('\n')
   let inBody = false
@@ -1858,7 +1892,7 @@ function railsPieces(text: string): Piece[] {
       let j = i + 1
       const body: string[] = []
       while (j < lines.length && lines[j]!.trim() !== heredoc[1]) body.push(lines[j++]!)
-      pieces.push(...sqlPieces(body.join('\n')))
+      pieces.push(...sqlPieces(body.join('\n'), dialect))
       i = j + 1
       continue
     }
@@ -1866,9 +1900,7 @@ function railsPieces(text: string): Piece[] {
     if (execute) {
       const value = execute[1]!
       // A Ruby string in double quotes can have an interpolation.
-      pieces.push(
-        ...(value.includes('#{') ? codeSql(trimmed, 'interpolation') : codeSql(trimmed, value)),
-      )
+      pieces.push(...codeSql(trimmed, value.includes('#{') ? 'interpolation' : value, dialect))
       i++
       continue
     }
@@ -1964,7 +1996,7 @@ const withFinding =
   (draft: Draft): Draft => ({ ...draft, findings: [...(draft.findings ?? []), item] })
 
 /** The parts of the operations of a Django migration, in the order of the file. */
-function djangoPieces(text: string): Piece[] {
+function djangoPieces(text: string, dialect: Dialect): Piece[] {
   const pieces: Piece[] = []
   const pattern = /\bmigrations\.([A-Z]\w+)\s*\(/g
   let m: RegExpExecArray | null
@@ -1981,7 +2013,7 @@ function djangoPieces(text: string): Piece[] {
     if (name === 'SeparateDatabaseAndState') {
       // Only the database operations change the database.
       const database = pyArg(args, 'database_operations')
-      if (database) pieces.push(...djangoPieces(database))
+      if (database) pieces.push(...djangoPieces(database, dialect))
       pattern.lastIndex = close + 1
       continue
     }
@@ -1992,7 +2024,7 @@ function djangoPieces(text: string): Piece[] {
       const sql = pyArg(args, 'sql') ?? (args[0] && !/^\w+\s*=/.test(args[0]) ? args[0] : undefined)
       pieces.push(
         ...(sql
-          ? codeSql(call, sql)
+          ? codeSql(call, sql, dialect)
           : [{ type: 'unknown' as const, statement, why: 'The call has no SQL argument.' }]),
       )
     } else if (name === 'RunPython') {
@@ -2081,7 +2113,7 @@ function djangoPieces(text: string): Piece[] {
 }
 
 /** The SQL calls of a Kysely or an Alembic migration that the compiler writes. */
-function codePieces(text: string, format: 'kysely' | 'alembic'): Piece[] {
+function codePieces(text: string, format: 'kysely' | 'alembic', dialect: Dialect): Piece[] {
   const start =
     format === 'kysely'
       ? /export\s+(?:async\s+)?function\s+up\b|export\s+const\s+up\b/
@@ -2118,7 +2150,7 @@ function codePieces(text: string, format: 'kysely' | 'alembic'): Piece[] {
       const call = body.slice(m.index, close + 1)
       pattern.lastIndex = close + 1
       if (/sql\.raw|exec_driver_sql|execute/.test(found)) {
-        pieces.push(...codeSql(call, splitTop(body.slice(open + 1, close))[0] ?? ''))
+        pieces.push(...codeSql(call, splitTop(body.slice(open + 1, close))[0] ?? '', dialect))
       } else {
         pieces.push({
           type: 'unknown',
@@ -2176,12 +2208,12 @@ export function explainMigration(
     format = formatOf(input, options.migrator)
     pieces =
       format === 'rails'
-        ? railsPieces(input)
+        ? railsPieces(input, dialect)
         : format === 'django'
-          ? djangoPieces(input)
+          ? djangoPieces(input, dialect)
           : format === 'sql'
-            ? sqlPieces(input)
-            : codePieces(input, format as 'kysely' | 'alembic')
+            ? sqlPieces(input, dialect)
+            : codePieces(input, format as 'kysely' | 'alembic', dialect)
     if (format === 'rails' || format === 'django') {
       const migrator: LintMigrator = format
       for (const item of lintMigration(input, migrator).findings) {
