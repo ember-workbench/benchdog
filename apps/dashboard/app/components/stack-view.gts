@@ -100,7 +100,7 @@ const FrameHead: TOC<{ Args: FrameArgs & { frame: CodeFrame; index: number } }> 
     {{#if @frame.file}}<CodeLink @file={{@frame.file}} @line={{@frame.line}} @release={{@releaseCode}} @releaseName={{@release}} @hosts={{@hosts}} />{{/if}}
     {{#if @frame.inApp}}<span class="bd-pill" data-test-in-app>in app</span>{{/if}}
     {{#if (hasToggle @stack @frame)}}
-      <button type="button" class="bd-button-link bd-frame-code" aria-expanded={{if (@view.isOpen @frames @stack @index) "true" "false"}} {{on "click" (fn @view.toggle @frames @stack @index)}}>Code</button>
+      <button type="button" class="bd-button-link bd-frame-code" aria-expanded={{if (@view.isOpen @frames @index) "true" "false"}} {{on "click" (fn @view.toggle @frames @index)}}>Code</button>
     {{/if}}
   </div>
 </template>
@@ -119,7 +119,7 @@ const Frame: TOC<{ Args: FrameArgs & { frame: CodeFrame; index: number } }> = <t
   <li class="bd-frame" data-test-frame>
     <FrameHead @view={{@view}} @frames={{@frames}} @stack={{@stack}} @frame={{@frame}} @index={{@index}} @release={{@release}} @releaseCode={{@releaseCode}} @hosts={{@hosts}} />
     {{#if @frame.context}}
-      {{#if (@view.isOpen @frames @stack @index)}}
+      {{#if (@view.isOpen @frames @index)}}
         <ContextLines @context={{@frame.context}} @name={{@frame.function}} @main={{eq @stack "main"}} />
       {{/if}}
     {{/if}}
@@ -155,8 +155,8 @@ const Cause: TOC<{ Args: { view: StackView; cause: StackCause; hosts: Record<str
  */
 export default class StackView extends Component<Signature> {
   @tracked mode = 'app'
-  /** The open frames, by index. Default: the first in-app frame with context lines. */
-  @tracked open: Set<string> | null = null
+  /** The frames of the main stack that the user opened or closed, by index. */
+  @tracked flipped: { frames: readonly CodeFrame[]; indexes: Set<number> } | null = null
 
   setMode = (mode: string) => (this.mode = mode)
 
@@ -165,22 +165,21 @@ export default class StackView extends Component<Signature> {
   kind = (frames: readonly CodeFrame[], row: StackRow) =>
     libraryKind(frames.slice(row.index - (row.library?.count ?? 0), row.index))
 
-  /** The key of a frame: the stack (`main` or the cause index) and the frame index. */
-  key = (stack: string, index: number) => `${stack}:${index}`
-
-  isOpen = (frames: readonly CodeFrame[], stack: string, index: number) => {
-    if (this.open) return this.open.has(this.key(stack, index))
-    return index === frames.findIndex(f => f.inApp && f.context)
+  /** The flipped frames of a stack. A new stack starts with none, and a cause has no button. */
+  #flippedOf(frames: readonly CodeFrame[]): Set<number> {
+    return this.flipped?.frames === frames ? this.flipped.indexes : new Set()
   }
 
-  toggle = (frames: readonly CodeFrame[], stack: string, index: number) => {
-    const open = new Set(
-      this.open ?? [this.key(stack, frames.findIndex(f => f.inApp && f.context))],
-    )
-    const key = this.key(stack, index)
-    if (open.has(key)) open.delete(key)
-    else open.add(key)
-    this.open = open
+  /** The first in-app frame with context lines is open, until the user closes it. */
+  isOpen = (frames: readonly CodeFrame[], index: number) => {
+    const first = index === frames.findIndex(f => f.inApp && f.context)
+    return first !== this.#flippedOf(frames).has(index)
+  }
+
+  toggle = (frames: readonly CodeFrame[], index: number) => {
+    const indexes = new Set(this.#flippedOf(frames))
+    if (!indexes.delete(index)) indexes.add(index)
+    this.flipped = { frames, indexes }
   }
 
   <template>
