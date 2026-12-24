@@ -4,6 +4,8 @@ import { visit } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 
 import { heroReplayEvents } from 'benchdog-dashboard/demo-replay'
+import { ReplayIndex } from 'benchdog-dashboard/replay-index'
+import type ApiService from 'benchdog-dashboard/services/api'
 import { auditA11y, setupBackend } from '../helpers.ts'
 import { DashboardPageHarness } from '../harnesses/observe.ts'
 import {
@@ -121,6 +123,25 @@ module('Acceptance | replay inspector', function (hooks) {
       .detail()
       .should.match(/new-checkout = two-step/)
     await auditA11y(assert)
+  })
+
+  test('the Trace tab follows the selected request, and says when the trace did not load', async function (assert) {
+    const start = ingestHeroSession(backend().observe)
+    ingestOrderTrace(backend().observe, start)
+    await visit('/replays/replay-checkout?tab=network')
+    await inspector().clickRow('Network', 'name', '/orders')
+    await inspector().detailTab('Trace')
+    await inspector().traceSpans().should.have.length(4)
+
+    // A link selects another request with a trace, with no click in the grid.
+    const other = new ReplayIndex(heroReplayEvents(start)).network.find(
+      r => r.traceId && !r.text.includes('/orders'),
+    )!
+    const api = this.owner.lookup('service:api') as ApiService
+    api.trace = () => Promise.reject(new Error('Down'))
+    await visit(`/replays/replay-checkout?tab=network&row=${other.id}`)
+    await inspector().traceSpans().should.eql([])
+    assert.dom('[data-test-trace-note]').hasText('The trace could not be loaded.')
   })
 
   test('a request of 20 days ago keeps its row, and its Trace tab says why there is no trace (NFR-6)', async function () {

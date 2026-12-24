@@ -7,6 +7,7 @@ import { LinkTo } from '@ember/routing'
 import { htmlSafe } from '@ember/template'
 import { service } from '@ember/service'
 import { waitForPromise } from '@ember/test-waiters'
+import { modifier } from 'ember-modifier'
 import { Input } from '@ember-joinery/ember'
 import type { BenchdogEvent, LogRecord, SpanRecord } from '@benchdog-ts/core'
 
@@ -141,6 +142,8 @@ const TraceTab: TOC<{ Args: { panel: ReplayNetwork; request: Request } }> = <tem
   {{else if @request.traceId}}
     {{#if @panel.trace.spans.length}}
       <TraceSpans @panel={{@panel}} @request={{@request}} @spans={{@panel.trace.spans}} />
+    {{else if @panel.trace.failed}}
+      <p class="bd-inspector-note" data-test-trace-note>The trace could not be loaded.</p>
     {{else if @panel.trace}}
       <p class="bd-inspector-note" data-test-trace-note>The trace is not kept (sampling or retention)</p>
     {{else}}
@@ -173,7 +176,7 @@ const RequestDetail: TOC<{ Args: { panel: ReplayNetwork; request: Request; level
         <button type="button" role="tab" aria-selected={{if (eq t @panel.detail) "true" "false"}} data-test-detail-tab={{t}} {{on "click" (fn @panel.openDetail t)}}>{{t}}</button>
       {{/each}}
     </div>
-    <div role="tabpanel" aria-label={{@panel.detail}} data-test-detail>
+    <div role="tabpanel" aria-label={{@panel.detail}} data-test-detail {{@panel.loadTrace}}>
       <Detail @panel={{@panel}} @request={{@request}} />
     </div>
   </section>
@@ -238,7 +241,9 @@ export default class ReplayNetwork extends Component<{ Args: PanelArgs }> {
   @tracked query = ''
   @tracked type = 'all'
   @tracked detail: DetailTab = 'Headers'
-  @tracked trace: { spans: SpanRecord[]; logs: LogRecord[]; for: string } | null = null
+  /** The last trace that loaded. `failed`: the request for it gave an error. */
+  @tracked loaded: { spans: SpanRecord[]; logs: LogRecord[]; for: string; failed: boolean } | null = null
+  #loading = ''
 
   get all() {
     return this.args.clock.index.network
@@ -290,6 +295,11 @@ export default class ReplayNetwork extends Component<{ Args: PanelArgs }> {
     return this.req ? Date.now() - this.req.start > TRACE_DAYS * 86_400_000 : false
   }
 
+  /** The trace of the selected request, when it is loaded. */
+  get trace() {
+    return this.loaded && this.loaded.for === this.req?.traceId ? this.loaded : null
+  }
+
   get flags() {
     const out: string[] = []
     for (const span of this.trace?.spans ?? []) {
@@ -306,29 +316,37 @@ export default class ReplayNetwork extends Component<{ Args: PanelArgs }> {
     const row = this.rows.find(r => r.id === id)
     if (!row) return
     this.args.onSelect(row)
-    if (this.detail === 'Trace') requestAnimationFrame(() => this.loadTrace())
   }
 
-  openDetail = (tab: DetailTab) => {
-    this.detail = tab
-    if (tab === 'Trace') this.loadTrace()
-  }
+  openDetail = (tab: DetailTab) => (this.detail = tab)
 
-  /** Loads the spans and the logs of the trace of the request, one time for each request. */
-  loadTrace() {
+  /**
+   * Loads the spans and the logs of the trace of the request that the Trace tab shows, one time
+   * for each request. A row click, a link and the Back button all change the request.
+   */
+  loadTrace = modifier(() => {
     const req = this.req
     const id = req?.traceId
-    if (!req || !id || this.tooOld || this.trace?.for === id) return
+    if (this.detail !== 'Trace' || !req || !id || this.tooOld) return
+    if (this.loaded?.for === id || this.#loading === id) return
+    this.#loading = id
     const env = this.session.environment
+    const done = (spans: SpanRecord[], logs: LogRecord[], failed: boolean) => {
+      // The answer for an older request must not replace the answer for the request of now.
+      if (this.#loading !== id) return
+      this.#loading = ''
+      this.loaded = { spans, logs, for: id, failed }
+    }
     void waitForPromise(
       Promise.all([
         this.api.trace(env, id),
         this.api.traceLogs(env, id, new Date(req.start).toISOString()).catch(() => []),
-      ]).then(([spans, logs]) => {
-        this.trace = { spans, logs, for: id }
-      }),
+      ]).then(
+        ([spans, logs]) => done(spans, logs, false),
+        () => done([], [], true),
+      ),
     )
-  }
+  })
 
   <template>
     {{#if this.all.length}}
