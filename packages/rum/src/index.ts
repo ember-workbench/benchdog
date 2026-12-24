@@ -284,23 +284,14 @@ function createCore(options: RumOptions): Core {
 }
 
 function send(c: Core, path: '/v1/traces' | '/v1/logs', body: string) {
-  if (c.options.transport) {
-    c.options.transport(path, body)
-  } else if (c.hiding && c.win.navigator?.sendBeacon) {
-    c.win.navigator.sendBeacon(
-      `${c.endpoint}${path}`,
-      new Blob([body], { type: 'application/json' }),
-    )
-  } else {
-    void c
-      .originalFetch?.(`${c.endpoint}${path}`, {
-        method: 'POST',
-        keepalive: true,
-        headers: { 'content-type': 'application/json' },
-        body,
-      })
-      .catch(() => undefined)
-  }
+  if (c.options.transport) return c.options.transport(path, body)
+  const url = c.endpoint + path
+  const blob = new Blob([body], { type: 'application/json' })
+  // The browser refuses a beacon and a `keepalive` request when 64 KiB or more are on the way.
+  if (c.hiding && c.win.navigator?.sendBeacon?.(url, blob)) return
+  void c
+    .originalFetch?.(url, { method: 'POST', keepalive: blob.size < 3e4, body: blob })
+    .catch(() => undefined)
 }
 
 function tell(c: Core, signal: RumSignal) {
