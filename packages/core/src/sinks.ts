@@ -33,8 +33,8 @@ export function withAuditSinks(
     async write(environment, change, audit) {
       const entry = await store.write(environment, change, audit)
       for (const sink of sinks) {
-        const job = sink
-          .send(entry)
+        // The async function turns a synchronous throw of `send` into a rejection.
+        const job = (async () => sink.send(entry))()
           .catch(error => options.onError?.(error, entry))
           .finally(() => pending.delete(job))
         pending.add(job)
