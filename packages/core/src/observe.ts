@@ -1,13 +1,11 @@
 import { canonicalJson } from './audit.js'
+import { asciiLower, byCodeUnit, encoder } from './text.js'
 
 /**
  * The version of `spec/OBSERVE_VERSION` that this package follows. The Ruby and Python cores
  * have the same constant, and each test suite checks it against that file.
  */
 export const OBSERVE_VERSION = '0.7'
-
-// UTF-16 code unit order, as for the keys of canonical JSON.
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 // ---- Typed events (OBSERVE.md section 1) ----
 
@@ -186,8 +184,6 @@ export interface ReplayElement {
   attrs: Record<string, string>
 }
 
-const asciiLower = (text: string): string => text.replace(/[A-Z]/g, c => c.toLowerCase())
-
 const SELECTOR =
   /^([A-Za-z][A-Za-z0-9-]*)?((?:#[A-Za-z0-9_-]+|\.[A-Za-z0-9_-]+|\[[A-Za-z0-9_:.-]+(?:="[^"]*")?\])*)$/
 const PART = /#([A-Za-z0-9_-]+)|\.([A-Za-z0-9_-]+)|\[([A-Za-z0-9_:.-]+)(?:="([^"]*)")?\]/g
@@ -289,7 +285,7 @@ export function fingerprintText(error: IssueError): string {
 export async function fingerprint(error: IssueError): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest(
     'SHA-256',
-    new TextEncoder().encode(fingerprintText(error)),
+    encoder.encode(fingerprintText(error)),
   )
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
 }

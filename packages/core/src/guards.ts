@@ -1,6 +1,7 @@
 import type { AuditEntry } from './audit.js'
 import { own } from './own.js'
 import { exposure } from './rollout.js'
+import { byCodeUnit } from './text.js'
 import type { Flag } from './types.js'
 
 /**
@@ -125,7 +126,7 @@ export function checkGuard(guard: Guard, totals: Record<string, MetricTotal>): G
   const limit = (controlMean ?? 0) * (1 + guard.maxIncrease)
   const variations = Object.entries(totals)
     .filter(([variation]) => variation !== guard.control)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .sort(([a], [b]) => byCodeUnit(a, b))
     .map(([variation, t]) => ({
       variation,
       count: t.count,

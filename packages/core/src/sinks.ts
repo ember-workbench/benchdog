@@ -1,3 +1,4 @@
+import { encoder } from './text.js'
 import type { AuditEntry } from './audit.js'
 import type { FlagStore } from './store.js'
 
@@ -62,8 +63,6 @@ const post = async (
 }
 
 const defaultFetch: Fetch = (url, init) => globalThis.fetch(url, init)
-const encoder = new TextEncoder()
-
 const hmac = async (secret: string, body: string): Promise<string> => {
   const key = await globalThis.crypto.subtle.importKey(
     'raw',
