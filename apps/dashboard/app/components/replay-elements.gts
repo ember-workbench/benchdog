@@ -223,8 +223,7 @@ export default class ReplayElements extends Component<{ Args: { clock: ReplayClo
     const doc = frame?.contentDocument
     if (!frame || !doc) return
     if (this.picking) {
-      this.picking = false
-      frame.style.pointerEvents = 'none'
+      this.#stopPick()
       return
     }
     this.picking = true
@@ -232,12 +231,25 @@ export default class ReplayElements extends Component<{ Args: { clock: ReplayClo
     const pick = (event: MouseEvent) => {
       event.preventDefault()
       event.stopPropagation()
-      doc.removeEventListener('click', pick, true)
-      frame.style.pointerEvents = 'none'
-      this.picking = false
+      this.#stopPick()
       if (event.target instanceof doc.defaultView!.Element) this.select(event.target)
     }
     doc.addEventListener('click', pick, true)
+    this.#stopPick = () => {
+      this.#stopPick = () => {}
+      doc.removeEventListener('click', pick, true)
+      frame.style.pointerEvents = 'none'
+      if (!this.isDestroying) this.picking = false
+    }
+  }
+
+  /** Ends the pick mode, when it is on. */
+  #stopPick = () => {}
+
+  /** Another tab opens: a click in the stage must not select an element. */
+  willDestroy() {
+    super.willDestroy()
+    this.#stopPick()
   }
 
   /** Finds the first element that matches a CSS selector. */

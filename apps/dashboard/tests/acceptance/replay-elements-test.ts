@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
-import { visit } from '@ember/test-helpers'
+import { click, visit } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 
 import { auditA11y, setupBackend } from '../helpers.ts'
@@ -33,6 +33,17 @@ module('Acceptance | replay elements', function (hooks) {
       .should.include('Text: Shown (on the unmask list: [data-test-place-order])')
     await inspector().pairs('element').should.include('Clicks in replay: 6 (5 in the rage click)')
     await auditA11y(assert)
+  })
+
+  test('another tab ends the pick mode', async function (assert) {
+    ingestHeroSession(backend().observe)
+    await visit('/replays/replay-checkout?t=50&tab=elements')
+    await player().ready().should.be.true()
+    await click('[data-test-pick]')
+    const frame = document.querySelector<HTMLIFrameElement>('[data-test-replay-frame]')!
+    assert.strictEqual(frame.style.pointerEvents, 'auto')
+    await inspector().open('Console')
+    assert.strictEqual(frame.style.pointerEvents, 'none')
   })
 
   test('reads the tree at a pause, and outlines the element of a hovered node', async function () {
