@@ -143,6 +143,7 @@ module Benchdog
     def no_content: () -> rack_response
     def problem: (Problem error) -> rack_response
     def invalid: (String message) -> Problem
+    def path_part: (String part) -> String
     def not_found: (String message) -> Problem
     def read_reason: (untyped value) -> String
     def environment: (String name) -> String

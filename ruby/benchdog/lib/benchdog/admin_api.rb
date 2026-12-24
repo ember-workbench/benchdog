@@ -83,7 +83,7 @@ module Benchdog
         match = pattern.match(path)
         next unless match && method == request.method
 
-        return send(handler, request, *match.captures.map { |c| URI.decode_uri_component(c.to_s) })
+        return send(handler, request, *match.captures.map { |c| path_part(c.to_s) })
       end
       raise Problem.new(404, "NOT_FOUND", "No route for #{request.method} #{path}")
     rescue Problem => e
@@ -104,6 +104,18 @@ module Benchdog
     end
 
     def invalid(message) = Problem.new(422, "INVALID", message)
+
+    # A part of the path as text: a wrong escape or a byte that is no UTF-8 is an error of the client.
+    def path_part(part)
+      text = begin
+        URI.decode_uri_component(part)
+      rescue ArgumentError
+        nil
+      end
+      raise invalid("The path is not valid") unless text&.valid_encoding?
+
+      text
+    end
 
     def not_found(message) = Problem.new(404, "NOT_FOUND", message)
 
