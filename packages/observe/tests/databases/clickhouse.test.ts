@@ -63,10 +63,13 @@ class ClickHouseSchemaHarness extends ComponentHarness {
   ): Promise<string[]> {
     const db = this.client.database
     await this.client.exec(`TRUNCATE TABLE ${db}.${table}`)
+    // The rows are new: ClickHouse removes a row that is older than the retention of its table.
+    const now = Date.now()
+    const at = (i: number) => new Date(now + i * 1000).toISOString().slice(0, 19).replace('T', ' ')
     await this.client.insert(
       table,
       attributes.map((map, i) => ({
-        Timestamp: `2026-12-05 10:00:0${i}`,
+        Timestamp: at(i),
         ServiceName: 'shop',
         [column]: map,
       })),
