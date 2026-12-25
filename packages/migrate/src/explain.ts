@@ -1120,8 +1120,12 @@ function dml(
       ),
     )
   }
+  // A REPLACE removes the old row with the same key.
   const upsert =
-    kind === 'insert' && /\bON\s+(?:CONFLICT\b.*\bDO\s+UPDATE|DUPLICATE\s+KEY\s+UPDATE)\b/i.test(s)
+    kind === 'insert' &&
+    /^(?:INSERT\s+OR\s+)?REPLACE\b|\bON\s+(?:CONFLICT\b.*\bDO\s+UPDATE|DUPLICATE\s+KEY\s+UPDATE)\b/i.test(
+      s,
+    )
   const unknownWhy =
     'It depends on the rows and on the code. The explainer reads the statement only.'
   return {
@@ -1161,6 +1165,22 @@ function dml(
   }
 }
 
+const TRANSACTION_OPTION =
+  'WORK|TRANSACTION|DEFERRED|IMMEDIATE|EXCLUSIVE|ISOLATION|LEVEL|SERIALIZABLE|REPEATABLE|READ|COMMITTED|UNCOMMITTED|WRITE|ONLY|NOT|DEFERRABLE|AND|NO|CHAIN|RELEASE|WITH|CONSISTENT|SNAPSHOT'
+
+/**
+ * The full text of a statement that starts or ends a transaction. With other text after it, the
+ * statement can be the end of a routine and the statements after it (`END // DROP TABLE a //`).
+ */
+const TRANSACTION = new RegExp(
+  [
+    `^(?:BEGIN|START\\s+TRANSACTION|COMMIT|END|ROLLBACK)(?:(?:\\s?,\\s?|\\s)(?:${TRANSACTION_OPTION})\\b)*$`,
+    `^(?:COMMIT|ROLLBACK)\\s+PREPARED\\s+'\\?'$`,
+    `^(?:SAVEPOINT|(?:RELEASE|ROLLBACK(?:\\s+(?:WORK|TRANSACTION))?\\s+TO)(?:\\s+SAVEPOINT)?)\\s+${ID}$`,
+  ].join('|'),
+  'i',
+)
+
 /** True for a temporary table of this migration. A name with a schema is another table. */
 function isTemporary(name: string, context: Context): boolean {
   const table = bare(name)
@@ -1198,7 +1218,7 @@ function explainSql(sql: string, dialect: Dialect, context: Context): Draft {
     }
   }
 
-  if (/^(?:BEGIN|START\s+TRANSACTION|COMMIT|END|ROLLBACK|SAVEPOINT|RELEASE)\b/i.test(s)) {
+  if (TRANSACTION.test(s)) {
     const why = 'The statement starts or ends a transaction. It changes no table.'
     return {
       kind: 'transaction',
@@ -1658,6 +1678,7 @@ function explainSql(sql: string, dialect: Dialect, context: Context): Draft {
       return {
         ...dml(dialect, 'insert', table, s),
         locks: lock(dialect, 'none', 'temporary_table', why),
+        dataLoss: { risk: 'none', why, rule: 'temporary_table' },
         nMinusOne: { compatible: true, why, rule: 'temporary_table' },
         findings: [],
       }
@@ -1988,6 +2009,15 @@ type Piece =
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
+/** The record of a file whose up direction the explainer cannot read. */
+const unreadFile = (text: string, why: string): Piece => ({
+  type: 'unknown',
+  statement: oneLine(text).slice(0, 200),
+  why,
+})
+
+const NO_UP_STEP = 'The file has no up step that the explainer can find.'
+
 const sqlPieces = (text: string, dialect: Dialect): Piece[] =>
   fileStatements(text, dialect).map(sql => ({ type: 'sql', statement: sql, sql }))
 
@@ -2013,13 +2043,20 @@ const rubyName = (arg: string | undefined): string | null => {
   return m ? (m[1] ?? m[2] ?? m[3])! : null
 }
 
+/** A key and a value of the options of a Ruby call: `a: 1`, `:a => 1`, `"a" => 1` or `"a": 1`. */
+const RUBY_OPTION = /^(?:(\w+):(?!:)|:(\w+)\s*=>|(["'])(\w+)\3\s*(?:=>|:))\s*(.+)$/
+
 const rubyOption = (args: string[], name: string): string | undefined => {
   for (const arg of args) {
-    const m = new RegExp(`^${name}:\\s*(.+)$`).exec(arg.trim())
-    if (m) return m[1]!.trim()
+    const m = RUBY_OPTION.exec(arg)
+    if (m && (m[1] ?? m[2] ?? m[4]) === name) return m[5]
   }
   return undefined
 }
+
+/** True when the arguments after the first `count` are options with a key: not `**options`. */
+const onlyOptions = (args: string[], count: number): boolean =>
+  args.slice(count).every(arg => RUBY_OPTION.test(arg))
 
 const LITERAL_VALUE = /^(?:-?\d+(?:\.\d+)?|true|false|True|False|"[^"#]*"|'[^']*')$/
 
@@ -2033,16 +2070,77 @@ const sqlDefault = (value: string): string => {
 const RAILS_IGNORE =
   /^(?:#.*|end|reversible do \|\w+\||\w+\.up do|benchdog_safety_assured do|safety_assured do|safety_assured \{|\}|disable_ddl_transaction!|private|)$/
 
+/** The first line of the up step of a Rails migration, and the code after the name on that line. */
+const RAILS_STEP = /^def\s+(?:self\.)?(?:up|change)\b(?:\s*\(\s*\))?[\s;]*(?:#.*)?(.*)$/
+
+/** False for a line with a `;` that is not in a string, and for a call that goes on after it. */
+const isOneCall = (line: string): boolean =>
+  codeParts(line, ';')[0] === line && !/[,\\]$/.test(line)
+
+const NOT_ONE_CALL =
+  'The explainer reads one full call on each line of a Rails migration. A person must read this line.'
 const NO_CALL_END = 'The explainer cannot find the end of this call. It did not read the rest.'
+
+function railsAddColumn(table: string, column: string, args: string[]): string | null {
+  const type = rubyName(args[2])
+  const nullable = rubyOption(args, 'null') ?? 'true'
+  if (!type || !onlyOptions(args, 3) || !/^(?:true|false)$/.test(nullable)) return null
+  const value = rubyOption(args, 'default')
+  return [
+    `ALTER TABLE ${q(table)} ADD COLUMN ${q(column)} ${type}`,
+    ...(nullable === 'false' ? ['NOT NULL'] : []),
+    ...(value === undefined || value === 'nil' ? [] : [sqlDefault(value)]),
+  ].join(' ')
+}
+
+/** The SQL of a call that adds, validates or removes a CHECK constraint. */
+function railsCheck(method: string, table: string, args: string[]): string | null {
+  const option = rubyOption(args, 'name')
+  const name = option && /^"\w+"$/.test(option) ? q(option.slice(1, -1)) : null
+  if (method === 'add_check_constraint' && /^"[^"#]*"$/.test(args[1] ?? '')) {
+    if (!onlyOptions(args, 2)) return null
+    const constraint = name ? `CONSTRAINT ${name} ` : ''
+    const valid = rubyOption(args, 'validate') === 'false' ? ' NOT VALID' : ''
+    return `ALTER TABLE ${q(table)} ADD ${constraint}CHECK (${args[1]!.slice(1, -1)})${valid}`
+  }
+  if (!name) return null
+  if (method === 'validate_check_constraint')
+    return `ALTER TABLE ${q(table)} VALIDATE CONSTRAINT ${name}`
+  if (method === 'remove_check_constraint') return `ALTER TABLE ${q(table)} DROP CONSTRAINT ${name}`
+  return null
+}
+
+/** The SQL of a call of the Rails migration DSL, or null when the explainer has no rule for it. */
+function railsSql(method: string, args: string[]): string | null {
+  const table = rubyName(args[0])
+  const column = rubyName(args[1])
+  if (!table) return null
+  if (method === 'remove_column' && column)
+    return `ALTER TABLE ${q(table)} DROP COLUMN ${q(column)}`
+  if (method === 'drop_table') return `DROP TABLE ${q(table)}`
+  if (method === 'create_table') {
+    // With `force` it also drops the table that is there. That stays unknown.
+    const plain = onlyOptions(args, 1) && !rubyOption(args, 'force')
+    return plain ? `CREATE TABLE ${q(table)} ()` : null
+  }
+  if (method === 'add_column' && column) return railsAddColumn(table, column, args)
+  // A fourth argument also changes the rows that have NULL.
+  if (method === 'change_column_null' && column && args.length === 3) {
+    if (!/^(?:true|false)$/.test(args[2]!)) return null
+    return `ALTER TABLE ${q(table)} ALTER COLUMN ${q(column)} ${args[2] === 'false' ? 'SET' : 'DROP'} NOT NULL`
+  }
+  return railsCheck(method, table, args)
+}
 
 /** The parts of a Rails migration: the `up` or the `change` method. */
 function railsPieces(text: string, dialect: Dialect): Piece[] {
   const pieces: Piece[] = []
   const lines = text.split('\n')
+  let found = false
   let inBody = false
   let i = 0
   const indentOf = (line: string): number => line.length - line.trimStart().length
-  /** Skips a block to the `end` that has the indent of its first line. */
+  /** The line of the `end` with the indent of the first line of a block, or `lines.length`. */
   const skipBlock = (from: number): number => {
     const indent = indentOf(lines[from]!)
     let j = from + 1
@@ -2052,8 +2150,10 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
   while (i < lines.length) {
     const line = lines[i]!
     const trimmed = line.trim()
-    if (/^def\s+(?:self\.)?(?:up|change)\b/.test(trimmed)) {
-      inBody = true
+    const step = RAILS_STEP.exec(trimmed)
+    if (step) {
+      found = inBody = true
+      if (step[1]) pieces.push({ type: 'unknown', statement: trimmed, why: NOT_ONE_CALL })
       i++
       continue
     }
@@ -2066,8 +2166,14 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
       i++
       continue
     }
-    if (/^\w+\.down do\b/.test(trimmed)) {
-      i = skipBlock(i) + 1
+    if (!isOneCall(trimmed)) {
+      pieces.push({ type: 'unknown', statement: trimmed, why: NOT_ONE_CALL })
+      i++
+      continue
+    }
+    const down = /^\w+\.down do\s*(?:#.*)?$/.test(trimmed) ? skipBlock(i) : lines.length
+    if (down < lines.length) {
+      i = down + 1
       continue
     }
     const heredoc = /^execute\(?\s*<<[~-]?(['"]?)(\w+)['"]?\)?$/.exec(trimmed)
@@ -2107,50 +2213,12 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
     const call = /^(\w+)[\s(]+(.*?)\)?(\s+do\s*\|\w+\|)?$/.exec(trimmed)
     const method = call?.[1]
     const args = call ? codeParts(call[2]!) : []
-    const table = rubyName(args[0])
-    const column = rubyName(args[1])
-    let sql: string | null = null
-    if (method === 'add_column' && table && column && rubyName(args[2])) {
-      const nullable = rubyOption(args, 'null')
-      const value = rubyOption(args, 'default')
-      sql = [
-        `ALTER TABLE ${q(table)} ADD COLUMN ${q(column)} ${rubyName(args[2])}`,
-        ...(nullable === 'false' ? ['NOT NULL'] : []),
-        ...(value === undefined || value === 'nil' ? [] : [sqlDefault(value)]),
-      ].join(' ')
-    } else if (method === 'remove_column' && table && column) {
-      sql = `ALTER TABLE ${q(table)} DROP COLUMN ${q(column)}`
-    } else if (method === 'create_table' && table && !rubyOption(args, 'force')) {
-      // With `force` it also drops the table that is there. That stays unknown.
-      sql = `CREATE TABLE ${q(table)} ()`
-    } else if (method === 'drop_table' && table) {
-      sql = `DROP TABLE ${q(table)}`
-    } else if (
-      method === 'change_column_null' &&
-      table &&
-      column &&
-      // A fourth argument also changes the rows that have NULL.
-      args.length === 3 &&
-      /^(?:true|false)$/.test(args[2]!)
-    ) {
-      sql = `ALTER TABLE ${q(table)} ALTER COLUMN ${q(column)} ${args[2] === 'false' ? 'SET' : 'DROP'} NOT NULL`
-    } else if (method === 'add_check_constraint' && table && /^"[^"#]*"$/.test(args[1] ?? '')) {
-      const name = rubyOption(args, 'name')
-      const constraint = name && /^"\w+"$/.test(name) ? `CONSTRAINT ${q(name.slice(1, -1))} ` : ''
-      const validate = rubyOption(args, 'validate')
-      sql = `ALTER TABLE ${q(table)} ADD ${constraint}CHECK (${args[1]!.slice(1, -1)})${validate === 'false' ? ' NOT VALID' : ''}`
-    } else if (
-      (method === 'validate_check_constraint' || method === 'remove_check_constraint') &&
-      table
-    ) {
-      const name = rubyOption(args, 'name')
-      if (name && /^"\w+"$/.test(name)) {
-        sql = `ALTER TABLE ${q(table)} ${method === 'validate_check_constraint' ? 'VALIDATE' : 'DROP'} CONSTRAINT ${q(name.slice(1, -1))}`
-      }
-    }
     // The block of create_table has the columns. The explainer needs only the table.
     const end = call?.[3] ? skipBlock(i) : i
-    const statement = oneLine(lines.slice(i, end + 1).join('\n'))
+    // With no end of the block, the lines after this one can be a part of the step.
+    const sql = method && end < lines.length ? railsSql(method, args) : null
+    const last = end === lines.length ? i : end
+    const statement = oneLine(lines.slice(i, last + 1).join('\n'))
     if (sql) pieces.push({ type: 'sql', statement, sql })
     else {
       pieces.push({
@@ -2159,9 +2227,9 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
         why: 'The explainer has no rule for this call of the Rails migration DSL.',
       })
     }
-    i = end + 1
+    i = last + 1
   }
-  return pieces
+  return found ? pieces : [unreadFile(text, NO_UP_STEP)]
 }
 
 /** The value of a keyword argument of a Python call, as text. */
@@ -2189,7 +2257,7 @@ const withFinding =
   (draft: Draft): Draft => ({ ...draft, findings: [...(draft.findings ?? []), item] })
 
 /** One operation of a Django migration: a call, or code that is not a call of an operation. */
-type Operation = { name: string; call: string; inner: string } | { other: string }
+type Operation = { name: string; call: string; inner: string } | { other: string; why?: string }
 
 /** The index of the end of a Python expression: the end of the line, outside its brackets. */
 function expressionEnd(text: string, from: number): number {
@@ -2289,9 +2357,12 @@ function addedOperations(method: string, { call, inner }: Call): Operation[] {
   return ADDS_NOTHING.test(method) ? [] : otherCode(call)
 }
 
+const NO_OPERATIONS = 'The file has no list `operations` that the explainer can read.'
+
 /**
  * The operations of a migration file, in the order of the file: each item that the file puts in
- * the list `operations`, and each other call of `migrations.X`.
+ * the list `operations`, and each other call of `migrations.X`. A file with no such list also has
+ * a record that says it.
  */
 function djangoOperations(text: string): Operation[] {
   const out: Operation[] = []
@@ -2313,7 +2384,9 @@ function djangoOperations(text: string): Operation[] {
       const found = callOf(text, at, end)
       if (found === 'no call') return end
       if (found === 'no end') {
+        // The record has the rest of the file.
         out.push({ other: text.slice(at) })
+        known = true
         return text.length
       }
       if (operation !== undefined) {
@@ -2343,6 +2416,7 @@ function djangoOperations(text: string): Operation[] {
     } else add(name, operations)
     return stop
   })
+  if (!known) out.push({ other: text.slice(0, 200), why: NO_OPERATIONS })
   return out
 }
 
@@ -2359,7 +2433,9 @@ function operationPieces(operations: Operation[], text: string, dialect: Dialect
       pieces.push({
         type: 'unknown',
         statement: oneLine(operation.other),
-        why: 'This is not a call of a Django operation that the explainer knows. It does not run code.',
+        why:
+          operation.why ??
+          'This is not a call of a Django operation that the explainer knows. It does not run code.',
       })
       continue
     }
@@ -2468,6 +2544,12 @@ function operationPieces(operations: Operation[], text: string, dialect: Dialect
   return pieces
 }
 
+/** The text after the name of an up step that does nothing. */
+const EMPTY_STEP = {
+  kysely: /^[^{]*\{\s*\}[\s;]*$/,
+  alembic: /^[^:]*:(?:\s|\bpass\b|\.\.\.|"""[\s\S]*?""")*$/,
+}
+
 /** The SQL calls of a Kysely or an Alembic migration that the compiler writes. */
 function codePieces(source: string, format: 'kysely' | 'alembic', dialect: Dialect): Piece[] {
   const start =
@@ -2480,14 +2562,7 @@ function codePieces(source: string, format: 'kysely' | 'alembic', dialect: Diale
       : /^def\s+downgrade\b/m
   const text = withoutComments(source, format === 'kysely' ? 'typescript' : 'python')
   const from = start.exec(text)
-  if (!from)
-    return [
-      {
-        type: 'unknown',
-        statement: oneLine(text).slice(0, 200),
-        why: 'The file has no up step that the explainer can find.',
-      },
-    ]
+  if (!from) return [unreadFile(text, NO_UP_STEP)]
   const afterStart = text.slice(from.index + from[0].length)
   const to = stop.exec(afterStart)
   // The up step can come after the down step.
@@ -2526,7 +2601,8 @@ function codePieces(source: string, format: 'kysely' | 'alembic', dialect: Diale
       })
     }
   }
-  return pieces
+  if (pieces.length > 0 || EMPTY_STEP[format].test(body)) return pieces
+  return [unreadFile(body, 'The up step has no call that the explainer can read.')]
 }
 
 function formatOf(text: string, migrator: ExplainMigrationOptions['migrator']): ExplainFormat {

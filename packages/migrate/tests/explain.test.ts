@@ -619,6 +619,52 @@ describe('a statement that looks safe and is not', () => {
     )
   })
 
+  it('counts a REPLACE as a change of the rows that are there', () => {
+    const last = (dialect: Dialect, ...sql: string[]): Explanation =>
+      explainMigration(sql, { dialect }).statements.at(-1)!
+    const changes = { kind: 'insert', table: 'users', dataLoss: { risk: 'unknown' } }
+    expect(last('mysql', "REPLACE INTO users VALUES (1, 'a')")).toMatchObject(changes)
+    expect(last('sqlite', 'INSERT OR REPLACE INTO users VALUES (1)')).toMatchObject(changes)
+    expect(last('sqlite', 'insert or replace into users values (1)').reversible.value).toBe(false)
+    const adds = { kind: 'insert', table: 'users', dataLoss: { risk: 'none' } }
+    expect(last('sqlite', 'INSERT OR IGNORE INTO users VALUES (1)')).toMatchObject(adds)
+    expect(last('mysql', "INSERT INTO users VALUES ('OR REPLACE')")).toMatchObject(adds)
+    const temp = 'CREATE TEMPORARY TABLE users (a int)'
+    expect(last('mysql', temp, 'REPLACE INTO users VALUES (1)')).toMatchObject(adds)
+  })
+
+  it.each<[Dialect, string]>([
+    ['postgres', 'BEGIN'],
+    ['postgres', 'BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY, NOT DEFERRABLE'],
+    ['postgres', 'COMMIT AND NO CHAIN'],
+    ['postgres', "COMMIT PREPARED 'users'"],
+    ['postgres', 'ROLLBACK WORK TO SAVEPOINT "drop"'],
+    ['postgres', 'RELEASE before_update'],
+    ['mysql', 'START TRANSACTION WITH CONSISTENT SNAPSHOT, READ WRITE'],
+    ['mysql', 'COMMIT WORK AND CHAIN NO RELEASE'],
+    ['mysql', 'SAVEPOINT `a b`'],
+    ['sqlite', 'BEGIN IMMEDIATE TRANSACTION'],
+    ['sqlite', 'END TRANSACTION'],
+    ['sqlite', 'ROLLBACK TRANSACTION TO a'],
+  ])('%s: reads `%s` as a statement of a transaction', (dialect, sql) => {
+    const record = explainStatement(sql, { dialect })
+    expect([record.kind, record.dataLoss.risk]).toEqual(['transaction', 'none'])
+  })
+
+  it.each<[Dialect, string]>([
+    ['mysql', 'BEGIN NOT ATOMIC DROP TABLE users'],
+    ['mysql', 'END // DROP TABLE users // DELIMITER'],
+    ['mysql', 'END $$ DROP TABLE users $$ DELIMITER'],
+    ['mysql', 'END // RENAME TABLE users TO old // DELIMITER'],
+    ['mysql', 'ROLLBACK TO a DELETE FROM users'],
+    ['postgres', 'BEGIN TRUNCATE users'],
+    ['postgres', 'COMMIT DROP TABLE users'],
+    ['sqlite', 'SAVEPOINT a DROP TABLE users'],
+  ])('%s: does not read `%s` as a statement of a transaction', (dialect, sql) => {
+    const record = explainStatement(sql, { dialect })
+    expect([record.kind, record.dataLoss.risk]).toEqual(['unknown', 'unknown'])
+  })
+
   it('does not take the WHERE of a subquery as the WHERE of the statement', () => {
     const all = 'UPDATE t SET a = (SELECT b FROM u WHERE u.id = t.id)'
     expect(codes(records(all)[0])).toContain('all_rows')
@@ -733,6 +779,20 @@ DROP TABLE users;`
       'transaction',
     ])
     expect(statements[1]).toMatchObject({ table: 'users', dataLoss: { risk: 'high' } })
+  })
+
+  it('does not call the end of a MySQL script with a DELIMITER safe', () => {
+    const text = `DELIMITER //
+CREATE TRIGGER t BEFORE INSERT ON x FOR EACH ROW BEGIN SET NEW.a = 1; SET NEW.b = 2; END //
+DROP TABLE users //
+DELIMITER ;
+DROP TABLE a;`
+    for (const script of [text, text.replaceAll('//', '$$')]) {
+      const { statements } = explainMigration(script, { dialect: 'mysql', migrator: 'sql' })
+      const record = statements.find(item => item.statement.includes('DROP TABLE users'))
+      expect(record?.dataLoss.risk).toBe('unknown')
+      expect(statements.at(-1)).toMatchObject({ kind: 'drop_table', table: 'a' })
+    }
   })
 
   it('keeps a body with blocks in it', () => {
@@ -933,6 +993,132 @@ class Migration(migrations.Migration):
     expect(rails('create_table :users do |t|', 'end')).toEqual(['create_table'])
     expect(rails('change_column_null :users, :a, false, 0')).toEqual(['unknown'])
     expect(rails('change_column_null :users, :a, false')).toEqual(['set_not_null'])
+  })
+
+  it.each([
+    'force: true',
+    ':force => true',
+    ':force=>:cascade',
+    '"force" => true',
+    "'force': true",
+    '{ force: true }',
+    '**options',
+    'options',
+  ])('does not guess for create_table with %s', options => {
+    expect(rails(`create_table :users, ${options} do |t|`, 'end')).toEqual(['unknown'])
+    expect(rails(`create_table(:users, id: false, ${options}) do |t|`, 'end')).toEqual(['unknown'])
+    expect(rails(`create_table :users, ${options}`)).toEqual(['unknown'])
+  })
+
+  it('reads the options of a Rails call in each form of a hash', () => {
+    const [old, text, unread, usual, modifier] = explainMigration(
+      `  def up
+    add_column :users, :a, :string, :null => false
+    add_column :users, :b, :string, "null" => false, 'default' => "x"
+    add_column :users, :c, :string, **options
+    add_column :users, :d, :string, limit: 8, comment: "null: false"
+    add_column :users, :e, :string, null: false if old
+  end`,
+      { dialect: 'postgres', migrator: 'rails' },
+    ).statements
+    expect(old!.nMinusOne.compatible).toBe(false)
+    expect(old!.findings.map(item => item.code)).toContain('not_null_no_default')
+    expect(text!.sql).toBe(`ALTER TABLE "users" ADD COLUMN "b" string NOT NULL DEFAULT 'x'`)
+    expect(unread!.kind).toBe('unknown')
+    expect(usual!.nMinusOne.compatible).toBe(true)
+    expect(modifier!.kind).toBe('unknown')
+  })
+
+  it.each([
+    'add_column :a, :b, :string, null: true; drop_table :users',
+    'add_column(:a, :b, :string); drop_table(:users)',
+    'execute "SELECT 1"; drop_table :users',
+    'create_table :a, id: false do |t| t.integer :b; end; drop_table :users',
+    'add_column :a, :b, :string, null: false;',
+  ])('does not guess for more than one call on a line: %s', line => {
+    expect(rails(line)).toEqual(['unknown'])
+  })
+
+  it('reads a `;` in a string or in a comment of a Rails line', () => {
+    expect(rails('execute "DROP TABLE a; DROP TABLE b;"')).toEqual(['drop_table', 'drop_table'])
+    expect(rails("add_column :a, :b, :string, comment: 'x; y'")).toEqual(['add_column'])
+    expect(rails('# first; then', 'drop_table :users')).toEqual(['drop_table'])
+    expect(rails('create_table :a do |t|', '  t.string :b; t.string :c', 'end')).toEqual([
+      'create_table',
+    ])
+  })
+
+  it('does not guess for a Rails call that goes on after its line', () => {
+    expect(rails('create_table :users,', '  force: true do |t|', 'end')[0]).toBe('unknown')
+    expect(rails('add_column :users, :a, :string,', '  null: false')[0]).toBe('unknown')
+  })
+
+  it('has a record when a Rails block has no end', () => {
+    expect(rails('create_table :a do |t|', '  t.string :b', 'drop_table :users')).toEqual([
+      'unknown',
+      'unknown',
+      'drop_table',
+    ])
+    const down = ['reversible do |dir|', '  dir.down do drop_table :a end']
+    expect(rails(...down, '  dir.up do', '    drop_table :users', '  end', 'end')).toEqual([
+      'unknown',
+      'drop_table',
+    ])
+  })
+
+  it.each([
+    'def up; drop_table :users; end',
+    'def self.up; drop_table :users; end',
+    'def change = remove_column(:users, :email, :string)',
+    'def up() = drop_table(:users)',
+    'def up() drop_table :users end',
+    'define_method(:up) do\n    drop_table :users\n  end',
+    'def down\n    create_table :users\n  end',
+    '',
+  ])('has one unknown record for a Rails file with the step `%s`', step => {
+    const text = `class A < ActiveRecord::Migration[7.1]\n  ${step}\nend\n`
+    const { statements } = explainMigration(text, { dialect: 'postgres' })
+    expect(statements.map(record => record.kind)).toEqual(['unknown'])
+    expect(statements[0]!.dataLoss.risk).toBe('unknown')
+  })
+
+  it('reads the lines after a Rails method that starts on its first line', () => {
+    expect(kinds('  def up; drop_table :a\n    drop_table :b\n  end', 'rails')).toEqual([
+      'unknown',
+      'drop_table',
+    ])
+    expect(kinds('  def up() # the new table\n    drop_table :b\n  end', 'rails')).toEqual([
+      'drop_table',
+    ])
+    expect(kinds('  def change\n  end\n', 'rails')).toEqual([])
+  })
+
+  it.each([
+    '@property\n    def operations(self):\n        return [RunSQL("DROP TABLE users")]',
+    'dependencies = []\nsetattr(Migration, "operations", [RunSQL("DROP TABLE users")])',
+    'dependencies = []',
+  ])('has one unknown record for a Django file with no list `operations`: %s', body => {
+    const text = `from django.db.migrations import Migration, RunSQL\nclass A(Migration):\n    ${body}\n`
+    expect(kinds(text, 'django')).toEqual(['unknown'])
+  })
+
+  it('has an unknown record next to the operations that a Django file has in other code', () => {
+    const text = `class A(migrations.Migration):
+    @property
+    def operations(self):
+        return [RunSQL("DROP TABLE users"), migrations.RunSQL("SELECT 1")]
+`
+    expect(kinds(text, 'django')).toEqual(['select', 'unknown'])
+    expect(django()).toEqual([])
+  })
+
+  it('has one unknown record for an up step that it cannot read', () => {
+    expect(kysely('  await dropUsers(trx)')).toEqual(['unknown'])
+    expect(kinds('def upgrade() -> None:\n    drop_users()\n', 'alembic')).toEqual(['unknown'])
+    expect(kysely('')).toEqual([])
+    const nothing = 'def upgrade() -> None:\n    """Joins two heads."""\n    pass\n\n\n'
+    expect(kinds(`${nothing}def downgrade() -> None:\n    pass\n`, 'alembic')).toEqual([])
+    expect(kinds('def upgrade():\n    pass\n', 'alembic')).toEqual([])
   })
 
   it('does not guess for a Rails heredoc with an interpolation', () => {
