@@ -10,6 +10,7 @@ import type { EventRecord, EventsFile, IssueFrame, ObserveRules, Tracker } from 
 import type { Consent } from '@benchdog-ts/client'
 
 import { elementName } from './element.js'
+import { on, randomHex } from './page.js'
 
 export { elementName } from './element.js'
 
@@ -164,7 +165,7 @@ interface Span {
   attributes: Record<string, unknown>
   error?: boolean
   children: number
-  /** `true` when the code origin of the span was looked for. */
+  /** `false` on an interaction whose code origin is not known yet. */
   coded?: boolean
 }
 
@@ -179,11 +180,6 @@ type Log = Record<string, unknown>
 const KIND_INTERNAL = 1
 const KIND_CLIENT = 3
 const ns = (ms: number) => `${BigInt(Math.round(ms * 1000)) * 1000n}`
-
-const defaultRandom = (bytes: number) =>
-  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), b =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
 
 /** The frames of a V8 or Firefox stack, innermost first. */
 export function parseStack(stack: string, origin: string): IssueFrame[] {
@@ -263,7 +259,7 @@ function createCore(options: RumOptions): Core {
   return {
     options,
     win,
-    random: options.random ?? defaultRandom,
+    random: options.random ?? randomHex,
     endpoint: options.endpoint.endsWith('/') ? options.endpoint.slice(0, -1) : options.endpoint,
     origin,
     originalFetch: win.fetch?.bind(win),
@@ -287,35 +283,15 @@ function createCore(options: RumOptions): Core {
   }
 }
 
-/** Adds a listener to a target, and the removal to the cleanups. */
-function on(
-  c: Core,
-  type: string,
-  handler: (event: never) => void,
-  target: EventTarget | null = c.win,
-) {
-  target?.addEventListener?.(type, handler as EventListener)
-  c.cleanups.push(() => target?.removeEventListener?.(type, handler as EventListener))
-}
-
 function send(c: Core, path: '/v1/traces' | '/v1/logs', body: string) {
-  if (c.options.transport) {
-    c.options.transport(path, body)
-  } else if (c.hiding && c.win.navigator?.sendBeacon) {
-    c.win.navigator.sendBeacon(
-      `${c.endpoint}${path}`,
-      new Blob([body], { type: 'application/json' }),
-    )
-  } else {
-    void c
-      .originalFetch?.(`${c.endpoint}${path}`, {
-        method: 'POST',
-        keepalive: true,
-        headers: { 'content-type': 'application/json' },
-        body,
-      })
-      .catch(() => undefined)
-  }
+  if (c.options.transport) return c.options.transport(path, body)
+  const url = c.endpoint + path
+  const blob = new Blob([body], { type: 'application/json' })
+  // The browser refuses a beacon and a `keepalive` request when 64 KiB or more are on the way.
+  if (c.hiding && c.win.navigator?.sendBeacon?.(url, blob)) return
+  void c
+    .originalFetch?.(url, { method: 'POST', keepalive: blob.size < 3e4, body: blob })
+    .catch(() => undefined)
 }
 
 function tell(c: Core, signal: RumSignal) {
@@ -366,28 +342,33 @@ interface SpanInit {
   attributes?: Record<string, unknown>
 }
 
+/** The parent of a new span: a span of the page, or the server span of the document. */
+type Parent = Pick<Span, 'traceId' | 'spanId' | 'children' | 'coded'> &
+  Partial<Pick<Span, 'attributes'>>
+
+/** The code origin of an interaction (FR-12): the first frame of the app in the stack. */
+function codeOrigin(c: Core, stack: string | undefined): Record<string, unknown> {
+  const frame = parseStack(stack ?? '', c.origin).find(f => f.file !== c.own && inApp(f.file!))
+  if (!frame) return {}
+  return {
+    ...(frame.function ? { 'code.function.name': frame.function } : {}),
+    'code.file.path': frame.file,
+    'code.line.number': frame.line,
+    'code.column.number': frame.column,
+  }
+}
+
 function startSpan(
   c: Core,
   { name, kind, attributes }: SpanInit,
-  parent: (TraceRef & { children: number }) | null | undefined = active(c),
+  parent: Parent | null | undefined = active(c),
 ): Span {
   // The handler is on the stack when it starts the first child span: one capture for each
   // interaction.
-  const { interaction } = c
-  if (parent && parent === interaction && !interaction.coded && c.options.codeOrigin !== false) {
-    interaction.coded = true
-    // The stack is made here, so that it has the same frames as before.
-    const frame = parseStack(new Error().stack ?? '', c.origin).find(
-      f => f.file !== c.own && inApp(f.file!),
-    )
-    if (frame) {
-      Object.assign(interaction.attributes, {
-        ...(frame.function ? { 'code.function.name': frame.function } : {}),
-        'code.file.path': frame.file,
-        'code.line.number': frame.line,
-        'code.column.number': frame.column,
-      })
-    }
+  if (parent?.coded === false) {
+    parent.coded = true
+    // The stack is made here: one more frame above it can push the handler out of the stack.
+    Object.assign(parent.attributes!, codeOrigin(c, new Error().stack))
   }
   const span: Span = {
     traceId: parent?.traceId ?? c.random(16),
@@ -423,12 +404,13 @@ function endInteraction(c: Core) {
 function onInteraction(c: Core, event: Event) {
   const { interaction } = c
   // A click on a submit button also submits its form: that is the same action.
-  if (event.type === 'submit' && interaction && Date.now() - interaction.start < 1000) return
+  if (interaction && event.type === 'submit' && Date.now() - interaction.start < 1000) return
   endInteraction(c)
   const selector = elementName(event.target as Element | null)
   const name = `${event.type} ${selector}`
   breadcrumb(c, name)
   const started = startSpan(c, { name, kind: KIND_INTERNAL })
+  started.coded = c.options.codeOrigin === false
   c.interaction = started
   tell(c, {
     kind: 'interaction',
@@ -457,7 +439,8 @@ function allowed(c: Core, url: URL) {
 }
 
 function spanFor(c: Core, method: string, href: string) {
-  const url = new URL(href, c.origin || 'http://localhost')
+  // A worker has no document, but it has an origin.
+  const url = new URL(href, c.win.document?.baseURI || c.origin || 'http://localhost')
   const same = url.origin === c.origin
   return {
     url,
@@ -498,26 +481,29 @@ function report(c: Core, error: unknown) {
   const done: Promise<void> = Promise.all([
     redact({ message: e.message, stack: e.stack ?? '' }, c.options.rules ?? {}),
     fingerprint({ type: e.name, message: e.message, frames }),
-  ]).then(([clean, print]) =>
-    log(
-      c,
-      'error',
-      {
-        'exception.type': e.name,
-        'exception.message': clean.message,
-        'exception.stacktrace': clean.stack,
-        'benchdog.fingerprint': print,
-        'benchdog.breadcrumbs': JSON.stringify(c.crumbs),
-        'url.path': c.win.location?.pathname ?? '',
-        ...(c.replayId ? { 'benchdog.replay.id': c.replayId } : {}),
-        // The browser name and major version only, not the raw user agent (OBSERVE.md 8.4).
-        ...browserAttributes(c.win.navigator?.userAgent ?? ''),
-      },
-      { severityText: 'ERROR', severityNumber: 17, ...trace },
-    ),
-  )
+  ])
+    .then(([clean, print]) =>
+      log(
+        c,
+        'error',
+        {
+          'exception.type': e.name,
+          'exception.message': clean.message,
+          'exception.stacktrace': clean.stack,
+          'benchdog.fingerprint': print,
+          'benchdog.breadcrumbs': JSON.stringify(c.crumbs),
+          'url.path': c.win.location?.pathname ?? '',
+          ...(c.replayId ? { 'benchdog.replay.id': c.replayId } : {}),
+          // The browser name and major version only, not the raw user agent (OBSERVE.md 8.4).
+          ...browserAttributes(c.win.navigator?.userAgent ?? ''),
+        },
+        { severityText: 'ERROR', severityNumber: 17, ...trace },
+      ),
+    )
+    // A rejection with no handler is an error of the page: the report of it would never end.
+    .catch(() => undefined)
+    .finally(() => c.pending.delete(done))
   c.pending.add(done)
-  void done.finally(() => c.pending.delete(done))
 }
 
 function pageView(c: Core) {
@@ -574,10 +560,20 @@ const size = (body: unknown): number =>
       (body as { byteLength?: number } | null)?.byteLength ??
       0)
 
+/** The headers and the body of a response for a listener. The app reads its own copy. */
+function responseDetail(response: Response) {
+  const copy = response.clone()
+  return {
+    responseHeaders: Object.fromEntries(response.headers),
+    responseBody: () => copy.text(),
+  }
+}
+
 function installFetch(core: Core) {
   const { originalFetch } = core
   if (!originalFetch) return
-  const wrapped = (input: RequestInfo | URL, init?: RequestInit) => {
+  // `async`, so that a bad URL or header rejects, as it does with `fetch`.
+  const wrapped = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : undefined
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
     const href = request ? request.url : String(input)
@@ -596,16 +592,10 @@ function installFetch(core: Core) {
     }
     return originalFetch(input, { ...init, headers }).then(
       response => {
-        const copy = detail ? response.clone() : undefined
         finish(core, span, response.status, {
           ...base,
-          responseSize: Number(response.headers.get('content-length') ?? 0) || 0,
-          ...(copy
-            ? {
-                responseHeaders: Object.fromEntries(response.headers),
-                responseBody: () => copy.text(),
-              }
-            : {}),
+          responseSize: Number(response.headers.get('content-length')) || 0,
+          ...(detail ? responseDetail(response) : {}),
         })
         return response
       },
@@ -643,7 +633,7 @@ function installXhr(core: Core) {
       if (allowed(core, url))
         this.setRequestHeader('traceparent', `00-${span.traceId}-${span.spanId}-01`)
       const detail = detailFor(core, url.href)
-      this.addEventListener('loadend', () => {
+      const onEnd = () => {
         const text =
           this.responseType === '' || this.responseType === 'text' ? this.responseText : ''
         finish(core, span, this.status, {
@@ -670,7 +660,9 @@ function installXhr(core: Core) {
               }
             : {}),
         })
-      })
+      }
+      // One XHR can send more than one time.
+      this.addEventListener('loadend', onEnd, { once: true })
     }
     return send.call(this, body)
   }
@@ -688,11 +680,8 @@ function installXhr(core: Core) {
 
 /** The listeners of the page: interactions, errors and the back button. */
 function installListeners(core: Core) {
-  for (const type of ['click', 'submit']) {
-    const onClick = (event: Event) => onInteraction(core, event)
-    core.win.addEventListener?.(type, onClick, true)
-    core.cleanups.push(() => core.win.removeEventListener?.(type, onClick, true))
-  }
+  for (const type of ['click', 'submit'])
+    on(core, type, (event: Event) => onInteraction(core, event), true)
   on(core, 'error', (event: ErrorEvent) => report(core, event.error ?? event.message))
   on(core, 'unhandledrejection', (event: PromiseRejectionEvent) => report(core, event.reason))
   on(core, 'popstate', () => {
@@ -771,7 +760,7 @@ function installSending(core: Core, sendVitals: () => void) {
   const onVisibility = () => {
     if (core.win.document?.visibilityState === 'hidden') onHide()
   }
-  on(core, 'visibilitychange', onVisibility, core.win.document ?? null)
+  on(core, 'visibilitychange', onVisibility)
   const every = core.options.flushIntervalMs ?? 5000
   if (every > 0) {
     const timer = setInterval(() => flush(core), every)
