@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { on } from '@ember/modifier'
 import { Input } from '@ember-joinery/ember'
@@ -44,6 +45,30 @@ const values = (r: ReplayRow): unknown[] =>
       return arg
     }
   })
+
+const ConsoleGrid: TOC<{ Args: { panel: ReplayConsole; onUserScroll: PanelArgs['onUserScroll'] } }> = <template>
+  <DataGrid
+    @label="Console"
+    @rows={{@panel.rows}}
+    @rowId={{rowId}}
+    @maxRows={{12}}
+    @fill={{true}}
+    @rowTone={{@panel.tone}}
+    @followIndex={{@panel.follow}}
+    @onRowActivate={{@panel.activate}}
+    @onUserScroll={{@onUserScroll}}
+    as |g|
+  >
+    <g.Column @id="time" @label="Time" @value={{time}} @format={{clock}} @minSize={{96}} @cellKind="cheap">
+      <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+    </g.Column>
+    <g.Column @id="level" @label="Level" @value={{level}} @minSize={{64}} />
+    <g.Column @id="message" @label="Message" @value={{text}} @flex={{4}} @minSize={{200}} @cellKind="cheap">
+      <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+    </g.Column>
+    <g.Column @id="source" @label="Source" @value={{consoleSource}} @minSize={{120}} />
+  </DataGrid>
+</template>
 
 /**
  * The Console tab (FR-7): the level, the time, the message and the source of each record, with
@@ -115,27 +140,7 @@ export default class ReplayConsole extends Component<{ Args: PanelArgs }> {
         <Segmented aria-label="Levels" @value={{this.level}} @options={{this.levels}} @onChange={{this.setLevel}} />
       </div>
       {{#if this.rows.length}}
-        <DataGrid
-          @label="Console"
-          @rows={{this.rows}}
-          @rowId={{rowId}}
-          @maxRows={{12}}
-          @fill={{true}}
-          @rowTone={{this.tone}}
-          @followIndex={{this.follow}}
-          @onRowActivate={{this.activate}}
-          @onUserScroll={{@onUserScroll}}
-          as |g|
-        >
-          <g.Column @id="time" @label="Time" @value={{time}} @format={{clock}} @minSize={{96}} @cellKind="cheap">
-            <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-          </g.Column>
-          <g.Column @id="level" @label="Level" @value={{level}} @minSize={{64}} />
-          <g.Column @id="message" @label="Message" @value={{text}} @flex={{4}} @minSize={{200}} @cellKind="cheap">
-            <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-          </g.Column>
-          <g.Column @id="source" @label="Source" @value={{consoleSource}} @minSize={{120}} />
-        </DataGrid>
+        <ConsoleGrid @panel={{this}} @onUserScroll={{@onUserScroll}} />
       {{else}}
         <p class="bd-inspector-note" data-test-empty>No console message matches.</p>
       {{/if}}

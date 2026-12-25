@@ -1,7 +1,7 @@
 import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
-import { concat, hash } from '@ember/helper'
+import { array, concat, hash } from '@ember/helper'
 import { on } from '@ember/modifier'
 import { LinkTo } from '@ember/routing'
 import { service } from '@ember/service'
@@ -197,7 +197,10 @@ const loaded = (model: ReplayModel): Loaded | null => (model.gone ? null : model
 const ReplayPage: TOC<{ Args: { model: ReplayModel; controller: ReplayController } }> = <template>
   {{#let (loaded @model) as |replay|}}
     {{#if replay}}
-      <ReplayView @model={{replay}} @controller={{@controller}} />
+      {{! A new view for each replay, so "Next" loads the traces of the new replay. }}
+      {{#each (array replay.replayId) key="@identity"}}
+        <ReplayView @model={{replay}} @controller={{@controller}} />
+      {{/each}}
     {{else}}
       <div class="bd-page-header">
         <div>

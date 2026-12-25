@@ -74,15 +74,21 @@ export default class ReplayTracePanel extends Component<{
     return Boolean(row.traceId) && this.traces.isKept(row.traceId!, start)
   }
 
+  /** The newest row at or before the playhead with a trace that the backend keeps. */
+  #newest(): ReplayRow | undefined {
+    let newest: ReplayRow | undefined
+    for (const r of this.#rows)
+      if (r.traceId && r.time <= this.args.clock.time && (!newest || r.time >= newest.time) && this.#kept(r))
+        newest = r
+    return newest
+  }
+
   /** The trace of the panel, and the span that its source chose. */
   get target(): Target | null {
     if (this.traces.opened) return this.traces.opened
     const row = this.args.row ? this.#rows.find(r => r.id === this.args.row) : undefined
     if (row?.traceId) return { traceId: row.traceId, spanId: row.spanId ?? '' }
-    let newest: ReplayRow | undefined
-    for (const r of this.#rows)
-      if (r.traceId && r.time <= this.args.clock.time && (!newest || r.time >= newest.time) && this.#kept(r))
-        newest = r
+    const newest = this.#newest()
     return newest ? { traceId: newest.traceId!, spanId: newest.spanId ?? '' } : null
   }
 
