@@ -178,6 +178,16 @@ function stringEnd(sql: string, at: number, dialect?: Dialect): number {
 }
 
 /**
+ * The index after the name in quotes that starts at `at`, or -1 when it has no end. In MySQL, a
+ * text in double quotes can also be a string.
+ */
+function nameEnd(sql: string, at: number, dialect?: Dialect): number {
+  if (dialect === 'mysql' && sql[at] === '"') return stringEnd(sql, at, dialect)
+  const end = sql.indexOf(sql[at]!, at + 1)
+  return end === -1 ? -1 : end + 1
+}
+
+/**
  * The statement with no comments, with each string as `'?'` and each dollar-quoted body as
  * `$$`, and with one space between words. The rules match this form.
  */
@@ -212,9 +222,11 @@ function skeleton(sql: string, dialect?: Dialect): string {
       continue
     }
     if (char === '"' || char === '`') {
-      const end = sql.indexOf(char, i + 1)
-      const stop = end === -1 ? sql.length : end + 1
-      out += sql.slice(i, stop)
+      const end = nameEnd(sql, i, dialect)
+      const stop = end === -1 ? sql.length : end
+      const text = sql.slice(i, stop)
+      // In MySQL, a text in double quotes is a name or a string. A name has no backslash.
+      out += dialect === 'mysql' && char === '"' && text.includes('\\') ? "'?'" : text
       i = stop
       continue
     }
@@ -1788,7 +1800,7 @@ function skipQuoted(text: string, at: number, dialect?: Dialect): number {
   if (rest[0] === "'") {
     end = stringEnd(text, at, dialect)
   } else if (rest[0] === '"' || rest[0] === '`') {
-    end = after(rest[0], at + 1)
+    end = nameEnd(text, at, dialect)
   } else if (rest[0] === '$') {
     const tag = DOLLAR.exec(text.slice(at))?.[0]
     if (tag) {

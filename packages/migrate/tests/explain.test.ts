@@ -619,6 +619,17 @@ describe('the statements of a SQL file', () => {
     ])
   })
 
+  it('finds the statement after a MySQL string in double quotes with an escaped quote', () => {
+    const text = String.raw`INSERT INTO t VALUES ("it\"s"); DROP TABLE users; INSERT INTO t VALUES ("x");`
+    expect(kinds(text, 'mysql')).toEqual(['insert', 'drop_table', 'insert'])
+    const alter = String.raw`ALTER TABLE t ADD COLUMN a text DEFAULT ("\""), DROP COLUMN b, ADD COLUMN c text DEFAULT ("x")`
+    const [record] = explainMigration(alter, { dialect: 'mysql', migrator: 'sql' }).statements
+    expect(record).toMatchObject({ kind: 'alter_table', dataLoss: { risk: 'high' } })
+    const name = String.raw`ALTER TABLE "a\" DROP COLUMN b; DROP TABLE "users";`
+    expect(kinds(name, 'postgres')).toEqual(['drop_column', 'drop_table'])
+    expect(kinds('DROP TABLE "users"', 'mysql')).toEqual(['drop_table'])
+  })
+
   it('keeps a backslash as a character in a plain string of PostgreSQL', () => {
     const text = String.raw`INSERT INTO t VALUES ('C:\'); DROP TABLE users;`
     expect(kinds(text, 'postgres')).toEqual(['insert', 'drop_table'])
