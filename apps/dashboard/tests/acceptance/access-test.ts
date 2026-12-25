@@ -1,8 +1,9 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
-import { visit, waitFor, waitUntil } from '@ember/test-helpers'
+import { settled, visit, waitFor, waitUntil } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 
+import type ApiService from 'benchdog-dashboard/services/api'
 import { auditA11y, setupBackend } from '../helpers.ts'
 import { ExplainPage, GrantsPage, RolesPage, UsersPage } from '../harnesses/access.ts'
 
@@ -82,6 +83,40 @@ module('Acceptance | access (Authz)', function (hooks) {
     assert.strictEqual(await page.explainResult.count(), 1)
     await visit('/access/users?sel=auth0%7C2&tab=explain')
     assert.strictEqual(await page.explainResult.count(), 0)
+  })
+
+  test('an error of Explain for one user does not show under another user', async function (assert) {
+    for (const subject of ['auth0|1', 'auth0|2'])
+      await backend().authzStore.grant({ subject, role: 'accountant' })
+    const api = this.owner.lookup('service:api') as ApiService
+    api.explain = () => Promise.reject(new Error('Down'))
+    await visit('/access/users?sel=auth0%7C1&tab=explain')
+    await new UsersPage(ember()).explain('approve', 'invoice')
+    assert.dom('[data-test-access-error]').hasText('Down')
+    await visit('/access/users?sel=auth0%7C2&tab=explain')
+    assert.dom('[data-test-access-error]').doesNotExist()
+  })
+
+  test('a late answer of Explain does not remove the answer for the user of now', async function (assert) {
+    for (const subject of ['auth0|1', 'auth0|2'])
+      await backend().authzStore.grant({ subject, role: 'accountant' })
+    const api = this.owner.lookup('service:api') as ApiService
+    const explain = api.explain
+    let answer = () => {}
+    api.explain = body =>
+      body.subject === 'auth0|1'
+        ? new Promise(resolve => (answer = () => resolve(explain.call(api, body))))
+        : explain.call(api, body)
+    await visit('/access/users?sel=auth0%7C1&tab=explain')
+    const page = new UsersPage(ember())
+    await page.explain('approve', 'invoice')
+    await visit('/access/users?sel=auth0%7C2&tab=explain')
+    await page.explain('approve', 'invoice')
+    assert.strictEqual(await page.explainResult.count(), 1)
+    answer()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await settled()
+    assert.strictEqual(await page.explainResult.count(), 1)
   })
 
   test('a late error of one user does not show under another user', async function (assert) {

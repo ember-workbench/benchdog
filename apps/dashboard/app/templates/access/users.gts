@@ -207,6 +207,10 @@ export default class AccessUsers extends Component<{
   @tracked kind = ''
   /** The last answer of Explain, for its user only. */
   @tracked explained: { subject: string; decision: AuthzDecision } | null = null
+  /** The error of the last Explain, for its user only. */
+  @tracked explainError: { subject: string; message: string } | null = null
+  /** The number of the last Explain. The answer of an older one does not show. */
+  #explains = 0
 
   get rows(): Row[] {
     const { users, grants } = this.args.model
@@ -258,6 +262,18 @@ export default class AccessUsers extends Component<{
     return explained?.subject === this.args.controller.sel ? explained.decision : null
   }
 
+  /** The error to show: of a load or a write, else of Explain for the selected user. */
+  get shownError(): string {
+    const { explainError } = this
+    if (this.error || explainError?.subject !== this.args.controller.sel) return this.error
+    return explainError.message
+  }
+
+  #clearErrors() {
+    this.error = ''
+    this.explainError = null
+  }
+
   setTenant = (e: Event) => (this.tenant = valueOf(e))
   setRole = (e: Event) => (this.role = valueOf(e))
   setGrantTenant = (e: Event) => (this.grantTenant = valueOf(e))
@@ -270,7 +286,7 @@ export default class AccessUsers extends Component<{
    * change.
    */
   load = modifier((_element: HTMLElement, [subject, tenant]: [string, string, number]) => {
-    this.error = ''
+    this.#clearErrors()
     this.effective = null
     // An older answer must not replace the answer for the user and tenant of now.
     const isCurrent = () =>
@@ -289,7 +305,7 @@ export default class AccessUsers extends Component<{
 
   grant = async (e: Event) => {
     e.preventDefault()
-    this.error = ''
+    this.#clearErrors()
     try {
       const tenant = this.grantTenant.trim()
       await this.api.addGrant(
@@ -303,7 +319,7 @@ export default class AccessUsers extends Component<{
   }
 
   revoke = async (grant: AuthzGrant) => {
-    this.error = ''
+    this.#clearErrors()
     try {
       await this.api.revokeGrant(grant, this.reason)
       await this.router.refresh()
@@ -314,20 +330,21 @@ export default class AccessUsers extends Component<{
 
   explain = async (e: Event) => {
     e.preventDefault()
-    this.error = ''
+    this.#clearErrors()
     this.explained = null
+    const run = ++this.#explains
+    const subject = this.args.controller.sel
     try {
       const tenant = this.tenant.trim()
-      const subject = this.args.controller.sel
       const decision = await this.api.explain({
         subject,
         action: this.action.trim(),
         resource: { kind: this.kind.trim(), ...(tenant ? { tenant } : {}), attributes: {} },
         context: {},
       })
-      this.explained = { subject, decision }
+      if (run === this.#explains) this.explained = { subject, decision }
     } catch (err) {
-      this.error = messageOf(err)
+      if (run === this.#explains) this.explainError = { subject, message: messageOf(err) }
     }
   }
 
@@ -343,7 +360,7 @@ export default class AccessUsers extends Component<{
       <:list>
         <AccessToolbar />
         <Filters @page={{this}} @controller={{@controller}} />
-        <ErrorAlert @error={{this.error}} data-test-access-error />
+        <ErrorAlert @error={{this.shownError}} data-test-access-error />
         <UserTable @rows={{this.rows}} @sel={{@controller.sel}} />
         <KeyHints @keys={{SELECT_KEYS}} />
       </:list>
