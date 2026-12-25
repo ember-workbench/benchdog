@@ -158,8 +158,9 @@ function bare(name: string): string {
 const DOLLAR = /^\$(?:[A-Za-z_]\w*)?\$/
 
 /**
- * The index after the string that starts at `at`. Two quotes are one quote in the string. In
- * MySQL, and in an `E'...'` string of PostgreSQL, a backslash takes the next character.
+ * The index after the string that starts at `at`, or -1 when the string has no end. Two quotes
+ * are one quote in the string. In MySQL, and in an `E'...'` string of PostgreSQL, a backslash
+ * takes the next character.
  */
 function stringEnd(sql: string, at: number, dialect?: Dialect): number {
   const quote = sql[at]!
@@ -173,7 +174,7 @@ function stringEnd(sql: string, at: number, dialect?: Dialect): number {
     else if (sql[i + 1] === quote) i += 2
     else return i + 1
   }
-  return sql.length
+  return -1
 }
 
 /**
@@ -205,7 +206,8 @@ function skeleton(sql: string, dialect?: Dialect): string {
     }
     const char = sql[i]!
     if (char === "'") {
-      i = stringEnd(sql, i, dialect)
+      const end = stringEnd(sql, i, dialect)
+      i = end === -1 ? sql.length : end
       out += "'?'"
       continue
     }
@@ -247,14 +249,16 @@ function splitTop(text: string): string[] {
   return parts.filter(part => part !== '')
 }
 
-/** The text with no parentheses and what is in them. */
-function outside(text: string): string {
+/** The text with `instead` for each pair of parentheses and what is in it. */
+function outside(text: string, instead = ' '): string {
   let out = ''
   let depth = 0
   for (const char of text) {
     if (char === '(') depth++
-    else if (char === ')') depth--
-    else if (depth === 0) out += char
+    else if (char === ')') {
+      depth--
+      out += instead
+    } else if (depth === 0) out += char
   }
   return out
 }
@@ -1706,56 +1710,138 @@ export function explainStatement(sql: string, options: ExplainOptions): Explanat
  * The text of a migration file
  * ---------------------------------------------------------------------------------------- */
 
+/** A trigger or a routine. Its body can have a `;` after each statement, from BEGIN to END. */
+const ROUTINE =
+  /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:DEFINER\s*=\s*\S+\s+)?(?:TEMP(?:ORARY)?\s+)?(?:TRIGGER|FUNCTION|PROCEDURE)\b/i
+
+/** The words that can start a statement of a body. After BEGIN, they show that it is a block. */
+const BODY_START = new Set(
+  `ALTER ANALYZE ATOMIC BEGIN BINLOG CALL CASE CHANGE CHECK CHECKSUM CLOSE COMMIT CREATE
+  DEALLOCATE DECLARE DELETE DESCRIBE DO DROP END EXECUTE EXPLAIN FETCH FLUSH FOR GET GRANT
+  HANDLER IF INSERT INSTALL ITERATE KILL LEAVE LOAD LOCK LOOP MERGE NOT OPEN OPTIMIZE PREPARE
+  PURGE RAISE RELEASE RENAME REPAIR REPEAT REPLACE RESET RESIGNAL RETURN REVOKE ROLLBACK
+  SAVEPOINT SELECT SET SHOW SIGNAL START TABLE TRUNCATE UNINSTALL UNLOCK UPDATE USE VALUES
+  WHILE WITH XA`.split(/\s+/),
+)
+/** The words before a name in the head of a routine: `ON begin`, `UPDATE OF a, begin`. */
+const BEFORE_NAME =
+  /^(?:TRIGGER|FUNCTION|PROCEDURE|EXISTS|OF|ON|FROM|AS|TABLE|FOLLOWS|PRECEDES|RETURNS|SETOF|LANGUAGE|SET|TO|=|,)$/
+/** The words before a statement in a body. */
+const BEFORE_STATEMENT = /^(?:BEGIN|ATOMIC|THEN|ELSE|DO|LOOP|REPEAT|:)$/
+
 /**
- * True when the text is all of a trigger or a routine. Its body can have a `;` after each
- * statement, between BEGIN and END. A CASE also ends with END.
+ * The words of a part of a routine, with `?` for each string, quoted name, name after a dot and
+ * text in parentheses.
  */
-function bodyClosed(skeletonText: string): boolean {
-  const head =
-    /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:DEFINER\s*=\s*\S+\s+)?(?:TEMP(?:ORARY)?\s+)?(?:TRIGGER|FUNCTION|PROCEDURE)\b/i
-  if (!head.test(skeletonText) || !/\bBEGIN\b/i.test(skeletonText)) return true
-  const words = skeletonText
-    .replace(/"[^"]*"|`[^`]*`/g, '')
-    .replace(/\bEND\s+(?:IF|LOOP|WHILE|REPEAT)\b/gi, '')
-    .replace(/\bEND\s+CASE\b/gi, 'END')
-  const count = (pattern: RegExp): number => (words.match(pattern) ?? []).length
-  return count(/\bEND\b/gi) >= count(/\b(?:BEGIN|CASE)\b/gi)
+const bodyWords = (part: string): string[] =>
+  (
+    outside(part.replace(/"[^"]*"|`[^`]*`|\[[^\]]*\]|'\?'/g, ' ? '), ' ? ')
+      .replace(/\.\s*[\w$]+/g, ' ? ')
+      .match(/[\w$]+|[^\s\w$]/g) ?? []
+  ).map(word => word.toUpperCase())
+
+/**
+ * The number of blocks that are open after a part of a routine: the text to its next `;`. `open`
+ * is the number before the part, and null for the part with the head of the routine. `begin` and
+ * `end` can also be the names of columns, so only a BEGIN with a statement after it opens a
+ * block, and only an END at the start of a part, or right after BEGIN, closes one.
+ */
+function openBlocks(words: string[], open: number | null): number {
+  let blocks = open ?? 0
+  let inBody = open !== null
+  let empty = false
+  words.forEach((word, i) => {
+    const before = words[i - 1] ?? ''
+    const next = words[i + 1] ?? ''
+    if (word === 'BEGIN' && (BODY_START.has(next) || words[i + 2] === ':')) {
+      const opens = inBody
+        ? i === 0 || BEFORE_STATEMENT.test(before) || words.slice(0, i).includes('HANDLER')
+        : !BEFORE_NAME.test(before)
+      if (opens) blocks++
+      if (opens) inBody = true
+      empty = opens
+      return
+    }
+    // END IF, END CASE and the others close a statement, not a block.
+    const closes = word === 'END' && !/^(?:IF|CASE|LOOP|WHILE|REPEAT|FOR)$/.test(next)
+    if (closes && blocks > 0 && (i === 0 || empty)) blocks--
+    empty = false
+  })
+  return blocks
+}
+
+/** The index after a string, a comment or a body that starts at `at`, or `at` for other text. */
+function skipQuoted(text: string, at: number, dialect?: Dialect): number {
+  const rest = text.slice(at, at + 2)
+  const after = (mark: string, from: number): number => {
+    const end = text.indexOf(mark, from)
+    return end === -1 ? -1 : end + mark.length
+  }
+  // A comment with no end goes to the end of the text.
+  const comment = rest === '--' || (dialect === 'mysql' && rest[0] === '#')
+  if (comment || rest === '/*') {
+    const end = comment ? after('\n', at) : after('*/', at + 2)
+    return end === -1 ? text.length : end
+  }
+  let end = at
+  let mark = 1
+  if (rest[0] === "'") {
+    end = stringEnd(text, at, dialect)
+  } else if (rest[0] === '"' || rest[0] === '`') {
+    end = after(rest[0], at + 1)
+  } else if (rest[0] === '$') {
+    const tag = DOLLAR.exec(text.slice(at))?.[0]
+    if (tag) {
+      mark = tag.length
+      end = after(tag, at + mark)
+    }
+  }
+  // With no end, the mark is only a character. So no statement after it is lost.
+  return end === -1 ? at + mark : end
 }
 
 /** The statements of a SQL text, at each `;` that is not in a string, a comment or a body. */
 function splitStatements(text: string, dialect?: Dialect): string[] {
   const out: string[] = []
+  /** The start of the statement, and the start of its part after the last `;`. */
   let start = 0
+  let part = 0
+  /** For a routine: its blocks that are open, and its first `;`. */
+  let open: number | null = null
+  let first = -1
   let i = 0
+  /** Ends the statement at `end`, and goes on after it. */
   const push = (end: number): void => {
-    const part = clean(text.slice(start, end))
-    if (skeleton(part, dialect) !== '') out.push(part)
-    start = end + 1
+    const statement = clean(text.slice(start, end))
+    if (skeleton(statement, dialect) !== '') out.push(statement)
+    start = part = i = end + 1
+    open = null
+    first = -1
   }
-  while (i < text.length) {
-    const rest = text.slice(i)
-    const char = text[i]!
-    if (rest.startsWith('--') || (dialect === 'mysql' && rest.startsWith('#'))) {
-      const end = text.indexOf('\n', i)
-      i = end === -1 ? text.length : end + 1
-    } else if (rest.startsWith('/*')) {
-      const end = text.indexOf('*/', i + 2)
-      i = end === -1 ? text.length : end + 2
-    } else if (char === "'") {
-      i = stringEnd(text, i, dialect)
-    } else if (char === '"' || char === '`') {
-      const end = text.indexOf(char, i + 1)
-      i = end === -1 ? text.length : end + 1
-    } else if (char === '$' && DOLLAR.test(rest)) {
-      const tag = DOLLAR.exec(rest)![0]
-      const end = text.indexOf(tag, i + tag.length)
-      i = end === -1 ? text.length : end + tag.length
-    } else if (char === ';') {
-      if (bodyClosed(skeleton(text.slice(start, i), dialect))) push(i)
-      i++
-    } else i++
+  while (i <= text.length) {
+    if (i < text.length && text[i] !== ';') {
+      const next = skipQuoted(text, i, dialect)
+      i = next === i ? i + 1 : next
+      continue
+    }
+    const read = skeleton(text.slice(part, i), dialect)
+    const routine = ROUTINE.test(read)
+    if (open === null && !routine) {
+      push(i)
+      continue
+    }
+    // A routine has no other routine in it. So a CREATE of one shows that the body has no end.
+    const blocks: number = open !== null && routine ? -1 : openBlocks(bodyWords(read), open)
+    if (blocks === 0) push(i)
+    else if (blocks === -1 || i === text.length) {
+      // The body has no end. Its first `;` ends the statement, so that no statement is lost.
+      push(first === -1 ? i : first)
+    } else {
+      open = blocks
+      if (first === -1) first = i
+      part = ++i
+    }
   }
-  push(text.length)
   return out
 }
 

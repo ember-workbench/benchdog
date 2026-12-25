@@ -651,6 +651,91 @@ CREATE PROCEDURE p() BEGIN DELETE FROM log; END;
 DROP TABLE users;`
     expect(kinds(text, 'mysql')).toEqual(['create_trigger', 'create_function', 'drop_table'])
   })
+
+  it.each<[string, Dialect, string]>([
+    [
+      'a column of RETURNS TABLE',
+      'postgres',
+      'CREATE FUNCTION f() RETURNS TABLE (begin timestamptz, "end" timestamptz) LANGUAGE sql AS $$ SELECT a, b FROM t $$',
+    ],
+    [
+      'a parameter',
+      'postgres',
+      'CREATE FUNCTION f(begin date) RETURNS date AS $$ SELECT $1 $$ LANGUAGE sql',
+    ],
+    [
+      'a function',
+      'postgres',
+      'CREATE FUNCTION begin() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$',
+    ],
+    [
+      'a column of a trigger',
+      'postgres',
+      'CREATE TRIGGER t AFTER UPDATE OF a, begin ON x FOR EACH ROW EXECUTE FUNCTION f()',
+    ],
+    ['a table', 'postgres', 'CREATE TRIGGER t AFTER INSERT ON begin EXECUTE FUNCTION f()'],
+    [
+      'a column of NEW',
+      'mysql',
+      'CREATE TRIGGER t BEFORE INSERT ON x FOR EACH ROW SET NEW.begin = 1',
+    ],
+    [
+      'a column of NEW in a body',
+      'mysql',
+      'CREATE TRIGGER t BEFORE INSERT ON x FOR EACH ROW BEGIN SET NEW.begin = 1; SET NEW.end = 2; END',
+    ],
+    [
+      'a column in a body',
+      'sqlite',
+      'CREATE TRIGGER t AFTER INSERT ON x BEGIN UPDATE y SET begin = 1, end = 2 WHERE begin > 3; DELETE FROM y WHERE end < begin; END',
+    ],
+  ])('finds the statement after a routine with the name begin for %s', (_name, dialect, sql) => {
+    const { statements } = explainMigration(
+      `${sql}; DROP TABLE users; CREATE TABLE a (b int); END;`,
+      { dialect, migrator: 'sql' },
+    )
+    expect(statements[0]!.statement).toBe(sql)
+    expect(statements.slice(1).map(record => record.kind)).toEqual([
+      'drop_table',
+      'create_table',
+      'transaction',
+    ])
+    expect(statements[1]).toMatchObject({ table: 'users', dataLoss: { risk: 'high' } })
+  })
+
+  it('keeps a body with blocks in it', () => {
+    const text = `CREATE PROCEDURE p(IN begin int)BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; END;
+  outer: BEGIN
+    CASE begin WHEN 1 THEN BEGIN END; ELSE BEGIN DELETE FROM a; END; END CASE;
+  END outer;
+  WHILE begin > 0 DO SET begin = begin - 1; END WHILE;
+  IF begin = 0 THEN SELECT CASE WHEN 1 THEN 2 END; END IF;
+END;
+CREATE FUNCTION f() RETURNS int BEGIN ATOMIC SELECT 1; SELECT 2; END;
+DROP TABLE users;`
+    expect(kinds(text, 'mysql')).toEqual(['create_function', 'create_function', 'drop_table'])
+    const when =
+      'CREATE TRIGGER t AFTER INSERT ON x WHEN NOT EXISTS (SELECT 1 FROM y) BEGIN DELETE FROM a; DELETE FROM b; END;'
+    expect(kinds(`${when} DROP TABLE users;`, 'sqlite')).toEqual(['create_trigger', 'drop_table'])
+  })
+
+  it('loses no statement when a body has no end', () => {
+    const open = 'CREATE TRIGGER t AFTER INSERT ON x FOR EACH ROW BEGIN DELETE FROM a;'
+    const closed = 'CREATE TRIGGER u AFTER INSERT ON x FOR EACH ROW BEGIN DELETE FROM b; END;'
+    expect(kinds(`${open} DROP TABLE users;`, 'mysql')).toEqual(['create_trigger', 'drop_table'])
+    expect(kinds(`${open} DROP TABLE users; ${closed} DROP TABLE c;`, 'mysql')).toEqual([
+      'create_trigger',
+      'drop_table',
+      'create_trigger',
+      'drop_table',
+    ])
+  })
+
+  it('loses no statement when a string or a dollar-quoted body has no end', () => {
+    for (const start of ["SELECT 'a", 'SELECT "a', 'SELECT `a', 'SELECT $a$ b'])
+      expect(kinds(`${start}; DROP TABLE users;`, 'postgres')).toEqual(['select', 'drop_table'])
+  })
 })
 
 describe('a migration file that a person wrote', () => {
