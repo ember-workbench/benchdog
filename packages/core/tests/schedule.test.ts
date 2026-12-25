@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { MemoryStore, applyDueSchedules, evaluate, verifyAuditChain } from '../src/index.js'
+import {
+  MemoryStore,
+  applyDueSchedules,
+  evaluate,
+  startScheduler,
+  verifyAuditChain,
+} from '../src/index.js'
 import type { AuditInput, Flag } from '../src/index.js'
 
 const who: AuditInput = { actor: { id: 'joe' }, source: 'dashboard', reason: 'plan the ramp' }
@@ -63,5 +69,28 @@ describe('applyDueSchedules', () => {
     await store.write('production', { kind: 'putFlag', flag: ramp }, who)
     expect(await applyDueSchedules(store, 'production', at('2025-12-01T00:00:00Z'))).toEqual([])
     expect(await store.auditLog('production')).toHaveLength(1)
+  })
+})
+
+describe('startScheduler', () => {
+  it('goes on to the next environment when one fails, and reports the error', async () => {
+    const store = new MemoryStore()
+    await store.write('production', { kind: 'putFlag', flag: ramp }, who)
+    const load = store.load.bind(store)
+    store.load = async environment => {
+      if (environment === 'broken') throw new Error('store down')
+      return load(environment)
+    }
+    const errors: unknown[] = []
+    const stop = startScheduler({
+      store,
+      environments: ['broken', 'production'],
+      clock: () => at('2026-01-15T00:00:00Z'),
+      onError: error => errors.push(error),
+    })
+    await new Promise(resolve => setTimeout(resolve, 10))
+    stop()
+    expect(errors).toEqual([new Error('store down')])
+    expect((await store.auditLog('production')).at(-1)!.action).toBe('schedule.apply')
   })
 })

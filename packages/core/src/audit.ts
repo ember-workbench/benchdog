@@ -1,3 +1,4 @@
+import { byCodeUnit, encoder } from './text.js'
 import type { Json } from './types.js'
 
 /** The `action` of an audit entry (SPEC section 8). */
@@ -39,15 +40,13 @@ export interface AuditEntry {
 }
 
 /** The `prevHash` of the first entry. */
-export const GENESIS_HASH = '0'.repeat(64)
+// The mark lets a bundler drop it from the RUM SDK, which has a size limit.
+export const GENESIS_HASH = /* @__PURE__ */ '0'.repeat(64)
 
 /** The result of {@link verifyAuditChain}. */
 export type ChainResult =
   | { valid: true }
   | { valid: false; seq: number; error: 'SEQ_GAP' | 'PREV_HASH_MISMATCH' | 'HASH_MISMATCH' }
-
-// UTF-16 code unit order, as RFC 8785 section 3.2.3 requires. This is the default sort order.
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 /**
  * Canonical JSON (RFC 8785). JavaScript's `JSON.stringify` already gives the RFC's string
@@ -66,8 +65,6 @@ export function canonicalJson(value: unknown): string {
     .sort(([a], [b]) => byCodeUnit(a, b))
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`
 }
-
-const encoder = new TextEncoder()
 
 const hex = (buffer: ArrayBuffer): string =>
   Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2, '0')).join('')
