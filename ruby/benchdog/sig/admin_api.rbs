@@ -143,6 +143,7 @@ module Benchdog
     def no_content: () -> rack_response
     def problem: (Problem error) -> rack_response
     def invalid: (String message) -> Problem
+    def path_part: (String part) -> String
     def not_found: (String message) -> Problem
     def read_reason: (untyped value) -> String
     def environment: (String name) -> String
@@ -155,7 +156,8 @@ module Benchdog
     def check_if_match: (Request request, String env) -> void
     def audit_input: (Request request, json_hash user, String reason, ?String? action) -> json_hash
     def write: (String env, json_hash change, json_hash input) -> void
-    def change: (Request request, json_hash user, String env, json_hash next_change, String reason, ?String? action) { () -> rack_response } -> rack_response
+    def change: (String env, json_hash next_change, json_hash input) { () -> rack_response } -> rack_response
+    def ask_approval: (String env, json_hash next_change, json_hash input) -> rack_response
     def flag_in: (String env, String key) -> json_hash
     def query_environment: (Request request) -> String
 

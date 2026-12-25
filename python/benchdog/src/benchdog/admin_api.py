@@ -463,14 +463,19 @@ class _Api:
             raise Problem(401, "UNAUTHENTICATED", "Sign in first")
         return user
 
+    def role_in(self, user: User, env: str) -> str | None:
+        """The role that ``role_for`` gives, or None for a value that is not a role of this API."""
+        role = self.role_for(user, env)
+        return role if isinstance(role, str) and role in RANK else None
+
     def need(self, user: User, env: str, role: str) -> None:
-        actual = self.role_for(user, env)
-        if not actual or RANK.get(actual, 0) < RANK[role]:
+        actual = self.role_in(user, env)
+        if not actual or RANK[actual] < RANK[role]:
             raise Problem(403, "FORBIDDEN", f"This needs the {role} role in {env}")
 
     def any_role(self, user: User) -> None:
         """A user with a role in one environment or more: for a read with no environment."""
-        if not any(self.role_for(user, e["name"]) for e in self.environments):
+        if not any(self.role_in(user, e["name"]) for e in self.environments):
             raise Problem(403, "FORBIDDEN", "This needs a role")
 
     def query_environment(self, request: Request) -> str:
@@ -561,7 +566,7 @@ class _Api:
     def me(self, request: Request, _params: list[str]) -> Response:
         user = self.signed_in(request)
         roles = {
-            e["name"]: role for e in self.environments if (role := self.role_for(user, e["name"]))
+            e["name"]: role for e in self.environments if (role := self.role_in(user, e["name"]))
         }
         return _json({"user": user, "roles": roles})
 
@@ -947,13 +952,13 @@ def create_admin_api(
     """Creates the admin and client API as one handler.
 
     ``authenticate`` finds the signed-in user, and ``role_for`` gives the user's role in an
-    environment (``viewer``, ``editor``, ``approver``, ``admin``) or ``None``. ``actor_for``
-    gives the actor of ``GET /client`` (default: ``{"id": user["id"]}``). ``references`` is the
-    output of ``benchdog refs --json``, or a function that gives it. ``cron_secret`` turns on
-    ``POST /cron/schedules``. ``approvals`` keeps the requests of protected environments
-    (default: in memory). ``observe_rules`` are the Observe rules of ``GET /client``
-    (OBSERVE.md section 7). shortcut: they come from config, and no route writes them. Phase 20
-    or 21 stores them, with audit.
+    environment (``viewer``, ``editor``, ``approver``, ``admin``) or ``None``. A different value
+    gives no access. ``actor_for`` gives the actor of ``GET /client`` (default:
+    ``{"id": user["id"]}``). ``references`` is the output of ``benchdog refs --json``, or a
+    function that gives it. ``cron_secret`` turns on ``POST /cron/schedules``. ``approvals`` keeps
+    the requests of protected environments (default: in memory). ``observe_rules`` are the Observe
+    rules of ``GET /client`` (OBSERVE.md section 7). shortcut: they come from config, and no route
+    writes them. Phase 20 or 21 stores them, with audit.
     """
     return _Api(
         store=store,

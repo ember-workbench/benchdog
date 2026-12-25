@@ -1,6 +1,7 @@
 import { bucket } from './bucket.js'
 import { evaluateExpression, truthy } from './expression.js'
 import type { ExpressionScope } from './expression.js'
+import { own } from './own.js'
 import type {
   Actor,
   Context,
@@ -123,7 +124,10 @@ function listedGate(gates: Gates, run: Run, scope: ExpressionScope): Hit | undef
   const { actor } = run
   if (gates.boolean === true) return ['STATIC', 'boolean']
   if (actor && gates.actors?.includes(actor.id)) return ['TARGETING_MATCH', 'actor']
-  if (actor && gates.groups?.some(name => run.groups[name]?.(actor) === true)) {
+  if (
+    actor &&
+    gates.groups?.some(name => own(run.groups, name) && run.groups[name]!(actor) === true)
+  ) {
     return ['TARGETING_MATCH', 'group']
   }
   if (gates.expression != null && truthy(evaluateExpression(gates.expression, scope))) {
@@ -154,7 +158,7 @@ function blockedBy(flag: Flag, run: Run, visiting: Set<string>): Hit | undefined
   if (flag.enabled === false) return ['DISABLED', 'disabled']
   // This loop calls `decide` itself: a chain of prerequisites uses two stack frames a level.
   for (const prerequisite of flag.prerequisites ?? []) {
-    const other = run.set.flags[prerequisite.flag]
+    const other = own(run.set.flags, prerequisite.flag)
     const met =
       other !== undefined &&
       !visiting.has(prerequisite.flag) &&
@@ -223,7 +227,7 @@ export function evaluate<T = Json>(
   defaultValue: T,
   options: EvaluateOptions = {},
 ): EvaluationResult<T> {
-  const flag = flagSet.flags[key]
+  const flag = own(flagSet.flags, key)
   if (!flag) return error(defaultValue, 'FLAG_NOT_FOUND')
   const type = flag.type ?? 'boolean'
   if (options.expectedType && options.expectedType !== type) {

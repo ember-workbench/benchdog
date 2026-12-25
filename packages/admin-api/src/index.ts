@@ -166,7 +166,10 @@ export interface AdminApiOptions {
   environments: EnvironmentConfig[]
   /** Finds the signed-in user from the request (a session cookie, a token). */
   authenticate(request: Request): Promise<User | null> | User | null
-  /** The user's role in an environment, or `null` for no access. */
+  /**
+   * The user's role in an environment, or `null` for no access. A value that is not a role of this
+   * API gives no access. With Authz, the value can also be a role of the `dashboardPolicy`.
+   */
   roleFor(user: User, environment: string): Promise<Role | null> | Role | null
   /** The actor for `GET /client`. Default: `{ id: user.id }`, or no actor. */
   actorFor?(request: Request, user: User | null): Promise<Actor | undefined> | Actor | undefined
@@ -315,6 +318,11 @@ export const DASHBOARD_ROLES: Record<Role, DashboardPermission[]> = {
 }
 
 const RANK: Record<Role, number> = { viewer: 1, editor: 2, approver: 3, admin: 4 }
+
+/** A host can give a value that is not a role, for example `owner` or `constructor`. */
+const isRole = (value: unknown): value is Role =>
+  typeof value === 'string' && Object.hasOwn(RANK, value)
+
 const SOURCES = new Set<AuditSource>(['dashboard', 'cli'])
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -773,6 +781,15 @@ const accessOf = (b: Base) => {
   }
 
   /**
+   * The role that `roleFor` gives, or `null` for a value that is not a role of this API. With
+   * Authz, the dashboard policy of the host decides what a role can do, and it can have more roles.
+   */
+  const roleIn = async (user: User, env: string): Promise<Role | null> => {
+    const role = await options.roleFor(user, env)
+    return role && (options.authz?.allows || isRole(role)) ? role : null
+  }
+
+  /**
    * The check of a route. With Authz (`options.authz.allows`), the admin API checks the
    * dashboard permission with Authz (ADR 0105). Else the role of `roleFor` must have it.
    */
@@ -783,7 +800,7 @@ const accessOf = (b: Base) => {
         throw new Problem(403, 'FORBIDDEN', `This needs ${permission} in ${env}`)
       return
     }
-    const actual = await options.roleFor(user, env)
+    const actual = await roleIn(user, env)
     if (!actual || RANK[actual] < RANK[role]) {
       throw new Problem(403, 'FORBIDDEN', `This needs the ${role} role in ${env}`)
     }
@@ -791,7 +808,7 @@ const accessOf = (b: Base) => {
 
   /** A user with a role in one environment or more: for a read that has no environment. */
   const anyRole = async (user: User) => {
-    const roles = await Promise.all(environments.map(e => options.roleFor(user, e.name)))
+    const roles = await Promise.all(environments.map(e => roleIn(user, e.name)))
     if (!roles.some(Boolean)) throw new Problem(403, 'FORBIDDEN', 'This needs a role')
   }
 
@@ -847,6 +864,7 @@ const accessOf = (b: Base) => {
     environment,
     authzContext,
     signedIn,
+    roleIn,
     need,
     anyRole,
     queryEnvironment,
@@ -1028,7 +1046,8 @@ type Writes = ReturnType<typeof writesOf>
 type Ctx = Base & Access & Stores & Writes
 
 const flagRoutes = (c: Ctx): RouteDef[] => {
-  const { options, store, environments, environment, signedIn, need, anyRole, etag, flagIn } = c
+  const { options, store, environments, environment, etag, flagIn } = c
+  const { signedIn, roleIn, need, anyRole } = c
 
   const getCapabilities: Handler = async request => {
     await signedIn(request)
@@ -1044,7 +1063,7 @@ const flagRoutes = (c: Ctx): RouteDef[] => {
     const user = await signedIn(request)
     const roles: Record<string, Role> = {}
     for (const e of environments) {
-      const role = await options.roleFor(user, e.name)
+      const role = await roleIn(user, e.name)
       if (role) roles[e.name] = role
     }
     return json({ user, roles })

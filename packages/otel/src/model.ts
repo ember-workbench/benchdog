@@ -46,6 +46,11 @@ const costOf = (r: ModelResult, price: { input: number; output: number }): numbe
   Math.round(((r.inputTokens ?? 0) * price.input + (r.outputTokens ?? 0) * price.output) * 1e3) /
   1e9
 
+const tokenAttributes = (r: ModelResult): Attributes => ({
+  ...(r.inputTokens === undefined ? {} : { 'gen_ai.usage.input_tokens': r.inputTokens }),
+  ...(r.outputTokens === undefined ? {} : { 'gen_ai.usage.output_tokens': r.outputTokens }),
+})
+
 /** The attributes of a result: the response, the tokens, the finish reasons and the cost. */
 const usageAttributes = (
   call: ModelCall,
@@ -56,10 +61,19 @@ const usageAttributes = (
   const price = options.prices?.[model] ?? options.prices?.[call.model]
   return {
     ...(r.responseModel ? { 'gen_ai.response.model': r.responseModel } : {}),
-    ...(r.inputTokens === undefined ? {} : { 'gen_ai.usage.input_tokens': r.inputTokens }),
-    ...(r.outputTokens === undefined ? {} : { 'gen_ai.usage.output_tokens': r.outputTokens }),
+    ...tokenAttributes(r),
     ...(r.finishReasons ? { 'gen_ai.response.finish_reasons': r.finishReasons } : {}),
     ...(price ? { 'benchdog.gen_ai.cost_usd': costOf(r, price) } : {}),
+  }
+}
+
+/** A value as JSON. A value with no JSON gives no attribute: the model call was correct. */
+const jsonAttribute = (key: string, value: unknown): Attributes => {
+  if (value === undefined) return {}
+  try {
+    return { [key]: JSON.stringify(value) }
+  } catch {
+    return {}
   }
 }
 
@@ -71,16 +85,14 @@ const contentAttributes = (
 ): Attributes =>
   options.captureContent
     ? {
-        ...(call.input === undefined
-          ? {}
-          : { 'gen_ai.input.messages': JSON.stringify(call.input) }),
-        ...(r.output === undefined ? {} : { 'gen_ai.output.messages': JSON.stringify(r.output) }),
+        ...jsonAttribute('gen_ai.input.messages', call.input),
+        ...jsonAttribute('gen_ai.output.messages', r.output),
       }
     : {}
 
 /** Puts the error on a model span. */
 const failModel = (span: Span, error: unknown): void => {
-  span.setAttribute('error.type', (error as Error).name ?? 'Error')
+  span.setAttribute('error.type', (error as Error | undefined)?.name ?? 'Error')
   span.recordException(error as Error)
   span.setStatus({ code: SpanStatusCode.ERROR })
 }

@@ -1,5 +1,7 @@
 import type { AuditEntry } from './audit.js'
+import { own } from './own.js'
 import { exposure } from './rollout.js'
+import { byCodeUnit } from './text.js'
 import type { Flag } from './types.js'
 
 /**
@@ -86,7 +88,7 @@ export class MemoryMetricStore implements MetricStore {
     for (const t of this.#totals.get(environment)?.values() ?? []) {
       const at = Date.parse(t.at)
       if (t.flag !== query.flag || t.metric !== query.metric || at < from || !(at < to)) continue
-      const old = result[t.variation] ?? { count: 0, sum: 0 }
+      const old = own(result, t.variation) ?? { count: 0, sum: 0 }
       result[t.variation] = { count: old.count + t.count, sum: old.sum + t.sum }
     }
     return result
@@ -118,13 +120,13 @@ const mean = (t: MetricTotal | undefined) => (t && t.count > 0 ? t.sum / t.count
 
 /** Compares each variation with the control of a guard. */
 export function checkGuard(guard: Guard, totals: Record<string, MetricTotal>): GuardHealth {
-  const control = totals[guard.control]
+  const control = own(totals, guard.control)
   const controlMean = mean(control)
   const ready = (t: MetricTotal | undefined) => (t?.count ?? 0) >= guard.minCount
   const limit = (controlMean ?? 0) * (1 + guard.maxIncrease)
   const variations = Object.entries(totals)
     .filter(([variation]) => variation !== guard.control)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .sort(([a], [b]) => byCodeUnit(a, b))
     .map(([variation, t]) => ({
       variation,
       count: t.count,

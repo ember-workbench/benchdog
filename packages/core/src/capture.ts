@@ -1,4 +1,5 @@
 import { bucket } from './bucket.js'
+import { asciiLower, byCodeUnit } from './text.js'
 
 // ---- Capture rules (OBSERVE.md section 5.3) ----
 
@@ -53,8 +54,6 @@ export const CAPTURE_LIMITS = {
 
 /** The text that {@link cutText} adds after a cut. */
 export const CUT_MARK = '… (cut)'
-
-const asciiLower = (text: string): string => text.replace(/[A-Z]/g, c => c.toLowerCase())
 
 /** The capture rules with the defaults, the headers in lowercase and no denied header. */
 export function captureRules(capture: CaptureRules | undefined): ResolvedCaptureRules {
@@ -120,7 +119,7 @@ export function captureHeaders(
     const lower = asciiLower(name)
     if (allowed.includes(lower)) out[lower] = headers[name]!
   }
-  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => byCodeUnit(a, b)))
 }
 
 /** Cuts a text after `max` code points, and adds {@link CUT_MARK}. A shorter text stays. */

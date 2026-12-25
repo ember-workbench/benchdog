@@ -103,17 +103,8 @@ export function corsAllowHeaders(existing: string[]): string[] {
  * with `registerInstrumentations` after this call.
  */
 export function startBenchdogOtel(options: BenchdogOtelOptions): BenchdogOtel {
-  const endpoint = (options.endpoint ?? 'http://localhost:4318').replace(/\/$/, '')
   const resource = buildResource(options)
-  const rules = options.rules ?? {}
-  const spanExporter = new RedactingSpanExporter(
-    options.spanExporter ?? new OTLPTraceExporter({ url: `${endpoint}/v1/traces` }),
-    rules,
-  )
-  const logExporter = new RedactingLogExporter(
-    options.logExporter ?? new OTLPLogExporter({ url: `${endpoint}/v1/logs` }),
-    rules,
-  )
+  const { spanExporter, logExporter } = exportersOf(options)
   const batch = options.batch ?? true
   const loggerProvider = new LoggerProvider({
     resource,
@@ -135,6 +126,22 @@ export function startBenchdogOtel(options: BenchdogOtelOptions): BenchdogOtel {
   trace.setGlobalTracerProvider(tracerProvider)
   logs.setGlobalLoggerProvider(loggerProvider)
   return handleOf(tracerProvider, loggerProvider)
+}
+
+/** The exporters of the options, else the OTLP exporters, with the redaction. */
+function exportersOf(options: BenchdogOtelOptions) {
+  const endpoint = (options.endpoint ?? 'http://localhost:4318').replace(/\/$/, '')
+  const rules = options.rules ?? {}
+  return {
+    spanExporter: new RedactingSpanExporter(
+      options.spanExporter ?? new OTLPTraceExporter({ url: `${endpoint}/v1/traces` }),
+      rules,
+    ),
+    logExporter: new RedactingLogExporter(
+      options.logExporter ?? new OTLPLogExporter({ url: `${endpoint}/v1/logs` }),
+      rules,
+    ),
+  }
 }
 
 /** The Benchdog resource: the service, the environment, the release and the code release. */
@@ -171,8 +178,11 @@ function handleOf(
   loggerProvider: LoggerProvider,
 ): BenchdogOtel {
   const flush = async () => {
-    await tracerProvider.forceFlush()
-    await loggerProvider.forceFlush()
+    try {
+      await tracerProvider.forceFlush()
+    } finally {
+      await loggerProvider.forceFlush()
+    }
     // A redacting exporter exports after a microtask or two.
     await new Promise(resolve => setTimeout(resolve, 0))
   }
@@ -181,14 +191,18 @@ function handleOf(
     logger: logs.getLogger('benchdog'),
     flush,
     async shutdown() {
-      await flush()
-      await tracerProvider.shutdown()
-      await loggerProvider.shutdown()
-      trace.disable()
-      logs.disable()
-      propagation.disable()
-      context.disable()
-      resetSettings()
+      // The globals go also when the Collector does not answer: a later start needs them.
+      try {
+        await flush()
+        await tracerProvider.shutdown()
+        await loggerProvider.shutdown()
+      } finally {
+        trace.disable()
+        logs.disable()
+        propagation.disable()
+        context.disable()
+        resetSettings()
+      }
     },
   }
 }
@@ -210,6 +224,12 @@ export function traceFields(): { trace_id?: string; span_id?: string } {
 /** The pino level of `warn`. */
 const PINO_WARN = 40
 
+/** `true` when a log line of this level gets the code origin. */
+const logsOrigin = (level: number): boolean => {
+  const mode = settings.logCodeOrigin
+  return !(mode === false || (mode === 'warn' && level < PINO_WARN))
+}
+
 /**
  * A pino `mixin`: the ids of the active span ({@link traceFields}), and the code origin of the
  * caller at warn and above (`logCodeOrigin` of {@link startBenchdogOtel}).
@@ -220,8 +240,7 @@ export function benchdogPinoMixin(): (
 ) => Record<string, string | number> {
   return (_mergeObject, level) => {
     const fields: Record<string, string | number> = traceFields()
-    const mode = settings.logCodeOrigin
-    if (mode === false || (mode === 'warn' && level < PINO_WARN)) return fields
+    if (!logsOrigin(level)) return fields
     const origin = callerOrigin() ?? {}
     for (const [key, value] of Object.entries(origin)) {
       if (typeof value === 'string' || typeof value === 'number') fields[key] = value
@@ -338,6 +357,19 @@ export function serverTiming(): (
   }
 }
 
+/**
+ * Adds the header. The headers of a `fetch()` response cannot change, so it gets a copy. The `res`
+ * setter of Hono puts the headers of the old response on the new one, so the header comes last.
+ */
+const appendServerTiming = (c: { res: Response }, value: string): void => {
+  try {
+    c.res.headers.append('Server-Timing', value)
+  } catch {
+    c.res = new Response(c.res.body, c.res)
+    c.res.headers.append('Server-Timing', value)
+  }
+}
+
 /** The Hono form of {@link serverTiming}: `app.use(honoServerTiming())`. */
 export function honoServerTiming(): (
   c: { res: Response },
@@ -347,7 +379,7 @@ export function honoServerTiming(): (
     const value = serverTimingValue()
     await next()
     if (value && isHtml(c.res.headers.get('content-type'))) {
-      c.res.headers.append('Server-Timing', value)
+      appendServerTiming(c, value)
     }
   }
 }

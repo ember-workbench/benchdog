@@ -2,6 +2,7 @@ import { MemoryStore } from '@benchdog-ts/core'
 import { describe, expect, it } from 'vitest'
 
 import { createAdminApi } from '../src/index.js'
+import type { Role } from '../src/index.js'
 
 const api = (basePath?: string) =>
   createAdminApi({
@@ -106,5 +107,71 @@ describe('createAdminApi', () => {
       }),
     )
     expect((await store.auditLog('production'))[0]!.source).toBe('api')
+  })
+})
+
+describe('a value of roleFor that is not a role of the API', () => {
+  /** An API whose user has `role`, as a host with no type check can give it. */
+  const setup = (role: unknown) => {
+    const store = new MemoryStore()
+    const handle = createAdminApi({
+      store,
+      environments: [{ name: 'production' }],
+      authenticate: () => ({ id: 'mallory' }),
+      roleFor: () => role as Role,
+      references: { root: '/srv/app', generatedAt: '2026-12-01T00:00:00.000Z', references: {} },
+      audience: { lookupActors: () => [{ type: 'user', id: 'u1' }] },
+    })
+    const call = async (path: string, init?: RequestInit) => {
+      const response = await handle(new Request(`http://x${path}`, init))
+      return { status: response.status, body: await response.json() }
+    }
+    const putFlag = () =>
+      call('/environments/production/flags/a', {
+        method: 'PUT',
+        body: JSON.stringify({ flag: { key: 'a' }, reason: 'r' }),
+      })
+    return { store, call, putFlag }
+  }
+
+  const VALUES: [unknown][] = [
+    ['owner'],
+    ['constructor'],
+    ['__proto__'],
+    [['admin']],
+    [''],
+    [undefined],
+    [null],
+  ]
+
+  it.each(VALUES)('refuses a write for %j, as for a role that is too low', async role => {
+    const { store, putFlag } = setup(role)
+    const refused = await putFlag()
+    expect(refused).toMatchObject({ status: 403, body: { code: 'FORBIDDEN' } })
+    expect(refused).toEqual(await setup('viewer').putFlag())
+    expect(await store.auditLog('production')).toEqual([])
+  })
+
+  it.each(VALUES)('refuses each read for %j', async role => {
+    const { call } = setup(role)
+    for (const path of [
+      '/environments/production/flags',
+      '/environments/production/audit',
+      '/references',
+      '/actors?q=u',
+    ])
+      expect(await call(path), path).toMatchObject({ status: 403, body: { code: 'FORBIDDEN' } })
+  })
+
+  it.each(VALUES)('gives the dashboard no role for %j', async role => {
+    expect((await setup(role).call('/me')).body).toEqual({ user: { id: 'mallory' }, roles: {} })
+  })
+
+  it('gives a role of the API its rights', async () => {
+    const { call, putFlag } = setup('editor')
+    expect((await call('/me')).body.roles).toEqual({ production: 'editor' })
+    expect((await call('/references')).status).toBe(200)
+    expect((await call('/actors?q=u')).status).toBe(200)
+    expect((await putFlag()).status).toBe(200)
   })
 })

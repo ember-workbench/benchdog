@@ -1,5 +1,6 @@
 import { GENESIS_HASH, sealAuditEntry } from './audit.js'
 import type { AuditAction, AuditEntry, AuditSource } from './audit.js'
+import { own } from './own.js'
 import type { Expression, Flag, FlagSet, Json } from './types.js'
 
 /** What a backend can do. The dashboard hides the controls for a missing capability. */
@@ -94,18 +95,18 @@ type Described = {
 }
 
 function describePutFlag(set: FlagSet, flag: Flag): Described {
-  const before = set.flags[flag.key]
+  const before = own(set.flags, flag.key)
   return { action: before ? 'flag.update' : 'flag.create', flag: flag.key, before, after: flag }
 }
 
 function describeDeleteFlag(set: FlagSet, key: string): Described {
-  const before = set.flags[key]
+  const before = own(set.flags, key)
   if (!before) throw new NotFoundError(`No flag "${key}"`)
   return { action: 'flag.delete', flag: key, before, after: undefined }
 }
 
 function describePutSegment(set: FlagSet, name: string, expression: Expression): Described {
-  const before = set.segments?.[name]
+  const before = own(set.segments ?? {}, name)
   return {
     action: before === undefined ? 'segment.create' : 'segment.update',
     segment: name,
@@ -115,7 +116,7 @@ function describePutSegment(set: FlagSet, name: string, expression: Expression):
 }
 
 function describeDeleteSegment(set: FlagSet, name: string): Described {
-  const before = set.segments?.[name]
+  const before = own(set.segments ?? {}, name)
   if (before === undefined) throw new NotFoundError(`No segment "${name}"`)
   return {
     action: 'segment.delete',

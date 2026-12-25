@@ -126,6 +126,62 @@ const lastEntry = (db: Kysely<BenchdogTables>, environment: string) =>
     .limit(1)
     .executeTakeFirst()
 
+const insertEntry = (tx: Kysely<BenchdogTables>, environment: string, entry: AuditEntry) =>
+  tx
+    .insertInto('benchdog_audit_entries')
+    .values({
+      environment,
+      seq: entry.seq,
+      hash: entry.hash,
+      at: new Date(entry.at).toISOString(),
+      flag: entry.flag ?? null,
+      data: JSON.stringify(entry),
+    })
+    .execute()
+
+const putFlag = (tx: Kysely<BenchdogTables>, environment: string, key: string, data: string) =>
+  tx
+    .insertInto('benchdog_flags')
+    .values({ environment, key, data })
+    .onConflict(oc => oc.columns(['environment', 'key']).doUpdateSet({ data }))
+    .execute()
+
+const putSegment = (tx: Kysely<BenchdogTables>, environment: string, name: string, data: string) =>
+  tx
+    .insertInto('benchdog_segments')
+    .values({ environment, name, data })
+    .onConflict(oc => oc.columns(['environment', 'name']).doUpdateSet({ data }))
+    .execute()
+
+async function applyChange(
+  tx: Kysely<BenchdogTables>,
+  environment: string,
+  change: Change,
+): Promise<void> {
+  switch (change.kind) {
+    case 'putFlag':
+      await putFlag(tx, environment, change.flag.key, JSON.stringify(change.flag))
+      break
+    case 'deleteFlag':
+      await tx
+        .deleteFrom('benchdog_flags')
+        .where('environment', '=', environment)
+        .where('key', '=', change.key)
+        .execute()
+      break
+    case 'putSegment':
+      await putSegment(tx, environment, change.name, JSON.stringify(change.expression))
+      break
+    case 'deleteSegment':
+      await tx
+        .deleteFrom('benchdog_segments')
+        .where('environment', '=', environment)
+        .where('name', '=', change.name)
+        .execute()
+      break
+  }
+}
+
 /**
  * A Benchdog flag store on Kysely and PostgreSQL. Each write is one transaction: it reads the
  * last audit entry, applies the change and appends the next entry. The primary key
@@ -178,51 +234,8 @@ export class KyselyStore implements FlagStore {
     const last = lastRow ? (JSON.parse(lastRow.data) as AuditEntry) : undefined
     const entry = await nextAuditEntry(environment, last, set, change, audit, this.#clock())
     // The entry goes in first: if another writer took this seq, the write stops here.
-    await tx
-      .insertInto('benchdog_audit_entries')
-      .values({
-        environment,
-        seq: entry.seq,
-        hash: entry.hash,
-        at: new Date(entry.at).toISOString(),
-        flag: entry.flag ?? null,
-        data: JSON.stringify(entry),
-      })
-      .execute()
-    switch (change.kind) {
-      case 'putFlag': {
-        const data = JSON.stringify(change.flag)
-        await tx
-          .insertInto('benchdog_flags')
-          .values({ environment, key: change.flag.key, data })
-          .onConflict(oc => oc.columns(['environment', 'key']).doUpdateSet({ data }))
-          .execute()
-        break
-      }
-      case 'deleteFlag':
-        await tx
-          .deleteFrom('benchdog_flags')
-          .where('environment', '=', environment)
-          .where('key', '=', change.key)
-          .execute()
-        break
-      case 'putSegment': {
-        const data = JSON.stringify(change.expression)
-        await tx
-          .insertInto('benchdog_segments')
-          .values({ environment, name: change.name, data })
-          .onConflict(oc => oc.columns(['environment', 'name']).doUpdateSet({ data }))
-          .execute()
-        break
-      }
-      case 'deleteSegment':
-        await tx
-          .deleteFrom('benchdog_segments')
-          .where('environment', '=', environment)
-          .where('name', '=', change.name)
-          .execute()
-        break
-    }
+    await insertEntry(tx, environment, entry)
+    await applyChange(tx, environment, change)
     return entry
   }
 

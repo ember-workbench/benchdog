@@ -78,7 +78,27 @@ export interface ClickHouseOptions {
 }
 
 /** A parameter of a query. ClickHouse binds it as `{name:Type}`, so no value is in the SQL. */
-type Param = string | number | bigint
+type Param = string | number | bigint | string[]
+
+const PARAM_ESCAPES: [RegExp, string][] = [
+  [/\\/g, '\\\\'],
+  [/\t/g, '\\t'],
+  [/\n/g, '\\n'],
+  [/\r/g, '\\r'],
+]
+
+/** A list of strings as a ClickHouse `Array(String)` parameter. */
+const chArray = (items: string[]) =>
+  `[${items.map(i => `'${i.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`).join(',')}]`
+
+/**
+ * The text of a parameter. ClickHouse reads a `String` in its "escaped" format: with no escape, a
+ * tab or a new line is an error, and the two characters `\n` are a new line.
+ */
+const paramText = (value: Param): string => {
+  if (Array.isArray(value)) return chArray(value)
+  return PARAM_ESCAPES.reduce((text, [from, to]) => text.replace(from, () => to), String(value))
+}
 
 /** The headers of a request: the content type, and the user and the password when there are any. */
 function credentialHeaders(options: ClickHouseOptions, url: URL): Record<string, string> {
@@ -109,7 +129,7 @@ export class ClickHouseClient {
     url.username = ''
     url.password = ''
     for (const [name, value] of Object.entries(params)) {
-      url.searchParams.set(`param_${name}`, String(value))
+      url.searchParams.set(`param_${name}`, paramText(value))
     }
     const response = await (this.options.fetch ?? globalThis.fetch)(url, {
       method: 'POST',
@@ -198,14 +218,20 @@ export async function migrate(client: ClickHouseClient, retention: Retention = {
     }
   }
   for (const [key, table, column] of TTL_COLUMNS) {
-    const days = retention[key]
+    const days = retentionDays(retention, key)
     if (days === undefined) continue
-    if (!Number.isInteger(days) || days < 1)
-      throw new RangeError(`${key} must be a whole number of 1 or more`)
     await client.exec(
       `ALTER TABLE ${client.database}.${table} MODIFY TTL toDateTime(${column}) + toIntervalDay(${days})`,
     )
   }
+}
+
+/** The days of a type of data, or `undefined` when they do not change. Throws for a bad number. */
+function retentionDays(retention: Retention, key: keyof Retention): number | undefined {
+  const days = retention[key]
+  if (days !== undefined && (!Number.isInteger(days) || days < 1))
+    throw new RangeError(`${key} must be a whole number of 1 or more`)
+  return days
 }
 
 const RANGE = `Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})`
@@ -591,7 +617,6 @@ interface LogRow {
 const chTime = (iso: string) => iso.replace('T', ' ').replace(/Z$/, '')
 /** A ClickHouse `DateTime64(3)` text in UTC as ISO 8601. */
 const isoTime = (text: string) => `${text.replace(' ', 'T')}Z`
-/** A list of strings as a ClickHouse `Array(String)` parameter. */
 /** The column of the summary of a replay for each signal filter. */
 const REPLAY_SIGNAL_COLUMNS = {
   error: 'errors',
@@ -660,9 +685,6 @@ const replaySummary = (r: ReplayRow): ReplaySummary => ({
   consoleErrors: Number(r.console),
 })
 
-const chArray = (items: string[]) =>
-  `[${items.map(i => `'${i.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`).join(',')}]`
-
 const logRecord = (r: LogRow): LogRecord => ({
   timestamp: nanosToIso(r.nanos),
   traceId: r.TraceId,
@@ -699,6 +721,13 @@ const logParams = (query: LogQuery) => ({
   ...(query.spanId === undefined ? {} : { span: query.spanId }),
   ...(query.codeFile === undefined ? {} : fileParams(query.codeFile)),
   ...(query.codeLine === undefined ? {} : { line: query.codeLine }),
+})
+
+/** The parameters of the filters of a code query. */
+const codeParams = (query: CodeQuery) => ({
+  ...(query.release === undefined ? {} : { release: query.release }),
+  ...(query.service === undefined ? {} : { service: query.service }),
+  ...(query.file === undefined ? {} : fileParams(query.file)),
 })
 
 const issueWhere = () => `Environment = {env:String} AND ${RANGE} AND EventName = ''
@@ -1022,13 +1051,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
       query.file === undefined ? '' : `AND ${FILE_MATCH}`,
       attributes === 'LogAttributes' ? "AND EventName = ''" : '',
     ].join(' ')
-    const params = {
-      env: environment,
-      ...rangeParams(query),
-      ...(query.release === undefined ? {} : { release: query.release }),
-      ...(query.service === undefined ? {} : { service: query.service }),
-      ...(query.file === undefined ? {} : fileParams(query.file)),
-    }
+    const params = { env: environment, ...rangeParams(query), ...codeParams(query) }
     return { where, params }
   }
 
@@ -1138,7 +1161,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
 
   async exportSubject(environment: string, subject: string): Promise<SubjectExport> {
     const ids = await this.ids(environment, subject)
-    const params = { env: environment, ids: chArray(ids) }
+    const params = { env: environment, ids }
     const [consent, aliases, events] = await Promise.all([
       this.client.query<ConsentRow>(consentSql(this.db), params),
       this.client.query<AliasRow>(aliasesSql(this.db), params),
@@ -1160,7 +1183,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
 
   async deleteSubject(environment: string, subject: string): Promise<void> {
     const ids = await this.ids(environment, subject)
-    const params = { env: environment, ids: chArray(ids) }
+    const params = { env: environment, ids }
     const where = (map: string) =>
       `Environment = {env:String} AND (${map}['user.id'] IN {ids:Array(String)} OR ${map}['benchdog.anonymous_id'] IN {ids:Array(String)})`
     for (const [table, map] of [
@@ -1217,8 +1240,7 @@ export class ClickHouseObserveStore implements ObserveStore, PrivacyStore, Sourc
   }
 
   async issueHours(environment: string, range: TimeRange): Promise<IssueHour[]> {
-    const where = `Environment = {env:String} AND ${RANGE} AND EventName = ''
-         AND LogAttributes['${FINGERPRINT_ATTRIBUTE}'] != ''`
+    const where = issueWhere()
     const rows = await this.client.query<{ fingerprint: string; bucket: number; count: string }>(
       `SELECT LogAttributes['${FINGERPRINT_ATTRIBUTE}'] AS fingerprint,
               toUnixTimestamp(toStartOfHour(Timestamp, 'UTC')) AS bucket, count() AS count

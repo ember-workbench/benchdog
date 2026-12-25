@@ -28,7 +28,8 @@ module Benchdog
       # The body as a JSON object.
       def body
         @body ||= begin
-          parsed = JSON.parse(@env["rack.input"]&.read.to_s)
+          text = @env["rack.input"]&.read.to_s.dup.force_encoding(Encoding::UTF_8)
+          parsed = JSON.parse(text) if text.valid_encoding?
           raise JSON::ParserError unless parsed.is_a?(Hash)
 
           parsed

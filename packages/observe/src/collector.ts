@@ -88,27 +88,28 @@ export function re2Pattern(pattern: string): string {
   return out
 }
 
+const PARENTHESIS = new Map([
+  ['(', 1],
+  [')', -1],
+])
+
 /** The index after the `)` that closes the group that starts at `start`. */
 function groupEnd(pattern: string, start: number): number {
   let depth = 0
   let inClass = false
   for (let i = start; i < pattern.length; i++) {
-    const c = pattern[i]
-    if (c === '\\') {
-      i += 1
-      continue
-    }
-    if (inClass) {
-      inClass = c !== ']'
-      continue
-    }
-    if (c === '[') inClass = true
-    if (c === '(') depth += 1
-    if (c === ')') depth -= 1
-    if (c === ')' && depth === 0) return i + 1
+    const c = pattern[i]!
+    if (c === '\\') i += 1
+    else if (inClass) inClass = c !== ']'
+    else if (c === '[') inClass = true
+    else depth += PARENTHESIS.get(c) ?? 0
+    if (depth === 0) return i + 1
   }
   return pattern.length
 }
+
+/** A text as an OTTL string. */
+const ottlString = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 
 const escapeRe2 = (text: string): string => text.replace(/[\\.*+?()[\]{}|^$]/g, '\\$&')
 
@@ -199,7 +200,7 @@ function transformProcessor(dropKeys: string[]) {
   const statements = (target: string) => [
     `flatten(${target})`,
     ...(dropKeys.length > 0
-      ? [`delete_matching_keys(${target}, "${keyPattern(dropKeys).replace(/\\/g, '\\\\')}")`]
+      ? [`delete_matching_keys(${target}, ${ottlString(keyPattern(dropKeys))})`]
       : []),
   ]
   const group = (context: string) => [
@@ -232,7 +233,6 @@ function hashProcessor(blocked: Record<string, unknown>, salt: string) {
   return { ...blocked, hash_function: 'hmac-sha256', hmac_key: salt, summary: 'silent' }
 }
 
-const ottlString = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 const pointer = (name: string) => `/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -387,6 +387,18 @@ function tailSampling(sampling: CollectorOptions['sampling']) {
   }
 }
 
+/**
+ * The value with each `$` doubled in a text that the Collector would expand: it reads `$$` as one
+ * `$`, and `${x}` as a variable. A salt that changes gives another hash than the SDKs.
+ */
+function escapeDollars<T>(value: T): T {
+  if (typeof value === 'string')
+    return (/\$[${]/.test(value) ? value.replaceAll('$', () => '$$') : value) as T
+  if (Array.isArray(value)) return value.map(escapeDollars) as T
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, escapeDollars(v)])) as T
+}
+
 /** A pipeline that reads the routing connector and has no processor. */
 const routedPipeline = (exporter: string): CollectorPipeline => ({
   receivers: ['routing/events'],
@@ -441,8 +453,8 @@ export function collectorConfig(options: CollectorOptions): CollectorConfig {
     connectors: routingConnector(),
     processors: {
       memory_limiter: { check_interval: '1s', limit_percentage: 80, spike_limit_percentage: 20 },
-      ...checks,
-      ...redaction.processors,
+      ...escapeDollars(checks),
+      ...escapeDollars(redaction.processors),
       tail_sampling: tailSampling(options.sampling),
     },
     exporters: {

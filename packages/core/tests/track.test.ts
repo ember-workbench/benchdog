@@ -2,7 +2,7 @@ import '@harnessed-ts/should/register'
 
 import { ComponentHarness, Harness, testId } from '@harnessed-ts/core'
 import type { EnvConfig, Selector } from '@harnessed-ts/core'
-import { describe, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createExposureLogger, createTracker, otlpHttpSender } from '../src/index.js'
 import type {
@@ -199,6 +199,23 @@ Harness({ host: testId('benchdog-exposure') as Selector })(
 )
 
 describe('createExposureLogger (OBSERVE.md section 2)', () => {
+  it('does not leave an unhandled rejection when the send fails', async () => {
+    const unhandled = vi.fn()
+    const listeners = process.listeners('unhandledRejection')
+    process.removeAllListeners('unhandledRejection')
+    process.on('unhandledRejection', unhandled)
+    try {
+      const tracker = createTracker({ send: async () => Promise.reject(new Error('down')) })
+      const identity = () => ({ actor: 'user:1', anonymousId: null, session: null })
+      createExposureLogger({ tracker, identity })('checkout', 'blue')
+      await new Promise(resolve => setTimeout(resolve, 5))
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.removeAllListeners('unhandledRejection')
+      for (const listener of listeners) process.on('unhandledRejection', listener)
+    }
+  })
+
   it('logs one exposure for each actor, flag and session', async () => {
     await ExposureHarness.create()
       .log([

@@ -1,3 +1,5 @@
+import { encoder } from './text.js'
+
 const TABLE = (() => {
   const table = new Uint32Array(256)
   for (let n = 0; n < 256; n++) {
@@ -7,8 +9,6 @@ const TABLE = (() => {
   }
   return table
 })()
-
-const encoder = new TextEncoder()
 
 /** The zlib CRC-32 of the UTF-8 bytes of `text`. */
 export function crc32(text: string): number {

@@ -52,6 +52,25 @@ describe('withAuditSinks', () => {
     await store.flushSinks()
     expect(errors).toHaveLength(1)
   })
+
+  it('does not fail the write when a sink throws at once', async () => {
+    const seen: AuditEntry[] = []
+    const errors: unknown[] = []
+    const broken: AuditSink = {
+      send() {
+        throw new Error('no url')
+      },
+    }
+    const store = withAuditSinks(
+      new MemoryStore(),
+      [broken, { send: async e => void seen.push(e) }],
+      { onError: e => void errors.push(e) },
+    )
+    const entry = await store.write('production', { kind: 'putFlag', flag: { key: 'a' } }, who)
+    await store.flushSinks()
+    expect(seen).toEqual([entry])
+    expect(errors).toEqual([new Error('no url')])
+  })
 })
 
 describe('webhookSink', () => {

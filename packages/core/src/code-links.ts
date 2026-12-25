@@ -1,3 +1,5 @@
+import { own } from './own.js'
+
 // Code origin and code links (OBSERVE.md section 11). Pure functions: the SDKs, the admin API and
 // the dashboard use them, and the Ruby and Python cores pass the same vectors (code.json).
 
@@ -225,7 +227,7 @@ export function codeHost(
   }
   if (url.protocol !== 'https:') return null
   const host = url.host.toLowerCase()
-  const kind = HOSTS[host] ?? hosts[host]
+  const kind = own(HOSTS, host) ?? own(hosts, host)
   if (!kind) return null
   const path = url.pathname
     .replace(/\/+$/, '')
