@@ -582,6 +582,27 @@ describe('a statement that looks safe and is not', () => {
     expect(record).toMatchObject({ kind: 'drop_table', table: 'users', dataLoss: { risk: 'high' } })
   })
 
+  it('forgets a temporary table after its removal', () => {
+    const temp = 'CREATE TEMP TABLE tmp (a int)'
+    const table = 'CREATE TABLE tmp (a int)'
+    const last = (...sql: string[]): string =>
+      records(...sql, 'DROP TABLE tmp').at(-1)!.dataLoss.risk
+    expect(last(temp, 'DROP TABLE tmp, users', table)).toBe('high')
+    expect(last(temp, 'DROP TABLE users, pg_temp.tmp', table)).toBe('high')
+    expect(last(temp, 'CREATE TEMP TABLE a (b int)', 'DROP TABLE a, tmp', table)).toBe('high')
+    expect(last(temp, 'ALTER TABLE tmp RENAME TO old', table)).toBe('high')
+    // This table is not the temporary table.
+    expect(last(temp, 'DROP TABLE public.tmp, users')).toBe('none')
+  })
+
+  it('does not call a DROP TABLE safe when it cannot read each name', () => {
+    const [, record] = records('CREATE TEMP TABLE tmp (a int)', 'DROP TABLE tmp, 2users')
+    expect(record!.dataLoss.risk).toBe('unknown')
+    expect(
+      records('CREATE TEMP TABLE tmp (a int)', 'DROP TABLE tmp CASCADE')[1]!.dataLoss.risk,
+    ).toBe('none')
+  })
+
   it('does not read public.users as the temporary table users', () => {
     const temp = 'CREATE TEMP TABLE users (a int)'
     expect(records(temp, 'DROP TABLE public.users')[1]!.dataLoss.risk).toBe('high')

@@ -855,6 +855,8 @@ function alterAction(dialect: Dialect, table: string, action: string, context: C
     return { ...unknownDraft('The explainer has no rule for this form of ALTER TABLE.'), table }
   }
   if (new RegExp(`^RENAME\\s+(?:TO|AS)\\s+${NAME}$`, 'i').test(action)) {
+    // A later table with the old name is not temporary.
+    context.temp.delete(table)
     return catalogChange(dialect, 'rename_table', table, {
       reversible: rule<Tri>(true, 'rename_reversible', 'A second rename puts the old name back.'),
       dataLoss: NO_LOSS,
@@ -1544,10 +1546,15 @@ function explainSql(sql: string, dialect: Dialect, context: Context): Draft {
   ) {
     // The record is for the first table that is not temporary, when the list has one.
     const names = splitTop(m[1]!)
-    const lasting = names.find(name => !isTemporary(name, context))
+    const temporary = names.filter(name => isTemporary(name, context))
+    const lasting = names.find(name => !temporary.includes(name))
     const table = bare(lasting ?? names[0]!)
+    // A later table with the same name is not temporary.
+    for (const name of temporary) context.temp.delete(bare(name))
     if (lasting === undefined) {
-      context.temp.delete(table)
+      if (!/^(?:CASCADE|RESTRICT)?$/i.test(s.slice(m[0].length).trim())) {
+        return { ...unknownDraft('The explainer cannot read each name of this DROP TABLE.'), table }
+      }
       if (/^bdm_guard_/.test(table)) return LEDGER_GUARD(dialect, table)
       const why = 'The table is a temporary table that this migration made.'
       return {
