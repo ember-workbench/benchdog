@@ -16,6 +16,7 @@
 import type { Dialect } from './expr.js'
 import { lintMigration } from './lint.js'
 import type { LintMigrator } from './lint.js'
+import { codeStringEnd } from './code-text.js'
 import { STATEMENT_BREAK } from './compiler/sql.js'
 
 export type ExplainSource = 'rule' | 'lint' | 'trace'
@@ -1871,18 +1872,6 @@ const fileStatements = (text: string, dialect?: Dialect): string[] =>
 /** The statements of a SQL file. A `;` in a string, a dollar-quoted body or a trigger body stays. */
 export function splitSql(text: string): string[] {
   return fileStatements(text)
-}
-
-/** The index after the string of Ruby, Python or TypeScript that starts at `at`. */
-function codeStringEnd(text: string, at: number): number {
-  const triple = text.slice(at, at + 3)
-  if (triple === '"""' || triple === "'''") {
-    const end = text.indexOf(triple, at + 3)
-    return end === -1 ? text.length : end + 3
-  }
-  let i = at + 1
-  while (i < text.length && text[i] !== text[at]) i += text[i] === '\\' ? 2 : 1
-  return i + 1
 }
 
 /** The code with no comments, so that a quote or a parenthesis in a comment does not count. */
