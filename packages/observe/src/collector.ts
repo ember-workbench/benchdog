@@ -330,7 +330,8 @@ function otlpReceiver(otlp: CollectorOptions['otlp']) {
   if (otlp?.corsOrigins?.length) {
     http.cors = {
       allowed_origins: otlp.corsOrigins,
-      allowed_headers: ['traceparent', 'tracestate', 'baggage'],
+      // The RUM SDK sends OTLP JSON: a browser asks for `content-type` in the preflight.
+      allowed_headers: ['content-type', 'traceparent', 'tracestate', 'baggage'],
     }
   }
   return { otlp: { protocols: { grpc: { endpoint: otlp?.grpc ?? '0.0.0.0:4317' }, http } } }
