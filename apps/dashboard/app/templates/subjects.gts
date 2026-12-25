@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { service } from '@ember/service'
 import { on } from '@ember/modifier'
@@ -15,6 +16,7 @@ import type SubjectsController from '../controllers/subjects.ts'
 import { SubjectRequest, validateSubjectDelete, validateSubjectExport } from '../observe.ts'
 import type ApiService from '../services/api.ts'
 import type SessionService from '../services/session.ts'
+import ErrorAlert from '../components/error-alert.gts'
 
 const eq = (a: unknown, b: unknown) => a === b
 const NO_IDS: string[] = []
@@ -27,6 +29,63 @@ const subjectOf = (e: ObserveAuditEntry) => {
 const kindText = (e: ObserveAuditEntry) =>
   e.action === 'observe.subject.export' ? 'Export' : 'Deletion'
 const isList = (value: unknown) => Array.isArray(value)
+
+const RequestTable: TOC<{ Args: { requests: ObserveAuditEntry[] } }> = <template>
+  <section class="bd-card bd-trust-chain" aria-labelledby="bd-data-requests-title">
+    <div class="bd-card-head"><h2 id="bd-data-requests-title">Requests</h2></div>
+    {{! No download link and no record count: the API keeps neither (FR-8). }}
+    <Table as |t|>
+      <t.Header>
+        <t.Row>
+          <t.Head>Person</t.Head>
+          <t.Head>Kind</t.Head>
+          <t.Head>Admin</t.Head>
+          <t.Head>Reason</t.Head>
+          <t.Head>Done</t.Head>
+        </t.Row>
+      </t.Header>
+      <t.Body>
+        {{#each @requests as |r|}}
+          <t.Row data-test-data-request={{r.seq}}>
+            <t.Cell class="bd-mono">{{subjectOf r}}</t.Cell>
+            <t.Cell>{{kindText r}}</t.Cell>
+            <t.Cell>{{r.actor.id}}</t.Cell>
+            <t.Cell class="bd-muted bd-wrap">{{if r.reason r.reason "—"}}</t.Cell>
+            <t.Cell class="bd-muted"><RelativeTime @iso={{r.at}} /></t.Cell>
+          </t.Row>
+        {{/each}}
+      </t.Body>
+    </Table>
+  </section>
+</template>
+
+const DeleteForm: TOC<{ Args: { page: SubjectsPage; onCancel: () => void } }> = <template>
+  <div class="bd-trust-box bd-trust-alert" data-test-delete-warning>
+    <b class="bd-trust-small">You cannot undo a deletion.</b>
+    <p class="bd-trust-small">The events, logs, spans, aliases and consent choices of this person are deleted in {{@page.session.environment}}.</p>
+  </div>
+  <Form @model={{@page.deleteModel}} @name="subject-delete" @validator={{validateSubjectDelete}} @onSubmit={{@page.doDelete}} class="bd-trust-form" as |f|>
+    <f.Field @for="subject" @label="Person to delete" @placeholder="user:42" />
+    <f.Field @for="reason" @control="textarea" @label="Reason" />
+    <f.Field @for="confirm" @label="Type the person id to confirm" @placeholder={{@page.deleteModel.subject}} />
+    <div class="bd-trust-actions">
+      <f.Submit class="bd-trust-danger">Delete the data</f.Submit>
+      <Button type="button" @variant="outline" {{on "click" @onCancel}}>Cancel</Button>
+    </div>
+  </Form>
+</template>
+
+const ExportForm: TOC<{ Args: { page: SubjectsPage } }> = <template>
+  <Form @model={{@page.exportModel}} @name="subject-export" @validator={{validateSubjectExport}} @onSubmit={{@page.doExport}} class="bd-trust-form" as |f|>
+    <f.Field @for="subject" @label="Person to export" @placeholder="user:42" />
+    <f.Field @for="reason" @control="textarea" @label="Reason" @hint="Optional, for example the ticket of the request. The audit log keeps it." />
+    <f.Submit>Export</f.Submit>
+  </Form>
+  {{#if @page.found}}
+    <p data-test-export-summary>{{@page.summary}}</p>
+    <pre class="bd-trust-rule" data-test-export>{{@page.exportText}}</pre>
+  {{/if}}
+</template>
 
 /**
  * GDPR and CCPA requests for one person, as the A-T3 board shows them: New export and New
@@ -109,32 +168,7 @@ export default class SubjectsPage extends Component<{
           <LinkTo @route="audit">Open the audit log</LinkTo>
         </p>
         {{#if @model.requests}}
-          <section class="bd-card bd-trust-chain" aria-labelledby="bd-data-requests-title">
-            <div class="bd-card-head"><h2 id="bd-data-requests-title">Requests</h2></div>
-            {{! No download link and no record count: the API keeps neither (FR-8). }}
-            <Table as |t|>
-              <t.Header>
-                <t.Row>
-                  <t.Head>Person</t.Head>
-                  <t.Head>Kind</t.Head>
-                  <t.Head>Admin</t.Head>
-                  <t.Head>Reason</t.Head>
-                  <t.Head>Done</t.Head>
-                </t.Row>
-              </t.Header>
-              <t.Body>
-                {{#each @model.requests as |r|}}
-                  <t.Row data-test-data-request={{r.seq}}>
-                    <t.Cell class="bd-mono">{{subjectOf r}}</t.Cell>
-                    <t.Cell>{{kindText r}}</t.Cell>
-                    <t.Cell>{{r.actor.id}}</t.Cell>
-                    <t.Cell class="bd-muted bd-wrap">{{if r.reason r.reason "—"}}</t.Cell>
-                    <t.Cell class="bd-muted"><RelativeTime @iso={{r.at}} /></t.Cell>
-                  </t.Row>
-                {{/each}}
-              </t.Body>
-            </Table>
-          </section>
+          <RequestTable @requests={{@model.requests}} />
         {{else if (isList @model.requests)}}
           <p class="bd-muted bd-trust-small bd-trust-chain" data-test-no-data-requests>No data requests in {{this.session.environment}}.</p>
         {{/if}}
@@ -143,38 +177,14 @@ export default class SubjectsPage extends Component<{
         {{#if (eq @controller.sel "delete")}}
           <Header @title="Delete the data of one person" />
           <pane.Body class="bd-inspector-body bd-trust-inspector">
-            {{#if this.error}}
-              <Alert @variant="destructive" data-test-error as |a|><a.Description>{{this.error}}</a.Description></Alert>
-            {{/if}}
-            <div class="bd-trust-box bd-trust-alert" data-test-delete-warning>
-              <b class="bd-trust-small">You cannot undo a deletion.</b>
-              <p class="bd-trust-small">The events, logs, spans, aliases and consent choices of this person are deleted in {{this.session.environment}}.</p>
-            </div>
-            <Form @model={{this.deleteModel}} @name="subject-delete" @validator={{validateSubjectDelete}} @onSubmit={{this.doDelete}} class="bd-trust-form" as |f|>
-              <f.Field @for="subject" @label="Person to delete" @placeholder="user:42" />
-              <f.Field @for="reason" @control="textarea" @label="Reason" />
-              <f.Field @for="confirm" @label="Type the person id to confirm" @placeholder={{this.deleteModel.subject}} />
-              <div class="bd-trust-actions">
-                <f.Submit class="bd-trust-danger">Delete the data</f.Submit>
-                <Button type="button" @variant="outline" {{on "click" @controller.close}}>Cancel</Button>
-              </div>
-            </Form>
+            <ErrorAlert @error={{this.error}} data-test-error />
+            <DeleteForm @page={{this}} @onCancel={{@controller.close}} />
           </pane.Body>
         {{else}}
           <Header @title="Export the data of one person" />
           <pane.Body class="bd-inspector-body bd-trust-inspector">
-            {{#if this.error}}
-              <Alert @variant="destructive" data-test-error as |a|><a.Description>{{this.error}}</a.Description></Alert>
-            {{/if}}
-            <Form @model={{this.exportModel}} @name="subject-export" @validator={{validateSubjectExport}} @onSubmit={{this.doExport}} class="bd-trust-form" as |f|>
-              <f.Field @for="subject" @label="Person to export" @placeholder="user:42" />
-              <f.Field @for="reason" @control="textarea" @label="Reason" @hint="Optional, for example the ticket of the request. The audit log keeps it." />
-              <f.Submit>Export</f.Submit>
-            </Form>
-            {{#if this.found}}
-              <p data-test-export-summary>{{this.summary}}</p>
-              <pre class="bd-trust-rule" data-test-export>{{this.exportText}}</pre>
-            {{/if}}
+            <ErrorAlert @error={{this.error}} data-test-error />
+            <ExportForm @page={{this}} />
           </pane.Body>
         {{/if}}
       </:pane>

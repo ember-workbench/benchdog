@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { service } from '@ember/service'
 import { on } from '@ember/modifier'
@@ -32,8 +33,9 @@ import type { Audience } from '../services/api.ts'
 import type SessionService from '../services/session.ts'
 import PageToolbar from '../components/page-toolbar.gts'
 import QueryBar from '../components/query-bar.gts'
-import RelativeTime from '../components/relative-time.gts'
 import { selectRow } from '../row-select.ts'
+import FlagLinks from '../components/flag-links.gts'
+import ChangeHistory from '../components/change-history.gts'
 
 const NAME = /^[a-z0-9][a-z0-9_.:-]*$/
 
@@ -75,6 +77,229 @@ interface Signature {
     controller: SegmentsController
   }
 }
+
+/** The result of the last write: an error with the flags that stop it, or a notice. */
+const SegmentNotices: TOC<{ Args: { error: string; blockers: string[]; notice: string } }> = <template>
+  {{#if @error}}
+    <Alert @variant="destructive" data-test-error as |a|>
+      <a.Description>
+        {{@error}}
+        {{#if @blockers.length}}
+          <span class="bd-blockers">Remove the segment from these flags first:
+            <FlagLinks @keys={{@blockers}} />
+          </span>
+        {{/if}}
+      </a.Description>
+    </Alert>
+  {{/if}}
+  {{#if @notice}}
+    <Alert data-test-notice as |a|><a.Description>{{@notice}}</a.Description></Alert>
+  {{/if}}
+</template>
+
+/** The flags and the segments that use a segment. */
+const UsedBy: TOC<{ Args: { users: { flags: string[]; segments: string[] } } }> = <template>
+  <FlagLinks @keys={{@users.flags}} />
+  {{#each @users.segments as |name|}}
+    <span class="bd-muted">segment {{name}}</span>
+  {{/each}}
+  {{#unless @users.flags.length}}{{#unless @users.segments.length}}<span class="bd-muted">Not used</span>{{/unless}}{{/unless}}
+</template>
+
+const SegmentTable: TOC<{ Args: { page: SegmentsPage; selected: string } }> = <template>
+  <div class="bd-card bd-section-tight">
+    <Table as |t|>
+      <t.Header>
+        <t.Row>
+          <t.Head>Segment</t.Head>
+          <t.Head>Kind</t.Head>
+          <t.Head>Matches</t.Head>
+          <t.Head>Used by</t.Head>
+        </t.Row>
+      </t.Header>
+      <t.Body>
+        {{#each @page.rows as |row|}}
+          <t.Row
+            class="bd-selectable-row"
+            data-selected={{if (eq row.name @selected) "true"}}
+            data-test-segment-row={{row.name}}
+            {{selectRow row.name @page.edit}}
+          >
+            <t.Cell class="bd-segment-cell">
+              <button
+                type="button"
+                class="bd-row-link bd-mono"
+                aria-label="{{if @page.readonly 'View' 'Edit'}} segment {{row.name}}"
+                data-test-edit-segment={{row.name}}
+                {{on "click" (fn @page.edit row.name)}}
+              >{{row.name}}</button>
+            </t.Cell>
+            <t.Cell class="bd-muted" data-test-segment-kind-cell>{{row.kind}}</t.Cell>
+            <t.Cell class="bd-wrap" data-test-segment-summary>{{row.summary}}</t.Cell>
+            <t.Cell class="bd-wrap bd-used-by" data-test-used-by>
+              <UsedBy @users={{row.users}} />
+            </t.Cell>
+          </t.Row>
+        {{/each}}
+      </t.Body>
+    </Table>
+  </div>
+</template>
+
+const NoSegments: TOC<{ Args: { query: string; environment: string } }> = <template>
+  <div class="bd-card bd-empty-state">
+    <svg class="bd-empty-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.5" cy="8" r="2.5" /><circle cx="13" cy="8" r="2.5" /><path d="M3 16c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5M11 12.6c.6-.1 1.3-.1 2 0 2.1.3 3.5 1.5 4 3.4" /></svg>
+    {{#if @query}}
+      <p class="bd-empty" data-test-empty>No segment matches "{{@query}}".</p>
+    {{else}}
+      <p class="bd-empty" data-test-empty>No segments in {{@environment}} yet.</p>
+      <p class="bd-empty-hint">A segment names a group of actors, for example everyone on the pro plan.</p>
+    {{/if}}
+  </div>
+</template>
+
+/** The name of a new segment, and the kind. */
+const SegmentSetup: TOC<{ Args: { page: SegmentsPage; draft: SegmentDraft } }> = <template>
+  <div class="bd-segment-setup">
+    {{#if @draft.isNew}}
+      <label class="bd-ref-setting bd-segment-name">
+        <span>Name</span>
+        <Input
+          class="bd-mono"
+          placeholder="beta-testers"
+          spellcheck="false"
+          data-test-segment-name-input
+          @value={{@draft.name}}
+          @onValueChange={{@page.setName}}
+        />
+      </label>
+    {{/if}}
+    <div class="bd-ref-setting">
+      <span id="bd-segment-kind-label">Kind</span>
+      <Segmented
+        aria-labelledby="bd-segment-kind-label"
+        data-test-segment-kind
+        @value={{@draft.kind}}
+        @options={{@page.kinds}}
+        @onChange={{@page.setKind}}
+      />
+    </div>
+    {{#if @page.showReason}}
+      <p class="bd-segment-kind-reason" id={{KIND_REASON}} data-test-kind-reason>To make an actor list, remove the conditions first.</p>
+    {{/if}}
+  </div>
+</template>
+
+const SegmentActors: TOC<{ Args: { page: SegmentsPage; draft: SegmentDraft } }> = <template>
+  <div class="bd-card-part bd-segment-actors" data-test-segment-actors>
+    <label class="bd-segment-actors-label" for="bd-segment-actors">
+      Actors <span class="bd-muted" data-test-segment-actor-count>{{actorCount @draft.actors.length}}</span>
+    </label>
+    <ActorField
+      @id="bd-segment-actors"
+      @value={{@draft.actors}}
+      @onChange={{@page.setActors}}
+      @lookup={{@page.lookup}}
+      @disabled={{@page.readonly}}
+      @describedBy="bd-segment-actors-hint"
+    />
+    <p class="bd-segment-hint" id="bd-segment-actors-hint">{{@page.actorsHint}}</p>
+  </div>
+</template>
+
+const SegmentFields: TOC<{ Args: { page: SegmentsPage; draft: SegmentDraft } }> = <template>
+  <fieldset class="bd-fieldset" disabled={{@page.readonly}}>
+    <div class="bd-card-head">
+      <p class="bd-subtitle">
+        {{#if (eq @draft.kind "list")}}
+          An actor is in the segment when its id is in this list.
+        {{else}}
+          An actor is in the segment when it matches these conditions.
+        {{/if}}
+      </p>
+      <SegmentSetup @page={{@page}} @draft={{@draft}} />
+    </div>
+    {{#if (eq @draft.kind "list")}}
+      <SegmentActors @page={{@page}} @draft={{@draft}} />
+    {{else}}
+      <ExpressionEditor
+        @root={{@draft.root}}
+        @onChange={{@page.setRoot}}
+        @segments={{@page.names}}
+        @readonly={{@page.readonly}}
+        @empty="This segment has no conditions."
+      >
+        <:title><h3 class="bd-eyebrow">Conditions</h3></:title>
+      </ExpressionEditor>
+    {{/if}}
+  </fieldset>
+</template>
+
+/** "Test an actor": the result of each flag that uses the segment. */
+const SegmentTest: TOC<{ Args: { page: SegmentsPage; draft: SegmentDraft } }> = <template>
+  <section class="bd-segment-test" aria-labelledby="bd-segment-test-head" data-test-segment-test>
+    <h3 class="bd-eyebrow" id="bd-segment-test-head">Test an actor</h3>
+    {{#let (@page.testFlags @draft.name) as |flags|}}{{#if flags.length}}
+      <div class="bd-check-row">
+        <Input
+          class="bd-mono"
+          aria-label="Actor id to test"
+          aria-describedby="bd-segment-test-hint"
+          placeholder="user:42"
+          spellcheck="false"
+          @value={{@page.testActor}}
+          @onValueChange={{@page.setTestActor}}
+          {{on "keydown" @page.testOnEnter}}
+        />
+        <Button type="button" @variant="outline" {{on "click" @page.testSegment}}>Test</Button>
+      </div>
+      <div role="status"><ul class="bd-segment-test-results">
+        {{#each @page.tested as |r|}}
+          <li data-test-segment-test-result><span class="bd-flag-key">{{r.key}}</span> <span class="bd-check-result">{{r.text}}</span></li>
+        {{/each}}
+      </ul></div>
+      <p class="fw-hint" id="bd-segment-test-hint">It checks the saved flags that use this segment, with the actor id only. A gate that reads other properties can give a different answer in your app.</p>
+    {{else}}
+      <p class="bd-muted">No flag uses this segment, so there is nothing to test.</p>
+    {{/if}}{{/let}}
+  </section>
+</template>
+
+const SegmentActions: TOC<{ Args: { page: SegmentsPage; draft: SegmentDraft } }> = <template>
+  <div class="bd-actions bd-card-foot">
+    {{#unless @page.readonly}}
+      <Input
+        aria-label="Reason for the segment change"
+        placeholder="Why do you make this change?"
+        data-test-segment-reason
+        @value={{@draft.reason}}
+        @onValueChange={{@page.setReason}}
+      />
+      <Button data-test-save-segment {{on "click" @page.save}}>Save segment</Button>
+      {{#unless @draft.isNew}}
+        <Button @variant="destructive" data-test-delete-segment {{on "click" @page.delete}}>Delete</Button>
+      {{/unless}}
+    {{/unless}}
+    <Button @variant="outline" data-test-close-segment {{on "click" @page.close}}>Close</Button>
+  </div>
+</template>
+
+const SegmentEditor: TOC<{ Args: { page: SegmentsPage; draft: SegmentDraft } }> = <template>
+  <section class="bd-segment-editor" data-test-segment-editor>
+    <SegmentFields @page={{@page}} @draft={{@draft}} />
+    {{#unless @draft.isNew}}
+      <SegmentTest @page={{@page}} @draft={{@draft}} />
+    {{/unless}}
+    {{#if @page.shown.length}}
+      <ul class="bd-problems" role="alert" data-test-problems>
+        {{#each @page.shown as |p|}}<li>{{p}}</li>{{/each}}
+      </ul>
+    {{/if}}
+    <SegmentActions @page={{@page}} @draft={{@draft}} />
+  </section>
+</template>
+
+const DraftTitle: TOC<{ Args: { draft: SegmentDraft } }> = <template>{{#if @draft.isNew}}New segment{{else}}<span class="bd-mono">{{@draft.name}}</span>{{/if}}</template>
 
 export default class SegmentsPage extends Component<Signature> {
   @service declare api: ApiService
@@ -359,214 +584,24 @@ export default class SegmentsPage extends Component<Signature> {
           @active=""
           @onChip={{@controller.setQuery}}
         />
-        {{#if this.error}}
-          <Alert @variant="destructive" data-test-error as |a|>
-            <a.Description>
-              {{this.error}}
-              {{#if this.blockers.length}}
-                <span class="bd-blockers">Remove the segment from these flags first:
-                  {{#each this.blockers as |key|}}
-                    <LinkTo class="bd-flag-key" @route="flag" @model={{key}}>{{key}}</LinkTo>
-                  {{/each}}
-                </span>
-              {{/if}}
-            </a.Description>
-          </Alert>
-        {{/if}}
-        {{#if this.notice}}
-          <Alert data-test-notice as |a|><a.Description>{{this.notice}}</a.Description></Alert>
-        {{/if}}
+        <SegmentNotices @error={{this.error}} @blockers={{this.blockers}} @notice={{this.notice}} />
 
         {{#if this.rows.length}}
-          <div class="bd-card bd-section-tight">
-            <Table as |t|>
-              <t.Header>
-                <t.Row>
-                  <t.Head>Segment</t.Head>
-                  <t.Head>Kind</t.Head>
-                  <t.Head>Matches</t.Head>
-                  <t.Head>Used by</t.Head>
-                </t.Row>
-              </t.Header>
-              <t.Body>
-                {{#each this.rows as |row|}}
-                  <t.Row
-                    class="bd-selectable-row"
-                    data-selected={{if (eq row.name @controller.sel) "true"}}
-                    data-test-segment-row={{row.name}}
-                    {{selectRow row.name this.edit}}
-                  >
-                    <t.Cell class="bd-segment-cell">
-                      <button
-                        type="button"
-                        class="bd-row-link bd-mono"
-                        aria-label="{{if this.readonly 'View' 'Edit'}} segment {{row.name}}"
-                        data-test-edit-segment={{row.name}}
-                        {{on "click" (fn this.edit row.name)}}
-                      >{{row.name}}</button>
-                    </t.Cell>
-                    <t.Cell class="bd-muted" data-test-segment-kind-cell>{{row.kind}}</t.Cell>
-                    <t.Cell class="bd-wrap" data-test-segment-summary>{{row.summary}}</t.Cell>
-                    <t.Cell class="bd-wrap bd-used-by" data-test-used-by>
-                      {{#each row.users.flags as |key|}}
-                        <LinkTo class="bd-flag-key" @route="flag" @model={{key}}>{{key}}</LinkTo>
-                      {{/each}}
-                      {{#each row.users.segments as |name|}}
-                        <span class="bd-muted">segment {{name}}</span>
-                      {{/each}}
-                      {{#unless row.users.flags.length}}{{#unless row.users.segments.length}}<span class="bd-muted">Not used</span>{{/unless}}{{/unless}}
-                    </t.Cell>
-                  </t.Row>
-                {{/each}}
-              </t.Body>
-            </Table>
-          </div>
+          <SegmentTable @page={{this}} @selected={{@controller.sel}} />
         {{else}}
-          <div class="bd-card bd-empty-state">
-            <svg class="bd-empty-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.5" cy="8" r="2.5" /><circle cx="13" cy="8" r="2.5" /><path d="M3 16c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5M11 12.6c.6-.1 1.3-.1 2 0 2.1.3 3.5 1.5 4 3.4" /></svg>
-            {{#if @controller.q}}
-              <p class="bd-empty" data-test-empty>No segment matches "{{@controller.q}}".</p>
-            {{else}}
-              <p class="bd-empty" data-test-empty>No segments in {{this.session.environment}} yet.</p>
-              <p class="bd-empty-hint">A segment names a group of actors, for example everyone on the pro plan.</p>
-            {{/if}}
-          </div>
+          <NoSegments @query={{@controller.q}} @environment={{this.session.environment}} />
         {{/if}}
       </:list>
       <:pane as |pane Header|>
         {{! A new draft makes this block again, so the actor field reads the names of the new ids. }}
         {{#each (array this.draft) key="@identity" as |draft|}}{{#if draft}}
           <Header @tabs={{this.tabs draft}} @tab={{this.tabOf draft}} @onTabChange={{@controller.setTab}}>
-            <:title>{{#if draft.isNew}}New segment{{else}}<span class="bd-mono">{{draft.name}}</span>{{/if}}</:title>
+            <:title><DraftTitle @draft={{draft}} /></:title>
             <:tab as |tab|>
               {{#if (eq tab "history")}}
-                <ol class="bd-change-history" data-test-segment-history>
-                  {{#each (this.historyOf draft.name) as |e|}}
-                    <li>
-                      <strong>{{e.action}}</strong>
-                      <span class="bd-muted">{{if e.actor.name e.actor.name e.actor.id}} · <RelativeTime @iso={{e.at}} />{{#if e.reason}} · “{{e.reason}}”{{/if}}</span>
-                    </li>
-                  {{else}}
-                    <li class="bd-muted">No changes in the audit log.</li>
-                  {{/each}}
-                </ol>
+                <ChangeHistory @entries={{this.historyOf draft.name}} data-test-segment-history />
               {{else}}
-                <section class="bd-segment-editor" data-test-segment-editor>
-                  <fieldset class="bd-fieldset" disabled={{this.readonly}}>
-                    <div class="bd-card-head">
-                      <p class="bd-subtitle">
-                        {{#if (eq draft.kind "list")}}
-                          An actor is in the segment when its id is in this list.
-                        {{else}}
-                          An actor is in the segment when it matches these conditions.
-                        {{/if}}
-                      </p>
-                      <div class="bd-segment-setup">
-                        {{#if draft.isNew}}
-                          <label class="bd-ref-setting bd-segment-name">
-                            <span>Name</span>
-                            <Input
-                              class="bd-mono"
-                              placeholder="beta-testers"
-                              spellcheck="false"
-                              data-test-segment-name-input
-                              @value={{draft.name}}
-                              @onValueChange={{this.setName}}
-                            />
-                          </label>
-                        {{/if}}
-                        <div class="bd-ref-setting">
-                          <span id="bd-segment-kind-label">Kind</span>
-                          <Segmented
-                            aria-labelledby="bd-segment-kind-label"
-                            data-test-segment-kind
-                            @value={{draft.kind}}
-                            @options={{this.kinds}}
-                            @onChange={{this.setKind}}
-                          />
-                        </div>
-                        {{#if this.showReason}}
-                          <p class="bd-segment-kind-reason" id={{KIND_REASON}} data-test-kind-reason>To make an actor list, remove the conditions first.</p>
-                        {{/if}}
-                      </div>
-                    </div>
-                    {{#if (eq draft.kind "list")}}
-                      <div class="bd-card-part bd-segment-actors" data-test-segment-actors>
-                        <label class="bd-segment-actors-label" for="bd-segment-actors">
-                          Actors <span class="bd-muted" data-test-segment-actor-count>{{actorCount draft.actors.length}}</span>
-                        </label>
-                        <ActorField
-                          @id="bd-segment-actors"
-                          @value={{draft.actors}}
-                          @onChange={{this.setActors}}
-                          @lookup={{this.lookup}}
-                          @disabled={{this.readonly}}
-                          @describedBy="bd-segment-actors-hint"
-                        />
-                        <p class="bd-segment-hint" id="bd-segment-actors-hint">{{this.actorsHint}}</p>
-                      </div>
-                    {{else}}
-                      <ExpressionEditor
-                        @root={{draft.root}}
-                        @onChange={{this.setRoot}}
-                        @segments={{this.names}}
-                        @readonly={{this.readonly}}
-                        @empty="This segment has no conditions."
-                      >
-                        <:title><h3 class="bd-eyebrow">Conditions</h3></:title>
-                      </ExpressionEditor>
-                    {{/if}}
-                  </fieldset>
-                  {{#unless draft.isNew}}
-                    <section class="bd-segment-test" aria-labelledby="bd-segment-test-head" data-test-segment-test>
-                      <h3 class="bd-eyebrow" id="bd-segment-test-head">Test an actor</h3>
-                      {{#let (this.testFlags draft.name) as |flags|}}{{#if flags.length}}
-                        <div class="bd-check-row">
-                          <Input
-                            class="bd-mono"
-                            aria-label="Actor id to test"
-                            aria-describedby="bd-segment-test-hint"
-                            placeholder="user:42"
-                            spellcheck="false"
-                            @value={{this.testActor}}
-                            @onValueChange={{this.setTestActor}}
-                            {{on "keydown" this.testOnEnter}}
-                          />
-                          <Button type="button" @variant="outline" {{on "click" this.testSegment}}>Test</Button>
-                        </div>
-                        <div role="status"><ul class="bd-segment-test-results">
-                          {{#each this.tested as |r|}}
-                            <li data-test-segment-test-result><span class="bd-flag-key">{{r.key}}</span> <span class="bd-check-result">{{r.text}}</span></li>
-                          {{/each}}
-                        </ul></div>
-                        <p class="fw-hint" id="bd-segment-test-hint">It checks the saved flags that use this segment, with the actor id only. A gate that reads other properties can give a different answer in your app.</p>
-                      {{else}}
-                        <p class="bd-muted">No flag uses this segment, so there is nothing to test.</p>
-                      {{/if}}{{/let}}
-                    </section>
-                  {{/unless}}
-                  {{#if this.shown.length}}
-                    <ul class="bd-problems" role="alert" data-test-problems>
-                      {{#each this.shown as |p|}}<li>{{p}}</li>{{/each}}
-                    </ul>
-                  {{/if}}
-                  <div class="bd-actions bd-card-foot">
-                    {{#unless this.readonly}}
-                      <Input
-                        aria-label="Reason for the segment change"
-                        placeholder="Why do you make this change?"
-                        data-test-segment-reason
-                        @value={{draft.reason}}
-                        @onValueChange={{this.setReason}}
-                      />
-                      <Button data-test-save-segment {{on "click" this.save}}>Save segment</Button>
-                      {{#unless draft.isNew}}
-                        <Button @variant="destructive" data-test-delete-segment {{on "click" this.delete}}>Delete</Button>
-                      {{/unless}}
-                    {{/unless}}
-                    <Button @variant="outline" data-test-close-segment {{on "click" this.close}}>Close</Button>
-                  </div>
-                </section>
+                <SegmentEditor @page={{this}} @draft={{draft}} />
               {{/if}}
             </:tab>
           </Header>

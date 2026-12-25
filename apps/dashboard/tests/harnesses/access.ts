@@ -86,6 +86,15 @@ export const UsersPage = host(
       await this.elementBy(testId('user-tenant')).fill(tenant)
       await this.elementBy(role('link', { name: id })).click()
     }
+    /** Fills the form of the Explain tab, and sends it. */
+    async explain(action: string, kind: string) {
+      await this.elementBy(testId('user-explain-action')).fill(action)
+      await this.elementBy(testId('user-explain-kind')).fill(kind)
+      await this.elementBy(role('button', { name: 'Explain' })).click()
+    }
+    get explainResult(): Query {
+      return this.elementBy(testId('user-explain-result'))
+    }
     get effectiveRoles(): Query {
       return this.elementBy(testId('effective-role'))
     }
