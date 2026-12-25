@@ -21,15 +21,17 @@ type Doc = Record<string, unknown> | null | undefined
 export function auditDiff(before: Doc, after: Doc): DiffLine[] {
   const a = before ?? {}
   const b = after ?? {}
-  const lines: DiffLine[] = []
-  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const was = JSON.stringify(a[key])
-    const now = JSON.stringify(b[key])
-    if (was === now) continue
-    if (key in a) lines.push({ sign: '-', text: `${key}: ${was}` })
-    if (key in b) lines.push({ sign: '+', text: `${key}: ${now}` })
-  }
-  return lines
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(key => keyDiff(key, a, b))
+}
+
+function keyDiff(key: string, a: object, b: object): DiffLine[] {
+  const was = JSON.stringify((a as Record<string, unknown>)[key])
+  const now = JSON.stringify((b as Record<string, unknown>)[key])
+  if (was === now) return []
+  return [
+    ...(key in a ? [{ sign: '-' as const, text: `${key}: ${was}` }] : []),
+    ...(key in b ? [{ sign: '+' as const, text: `${key}: ${now}` }] : []),
+  ]
 }
 
 const cell = (value: unknown) => {

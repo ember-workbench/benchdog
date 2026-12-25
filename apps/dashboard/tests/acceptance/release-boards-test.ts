@@ -406,6 +406,33 @@ module('Acceptance | release boards', function (hooks) {
     assert.dom('[data-test-variations-problems]').includesText('blue')
   })
 
+  test('Flag page: a new variation key that starts with the off key does not take the off value', async function (assert) {
+    await backend().seed('development', {
+      key: 'theme',
+      type: 'string',
+      variations: [
+        { key: 'light', value: 'light' },
+        { key: 'dark', value: 'dark' },
+      ],
+      offVariation: 'light',
+      onVariation: 'dark',
+    })
+    await visit('/flags/theme?tab=variations')
+    await click('[data-test-add-variation]')
+    // The user types `light-2 `: the key is `light` for a moment.
+    await fillIn('[data-test-variation="2"] [data-test-variation-key]', 'light')
+    await fillIn('[data-test-variation="2"] [data-test-variation-key]', 'light-2 ')
+    await fillIn('[data-test-variation="2"] [data-test-variation-value]', '"light 2"')
+    assert.dom('[data-test-variation="0"] [data-test-off-variation]').isChecked()
+    await click('[data-test-variation="2"] [data-test-on-variation]')
+    await fillIn('[data-test-variations-reason]', 'Add a second light theme')
+    await click('[data-test-save-variations]')
+    assert.dom('[data-test-notice]').hasText('Saved.')
+    const flag = (await backend().store.load('development')).flags.theme!
+    assert.strictEqual(flag.offVariation, 'light')
+    assert.strictEqual(flag.onVariation, 'light-2')
+  })
+
   test('Flag page: the Schedule card adds and removes a step through the PUT (FW-2)', async function (assert) {
     await backend().seed('development', { key: 'a', gates: { percentageOfActors: 25 } })
     await visit('/flags/a?tab=schedule')

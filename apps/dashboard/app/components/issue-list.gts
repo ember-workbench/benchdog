@@ -28,6 +28,32 @@ const hasDay = (issues: Issue[]) => issues.some(i => i.hours !== undefined)
 /** The title of — in the Users column (FR-5 of the console API data PRD). */
 export const NO_ISSUE_USERS = 'The error records of this issue have no user id'
 
+const Users: TOC<{ Args: { users: Issue['users'] } }> = <template>
+  {{#if (isNull @users)}}
+    <span title={{NO_ISSUE_USERS}} data-test-issue-users-unknown>—</span>
+  {{else}}
+    {{@users}}
+  {{/if}}
+</template>
+
+const Day: TOC<{ Args: { issue: Issue } }> = <template>
+  {{#if @issue.hours}}
+    <Sparkline @label="Events · 24 h" @values={{dayOf @issue}} data-test-issue-day />
+  {{else}}
+    <span title="The host did not count the events of this issue by hour">—</span>
+  {{/if}}
+</template>
+
+const Suspect: TOC<{ Args: { suspects: Record<string, AuditEntry[]> | null | undefined; flag: string } }> = <template>
+  {{#if (isNull @suspects)}}
+    <span class="bd-muted" title={{AUDIT_UNKNOWN}} data-test-suspect-unknown>Not known</span>
+  {{else if @flag}}
+    <span class="bd-pill bd-dot-pill bd-mono" data-tone="partial" data-test-suspect-cell>{{@flag}}</span>
+  {{else}}
+    <span class="bd-muted" data-test-no-suspect>None found</span>
+  {{/if}}
+</template>
+
 /**
  * The issues: the state, the error type and message (a link that selects it), the number of
  * events and of users, the events of the last 24 hours, the last event and the releases.
@@ -65,35 +91,21 @@ const IssueList: TOC<{
       {{#if (hasUsers @issues)}}
         <g.Column @id="users" @label="Users" @value={{users}} @sortable={{true}} @align="end" @minSize={{72}}>
           <:cell as |c|>
-            {{#if (isNull c.data.users)}}
-              <span title={{NO_ISSUE_USERS}} data-test-issue-users-unknown>—</span>
-            {{else}}
-              {{c.data.users}}
-            {{/if}}
+            <Users @users={{c.data.users}} />
           </:cell>
         </g.Column>
       {{/if}}
       {{#if (hasDay @issues)}}
         <g.Column @id="day" @label="Events · 24 h" @value={{dayTotal}} @sortable={{true}} @minSize={{96}}>
           <:cell as |c|>
-            {{#if c.data.hours}}
-              <Sparkline @label="Events · 24 h" @values={{dayOf c.data}} data-test-issue-day />
-            {{else}}
-              <span title="The host did not count the events of this issue by hour">—</span>
-            {{/if}}
+            <Day @issue={{c.data}} />
           </:cell>
         </g.Column>
       {{/if}}
       {{! The flag change in the 60 minutes before the first event (FR-7 of the console PRD). }}
       <g.Column @id="suspect" @label="Suspect change" @value={{suspectOf @suspects}} @sortable={{true}} @minSize={{168}}>
         <:cell as |c|>
-          {{#if (isNull @suspects)}}
-            <span class="bd-muted" title={{AUDIT_UNKNOWN}} data-test-suspect-unknown>Not known</span>
-          {{else if c.text}}
-            <span class="bd-pill bd-dot-pill bd-mono" data-tone="partial" data-test-suspect-cell>{{c.text}}</span>
-          {{else}}
-            <span class="bd-muted" data-test-no-suspect>None found</span>
-          {{/if}}
+          <Suspect @suspects={{@suspects}} @flag={{c.text}} />
         </:cell>
       </g.Column>
       {{! The age of the last event (FR-13 of the console PRD); the sort uses the ISO time. }}

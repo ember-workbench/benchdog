@@ -49,7 +49,12 @@ export function experimentState(
   if (e.status === 'stopped') return { label: 'Stopped', tone: 'off' }
   const c = primaryOf(results, e.primary.direction)
   if (c && wins(c, e.primary.direction)) return { label: 'Significant', tone: 'on' }
-  const started = e.startedAt ? Date.parse(e.startedAt) : NaN
-  const day = Number.isNaN(started) ? 0 : Math.floor((now - started) / DAY) + 1
+  const day = dayOf(e.startedAt, now)
   return { label: day > 0 ? `Running · day ${day}` : 'Running', tone: 'info' }
+}
+
+/** The day of the run, from 1. 0 with no start time, or with one that does not parse. */
+function dayOf(startedAt: string | undefined, now: number): number {
+  const started = startedAt ? Date.parse(startedAt) : NaN
+  return Number.isNaN(started) ? 0 : Math.floor((now - started) / DAY) + 1
 }

@@ -69,6 +69,57 @@ class CodeSearch {
 const validateCodeSearch = (m: CodeSearch): Record<string, string[]> =>
   m.target.trim() ? {} : { target: ['Type a file, or a file and a line (app/services/payment_service.rb:27).'] }
 
+const LineGrid: TOC<{ Args: { lines: CodeLine[]; line: string; onSelect: (id: string) => void } }> = <template>
+  <section class="bd-card bd-flush-grid">
+    <DataGrid @label="Lines" @rows={{@lines}} @rowId={{lineId}} @maxRows={{15}} @onRowActivate={{@onSelect}} @rowTone={{toneOf lineId @line}} as |g|>
+      {{! The line number: a link that selects the line (FR-1 of the console PRD). }}
+      <g.Column @id="line" @label="Line" @value={{lineOf}} @sortable={{true}} @align="end" @minSize={{72}}>
+        <:cell as |c|><LinkTo @route="code" @query={{hash line=(lineId c.data)}} class="bd-mono" data-test-code-line={{c.data.line}}>{{c.data.line}}</LinkTo></:cell>
+      </g.Column>
+      <g.Column @id="function" @label="Function" @value={{fnOf}} @sortable={{true}} @flex={{3}} @minSize={{180}} @cellKind="cheap">
+        <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+      </g.Column>
+      <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{72}} />
+      <g.Column @id="p95" @label="p95" @value={{p95}} @format={{p95Text}} @sortable={{true}} @align="end" @minSize={{80}} />
+      <g.Column @id="errors" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" @minSize={{72}} />
+      <g.Column @id="logs" @label="Logs" @value={{logsText}} @minSize={{120}} />
+    </DataGrid>
+  </section>
+</template>
+
+const Lines: TOC<{ Args: { model: Model; line: string; onSelect: (id: string) => void } }> = <template>
+  <h2 class="bd-mono bd-list-heading">{{@model.file}} {{#if @model.service}}<span class="bd-muted">· {{@model.service}}</span>{{/if}}</h2>
+  {{#if @model.lines.length}}
+    <LineGrid @lines={{@model.lines}} @line={{@line}} @onSelect={{@onSelect}} />
+  {{else}}
+    <p class="bd-muted bd-list-empty" data-test-code-empty>No spans, errors or logs from this file in the last {{@model.days}} days. Code origin needs SDK 0.7 or later.</p>
+  {{/if}}
+</template>
+
+const FileGrid: TOC<{ Args: { files: CodeFile[]; controller: CodeController } }> = <template>
+  <section class="bd-card bd-flush-grid">
+    <DataGrid @label="Files" @rows={{@files}} @rowId={{fileId}} @maxRows={{15}} @onRowActivate={{@controller.select}} @rowTone={{toneOf fileId @controller.sel}} as |g|>
+      {{! The file: a link that selects the file (FR-1 of the console PRD). }}
+      <g.Column @id="file" @label="File" @value={{fileOf}} @sortable={{true}} @flex={{4}} @minSize={{240}}>
+        <:cell as |c|><LinkTo @route="code" @query={{hash sel=(fileId c.data)}} class="bd-mono" data-test-code-file={{c.data.file}}>{{c.data.file}}</LinkTo></:cell>
+      </g.Column>
+      <g.Column @id="service" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
+      <g.Column @id="errors" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" @minSize={{80}} />
+      <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{80}} />
+      <g.Column @id="logs" @label="Logs" @value={{logCount}} @sortable={{true}} @align="end" @minSize={{80}} />
+    </DataGrid>
+  </section>
+</template>
+
+const FileSummary: TOC<{ Args: { file: CodeFile } }> = <template>
+  <dl class="bd-kv" data-test-file-summary>
+    <dt>Service</dt><dd data-test-file-service>{{@file.service}}</dd>
+    <dt>Errors</dt><dd>{{@file.errors}}</dd>
+    <dt>Spans</dt><dd>{{@file.spans}}</dd>
+    <dt>Logs</dt><dd>{{@file.logs}}</dd>
+  </dl>
+</template>
+
 /**
  * The Code page (FR-18): from code to telemetry. With no file, the files with telemetry in the
  * range, the most errors first. With a file, each line with telemetry: its spans and p95, its
@@ -185,39 +236,9 @@ class CodeView extends Component<{ Args: { model: Model; controller: CodeControl
         <p class="bd-muted bd-filter-note">In a terminal: <code class="bd-mono" data-test-code-command>{{this.command}}</code></p>
 
         {{#if @model.file}}
-          <h2 class="bd-mono bd-list-heading">{{@model.file}} {{#if @model.service}}<span class="bd-muted">· {{@model.service}}</span>{{/if}}</h2>
-          {{#if @model.lines.length}}
-            <section class="bd-card bd-flush-grid">
-              <DataGrid @label="Lines" @rows={{@model.lines}} @rowId={{lineId}} @maxRows={{15}} @onRowActivate={{this.selectLine}} @rowTone={{toneOf lineId @controller.line}} as |g|>
-                {{! The line number: a link that selects the line (FR-1 of the console PRD). }}
-                <g.Column @id="line" @label="Line" @value={{lineOf}} @sortable={{true}} @align="end" @minSize={{72}}>
-                  <:cell as |c|><LinkTo @route="code" @query={{hash line=(lineId c.data)}} class="bd-mono" data-test-code-line={{c.data.line}}>{{c.data.line}}</LinkTo></:cell>
-                </g.Column>
-                <g.Column @id="function" @label="Function" @value={{fnOf}} @sortable={{true}} @flex={{3}} @minSize={{180}} @cellKind="cheap">
-                  <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-                </g.Column>
-                <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{72}} />
-                <g.Column @id="p95" @label="p95" @value={{p95}} @format={{p95Text}} @sortable={{true}} @align="end" @minSize={{80}} />
-                <g.Column @id="errors" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" @minSize={{72}} />
-                <g.Column @id="logs" @label="Logs" @value={{logsText}} @minSize={{120}} />
-              </DataGrid>
-            </section>
-          {{else}}
-            <p class="bd-muted bd-list-empty" data-test-code-empty>No spans, errors or logs from this file in the last {{@model.days}} days. Code origin needs SDK 0.7 or later.</p>
-          {{/if}}
+          <Lines @model={{@model}} @line={{@controller.line}} @onSelect={{this.selectLine}} />
         {{else if @model.files.length}}
-          <section class="bd-card bd-flush-grid">
-            <DataGrid @label="Files" @rows={{@model.files}} @rowId={{fileId}} @maxRows={{15}} @onRowActivate={{@controller.select}} @rowTone={{toneOf fileId @controller.sel}} as |g|>
-              {{! The file: a link that selects the file (FR-1 of the console PRD). }}
-              <g.Column @id="file" @label="File" @value={{fileOf}} @sortable={{true}} @flex={{4}} @minSize={{240}}>
-                <:cell as |c|><LinkTo @route="code" @query={{hash sel=(fileId c.data)}} class="bd-mono" data-test-code-file={{c.data.file}}>{{c.data.file}}</LinkTo></:cell>
-              </g.Column>
-              <g.Column @id="service" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
-              <g.Column @id="errors" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" @minSize={{80}} />
-              <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{80}} />
-              <g.Column @id="logs" @label="Logs" @value={{logCount}} @sortable={{true}} @align="end" @minSize={{80}} />
-            </DataGrid>
-          </section>
+          <FileGrid @files={{@model.files}} @controller={{@controller}} />
         {{else}}
           <p class="bd-muted bd-list-empty" data-test-code-empty>No spans, errors or logs with a code origin in the last {{@model.days}} days. Code origin needs SDK 0.7 or later.</p>
         {{/if}}
@@ -246,12 +267,7 @@ class CodeView extends Component<{ Args: { model: Model; controller: CodeControl
             </:actions>
           </Header>
           <pane.Body class="bd-inspector-body">
-            <dl class="bd-kv" data-test-file-summary>
-              <dt>Service</dt><dd data-test-file-service>{{this.selectedFile.service}}</dd>
-              <dt>Errors</dt><dd>{{this.selectedFile.errors}}</dd>
-              <dt>Spans</dt><dd>{{this.selectedFile.spans}}</dd>
-              <dt>Logs</dt><dd>{{this.selectedFile.logs}}</dd>
-            </dl>
+            <FileSummary @file={{this.selectedFile}} />
           </pane.Body>
         {{else}}
           <Header @title="File" />

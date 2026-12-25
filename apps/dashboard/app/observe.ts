@@ -41,6 +41,16 @@ export class RuleRow {
   }
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** The lines of a text field, with no empty line. */
+const linesOf = (text: string) =>
+  text
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+
 const list = (text: string) =>
   text
     .split(/[\s,]+/)
@@ -81,8 +91,7 @@ export async function redactSample(
     // Not JSON: test the text.
   }
   const rules = { redact: [ruleFromRow(row)], ...(salt ? { salt } : {}) }
-  if (json !== null && typeof json === 'object' && !Array.isArray(json))
-    return JSON.stringify(await redact(json as Record<string, unknown>, rules))
+  if (isObject(json)) return JSON.stringify(await redact(json, rules))
   const out = await redact({ sample }, rules)
   return typeof out.sample === 'string' ? out.sample : null
 }
@@ -93,22 +102,28 @@ export function rowProblems(rows: RuleRow[]): string[] {
   const ids = rows.map(r => r.id.trim())
   if (ids.some(id => !id)) found.add('Give each rule an id.')
   if (new Set(ids).size !== ids.length) found.add('Give each rule its own id.')
-  for (const row of rows) {
-    const name = row.id.trim() || 'with no id'
-    if (row.kind === 'pattern') {
-      if (!row.value) found.add(`Rule ${name}: type a pattern.`)
-      else for (const p of checkPattern(row.value)) found.add(`Rule ${name}: ${p}`)
-    } else if (list(row.value).length === 0) {
-      found.add(`Rule ${name}: type one ${row.kind === 'keys' ? 'key' : 'detector'} or more.`)
-    } else if (row.kind === 'detect') {
-      const bad = list(row.value).filter(d => !(DETECTOR_NAMES as string[]).includes(d))
-      if (bad.length > 0) {
-        found.add(`Rule ${name}: use only the detectors ${DETECTOR_NAMES.join(', ')}.`)
-      }
-    }
-  }
+  for (const row of rows)
+    for (const problem of matcherProblems(row))
+      found.add(`Rule ${row.id.trim() || 'with no id'}: ${problem}`)
   return [...found]
 }
+
+/** The problems of the matcher of one row: its pattern, its keys or its detectors. */
+function matcherProblems(row: RuleRow): string[] {
+  if (row.kind === 'pattern') return row.value ? checkPattern(row.value) : ['type a pattern.']
+  const values = list(row.value)
+  if (values.length === 0) return [`type one ${row.kind === 'keys' ? 'key' : 'detector'} or more.`]
+  const unknown = values.some(d => !(DETECTOR_NAMES as string[]).includes(d))
+  return row.kind === 'detect' && unknown
+    ? [`use only the detectors ${DETECTOR_NAMES.join(', ')}.`]
+    : []
+}
+
+const isDefaultCapture = (capture: NonNullable<ObserveRules['capture']>) =>
+  capture.console!.join() === captureRules(undefined).console.join() &&
+  capture.networkAllow!.length === 0 &&
+  capture.headers!.length === 0 &&
+  !capture.bodies
 
 /** The privacy settings form: the redaction rules, the salt and the replay unmask list. */
 export class PrivacySettings {
@@ -155,54 +170,44 @@ export class PrivacySettings {
 
   /** The rules for `PUT /observe/rules`. With no salt, the server makes one for a hash rule. */
   toRules(): ObserveRules {
-    const unmask = this.unmask
-      .split('\n')
-      .map(s => s.trim())
-      .filter(Boolean)
+    const unmask = linesOf(this.unmask)
     const capture = this.capture()
-    const defaults = captureRules(undefined)
-    const isDefault =
-      capture.console!.join() === defaults.console.join() &&
-      capture.networkAllow!.length === 0 &&
-      capture.headers!.length === 0 &&
-      !capture.bodies
     return {
       ...this.rest,
       ...(this.salt.trim() ? { salt: this.salt.trim() } : {}),
       ...(this.rules.length ? { redact: this.rules.map(ruleFromRow) } : {}),
       ...(unmask.length ? { unmask } : {}),
-      ...(this.hadCapture || !isDefault ? { capture } : {}),
+      ...(this.hadCapture || !isDefaultCapture(capture) ? { capture } : {}),
     }
   }
 }
 
 export const validatePrivacy = (m: PrivacySettings): Record<string, string[]> => {
-  const errors: Record<string, string[]> = {}
-  const rows = rowProblems(m.rules)
-  if (rows.length) errors.rules = rows
-  const salt = m.salt.trim()
-  if (salt && new TextEncoder().encode(salt).length < 32) {
-    errors.salt = ['Use 32 characters or more, or leave it empty and the server makes one.']
-  }
-  const refused = m.unmask
-    .split('\n')
-    .map(line => line.trim())
-    .filter(line => line && !isUnmaskSelector(line))
-  if (refused.length) {
-    errors.unmask = refused.map(
-      line =>
-        `Replay cannot use "${line}". Use one compound selector: a tag, #id, .class, [attr] or [attr="value"].`,
-    )
-  }
   // The capture rules (OBSERVE.md section 5.3): the same check as the server.
   const capture = m.capture()
-  const urls = captureErrors({ networkAllow: capture.networkAllow ?? [] })
-  if (urls.length) errors.networkAllow = urls
-  const headers = captureErrors({ headers: capture.headers ?? [] })
-  if (headers.length) errors.headers = headers
-  if (!m.reason.trim()) errors.reason = ['Say why you change the rules. It goes in the audit log.']
-  return errors
+  return withProblems({
+    rules: rowProblems(m.rules),
+    salt: saltProblems(m.salt.trim()),
+    unmask: linesOf(m.unmask)
+      .filter(line => !isUnmaskSelector(line))
+      .map(
+        line =>
+          `Replay cannot use "${line}". Use one compound selector: a tag, #id, .class, [attr] or [attr="value"].`,
+      ),
+    networkAllow: captureErrors({ networkAllow: capture.networkAllow ?? [] }),
+    headers: captureErrors({ headers: capture.headers ?? [] }),
+    reason: m.reason.trim() ? [] : ['Say why you change the rules. It goes in the audit log.'],
+  })
 }
+
+const saltProblems = (salt: string): string[] =>
+  salt && new TextEncoder().encode(salt).length < 32
+    ? ['Use 32 characters or more, or leave it empty and the server makes one.']
+    : []
+
+/** Only the fields with a problem, in their order. */
+const withProblems = (fields: Record<string, string[]>): Record<string, string[]> =>
+  Object.fromEntries(Object.entries(fields).filter(([, found]) => found.length > 0))
 
 /** The form that uploads an events file. */
 export class EventsUpload {
@@ -215,15 +220,10 @@ export class EventsUpload {
   parsed(): EventsFile | null {
     try {
       const value = JSON.parse(this.file) as unknown
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        const events = (value as { events?: unknown }).events
-        if (events && typeof events === 'object' && !Array.isArray(events))
-          return value as EventsFile
-      }
+      return isObject(value) && isObject(value.events) ? (value as unknown as EventsFile) : null
     } catch {
-      // Falls through.
+      return null
     }
-    return null
   }
 }
 
@@ -331,17 +331,23 @@ export function metricProblems(rows: MetricRow[]): string[] {
   const ids = rows.map(r => r.id.trim())
   if (ids.some(id => !id)) found.add('Give each metric an id.')
   if (new Set(ids).size !== ids.length) found.add('Give each metric its own id.')
-  for (const row of rows) {
-    const name = row.id.trim() || 'with no id'
-    if (!row.event.trim()) found.add(`Metric ${name}: type the event name.`)
-    if (row.aggregate === 'sum' && !row.property.trim())
-      found.add(`Metric ${name}: type the property to sum.`)
-    const days = Number(row.windowDays)
-    if (!Number.isInteger(days) || days < 1 || days > 90)
-      found.add(`Metric ${name}: use a window of 1 to 90 days.`)
-  }
+  for (const row of rows)
+    for (const problem of metricRowProblems(row))
+      found.add(`Metric ${row.id.trim() || 'with no id'}: ${problem}`)
   return [...found]
 }
+
+/** `true` for a whole number from 1 to `max`. */
+const isWindow = (text: string, max: number) => {
+  const n = Number(text)
+  return Number.isInteger(n) && n >= 1 && n <= max
+}
+
+const metricRowProblems = (row: MetricRow): string[] => [
+  ...(row.event.trim() ? [] : ['type the event name.']),
+  ...(row.aggregate === 'sum' && !row.property.trim() ? ['type the property to sum.'] : []),
+  ...(isWindow(row.windowDays, 90) ? [] : ['use a window of 1 to 90 days.']),
+]
 
 /** The experiment form. */
 export class ExperimentDraft {
@@ -416,6 +422,16 @@ export class SourceMapDraft {
   @tracked reason = ''
 }
 
+/** `true` for the text of a version 3 source map. */
+function isSourceMap(text: string): boolean {
+  try {
+    const doc = JSON.parse(text) as { version?: unknown; mappings?: unknown } | null
+    return doc?.version === 3 && typeof doc.mappings === 'string'
+  } catch {
+    return false
+  }
+}
+
 export const validateSourceMap = (m: SourceMapDraft): Record<string, string[]> => {
   const errors: Record<string, string[]> = {}
   if (!m.release.trim())
@@ -424,14 +440,7 @@ export const validateSourceMap = (m: SourceMapDraft): Record<string, string[]> =
     errors.file = [
       'Type the path of the minified file, with no host and no leading / (for example assets/app-3f9a2c1d.js).',
     ]
-  let doc: { version?: unknown; mappings?: unknown } | null = null
-  try {
-    doc = JSON.parse(m.map) as { version?: unknown; mappings?: unknown }
-  } catch {
-    doc = null
-  }
-  if (doc?.version !== 3 || typeof doc.mappings !== 'string')
-    errors.map = ['Paste the .js.map file: a version 3 source map.']
+  if (!isSourceMap(m.map)) errors.map = ['Paste the .js.map file: a version 3 source map.']
   if (!m.reason.trim()) errors.reason = ['Say why you upload this map. It goes in the audit log.']
   return errors
 }
@@ -449,11 +458,7 @@ export class ReleaseCodeDraft {
 
 /** The path maps of the text: one `from=to` on each line. `null` when a line is not a map. */
 export function pathMapLines(text: string): { from: string; to: string }[] | null {
-  const lines = text
-    .split('\n')
-    .map(l => l.trim())
-    .filter(Boolean)
-  const maps = lines.map(line => {
+  const maps = linesOf(text).map(line => {
     const at = line.indexOf('=')
     return at > 0 ? { from: line.slice(0, at), to: line.slice(at + 1) } : null
   })
@@ -468,13 +473,11 @@ export const validateReleaseCode = (m: ReleaseCodeDraft): Record<string, string[
     errors.service = [
       'Type the service, as the SDK sends it in service.name (for example shop-api).',
     ]
-  const repository = m.repositoryUrl.trim()
-  if (repository && !/^https:\/\/[^/\s]+/.test(repository))
+  if (!/^(?:$|https:\/\/[^/\s]+)/.test(m.repositoryUrl.trim()))
     errors.repositoryUrl = [
       'Type the https URL of the repository (for example https://github.com/alder/shop).',
     ]
-  const commit = m.commit.trim()
-  if (commit && !/^[0-9a-fA-F]{7,40}$/.test(commit))
+  if (!/^(?:|[0-9a-fA-F]{7,40})$/.test(m.commit.trim()))
     errors.commit = ['Type the commit: 7 to 40 hex digits.']
   if (pathMapLines(m.pathMaps) === null)
     errors.pathMaps = ['Type one map on each line, as from=to (for example /app/=api/).']
@@ -509,6 +512,27 @@ export function durationToken(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)}ms` : `${Number((ms / 1000).toFixed(2))}s`
 }
 
+const setBounds = (min?: number, max?: number): DurationRange => ({
+  ...(min === undefined ? {} : { minDurationMs: min }),
+  ...(max === undefined ? {} : { maxDurationMs: max }),
+})
+
+type DurationRange = Pick<TraceListQuery, 'minDurationMs' | 'maxDurationMs'>
+
+/** The bounds of `>500ms`, `<2s` or `1s..2.5s`, or `null` when the text is not one of them. */
+function durationRange(value: string): DurationRange | null {
+  const range = /^(.+)\.\.(.+)$/.exec(value)
+  if (range) {
+    const min = readDuration(range[1]!)
+    const max = readDuration(range[2]!)
+    return min === undefined || max === undefined ? null : setBounds(min, max)
+  }
+  const bound = /^([<>])=?(.+)$/.exec(value)
+  const ms = bound ? readDuration(bound[2]!) : undefined
+  if (ms === undefined) return null
+  return bound![1] === '>' ? setBounds(ms) : setBounds(undefined, ms)
+}
+
 /**
  * Reads the search field of the traces list: `service:`, `status:error`, `release:`, `name:`,
  * `duration:>500ms`, `duration:<2s` and `duration:1s..2.5s`. The rest is text in a span name.
@@ -524,27 +548,16 @@ export function parseTraceSearch(q: string): { query: TraceListQuery; errors: st
       continue
     }
     const [, key, value = ''] = m
-    if (key === 'service' && value) query.service = value
-    else if (key === 'release' && value) query.release = value
-    else if (key === 'name' && value) text.unshift(value)
-    else if (key === 'status') {
+    if (key === 'status') {
       if (value === 'error') query.errors = true
       else errors.push('The status can only be status:error.')
     } else if (key === 'duration') {
-      const range = /^(.+)\.\.(.+)$/.exec(value)
-      const more = /^>=?(.+)$/.exec(value)
-      const less = /^<=?(.+)$/.exec(value)
-      const min = range ? readDuration(range[1]!) : more ? readDuration(more[1]!) : undefined
-      const max = range ? readDuration(range[2]!) : less ? readDuration(less[1]!) : undefined
-      if (
-        (range && (min === undefined || max === undefined)) ||
-        (!range && min === undefined && max === undefined)
-      ) {
-        errors.push(DURATION_HINT)
-      } else {
-        if (min !== undefined) query.minDurationMs = min
-        if (max !== undefined) query.maxDurationMs = max
-      }
+      const range = durationRange(value)
+      if (range) Object.assign(query, range)
+      else errors.push(DURATION_HINT)
+    } else if (value) {
+      if (key === 'name') text.unshift(value)
+      else query[key as 'service' | 'release'] = value
     }
   }
   if (text.length) query.name = text.join(' ')
@@ -662,8 +675,7 @@ export const validateAlertRule = (m: AlertRuleDraft): Record<string, string[]> =
   if (!m.name.trim()) errors.name = ['Type a name that the alert shows.']
   const rows = conditionProblems(m.conditions)
   if (rows.length) errors.conditions = rows
-  const window = Number(m.windowMinutes)
-  if (!Number.isInteger(window) || window < 1 || window > 1440)
+  if (!isWindow(m.windowMinutes, 1440))
     errors.windowMinutes = ['Use a window of 1 to 1440 minutes.']
   if (list(m.channels).length === 0) errors.channels = ['Type the id of one channel or more.']
   if (!m.reason.trim()) errors.reason = ['Say why you add this alert. It goes in the audit log.']
