@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .bucket import bucket
-from .values import TimeValue, is_number, string_of, to_number, to_time
+from .values import TimeValue, is_number, string_of, to_float, to_number, to_time
 
 
 @dataclass(frozen=True)
@@ -50,10 +50,18 @@ def equal(left: object, right: object) -> bool:
     return _equal_scalars(left, right)
 
 
+def _difference(left: float, right: float) -> float:
+    try:
+        return float(left - right)
+    except OverflowError:
+        # An int that is too large for a float is infinity, as in the TypeScript core.
+        return to_float(left) - to_float(right)
+
+
 def compare(left: object, right: object) -> float | None:
     """The order of two numbers, two strings (by code point) or two times, else ``None``."""
     if is_number(left) and is_number(right):
-        return float(left - right)
+        return _difference(left, right)
     if isinstance(left, str) and isinstance(right, str):
         return float((left > right) - (left < right))
     if isinstance(left, TimeValue) and isinstance(right, TimeValue):

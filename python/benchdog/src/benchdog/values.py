@@ -40,6 +40,14 @@ def parse_time(text: str) -> float | None:
     return moment.timestamp()
 
 
+def to_float(value: float) -> float:
+    """The number as a float. An int that is too large for a float is infinity."""
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
 def to_number(value: object) -> float | int | None:
     if is_number(value):
         return value
@@ -51,7 +59,7 @@ def to_number(value: object) -> float | int | None:
 
 def to_time(value: object) -> TimeValue | None:
     if is_number(value):
-        return TimeValue(float(value))
+        return TimeValue(to_float(value))
     if isinstance(value, str):
         seconds = parse_time(value)
         return None if seconds is None else TimeValue(seconds)

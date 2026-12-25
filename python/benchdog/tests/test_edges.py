@@ -110,6 +110,17 @@ def test_evaluate_with_a_text_of_many_digits(digits: int) -> None:
     assert matches({"GreaterThan": [{"Time": number}, {"Now": []}]}, text) is True
 
 
+@pytest.mark.parametrize("digits", [308, 309, 400])
+def test_evaluate_with_an_integer_of_many_digits(digits: int) -> None:
+    x = {"Property": "x"}
+    integer = json.loads("9" * digits)
+    for limit in (5, 5.5, {"Number": "-" + "9" * 308}):
+        assert matches({"GreaterThan": [x, limit]}, integer) is True
+        assert matches({"LessThan": [x, limit]}, integer) is False
+    assert matches({"LessThan": [x, 5]}, -integer) is True
+    assert matches({"GreaterThan": [{"Time": x}, {"Now": []}]}, integer) is True
+
+
 def test_code_host_with_the_default_port() -> None:
     expected = {"base": "https://github.com/a/b", "kind": "github"}
     assert code_host("https://github.com:443/a/b.git") == expected
