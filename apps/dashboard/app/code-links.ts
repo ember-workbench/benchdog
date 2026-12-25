@@ -73,27 +73,36 @@ const HOST_NAMES: Record<CodeHostKind, string> = {
 export function codeLink(input: CodeLinkInput): CodeLinkTarget {
   const path = mapPath(sourcePath(input.file), input.release?.pathMaps ?? [])
   const app = inApp(input.file) && inApp(path)
-  const line = input.line ?? 1
-  const repo = input.release?.repositoryUrl ?? ''
-  const commit = input.release?.commit ?? ''
-  const kind = codeHost(repo, input.hosts ?? {})?.kind
-  const url = app && kind ? hostLink(repo, commit, path, line, input.hosts ?? {}) : null
-  const editor = input.editor?.root
-    ? {
-        url: editorLink(input.editor.id, input.editor.root, path, line),
-        name: EDITORS.find(e => e.id === input.editor!.id)?.name ?? input.editor.id,
-      }
-    : null
+  const host = app ? hostTarget(input, path) : null
   return {
     path,
     ...(input.line ? { line: input.line } : {}),
     inApp: app,
-    host: url && kind ? { url, name: HOST_NAMES[kind] } : null,
-    editor,
+    host,
+    editor: editorTarget(input, path),
     hint:
-      app && !url
+      app && !host
         ? `Set the repository of release ${input.releaseName || '(no release)'} to link to GitHub`
         : '',
+  }
+}
+
+/** The link on the repository host at the commit of the release, or `null`. */
+function hostTarget(input: CodeLinkInput, path: string): CodeLinkTarget['host'] {
+  const repo = input.release?.repositoryUrl ?? ''
+  const hosts = input.hosts ?? {}
+  const kind = codeHost(repo, hosts)?.kind
+  if (!kind) return null
+  const url = hostLink(repo, input.release?.commit ?? '', path, input.line ?? 1, hosts)
+  return url ? { url, name: HOST_NAMES[kind] } : null
+}
+
+/** The link that opens the file in the editor, or `null` when the viewer has no folder. */
+function editorTarget({ editor, line }: CodeLinkInput, path: string): CodeLinkTarget['editor'] {
+  if (!editor?.root) return null
+  return {
+    url: editorLink(editor.id, editor.root, path, line ?? 1),
+    name: EDITORS.find(e => e.id === editor.id)?.name ?? editor.id,
   }
 }
 
@@ -128,17 +137,26 @@ export function releaseCodeOf(
 ): ReleaseCode | null {
   const release = resource['service.version'] ?? ''
   const own = stored.find(r => r.service === service && r.release === release)
-  const url = resource['vcs.repository.url.full']
-  const sha = resource['vcs.ref.head.revision']
-  const repositoryUrl = own?.repositoryUrl ?? (url ? (httpsRemote(url) ?? undefined) : undefined)
-  const commit =
-    own?.commit ?? (sha && /^[0-9a-fA-F]{7,40}$/.test(sha) ? sha.toLowerCase() : undefined)
-  if (!own && !repositoryUrl && !commit) return null
-  return {
+  const repositoryUrl = own?.repositoryUrl ?? remoteOf(resource)
+  const commit = own?.commit ?? commitOf(resource)
+  const code = {
     ...(repositoryUrl ? { repositoryUrl } : {}),
     ...(commit ? { commit } : {}),
-    pathMaps: own?.pathMaps ?? [],
   }
+  if (own) return { ...code, pathMaps: own.pathMaps ?? [] }
+  return repositoryUrl || commit ? { ...code, pathMaps: [] } : null
+}
+
+/** The https URL of the repository in the resource attributes, or `null`. */
+function remoteOf(resource: Record<string, string>): string | null {
+  const url = resource['vcs.repository.url.full']
+  return url ? httpsRemote(url) : null
+}
+
+/** The commit in the resource attributes, in lowercase, or `null`. */
+function commitOf(resource: Record<string, string>): string | null {
+  const sha = resource['vcs.ref.head.revision']
+  return sha && /^[0-9a-fA-F]{7,40}$/.test(sha) ? sha.toLowerCase() : null
 }
 
 /** The fields of a log search (FR-17): `trace:`, `span:`, `code:<file>[:<line>]` and text. */
@@ -150,19 +168,24 @@ export interface LogSearchFields {
   codeLine?: number
 }
 
+/** What one field of a log search sets, or `null` when it is not a field. */
+function fieldOf(field: string, value: string): Partial<LogSearchFields> | null {
+  if (field === 'trace') return { traceId: value }
+  if (field === 'span') return { spanId: value }
+  if (field !== 'code') return null
+  const m = /^(.*):(\d+)$/.exec(value)
+  return m ? { codeFile: m[1], codeLine: Number(m[2]) } : { codeFile: value }
+}
+
 /** Reads the fields of a log search. The words with no field are the text. */
 export function parseLogSearch(text: string): LogSearchFields {
   const fields: LogSearchFields = { q: '' }
   const words: string[] = []
   for (const word of text.trim().split(/\s+/).filter(Boolean)) {
     const [field, value = ''] = word.split(/:(.*)/s) as [string, string]
-    if (field === 'trace' && value) fields.traceId = value
-    else if (field === 'span' && value) fields.spanId = value
-    else if (field === 'code' && value) {
-      const m = /^(.*):(\d+)$/.exec(value)
-      fields.codeFile = m ? m[1] : value
-      if (m) fields.codeLine = Number(m[2])
-    } else words.push(word)
+    const read = value ? fieldOf(field, value) : null
+    if (read) Object.assign(fields, read)
+    else words.push(word)
   }
   fields.q = words.join(' ')
   return fields

@@ -14,11 +14,13 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()): 
   if (age < MIN) return 'now'
   if (age < HOUR) return `${Math.floor(age / MIN)} min`
   if (age < DAY) return `${Math.floor(age / HOUR)} h`
-  const days = Math.floor(age / DAY)
-  if (days < 7) return `${days} d`
-  if (days < 28) return `${Math.floor(days / 7)} w`
-  if (days < 365) return `${days} d`
-  return new Date(at).toISOString().slice(0, 10)
+  return dayAge(Math.floor(age / DAY)) ?? new Date(at).toISOString().slice(0, 10)
+}
+
+/** An age in days, or in weeks from 1 to 4 weeks. `null` for a year or more. */
+function dayAge(days: number): string | null {
+  if (days >= 7 && days < 28) return `${Math.floor(days / 7)} w`
+  return days < 365 ? `${days} d` : null
 }
 
 /** The full local time, for the `title` of a relative time: `7 Dec 2026, 14:02:10`. */
