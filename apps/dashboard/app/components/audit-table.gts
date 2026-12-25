@@ -1,4 +1,5 @@
 import { Badge, Table } from '@ember-joinery/ember'
+import type { TableParts } from '@ember-joinery/ember'
 import { hash } from '@ember/helper'
 import { LinkTo } from '@ember/routing'
 import type { TOC } from '@ember/component/template-only'
@@ -7,6 +8,30 @@ import type { AuditEntry } from '@benchdog-ts/core'
 const when = (at: string) => at.replace('T', ' ').replace('Z', ' UTC')
 const seqOf = (e: AuditEntry) => String(e.seq)
 const isSelected = (selected: string | undefined, e: AuditEntry) => selected === String(e.seq)
+
+const EntryRow: TOC<{
+  Args: {
+    table: TableParts
+    entry: AuditEntry
+    showFlag: boolean | undefined
+    route: string | undefined
+    selected: string | undefined
+  }
+}> = <template>
+  <@table.Row data-test-entry={{@entry.seq}} data-selected={{if (isSelected @selected @entry) "true"}}>
+    {{#if @route}}
+      <@table.Cell><LinkTo @route={{@route}} @query={{hash sel=(seqOf @entry)}} aria-label="Entry {{@entry.seq}}">{{@entry.seq}}</LinkTo></@table.Cell>
+    {{else}}
+      <@table.Cell class="bd-muted">{{@entry.seq}}</@table.Cell>
+    {{/if}}
+    <@table.Cell class="bd-muted">{{when @entry.at}}</@table.Cell>
+    <@table.Cell>{{if @entry.actor.name @entry.actor.name @entry.actor.id}}</@table.Cell>
+    <@table.Cell><Badge @variant="secondary">{{@entry.action}}</Badge></@table.Cell>
+    {{#if @showFlag}}<@table.Cell class="bd-mono">{{@entry.flag}}{{@entry.segment}}</@table.Cell>{{/if}}
+    <@table.Cell class="bd-wrap">{{@entry.reason}}</@table.Cell>
+    <@table.Cell class="bd-muted">{{@entry.source}}</@table.Cell>
+  </@table.Row>
+</template>
 
 /**
  * The audit entries, newest first. With `@route`, the number of each entry is a link that
@@ -31,19 +56,13 @@ const AuditTable: TOC<{
         </t.Header>
         <t.Body>
           {{#each @entries as |e|}}
-            <t.Row data-test-entry={{e.seq}} data-selected={{if (isSelected @selected e) "true"}}>
-              {{#if @route}}
-                <t.Cell><LinkTo @route={{@route}} @query={{hash sel=(seqOf e)}} aria-label="Entry {{e.seq}}">{{e.seq}}</LinkTo></t.Cell>
-              {{else}}
-                <t.Cell class="bd-muted">{{e.seq}}</t.Cell>
-              {{/if}}
-              <t.Cell class="bd-muted">{{when e.at}}</t.Cell>
-              <t.Cell>{{if e.actor.name e.actor.name e.actor.id}}</t.Cell>
-              <t.Cell><Badge @variant="secondary">{{e.action}}</Badge></t.Cell>
-              {{#if @showFlag}}<t.Cell class="bd-mono">{{e.flag}}{{e.segment}}</t.Cell>{{/if}}
-              <t.Cell class="bd-wrap">{{e.reason}}</t.Cell>
-              <t.Cell class="bd-muted">{{e.source}}</t.Cell>
-            </t.Row>
+            <EntryRow
+              @table={{t}}
+              @entry={{e}}
+              @showFlag={{@showFlag}}
+              @route={{@route}}
+              @selected={{@selected}}
+            />
           {{/each}}
         </t.Body>
       </Table>

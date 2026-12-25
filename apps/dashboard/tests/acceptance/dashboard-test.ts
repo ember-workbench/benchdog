@@ -211,6 +211,27 @@ module('Acceptance | dashboard', function (hooks) {
     assert.strictEqual(log.at(-1)!.action, 'flag.kill')
   })
 
+  test('the reason for an action does not go to another flag', async function (assert) {
+    await backend().seed('development', { key: 'a', gates: { boolean: true } })
+    await backend().seed('development', { key: 'b', gates: { boolean: true } })
+    await visit('/flags/a')
+    await fillIn('[data-test-action-reason]', 'Incident 42')
+    await visit('/flags/b')
+    assert.dom('[data-test-flag-key]').hasText('b')
+    assert.dom('[data-test-action-reason]').hasValue('')
+  })
+
+  test('a notice does not stay on the flag of another environment', async function (assert) {
+    await backend().seed('development', { key: 'a', gates: { boolean: true } })
+    await visit('/flags/a')
+    await fillIn('[data-test-action-reason]', 'Ship it')
+    await click('[data-test-promote]')
+    assert.dom('[data-test-notice]').hasText('Copied to production.')
+    await select('[data-test-environment]', 'production')
+    assert.dom('[data-test-flag-key]').hasText('a')
+    assert.dom('[data-test-notice]').doesNotExist()
+  })
+
   test('promotes a flag to the next environment', async function (assert) {
     await backend().seed('development', { key: 'a', gates: { percentageOfActors: 10 } })
     await visit('/flags/a')

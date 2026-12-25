@@ -4,6 +4,7 @@ import { hash } from '@ember/helper'
 import { LinkTo } from '@ember/routing'
 import { htmlSafe } from '@ember/template'
 import { Badge, Table } from '@ember-joinery/ember'
+import type { TableParts } from '@ember-joinery/ember'
 import type { Flag, FlagUsage } from '@benchdog-ts/core'
 
 import type { Exposures } from '../services/api.ts'
@@ -76,6 +77,45 @@ export const RolloutBar: TOC<{ Element: HTMLElement; Args: { flag: Flag; legend?
     {{/let}}
   </template>
 
+type Row = FlagList['rows'][number]
+
+const StateCell: TOC<{ Args: { row: Row; pending: Record<string, number> | undefined } }> = <template>
+  <span class="bd-pill bd-dot-pill" data-tone={{@row.summary.tone}} data-test-state>{{@row.summary.text}}</span>
+  {{#let (pendingOf @pending @row.flag.key) as |n|}}
+    {{#if n}}<span class="bd-pill bd-dot-pill" data-tone="warn" data-test-pending>{{n}} pending</span>{{/if}}
+  {{/let}}
+</template>
+
+const UsageCell: TOC<{ Args: { usage: FlagUsage | undefined } }> = <template>
+  <span class="bd-muted" data-test-last-used>{{ago @usage.lastEvaluatedAt}}</span>
+  {{#if @usage.stale}}
+    <Badge @variant="outline" title={{@usage.staleReason}} data-test-stale>Stale</Badge>
+  {{/if}}
+</template>
+
+const ChangedCell: TOC<{ Args: { changed: Record<string, string> | null | undefined; flagKey: string } }> = <template>
+  {{#if (isNull @changed)}}
+    <span title={{AUDIT_UNKNOWN}} data-test-changed-unknown>Not known</span>
+  {{else}}
+    <RelativeTime @iso={{changedAt @changed @flagKey}} />
+  {{/if}}
+</template>
+
+const HeadRow: TOC<{ Args: { table: TableParts; exposures: Exposures | null | undefined } }> = <template>
+  <@table.Row>
+    <@table.Head>Flag</@table.Head>
+    <@table.Head>State</@table.Head>
+    <@table.Head>Rollout</@table.Head>
+    <@table.Head>Owner</@table.Head>
+    {{#if @exposures}}
+      <@table.Head class="bd-num" title="The feature_flag.evaluation events: one for each actor, flag and session">Exposures 24 h</@table.Head>
+    {{/if}}
+    <@table.Head>Last used</@table.Head>
+    <@table.Head>Changed</@table.Head>
+    <@table.Head>Tags</@table.Head>
+  </@table.Row>
+</template>
+
 /**
  * The table of flags, with the columns of the Flags board. The key opens the flag page. A click
  * on the row or its Show link shows the flag in the inspector (the console workspace PRD, FR-1).
@@ -89,18 +129,7 @@ export default class FlagList extends Component<Signature> {
     <div class="bd-card bd-flag-table">
       <Table as |t|>
         <t.Header>
-          <t.Row>
-            <t.Head>Flag</t.Head>
-            <t.Head>State</t.Head>
-            <t.Head>Rollout</t.Head>
-            <t.Head>Owner</t.Head>
-            {{#if @exposures}}
-              <t.Head class="bd-num" title="The feature_flag.evaluation events: one for each actor, flag and session">Exposures 24 h</t.Head>
-            {{/if}}
-            <t.Head>Last used</t.Head>
-            <t.Head>Changed</t.Head>
-            <t.Head>Tags</t.Head>
-          </t.Row>
+          <HeadRow @table={{t}} @exposures={{@exposures}} />
         </t.Header>
         <t.Body>
           {{#each this.rows as |row|}}
@@ -116,10 +145,7 @@ export default class FlagList extends Component<Signature> {
                 <LinkTo class="bd-visually-hidden bd-focus-shows" @route="index" @query={{hash sel=row.flag.key}} aria-label="Show {{row.flag.key}}" data-test-select-flag={{row.flag.key}}>Show</LinkTo>
               </t.Cell>
               <t.Cell class="bd-flag-state">
-                <span class="bd-pill bd-dot-pill" data-tone={{row.summary.tone}} data-test-state>{{row.summary.text}}</span>
-                {{#let (pendingOf @pending row.flag.key) as |n|}}
-                  {{#if n}}<span class="bd-pill bd-dot-pill" data-tone="warn" data-test-pending>{{n}} pending</span>{{/if}}
-                {{/let}}
+                <StateCell @row={{row}} @pending={{@pending}} />
               </t.Cell>
               <t.Cell><RolloutBar @flag={{row.flag}} /></t.Cell>
               <t.Cell class="bd-muted" data-test-owner>{{row.flag.owner}}</t.Cell>
@@ -127,17 +153,10 @@ export default class FlagList extends Component<Signature> {
                 <t.Cell class="bd-num" title={{unless @exposures.any NO_EXPOSURES}} data-test-exposures>{{exposureText @exposures row.flag.key}}</t.Cell>
               {{/if}}
               <t.Cell>
-                <span class="bd-muted" data-test-last-used>{{ago row.usage.lastEvaluatedAt}}</span>
-                {{#if row.usage.stale}}
-                  <Badge @variant="outline" title={{row.usage.staleReason}} data-test-stale>Stale</Badge>
-                {{/if}}
+                <UsageCell @usage={{row.usage}} />
               </t.Cell>
               <t.Cell class="bd-muted" data-test-changed>
-                {{#if (isNull @changed)}}
-                  <span title={{AUDIT_UNKNOWN}} data-test-changed-unknown>Not known</span>
-                {{else}}
-                  <RelativeTime @iso={{changedAt @changed row.flag.key}} />
-                {{/if}}
+                <ChangedCell @changed={{@changed}} @flagKey={{row.flag.key}} />
               </t.Cell>
               <t.Cell class="bd-muted bd-flag-tags">{{#each row.flag.tags as |tag i|}}{{if i ", "}}{{tag}}{{/each}}</t.Cell>
             </t.Row>

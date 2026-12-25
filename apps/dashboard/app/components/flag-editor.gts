@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { service } from '@ember/service'
 import { on } from '@ember/modifier'
@@ -6,6 +7,7 @@ import { array, fn } from '@ember/helper'
 import { guidFor } from '@ember/object/internals'
 import { LinkTo } from '@ember/routing'
 import { Form } from '@ember-formwright/ember'
+import type { FormSignature } from '@ember-formwright/ember'
 import { Alert, Button, Input, Switch } from '@ember-joinery/ember'
 import type { Flag, Gates } from '@benchdog-ts/core'
 
@@ -109,6 +111,261 @@ interface Signature {
 }
 
 const eq = (a: unknown, b: unknown) => a === b
+
+/** The panel of one tab. A hidden panel stays in the page, so a form keeps its values. */
+const Panel: TOC<{ Args: { formId: string; id: string; tab: string }; Blocks: { default: [] } }> = <template>
+  <div role="tabpanel" id="{{@formId}}-panel-{{@id}}" aria-labelledby="{{@formId}}-tab-{{@id}}" hidden={{unless (eq @tab @id) true}}>
+    {{yield}}
+  </div>
+</template>
+
+/** The parts that the gate form yields. */
+type GateForm = FormSignature<GateModel>['Blocks']['default'][0]
+
+const EnabledSwitch: TOC<{ Args: { editor: FlagEditor } }> = <template>
+  <label class="bd-header-switch">
+    <Switch
+      aria-label="Enabled"
+      @checked={{@editor.model.enabled}}
+      @onCheckedChange={{@editor.setEnabled}}
+      @disabled={{@editor.readonly}}
+      data-test-header-enabled
+    />
+    {{if @editor.model.enabled "On" "Off"}}
+  </label>
+</template>
+
+const FlagHeader: TOC<{ Args: { editor: FlagEditor; flag: Flag; pending: number | undefined } }> = <template>
+  <header class="bd-page-toolbar bd-flag-header" data-test-flag-header>
+    <nav class="bd-breadcrumb" aria-label="Breadcrumb" data-test-breadcrumb>
+      <LinkTo @route="index">Flags</LinkTo>
+      <span aria-hidden="true">/</span>
+      <h1 class="bd-mono" data-test-flag-key>{{@flag.key}}</h1>
+    </nav>
+    <span class="bd-pill bd-dot-pill" data-tone={{@editor.summary.tone}} data-test-state>{{@editor.summary.text}}</span>
+    {{#if @pending}}
+      <LinkTo @route="approvals" class="bd-pill bd-dot-pill" data-tone="warn" data-test-pending-pill>{{@editor.pendingText}}</LinkTo>
+    {{/if}}
+    <span class="bd-flag-header-end">
+      <EnabledSwitch @editor={{@editor}} />
+      {{#unless @editor.readonly}}
+        <Button type="submit" form={{@editor.formId}} data-test-header-save>{{@editor.saveLabel}}</Button>
+      {{/unless}}
+    </span>
+  </header>
+</template>
+
+const FlagTabs: TOC<{ Args: { editor: FlagEditor; onTabChange: (tab: string) => void } }> = <template>
+  <div class="bd-subtabs bd-flag-tabs" role="tablist" aria-label="Flag" data-test-page-tabs>
+    {{#each @editor.tabs as |t|}}
+      <button
+        type="button"
+        role="tab"
+        id="{{@editor.formId}}-tab-{{t.id}}"
+        aria-selected={{if (eq t.id @editor.tab) "true" "false"}}
+        aria-controls="{{@editor.formId}}-panel-{{t.id}}"
+        {{on "click" (fn @onTabChange t.id)}}
+      >{{t.label}}</button>
+    {{/each}}
+  </div>
+</template>
+
+const Messages: TOC<{ Args: { error: string; notice: string } }> = <template>
+  {{#if @error}}
+    <Alert @variant="destructive" data-test-error as |a|><a.Description>{{@error}}</a.Description></Alert>
+  {{/if}}
+  {{#if @notice}}
+    <Alert data-test-notice as |a|><a.Description>{{@notice}}</a.Description></Alert>
+  {{/if}}
+</template>
+
+const About: TOC<{ Args: { about: string; owner: string | undefined; environment: string } }> = <template>
+  <p class="bd-flag-about">
+    {{@about}}
+    {{#if @owner}}<span aria-hidden="true">·</span> <span data-test-flag-owner>owner: {{@owner}}</span>{{/if}}
+    <span aria-hidden="true">·</span> in {{@environment}}
+  </p>
+</template>
+
+const Actions: TOC<{ Args: { editor: FlagEditor } }> = <template>
+  <section class="bd-flag-actions" aria-label="Actions">
+    <Input
+      aria-label="Reason for the action"
+      placeholder="Reason for a kill or a promotion"
+      data-test-action-reason
+      @value={{@editor.actionReason}}
+      @onValueChange={{@editor.setActionReason}}
+    />
+    {{#if @editor.promotesTo}}
+      <Button @variant="outline" data-test-promote {{on "click" @editor.promote}}>Promote to {{@editor.promotesTo}}</Button>
+    {{/if}}
+    <Button @variant="destructive" data-test-kill {{on "click" @editor.kill}}>Kill switch</Button>
+  </section>
+</template>
+
+const StatusCard: TOC<{ Args: { form: GateForm } }> = <template>
+  <section class="bd-card" aria-labelledby="bd-status-title">
+    <div class="bd-card-head"><h2 id="bd-status-title">Status</h2><p class="bd-subtitle">The switch in the header turns the flag on and off. Off is the kill switch: no one gets the flag.</p></div>
+    <@form.Field
+      class="bd-card-part bd-switch-field"
+      @for="everyone"
+      @control={{SwitchControl}}
+      @layout={{SwitchLayout}}
+      @label="On for everyone"
+      @hint="When this is on, the audience and the rollout below do not apply."
+    />
+  </section>
+</template>
+
+const GroupsPart: TOC<{ Args: { form: GateForm; editor: FlagEditor; audience: Audience | null } }> = <template>
+  {{#if @audience}}
+    <p class="bd-part-aside"><LinkTo @route="audience" data-test-manage-groups>Manage groups</LinkTo></p>
+    <@form.Field @for="groups" @control={{GroupsControl}} @label="Groups" @options={{@editor.groupRows}} />
+  {{else}}
+    <@form.Field
+      @for="groups"
+      @control={{ActorField}}
+      @label="Groups"
+      @hint="The names of groups that your app registers in code. Press Enter to add a name."
+    />
+  {{/if}}
+</template>
+
+const AudienceCard: TOC<{ Args: { form: GateForm; editor: FlagEditor; audience: Audience | null } }> = <template>
+  <section class="bd-card" aria-labelledby="bd-audience-title">
+    <div class="bd-card-head">
+      <h2 id="bd-audience-title">Audience</h2>
+      <p class="bd-subtitle">The flag is on for each actor and each group in this list.</p>
+    </div>
+    <div class="bd-card-part">
+      <p class="bd-part-aside">
+        <span data-test-actor-count>{{@editor.actorCount}}</span>
+        {{#if @audience}}<LinkTo @route="audience">Actor types</LinkTo>{{/if}}
+      </p>
+      <@form.Field @for="actors" @control={{ActorField}} @label="Actors" @hint={{@editor.actorsHint}} as |field|>
+        <field.Control @lookup={{@editor.lookup}} />
+      </@form.Field>
+    </div>
+    <div class="bd-card-part">
+      <GroupsPart @form={{@form}} @editor={{@editor}} @audience={{@audience}} />
+    </div>
+  </section>
+</template>
+
+const RolloutCard: TOC<{ Args: { form: GateForm } }> = <template>
+  <section class="bd-card" aria-labelledby="bd-rollout-title">
+    <div class="bd-card-head">
+      <h2 id="bd-rollout-title">Rollout</h2>
+      <p class="bd-subtitle">A share of all the other actors, or a share of all checks.</p>
+    </div>
+    <div class="bd-card-part bd-rollout-fields">
+      <@form.Field
+        @for="percentageOfActors"
+        @control={{PercentControl}}
+        @label="Percentage of actors"
+        @hint="The same actor always gets the same answer. An actor that is in at 25% stays in at 50%."
+        @min={{0}}
+        @max={{100}}
+        @step={{0.001}}
+      />
+      <@form.Field
+        @for="percentageOfTime"
+        @control={{PercentControl}}
+        @label="Percentage of time"
+        @hint="A random share of checks. Use it for load tests, not for a release to users."
+        @min={{0}}
+        @max={{100}}
+        @step={{0.001}}
+      />
+    </div>
+  </section>
+</template>
+
+const SaveBar: TOC<{ Args: { form: GateForm; changes: string } }> = <template>
+  <section class="bd-card bd-savebar" aria-label="Save the changes">
+    <div class="bd-savebar-reason">
+      <@form.Field @for="reason" @label="Reason" @placeholder="Why do you make this change?" />
+      <p class="bd-savebar-count" role="status" data-test-changes>{{@changes}}</p>
+    </div>
+    <@form.Reset data-test-discard>Discard</@form.Reset>
+    <@form.Submit>Save changes</@form.Submit>
+  </section>
+</template>
+
+const CheckActor: TOC<{ Args: { editor: FlagEditor } }> = <template>
+  <div class="bd-check">
+    <label class="fw-label" for={{@editor.checkId}}>Check an actor</label>
+    <div class="bd-check-row">
+      <Input
+        id={{@editor.checkId}}
+        class="bd-mono"
+        placeholder="user:42"
+        spellcheck="false"
+        aria-describedby="{{@editor.checkId}}-hint"
+        data-test-check-actor
+        @value={{@editor.checkActor}}
+        @onValueChange={{@editor.setCheckActor}}
+        {{on "keydown" @editor.checkOnEnter}}
+      />
+      <Button type="button" @variant="outline" data-test-check {{on "click" @editor.check}}>Check</Button>
+    </div>
+    <p class="bd-check-result" role="status" data-on={{if @editor.checked.enabled "true"}} data-test-check-result>{{@editor.checked.text}}</p>
+    <p class="fw-hint" id="{{@editor.checkId}}-hint" data-test-check-hint>
+      The check uses the saved flag and the actor id only. A gate that reads other properties can give a different answer in your app.
+    </p>
+  </div>
+</template>
+
+const WhoCard: TOC<{ Args: { editor: FlagEditor } }> = <template>
+  <section class="bd-card bd-card-part" aria-labelledby="bd-who-title">
+    <h2 class="bd-eyebrow" id="bd-who-title">Who gets it now</h2>
+    <ul class="bd-who" data-test-who>
+      {{#each @editor.who as |line|}}
+        <li class={{if line.muted "bd-muted"}}><strong>{{line.lead}}</strong> <span>{{line.text}}</span></li>
+      {{/each}}
+    </ul>
+    {{#if @editor.session.audience}}
+      <CheckActor @editor={{@editor}} />
+    {{/if}}
+  </section>
+</template>
+
+const GateFields: TOC<{ Args: { form: GateForm; editor: FlagEditor; audience: Audience | null } }> = <template>
+  <div class="bd-flag-grid">
+    <div class="bd-flag-main">
+      <StatusCard @form={{@form}} />
+
+      <AudienceCard @form={{@form}} @editor={{@editor}} @audience={{@audience}} />
+
+      <RolloutCard @form={{@form}} />
+
+      {{#unless @editor.readonly}}
+        <SaveBar @form={{@form}} @changes={{@editor.changes}} />
+      {{/unless}}
+    </div>
+
+    <aside class="bd-flag-side" aria-label="Summary">
+      <WhoCard @editor={{@editor}} />
+      <section class="bd-card bd-card-part">
+        <@form.Field @for="owner" @label="Owner" @hint="A team, a person or an email. It does not change who gets the flag." />
+      </section>
+    </aside>
+  </div>
+</template>
+
+const Prerequisites: TOC<{ Args: { flag: Flag } }> = <template>
+  <section class="bd-card bd-card-part" aria-labelledby="bd-prereq-title" data-test-prerequisites>
+    <h2 class="bd-eyebrow" id="bd-prereq-title">Prerequisites</h2>
+    {{! Read-only: the API or the CLI edits them. }}
+    <ul class="bd-who-lines">
+      {{#each @flag.prerequisites as |p|}}
+        <li data-test-prerequisite={{p.flag}}><LinkTo class="bd-flag-key" @route="flag" @model={{p.flag}}>{{p.flag}}</LinkTo> must serve <span class="bd-mono">{{p.variation}}</span></li>
+      {{else}}
+        <li class="bd-muted">None</li>
+      {{/each}}
+    </ul>
+  </section>
+</template>
 
 /** The gate form, the targeting editor, and the kill and promote actions, for one flag. */
 export default class FlagEditor extends Component<Signature> {
@@ -290,72 +547,15 @@ export default class FlagEditor extends Component<Signature> {
   }
 
   <template>
-    <header class="bd-page-toolbar bd-flag-header" data-test-flag-header>
-      <nav class="bd-breadcrumb" aria-label="Breadcrumb" data-test-breadcrumb>
-        <LinkTo @route="index">Flags</LinkTo>
-        <span aria-hidden="true">/</span>
-        <h1 class="bd-mono" data-test-flag-key>{{@flag.key}}</h1>
-      </nav>
-      <span class="bd-pill bd-dot-pill" data-tone={{this.summary.tone}} data-test-state>{{this.summary.text}}</span>
-      {{#if @pending}}
-        <LinkTo @route="approvals" class="bd-pill bd-dot-pill" data-tone="warn" data-test-pending-pill>{{this.pendingText}}</LinkTo>
-      {{/if}}
-      <span class="bd-flag-header-end">
-        <label class="bd-header-switch">
-          <Switch
-            aria-label="Enabled"
-            @checked={{this.model.enabled}}
-            @onCheckedChange={{this.setEnabled}}
-            @disabled={{this.readonly}}
-            data-test-header-enabled
-          />
-          {{if this.model.enabled "On" "Off"}}
-        </label>
-        {{#unless this.readonly}}
-          <Button type="submit" form={{this.formId}} data-test-header-save>{{this.saveLabel}}</Button>
-        {{/unless}}
-      </span>
-    </header>
-    <div class="bd-subtabs bd-flag-tabs" role="tablist" aria-label="Flag" data-test-page-tabs>
-      {{#each this.tabs as |t|}}
-        <button
-          type="button"
-          role="tab"
-          id="{{this.formId}}-tab-{{t.id}}"
-          aria-selected={{if (eq t.id this.tab) "true" "false"}}
-          aria-controls="{{this.formId}}-panel-{{t.id}}"
-          {{on "click" (fn @onTabChange t.id)}}
-        >{{t.label}}</button>
-      {{/each}}
-    </div>
+    <FlagHeader @editor={{this}} @flag={{@flag}} @pending={{@pending}} />
+    <FlagTabs @editor={{this}} @onTabChange={{@onTabChange}} />
 
-    {{#if this.error}}
-      <Alert @variant="destructive" data-test-error as |a|><a.Description>{{this.error}}</a.Description></Alert>
-    {{/if}}
-    {{#if this.notice}}
-      <Alert data-test-notice as |a|><a.Description>{{this.notice}}</a.Description></Alert>
-    {{/if}}
+    <Messages @error={{this.error}} @notice={{this.notice}} />
 
-    <div role="tabpanel" id="{{this.formId}}-panel-targeting" aria-labelledby="{{this.formId}}-tab-targeting" hidden={{unless (eq this.tab "targeting") true}}>
-      <p class="bd-flag-about">
-        {{this.about}}
-        {{#if @flag.owner}}<span aria-hidden="true">·</span> <span data-test-flag-owner>owner: {{@flag.owner}}</span>{{/if}}
-        <span aria-hidden="true">·</span> in {{this.session.environment}}
-      </p>
+    <Panel @formId={{this.formId}} @id="targeting" @tab={{this.tab}}>
+      <About @about={{this.about}} @owner={{@flag.owner}} @environment={{this.session.environment}} />
         {{#unless this.readonly}}
-          <section class="bd-flag-actions" aria-label="Actions">
-            <Input
-              aria-label="Reason for the action"
-              placeholder="Reason for a kill or a promotion"
-              data-test-action-reason
-              @value={{this.actionReason}}
-              @onValueChange={{this.setActionReason}}
-            />
-            {{#if this.promotesTo}}
-              <Button @variant="outline" data-test-promote {{on "click" this.promote}}>Promote to {{this.promotesTo}}</Button>
-            {{/if}}
-            <Button @variant="destructive" data-test-kill {{on "click" this.kill}}>Kill switch</Button>
-          </section>
+          <Actions @editor={{this}} />
         {{/unless}}
 
         <Form
@@ -367,160 +567,32 @@ export default class FlagEditor extends Component<Signature> {
           @disabled={{this.readonly}}
           as |f|
         >
-          <div class="bd-flag-grid">
-            <div class="bd-flag-main">
-              <section class="bd-card" aria-labelledby="bd-status-title">
-                <div class="bd-card-head"><h2 id="bd-status-title">Status</h2><p class="bd-subtitle">The switch in the header turns the flag on and off. Off is the kill switch: no one gets the flag.</p></div>
-                <f.Field
-                  class="bd-card-part bd-switch-field"
-                  @for="everyone"
-                  @control={{SwitchControl}}
-                  @layout={{SwitchLayout}}
-                  @label="On for everyone"
-                  @hint="When this is on, the audience and the rollout below do not apply."
-                />
-              </section>
-
-              <section class="bd-card" aria-labelledby="bd-audience-title">
-                <div class="bd-card-head">
-                  <h2 id="bd-audience-title">Audience</h2>
-                  <p class="bd-subtitle">The flag is on for each actor and each group in this list.</p>
-                </div>
-                <div class="bd-card-part">
-                  <p class="bd-part-aside">
-                    <span data-test-actor-count>{{this.actorCount}}</span>
-                    {{#if @audience}}<LinkTo @route="audience">Actor types</LinkTo>{{/if}}
-                  </p>
-                  <f.Field @for="actors" @control={{ActorField}} @label="Actors" @hint={{this.actorsHint}} as |field|>
-                    <field.Control @lookup={{this.lookup}} />
-                  </f.Field>
-                </div>
-                <div class="bd-card-part">
-                  {{#if @audience}}
-                    <p class="bd-part-aside"><LinkTo @route="audience" data-test-manage-groups>Manage groups</LinkTo></p>
-                    <f.Field @for="groups" @control={{GroupsControl}} @label="Groups" @options={{this.groupRows}} />
-                  {{else}}
-                    <f.Field
-                      @for="groups"
-                      @control={{ActorField}}
-                      @label="Groups"
-                      @hint="The names of groups that your app registers in code. Press Enter to add a name."
-                    />
-                  {{/if}}
-                </div>
-              </section>
-
-              <section class="bd-card" aria-labelledby="bd-rollout-title">
-                <div class="bd-card-head">
-                  <h2 id="bd-rollout-title">Rollout</h2>
-                  <p class="bd-subtitle">A share of all the other actors, or a share of all checks.</p>
-                </div>
-                <div class="bd-card-part bd-rollout-fields">
-                  <f.Field
-                    @for="percentageOfActors"
-                    @control={{PercentControl}}
-                    @label="Percentage of actors"
-                    @hint="The same actor always gets the same answer. An actor that is in at 25% stays in at 50%."
-                    @min={{0}}
-                    @max={{100}}
-                    @step={{0.001}}
-                  />
-                  <f.Field
-                    @for="percentageOfTime"
-                    @control={{PercentControl}}
-                    @label="Percentage of time"
-                    @hint="A random share of checks. Use it for load tests, not for a release to users."
-                    @min={{0}}
-                    @max={{100}}
-                    @step={{0.001}}
-                  />
-                </div>
-              </section>
-
-              {{#unless this.readonly}}
-                <section class="bd-card bd-savebar" aria-label="Save the changes">
-                  <div class="bd-savebar-reason">
-                    <f.Field @for="reason" @label="Reason" @placeholder="Why do you make this change?" />
-                    <p class="bd-savebar-count" role="status" data-test-changes>{{this.changes}}</p>
-                  </div>
-                  <f.Reset data-test-discard>Discard</f.Reset>
-                  <f.Submit>Save changes</f.Submit>
-                </section>
-              {{/unless}}
-            </div>
-
-            <aside class="bd-flag-side" aria-label="Summary">
-              <section class="bd-card bd-card-part" aria-labelledby="bd-who-title">
-                <h2 class="bd-eyebrow" id="bd-who-title">Who gets it now</h2>
-                <ul class="bd-who" data-test-who>
-                  {{#each this.who as |line|}}
-                    <li class={{if line.muted "bd-muted"}}><strong>{{line.lead}}</strong> <span>{{line.text}}</span></li>
-                  {{/each}}
-                </ul>
-                {{#if this.session.audience}}
-                  <div class="bd-check">
-                    <label class="fw-label" for={{this.checkId}}>Check an actor</label>
-                    <div class="bd-check-row">
-                      <Input
-                        id={{this.checkId}}
-                        class="bd-mono"
-                        placeholder="user:42"
-                        spellcheck="false"
-                        aria-describedby="{{this.checkId}}-hint"
-                        data-test-check-actor
-                        @value={{this.checkActor}}
-                        @onValueChange={{this.setCheckActor}}
-                        {{on "keydown" this.checkOnEnter}}
-                      />
-                      <Button type="button" @variant="outline" data-test-check {{on "click" this.check}}>Check</Button>
-                    </div>
-                    <p class="bd-check-result" role="status" data-on={{if this.checked.enabled "true"}} data-test-check-result>{{this.checked.text}}</p>
-                    <p class="fw-hint" id="{{this.checkId}}-hint" data-test-check-hint>
-                      The check uses the saved flag and the actor id only. A gate that reads other properties can give a different answer in your app.
-                    </p>
-                  </div>
-                {{/if}}
-              </section>
-              <section class="bd-card bd-card-part">
-                <f.Field @for="owner" @label="Owner" @hint="A team, a person or an email. It does not change who gets the flag." />
-              </section>
-            </aside>
-          </div>
+          <GateFields @form={{f}} @editor={{this}} @audience={{@audience}} />
         </Form>
 
         <TargetingEditor @flag={{@flag}} @segments={{@segments}} @readonly={{this.readonly}} @onSave={{this.saveTargeting}} />
-      <section class="bd-card bd-card-part" aria-labelledby="bd-prereq-title" data-test-prerequisites>
-        <h2 class="bd-eyebrow" id="bd-prereq-title">Prerequisites</h2>
-        {{! Read-only: the API or the CLI edits them. }}
-        <ul class="bd-who-lines">
-          {{#each @flag.prerequisites as |p|}}
-            <li data-test-prerequisite={{p.flag}}><LinkTo class="bd-flag-key" @route="flag" @model={{p.flag}}>{{p.flag}}</LinkTo> must serve <span class="bd-mono">{{p.variation}}</span></li>
-          {{else}}
-            <li class="bd-muted">None</li>
-          {{/each}}
-        </ul>
-      </section>
-    </div>
-    <div role="tabpanel" id="{{this.formId}}-panel-variations" aria-labelledby="{{this.formId}}-tab-variations" hidden={{unless (eq this.tab "variations") true}}>
+      <Prerequisites @flag={{@flag}} />
+    </Panel>
+    <Panel @formId={{this.formId}} @id="variations" @tab={{this.tab}}>
       {{#each (array @flag) key="@identity" as |flag|}}
         <VariationsCard @flag={{flag}} @readonly={{this.readonly}} @onSave={{this.saveTargeting}} />
       {{/each}}
-    </div>
-    <div role="tabpanel" id="{{this.formId}}-panel-schedule" aria-labelledby="{{this.formId}}-tab-schedule" hidden={{unless (eq this.tab "schedule") true}}>
+    </Panel>
+    <Panel @formId={{this.formId}} @id="schedule" @tab={{this.tab}}>
       {{#each (array @flag) key="@identity" as |flag|}}
         <ScheduleCard @flag={{flag}} @readonly={{this.readonly}} @onSave={{this.saveTargeting}} />
       {{/each}}
-    </div>
+    </Panel>
     {{#if @usage}}
-      <div role="tabpanel" id="{{this.formId}}-panel-usage" aria-labelledby="{{this.formId}}-tab-usage" hidden={{unless (eq this.tab "usage") true}}>
+      <Panel @formId={{this.formId}} @id="usage" @tab={{this.tab}}>
         {{yield to="usage"}}
-      </div>
+      </Panel>
     {{/if}}
-    <div role="tabpanel" id="{{this.formId}}-panel-code" aria-labelledby="{{this.formId}}-tab-code" hidden={{unless (eq this.tab "code") true}}>
+    <Panel @formId={{this.formId}} @id="code" @tab={{this.tab}}>
       {{yield to="code"}}
-    </div>
-    <div role="tabpanel" id="{{this.formId}}-panel-history" aria-labelledby="{{this.formId}}-tab-history" hidden={{unless (eq this.tab "history") true}}>
+    </Panel>
+    <Panel @formId={{this.formId}} @id="history" @tab={{this.tab}}>
       {{yield to="history"}}
-    </div>
+    </Panel>
   </template>
 }
