@@ -87,6 +87,7 @@ import {
 } from './code.js'
 import type { ReleaseCodeInfo } from './code.js'
 import { releaseCodeProblem, releaseCodeRecord } from './release-code.js'
+import { flagOf } from './flags.js'
 import { guardProblem, readSamples, storedGuard } from './guards.js'
 import { validateEventsFile, validateExpression, validateFlag } from './validators.js'
 
@@ -382,7 +383,7 @@ function checkVariations(flag: Flag): void {
 /** Each prerequisite must name a flag of the set, and a variation of that flag. */
 function checkPrerequisites(flag: Flag, set: FlagSet): void {
   for (const { flag: key, variation } of flag.prerequisites ?? []) {
-    const other = set.flags[key]
+    const other = flagOf(set, key)
     if (!other) throw invalid(`The prerequisite flag "${key}" does not exist`)
     const keys = (other.variations ?? [{ key: 'off' }, { key: 'on' }]).map(v => v.key)
     if (!keys.includes(variation))
@@ -1005,7 +1006,7 @@ const writesOf = (c: Base & Access & Stores) => {
   }
 
   const flagIn = async (env: string, key: string): Promise<Flag> => {
-    const flag = (await store.load(env)).flags[key]
+    const flag = flagOf(await store.load(env), key)
     if (!flag) throw new Problem(404, 'NOT_FOUND', `No flag "${key}" in ${env}`)
     return flag
   }
@@ -1172,7 +1173,7 @@ const flagWriteRoutes = (c: Ctx): RouteDef[] => {
     await flagIn(env, key!)
     const found: [string, Flag][] = []
     for (const target of targets) {
-      const flag = (await store.load(target)).flags[key!]
+      const flag = flagOf(await store.load(target), key!)
       if (!flag) continue
       await need(user, target, 'editor', 'flag.kill')
       found.push([target, flag])
@@ -1461,7 +1462,7 @@ const clientRoutes = (c: Ctx): RouteDef[] => {
     const id = url.searchParams.get('actor')
     if (!id) throw invalid('"actor" is required')
     const set = await store.load(env)
-    const flag = set.flags[key!]
+    const flag = flagOf(set, key!)
     if (!flag) throw new Problem(404, 'NOT_FOUND', `No flag "${key}" in ${env}`)
     // The actor has an id only, so an expression or a group that reads an attribute sees none.
     const actor = { id }
@@ -1654,7 +1655,7 @@ const experimentRoutes = (c: Ctx): RouteDef[] => {
     e: Experiment,
     bad: { metric: string; variant: string },
   ): Promise<boolean> => {
-    const flag = (await store.load(env)).flags[e.flag]
+    const flag = flagOf(await store.load(env), e.flag)
     if (!flag) return false
     const next: Change = {
       kind: 'putFlag',
@@ -2221,15 +2222,16 @@ const eventRoutes = (c: Ctx): RouteDef[] => {
     const range = readAggregateRange(url)
     const rows = await observe.exposureCounts(env, range)
     const flag = url.searchParams.get('flag')
-    const flags: Record<string, { total: number; hours: HourCount[] }> = {}
+    const flags = new Map<string, { total: number; hours: HourCount[] }>()
     for (const { flag: key, bucket, count } of rows) {
       if (flag !== null && key !== flag) continue
-      const entry = (flags[key] ??= { total: 0, hours: [] })
+      const entry = flags.get(key) ?? { total: 0, hours: [] }
+      flags.set(key, entry)
       entry.total += count
       entry.hours.push({ bucket, count })
     }
     // `any` is for the environment, not the flag: with no exposure at all, the page shows —.
-    return json({ any: rows.length > 0, flags })
+    return json({ any: rows.length > 0, flags: Object.fromEntries(flags) })
   }
 
   const getObserveTraces: Handler = async (request, _params, url) => {
@@ -2528,7 +2530,7 @@ const guardRoutes = (c: Ctx): RouteDef[] => {
     window: { env: string; log: AuditEntry[]; to: number },
   ): Promise<HaltedGuard | null> => {
     const { env } = window
-    const flag = (await store.load(env)).flags[g.flag]
+    const flag = flagOf(await store.load(env), g.flag)
     if (!flag || exposure(flag) === 0) return null
     const health = await guardHealth(metrics, g, window)
     const bad = health.variations.find(v => v.breach)
