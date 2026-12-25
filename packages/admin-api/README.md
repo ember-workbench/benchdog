@@ -17,6 +17,8 @@ const handle = createAdminApi({
 })
 ```
 
+- `roleFor` gives `viewer`, `editor`, `approver` or `admin`, or `null`. A different value gives no
+  access. With Authz, it can also give a role of your `dashboardPolicy`.
 - Each write needs a reason, and goes into the audit log with the user and the source.
 - `If-Match` with the `ETag` from a read stops a write over a change by another user.
 - The flag validators are compiled from the spec's JSON Schemas at build time, so the handler
