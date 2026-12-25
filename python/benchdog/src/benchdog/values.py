@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TypeGuard
 
-MAX_DIGITS = 400
+# An int with more digits can be too large for a float. The largest float is about 1.8e308.
+MAX_DIGITS = 308
 DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
 
 
@@ -43,7 +44,7 @@ def to_number(value: object) -> float | int | None:
     if is_number(value):
         return value
     if isinstance(value, str) and DECIMAL.fullmatch(value):
-        # int() raises for a text of more than 4300 digits. float() gives infinity.
+        # float() gives infinity for a number that is too large. It does not raise.
         return float(value) if "." in value or len(value) > MAX_DIGITS else int(value)
     return None
 

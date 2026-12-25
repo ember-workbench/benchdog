@@ -9,6 +9,7 @@ import pytest
 
 from benchdog.admin_api import Handler, Request, create_admin_api
 from benchdog.approvals import MemoryApprovalStore
+from benchdog.evaluate import evaluate
 from benchdog.observe import code_host, code_origin, fingerprint, redact
 from benchdog.store import MemoryStore
 from benchdog.values import to_number
@@ -88,6 +89,25 @@ def test_only_ascii_digits_are_a_number() -> None:
 def test_a_number_with_many_digits_does_not_raise() -> None:
     assert to_number("9" * 5000) == float("inf")
     assert to_number("-" + "9" * 5000) == float("-inf")
+
+
+def matches(expression: Any, x: Any) -> Any:
+    """The value of a flag with this expression, for an actor with the attribute ``x``."""
+    flag = {"key": "a", "type": "boolean", "enabled": True, "gates": {"expression": expression}}
+    context = {"actor": {"id": "alice", "attributes": {"x": x}}, "random": 0.5}
+    return evaluate({"flags": {"a": flag}}, "a", context, None).value
+
+
+# The largest float has 309 digits, so a number with more digits is infinity.
+@pytest.mark.parametrize("digits", [308, 309, 310, 399, 400, 401, 5000])
+def test_evaluate_with_a_text_of_many_digits(digits: int) -> None:
+    number = {"Number": {"Property": "x"}}
+    text = "9" * digits
+    for limit in (5, 5.5, {"Number": "-" + "9" * 308}):
+        assert matches({"GreaterThan": [number, limit]}, text) is True
+        assert matches({"LessThan": [number, limit]}, text) is False
+    assert matches({"LessThan": [number, 5]}, "-" + text) is True
+    assert matches({"GreaterThan": [{"Time": number}, {"Now": []}]}, text) is True
 
 
 def test_code_host_with_the_default_port() -> None:
