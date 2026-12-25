@@ -53,23 +53,51 @@ interface HeroNodes {
   alertText: number
 }
 
-function heroPage(): HeroNodes {
-  ids = 0
-  const address = el('button', { type: 'button', 'data-test-address': '' }, txt('Use this address'))
+/** The style element of a page. */
+const styles = () =>
+  el('head', {}, el('style', {}, { type: 3, textContent: STYLE, isStyle: true, id: ++ids }))
+
+/** The controls of the hero page. They get the first ids. */
+function heroControls() {
+  const button = (test: string, text: string) =>
+    el('button', { type: 'button', [test]: '' }, txt(text))
+  const address = button('data-test-address', 'Use this address')
   const card = el('input', {
     'data-test-card-number': '',
     autocomplete: 'cc-number',
     value: '',
   })
-  const placeOrder = el(
-    'button',
-    { type: 'button', 'data-test-place-order': '' },
-    txt('Place order'),
-  )
-  const editCard = el('button', { type: 'button', 'data-test-edit-card': '' }, txt('Edit card'))
+  const placeOrder = button('data-test-place-order', 'Place order')
+  const editCard = button('data-test-edit-card', 'Edit card')
   const alertText = txt('')
   const alert = el('div', { role: 'alert', 'data-test-error': '', hidden: '' }, alertText)
-  const doc = {
+  return { address, card, placeOrder, editCard, alert, alertText }
+}
+
+function heroMain(c: ReturnType<typeof heroControls>): Node {
+  return el(
+    'main',
+    {},
+    el('h1', {}, txt(stars('Checkout'))),
+    el('div', { class: 'card' }, txt(stars('Ana Lopez · 12 Oak Street, Lisbon')), c.address),
+    el(
+      'div',
+      { class: 'card' },
+      el('label', {}, txt(stars('Card number'))),
+      c.card,
+      txt(' '),
+      c.editCard,
+    ),
+    el('div', { class: 'card' }, txt(stars('Oak desk · 1 item · ')), txt('$128.40')),
+    c.placeOrder,
+    c.alert,
+  )
+}
+
+function heroPage(): HeroNodes {
+  ids = 0
+  const c = heroControls()
+  const snapshot = {
     type: 0,
     id: ++ids,
     childNodes: [
@@ -77,40 +105,19 @@ function heroPage(): HeroNodes {
       el(
         'html',
         { lang: 'en' },
-        el('head', {}, el('style', {}, { type: 3, textContent: STYLE, isStyle: true, id: ++ids })),
-        el(
-          'body',
-          {},
-          el('header', {}, txt('Alder Shop')),
-          el(
-            'main',
-            {},
-            el('h1', {}, txt(stars('Checkout'))),
-            el('div', { class: 'card' }, txt(stars('Ana Lopez · 12 Oak Street, Lisbon')), address),
-            el(
-              'div',
-              { class: 'card' },
-              el('label', {}, txt(stars('Card number'))),
-              card,
-              txt(' '),
-              editCard,
-            ),
-            el('div', { class: 'card' }, txt(stars('Oak desk · 1 item · ')), txt('$128.40')),
-            placeOrder,
-            alert,
-          ),
-        ),
+        styles(),
+        el('body', {}, el('header', {}, txt('Alder Shop')), heroMain(c)),
       ),
     ],
   }
   return {
-    snapshot: doc,
-    address: address.id as number,
-    card: card.id as number,
-    placeOrder: placeOrder.id as number,
-    editCard: editCard.id as number,
-    alert: alert.id as number,
-    alertText: alertText.id as number,
+    snapshot,
+    address: c.address.id as number,
+    card: c.card.id as number,
+    placeOrder: c.placeOrder.id as number,
+    editCard: c.editCard.id as number,
+    alert: c.alert.id as number,
+    alertText: c.alertText.id as number,
   }
 }
 
@@ -133,6 +140,56 @@ const click = (t: number, id: number, x: number, y: number) => [
 const PATH_MS = 1000
 const STEP_MS = 50
 
+type PathEvent = { type: number; timestamp: number; data: Record<string, unknown> }
+type Point = { t: number; x: number; y: number; id: number }
+
+const byTime = (a: { t: number }, b: { t: number }) => a.t - b.t
+
+/** The mouse positions of the replay, in time order. */
+function mousePoints(sorted: PathEvent[]): Point[] {
+  const points: Point[] = []
+  for (const e of sorted) {
+    if (e.type !== 3 || e.data.source !== 1) continue
+    for (const p of e.data.positions as { x: number; y: number; id: number; timeOffset: number }[])
+      points.push({ t: e.timestamp + p.timeOffset, x: p.x, y: p.y, id: p.id })
+  }
+  return points.sort(byTime)
+}
+
+const lastPoint = (points: Point[], t: number) => points.filter(p => p.t <= t).at(-1)
+
+/** Where the mouse is at a click or an input. `undefined` for each other event. */
+function targetOf(e: PathEvent, points: Point[]): Point | undefined {
+  const d = e.data as { source?: number; type?: number; x?: number; y?: number; id?: number }
+  if (e.type !== 3) return undefined
+  if (d.source === 2 && d.type === 2) return { t: e.timestamp, x: d.x!, y: d.y!, id: d.id! }
+  return d.source === 5 ? lastPoint(points, e.timestamp) : undefined
+}
+
+/** The positions that the path goes through in the second before `t`. */
+function wayTo(end: Point, t: number, points: Point[]): Point[] {
+  const start = t - PATH_MS
+  const before = lastPoint(points, start)
+  const inside = points.filter(p => p.t > start && p.t < t)
+  return [...(before ? [{ ...before, t: start }] : []), ...inside, { ...end, t }]
+}
+
+const ease = (share: number) => (share < 0.5 ? 2 * share * share : 1 - (-2 * share + 2) ** 2 / 2)
+
+/** The position on the way at a time, eased between two positions. */
+function pointAt(way: Point[], at: number): Point {
+  const i = way.findIndex(p => p.t >= at)
+  const to = way[i]!
+  const from = way[Math.max(0, i - 1)]!
+  const share = to.t === from.t ? 1 : ease((at - from.t) / (to.t - from.t))
+  return {
+    t: at,
+    x: Math.round(from.x + (to.x - from.x) * share),
+    y: Math.round(from.y + (to.y - from.y) * share),
+    id: to.id,
+  }
+}
+
 /**
  * Adds a smooth mouse path (FR-4): in the second before each click and input, a mouse position
  * each 50 ms (20 Hz). The path goes from the position of a second before, through the positions
@@ -140,53 +197,24 @@ const STEP_MS = 50
  * second the mouse does not move, so the inactive time stays inactive.
  */
 export function withMousePaths(events: unknown[]): unknown[] {
-  type E = { type: number; timestamp: number; data: Record<string, unknown> }
-  type Point = { t: number; x: number; y: number; id: number }
-  const list = events as E[]
+  const list = events as PathEvent[]
   const sorted = [...list].sort((a, b) => a.timestamp - b.timestamp)
-  const points: Point[] = []
+  const points = mousePoints(sorted)
+  const added: PathEvent[] = []
   for (const e of sorted) {
-    if (e.type !== 3 || e.data.source !== 1) continue
-    for (const p of e.data.positions as { x: number; y: number; id: number; timeOffset: number }[])
-      points.push({ t: e.timestamp + p.timeOffset, x: p.x, y: p.y, id: p.id })
-  }
-  points.sort((a, b) => a.t - b.t)
-  const last = (t: number) => points.filter(p => p.t <= t).at(-1)
-  const ease = (share: number) => (share < 0.5 ? 2 * share * share : 1 - (-2 * share + 2) ** 2 / 2)
-  const added: unknown[] = []
-  for (const e of sorted) {
-    const d = e.data as { source?: number; type?: number; x?: number; y?: number; id?: number }
-    const isClick = e.type === 3 && d.source === 2 && d.type === 2
-    const isInput = e.type === 3 && d.source === 5
-    if (!isClick && !isInput) continue
     const t = e.timestamp
-    const start = t - PATH_MS
-    const before = last(start)
-    const inside = points.filter(p => p.t > start && p.t < t)
-    const end = isClick ? { t, x: d.x!, y: d.y!, id: d.id! } : last(t)
-    if (!end) continue
-    const way: Point[] = [...(before ? [{ ...before, t: start }] : []), ...inside, { ...end, t }]
+    const end = targetOf(e, points)
+    const way = end ? wayTo(end, t, points) : []
     if (way.length < 2) continue
-    for (let at = start + STEP_MS; at <= t; at += STEP_MS) {
+    for (let at = t - PATH_MS + STEP_MS; at <= t; at += STEP_MS) {
       if (points.some(p => Math.abs(p.t - at) < STEP_MS / 2)) continue
-      const i = way.findIndex(p => p.t >= at)
-      const to = way[i]!
-      const from = way[Math.max(0, i - 1)]!
-      const share = to.t === from.t ? 1 : ease((at - from.t) / (to.t - from.t))
-      const point = {
-        t: at,
-        x: Math.round(from.x + (to.x - from.x) * share),
-        y: Math.round(from.y + (to.y - from.y) * share),
-        id: to.id,
-      }
+      const point = pointAt(way, at)
       added.push(move(at, point.x, point.y, point.id))
       points.push(point)
     }
-    points.sort((a, b) => a.t - b.t)
+    points.sort(byTime)
   }
-  return [...list, ...added].sort(
-    (a, b) => (a as { timestamp: number }).timestamp - (b as { timestamp: number }).timestamp,
-  )
+  return [...list, ...added].sort((a, b) => a.timestamp - b.timestamp)
 }
 
 const consoleRecord = (t: number, level: string, payload: string[], trace: string[] = []) => ({
@@ -194,13 +222,17 @@ const consoleRecord = (t: number, level: string, payload: string[], trace: strin
   timestamp: t,
   data: { plugin: 'rrweb/console@1', payload: { level, trace, payload } },
 })
+interface RequestInput {
+  method: 'GET' | 'POST'
+  url: string
+  status: number
+  duration: number
+  initiator: string
+}
+
 const request = (
   t: number,
-  method: string,
-  url: string,
-  status: number,
-  duration: number,
-  initiator: string,
+  { method, url, status, duration, initiator }: RequestInput,
   extra: Record<string, unknown> = {},
 ) =>
   bd(t + duration, {
@@ -262,101 +294,172 @@ export interface HeroTraces {
   clickSpan: string
   orderSpan: string
   /** The trace of a second order at 01:28.0 that works (the demo has it). */
-  success?: { trace: string; clickSpan: string; orderSpan: string }
+  success?: OrderIds
 }
 
-/** The rrweb and Benchdog events of the hero replay: 1 minute 42 seconds. */
-export function heroReplayEvents(
-  start = HERO_START,
-  traces: HeroTraces = {
-    trace: HERO_TRACE,
-    clickSpan: HERO_CLICK_SPAN,
-    orderSpan: HERO_ORDER_SPAN,
-  },
-): unknown[] {
-  const n = heroPage()
-  const s = (seconds: number) => start + Math.round(seconds * 1000)
-  const order = { traceId: traces.trace, spanId: traces.orderSpan }
-  const ok = traces.success
-  const events: unknown[] = [
-    ...opening(s(0), 'https://shop.example/checkout', 2, n.snapshot),
-    request(s(0), 'GET', 'https://shop.example/checkout', 200, 184, 'document', {
-      noTrace: 'the server sent no Server-Timing',
-    }),
-    request(s(0.2), 'GET', 'https://shop.example/assets/app-3f9a2c1d.js', 200, 96, 'script'),
-    bd(s(0.4), {
-      kind: 'navigation',
-      url: 'https://shop.example/checkout',
-      route: 'checkout.index',
-    }),
-    request(s(0.4), 'GET', 'https://shop.example/cart', 200, 88, 'fetch', HERO_SIDE_TRACES.cart),
-    consoleRecord(
-      s(0.5),
-      'info',
-      ['"[checkout] mounted"', '{"step":"address","items":3}'],
-      ['https://shop.example/assets/app-3f9a2c1d.js:1:20431'],
-    ),
-    bd(s(0.6), {
-      kind: 'flag',
-      key: 'new-checkout',
-      value: 'two-step',
-      variation: 'two-step',
-      experiment: 'Checkout steps',
-    }),
-    bd(s(0.7), { kind: 'flag', key: 'price-badges', value: 'true', variation: 'true' }),
-    move(s(2), 300, 200, n.address),
-    move(s(8.5), 420, 230, n.address),
-    ...click(s(9.1), n.address, 430, 236),
-    bd(s(9.1), {
-      kind: 'interaction',
-      action: 'click',
-      selector: '[data-test-address]',
-      ...HERO_SIDE_TRACES.address,
-    }),
-    move(s(17.5), 200, 330, n.card),
+/** The trace of an order, with the spans of its click and of its request. */
+interface OrderIds {
+  trace: string
+  clickSpan: string
+  orderSpan: string
+}
+
+/** What each part of the hero replay reads: the nodes, the time of a second, and the traces. */
+interface HeroAct {
+  n: HeroNodes
+  s: (seconds: number) => number
+  traces: HeroTraces
+}
+
+/** The page opens: the document, the script and the cart. */
+const openPage = ({ n, s }: HeroAct): unknown[] => [
+  ...opening(s(0), 'https://shop.example/checkout', 2, n.snapshot),
+  request(
+    s(0),
     {
-      type: 3,
-      timestamp: s(18.3),
-      data: { source: 5, text: '****************', isChecked: false, id: n.card },
+      method: 'GET',
+      url: 'https://shop.example/checkout',
+      status: 200,
+      duration: 184,
+      initiator: 'document',
     },
-    consoleRecord(
-      s(18.4),
-      'warn',
-      ['"Stripe.js: card element is deprecated, use the payment element"'],
-      ['https://js.stripe.com/v3/:1:1'],
-    ),
-    bd(s(21.0), { kind: 'state', machine: 'checkout', from: 'address', to: 'paying.card' }),
+    {
+      noTrace: 'the server sent no Server-Timing',
+    },
+  ),
+  request(s(0.2), {
+    method: 'GET',
+    url: 'https://shop.example/assets/app-3f9a2c1d.js',
+    status: 200,
+    duration: 96,
+    initiator: 'script',
+  }),
+  bd(s(0.4), {
+    kind: 'navigation',
+    url: 'https://shop.example/checkout',
+    route: 'checkout.index',
+  }),
+  request(
+    s(0.4),
+    {
+      method: 'GET',
+      url: 'https://shop.example/cart',
+      status: 200,
+      duration: 88,
+      initiator: 'fetch',
+    },
+    HERO_SIDE_TRACES.cart,
+  ),
+]
+
+/** The page is ready: the first console record and the two flags. */
+const readFlags = ({ s }: HeroAct): unknown[] => [
+  consoleRecord(
+    s(0.5),
+    'info',
+    ['"[checkout] mounted"', '{"step":"address","items":3}'],
+    ['https://shop.example/assets/app-3f9a2c1d.js:1:20431'],
+  ),
+  bd(s(0.6), {
+    kind: 'flag',
+    key: 'new-checkout',
+    value: 'two-step',
+    variation: 'two-step',
+    experiment: 'Checkout steps',
+  }),
+  bd(s(0.7), { kind: 'flag', key: 'price-badges', value: 'true', variation: 'true' }),
+]
+
+/** The user picks the address. */
+const pickAddress = ({ n, s }: HeroAct): unknown[] => [
+  move(s(2), 300, 200, n.address),
+  move(s(8.5), 420, 230, n.address),
+  ...click(s(9.1), n.address, 430, 236),
+  bd(s(9.1), {
+    kind: 'interaction',
+    action: 'click',
+    selector: '[data-test-address]',
+    ...HERO_SIDE_TRACES.address,
+  }),
+]
+
+/** The user types the card, and the page asks for a quote. */
+const typeCard = ({ n, s }: HeroAct): unknown[] => [
+  move(s(17.5), 200, 330, n.card),
+  {
+    type: 3,
+    timestamp: s(18.3),
+    data: { source: 5, text: '****************', isChecked: false, id: n.card },
+  },
+  consoleRecord(
+    s(18.4),
+    'warn',
+    ['"Stripe.js: card element is deprecated, use the payment element"'],
+    ['https://js.stripe.com/v3/:1:1'],
+  ),
+  bd(s(21.0), { kind: 'state', machine: 'checkout', from: 'address', to: 'paying.card' }),
+  request(
+    s(21.2),
+    {
+      method: 'POST',
+      url: 'https://shop.example/checkout/quote',
+      status: 200,
+      duration: 143,
+      initiator: 'fetch',
+    },
+    HERO_SIDE_TRACES.quote,
+  ),
+]
+
+/** 30 s with no user input, which the player skips. Then the click on "Place order". */
+const placeOrder = ({ n, s, traces }: HeroAct): unknown[] => [
+  move(s(22), 260, 380, n.placeOrder),
+  move(s(52), 330, 470, n.placeOrder),
+  ...click(s(53.0), n.placeOrder, 346, 478),
+  bd(s(53.0), {
+    kind: 'interaction',
+    action: 'click',
+    selector: '[data-test-place-order]',
+    traceId: traces.trace,
+    spanId: traces.clickSpan,
+  }),
+  consoleRecord(
+    s(53.1),
+    'info',
+    ['"[checkout] submit"', '{"total":128.4,"email":"[REDACTED]"}'],
+    ['https://shop.example/assets/app-3f9a2c1d.js:1:22107'],
+  ),
+]
+
+/** The card is declined: the requests and the error. */
+function failOrder({ s, traces }: HeroAct): unknown[] {
+  const order = { traceId: traces.trace, spanId: traces.orderSpan }
+  return [
     request(
-      s(21.2),
-      'POST',
-      'https://shop.example/checkout/quote',
-      200,
-      143,
-      'fetch',
-      HERO_SIDE_TRACES.quote,
+      s(55.0),
+      {
+        method: 'POST',
+        url: 'https://api.stripe.com/v1/tokens',
+        status: 200,
+        duration: 320,
+        initiator: 'xhr',
+      },
+      {
+        traceId: traces.trace,
+        spanId: HERO_SIDE_TRACES.stripeSpan,
+      },
     ),
-    move(s(22), 260, 380, n.placeOrder),
-    // 30 s with no user input: the player skips it.
-    move(s(52), 330, 470, n.placeOrder),
-    ...click(s(53.0), n.placeOrder, 346, 478),
-    bd(s(53.0), {
-      kind: 'interaction',
-      action: 'click',
-      selector: '[data-test-place-order]',
-      traceId: traces.trace,
-      spanId: traces.clickSpan,
-    }),
-    consoleRecord(
-      s(53.1),
-      'info',
-      ['"[checkout] submit"', '{"total":128.4,"email":"[REDACTED]"}'],
-      ['https://shop.example/assets/app-3f9a2c1d.js:1:22107'],
+    request(
+      s(55.1),
+      {
+        method: 'POST',
+        url: 'https://shop.example/orders',
+        status: 402,
+        duration: 1290,
+        initiator: 'fetch',
+      },
+      order,
     ),
-    request(s(55.0), 'POST', 'https://api.stripe.com/v1/tokens', 200, 320, 'xhr', {
-      traceId: traces.trace,
-      spanId: HERO_SIDE_TRACES.stripeSpan,
-    }),
-    request(s(55.1), 'POST', 'https://shop.example/orders', 402, 1290, 'fetch', order),
     bd(s(56.4), {
       kind: 'error',
       type: 'CardError',
@@ -369,88 +472,135 @@ export function heroReplayEvents(
       ['"Uncaught (in promise) CardError: Your card was declined."'],
       ['placeOrder (app/checkout/checkout.ts:88:11)'],
     ),
-    bd(s(56.4), { kind: 'state', machine: 'checkout', from: 'paying.card', to: 'paying.failed' }),
-    {
-      type: 3,
-      timestamp: s(56.5),
-      data: {
-        source: 0,
-        texts: [{ id: n.alertText, value: stars('Your card was declined. Try again.') }],
-        attributes: [{ id: n.alert, attributes: { hidden: null } }],
-        removes: [],
-        adds: [],
-      },
-    },
-    ...RAGE_CLICKS.flatMap(t => click(s(t), n.placeOrder, 346, 478)),
-    ...RAGE_CLICKS.map(t =>
-      bd(s(t), {
-        kind: 'interaction',
-        action: 'click',
-        selector: '[data-test-place-order]',
-        ...rageClickTrace(t),
-      }),
-    ),
-    bd(s(61.6), {
-      kind: 'signal',
-      signal: 'rage',
-      selector: '[data-test-place-order]',
-      count: 5,
-      time: s(58.2),
-    }),
-    move(s(70), 520, 330, n.editCard),
-    ...click(s(72.7), n.editCard, 530, 336),
-    bd(s(72.7), {
-      kind: 'interaction',
-      action: 'click',
-      selector: '[data-test-edit-card]',
-      ...HERO_SIDE_TRACES.editCard,
-    }),
-    consoleRecord(
-      s(72.8),
-      'log',
-      ['"[checkout] edit card"'],
-      ['https://shop.example/assets/app-3f9a2c1d.js:1:22930'],
-    ),
-    move(s(80), 600, 120, n.editCard),
-    ...(ok
-      ? [
-          move(s(86), 330, 470, n.placeOrder),
-          ...click(s(88.0), n.placeOrder, 346, 478),
-          bd(s(88.0), {
-            kind: 'interaction',
-            action: 'click',
-            selector: '[data-test-place-order]',
-            traceId: ok.trace,
-            spanId: ok.clickSpan,
-          }),
-          request(s(88.018), 'POST', 'https://shop.example/orders', 201, 1290, 'fetch', {
-            traceId: ok.trace,
-            spanId: ok.orderSpan,
-          }),
-        ]
-      : []),
-    move(s(90), 640, 90, n.editCard),
-    bd(s(95.0), { kind: 'navigation', url: 'https://shop.example/account/orders' }),
-    {
-      type: 4,
-      timestamp: s(95.0),
-      data: { href: 'https://shop.example/account/orders', width: 1440, height: 900 },
-    },
-    move(s(101.9), 660, 80, n.editCard),
-    bd(s(102.0), { kind: 'stop', reason: 'stop' }),
   ]
-  return withMousePaths(events)
 }
 
-/** A short page load of the session: a product page or the orders page. */
-export function pageLoadEvents(
-  start: number,
-  href: string,
-  pageLoad: number,
-  title: string,
-  /** A request of the page to its API, with its trace (FR-16). */
-  api?: { url: string; traceId: string; spanId: string },
+/** The page shows the alert of the error. */
+const showError = ({ n, s }: HeroAct): unknown[] => [
+  bd(s(56.4), { kind: 'state', machine: 'checkout', from: 'paying.card', to: 'paying.failed' }),
+  {
+    type: 3,
+    timestamp: s(56.5),
+    data: {
+      source: 0,
+      texts: [{ id: n.alertText, value: stars('Your card was declined. Try again.') }],
+      attributes: [{ id: n.alert, attributes: { hidden: null } }],
+      removes: [],
+      adds: [],
+    },
+  },
+]
+
+/** 5 clicks on "Place order" in 1.4 s, and their signal. */
+const rageClicks = ({ n, s }: HeroAct): unknown[] => [
+  ...RAGE_CLICKS.flatMap(t => click(s(t), n.placeOrder, 346, 478)),
+  ...RAGE_CLICKS.map(t =>
+    bd(s(t), {
+      kind: 'interaction',
+      action: 'click',
+      selector: '[data-test-place-order]',
+      ...rageClickTrace(t),
+    }),
+  ),
+  bd(s(61.6), {
+    kind: 'signal',
+    signal: 'rage',
+    selector: '[data-test-place-order]',
+    count: 5,
+    time: s(58.2),
+  }),
+]
+
+/** The click on "Edit card". */
+const editCard = ({ n, s }: HeroAct): unknown[] => [
+  move(s(70), 520, 330, n.editCard),
+  ...click(s(72.7), n.editCard, 530, 336),
+  bd(s(72.7), {
+    kind: 'interaction',
+    action: 'click',
+    selector: '[data-test-edit-card]',
+    ...HERO_SIDE_TRACES.editCard,
+  }),
+  consoleRecord(
+    s(72.8),
+    'log',
+    ['"[checkout] edit card"'],
+    ['https://shop.example/assets/app-3f9a2c1d.js:1:22930'],
+  ),
+  move(s(80), 600, 120, n.editCard),
+]
+
+/** The second order, which works. */
+const orderAgain = ({ n, s }: HeroAct, ok: OrderIds): unknown[] => [
+  move(s(86), 330, 470, n.placeOrder),
+  ...click(s(88.0), n.placeOrder, 346, 478),
+  bd(s(88.0), {
+    kind: 'interaction',
+    action: 'click',
+    selector: '[data-test-place-order]',
+    traceId: ok.trace,
+    spanId: ok.clickSpan,
+  }),
+  request(
+    s(88.018),
+    {
+      method: 'POST',
+      url: 'https://shop.example/orders',
+      status: 201,
+      duration: 1290,
+      initiator: 'fetch',
+    },
+    {
+      traceId: ok.trace,
+      spanId: ok.orderSpan,
+    },
+  ),
+]
+
+/** The orders page, and the end of the replay. */
+const leavePage = ({ n, s }: HeroAct): unknown[] => [
+  move(s(90), 640, 90, n.editCard),
+  bd(s(95.0), { kind: 'navigation', url: 'https://shop.example/account/orders' }),
+  {
+    type: 4,
+    timestamp: s(95.0),
+    data: { href: 'https://shop.example/account/orders', width: 1440, height: 900 },
+  },
+  move(s(101.9), 660, 80, n.editCard),
+  bd(s(102.0), { kind: 'stop', reason: 'stop' }),
+]
+
+/** The rrweb and Benchdog events of the hero replay: 1 minute 42 seconds. */
+export function heroReplayEvents(
+  start = HERO_START,
+  traces: HeroTraces = {
+    trace: HERO_TRACE,
+    clickSpan: HERO_CLICK_SPAN,
+    orderSpan: HERO_ORDER_SPAN,
+  },
 ): unknown[] {
+  const act: HeroAct = {
+    n: heroPage(),
+    s: seconds => start + Math.round(seconds * 1000),
+    traces,
+  }
+  return withMousePaths([
+    ...openPage(act),
+    ...readFlags(act),
+    ...pickAddress(act),
+    ...typeCard(act),
+    ...placeOrder(act),
+    ...failOrder(act),
+    ...showError(act),
+    ...rageClicks(act),
+    ...editCard(act),
+    ...(traces.success ? orderAgain(act, traces.success) : []),
+    ...leavePage(act),
+  ])
+}
+
+/** The snapshot of a short page, and the id of its body. */
+function shortPage(title: string): { snapshot: Node; body: number } {
   ids = 0
   const body = el(
     'body',
@@ -468,27 +618,38 @@ export function pageLoadEvents(
     id: ++ids,
     childNodes: [
       { type: 1, name: 'html', publicId: '', systemId: '', id: ++ids },
-      el(
-        'html',
-        {},
-        el('head', {}, el('style', {}, { type: 3, textContent: STYLE, isStyle: true, id: ++ids })),
-        body,
-      ),
+      el('html', {}, styles(), body),
     ],
   }
+  return { snapshot, body: body.id as number }
+}
+
+/** A short page load of the session: a product page or the orders page. */
+// skillsaw-exempt CQ-PARAM: Exported. A change of the parameters breaks the callers.
+export function pageLoadEvents(
+  start: number,
+  href: string,
+  pageLoad: number,
+  title: string,
+  /** A request of the page to its API, with its trace (FR-16). */
+  api?: { url: string; traceId: string; spanId: string },
+): unknown[] {
+  const { snapshot, body } = shortPage(title)
+  const load = { method: 'GET', status: 200 } as const
   return [
     ...opening(start, href, pageLoad, snapshot),
-    request(start, 'GET', href, 200, 160, 'document'),
+    request(start, { ...load, url: href, duration: 160, initiator: 'document' }),
     ...(api
       ? [
-          request(start + 400, 'GET', api.url, 200, 120, 'fetch', {
-            traceId: api.traceId,
-            spanId: api.spanId,
-          }),
+          request(
+            start + 400,
+            { ...load, url: api.url, duration: 120, initiator: 'fetch' },
+            { traceId: api.traceId, spanId: api.spanId },
+          ),
         ]
       : []),
-    move(start + 1500, 300, 200, body.id as number),
-    move(start + 6000, 340, 260, body.id as number),
+    move(start + 1500, 300, 200, body),
+    move(start + 6000, 340, 260, body),
     bd(start + 8000, { kind: 'stop', reason: 'stop' }),
   ]
 }
