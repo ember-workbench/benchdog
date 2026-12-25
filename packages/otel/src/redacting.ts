@@ -29,10 +29,9 @@ export class RedactingSpanExporter implements SpanExporter {
           ),
         }),
       ),
-    ).then(
-      clean => this.inner.export(clean, done),
-      (error: unknown) => done({ code: 1, error: error as Error }),
     )
+      .then(clean => this.inner.export(clean, done))
+      .catch((error: unknown) => done({ code: 1, error: error as Error }))
   }
 
   shutdown(): Promise<void> {
@@ -74,10 +73,9 @@ export class RedactingLogExporter implements LogRecordExporter {
         }
         return copy
       }),
-    ).then(
-      clean => this.inner.export(clean, done),
-      (error: unknown) => done({ code: 1, error: error as Error }),
     )
+      .then(clean => this.inner.export(clean, done))
+      .catch((error: unknown) => done({ code: 1, error: error as Error }))
   }
 
   shutdown(): Promise<void> {

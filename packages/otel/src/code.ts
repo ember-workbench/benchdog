@@ -16,7 +16,7 @@ import {
   redact,
 } from '@benchdog-ts/core'
 import type { CodeFrame, FrameContext, IssueFrame, ObserveRules } from '@benchdog-ts/core'
-import { ROOT_CONTEXT, SpanKind, trace } from '@opentelemetry/api'
+import { ROOT_CONTEXT, SpanKind, diag, trace } from '@opentelemetry/api'
 import type { Attributes, Context, Span as ApiSpan } from '@opentelemetry/api'
 import { SeverityNumber } from '@opentelemetry/api-logs'
 import type { Logger } from '@opentelemetry/api-logs'
@@ -62,14 +62,23 @@ interface StackFrame {
 
 const FRAME = /^\s*at (?:async )?(?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/
 
+/** The path of a `file:` URL. A URL that is no local path stays as it is. */
+const pathOf = (file: string): string => {
+  if (!file.startsWith('file://')) return file
+  try {
+    return fileURLToPath(file)
+  } catch {
+    return file
+  }
+}
+
 const parseFrame = (line: string): StackFrame | null => {
   const m = FRAME.exec(line)
   if (!m) return null
   const name = m[1]?.replace(/ \[as [^\]]+\]$/, '')
-  const path = m[2]!.startsWith('file://') ? fileURLToPath(m[2]!) : m[2]!
   return {
     ...(name ? { function: name } : {}),
-    path,
+    path: pathOf(m[2]!),
     line: Number(m[3]),
     column: Number(m[4]),
   }
@@ -137,6 +146,25 @@ async function frameContext(
 }
 
 /**
+ * The place in the stack where its frames start: after the message, because the message can hold
+ * text of a user that looks like a frame. The result is -1 when the message is not in the header
+ * of the stack. V8 makes the text of a stack one time, so a later change of the message is not in
+ * it, and the header can still have the frames of the old message.
+ *
+ * shortcut: a message that the app cut at the end of a line, after the first read of the stack, is
+ * still in the header. A frame in the cut text then stays a frame, because the text of a stack
+ * cannot tell the two apart.
+ */
+const framesStart = (stack: string, message: string): number => {
+  const text = `${stack}\n`
+  // With no message, the header is only the name of the error. Some tools write `Error: `.
+  if (!message) return /^.*: ./.test(text) ? -1 : 0
+  if (text.startsWith(`${message}\n`)) return message.length
+  const at = text.indexOf(`: ${message}\n`)
+  return at < 0 || /^[ \t]*at /m.test(text.slice(0, at)) ? -1 : at + 2 + message.length
+}
+
+/**
  * The attributes of the error record of an exception (OBSERVE.md section 6 and 11.3): the
  * exception, the fingerprint and `benchdog.frames`.
  */
@@ -144,7 +172,9 @@ export async function issueAttributes(exception: Attributes): Promise<Attributes
   const type = String(exception['exception.type'] ?? 'Error')
   const message = String(exception['exception.message'] ?? '')
   const stack = String(exception['exception.stacktrace'] ?? '')
+  const start = framesStart(stack, message)
   const parsed = stack
+    .slice(Math.max(start, 0))
     .split('\n')
     .map(parseFrame)
     .filter((f): f is StackFrame => f !== null)
@@ -156,13 +186,15 @@ export async function issueAttributes(exception: Attributes): Promise<Attributes
     column: f.column,
     inApp: inApp(f.path),
   }))
+  // A frame of an old message can name each file, so such a stack gets no context lines.
+  const contextLines = settings.contextLines && start >= 0
   const files = new Map<string, Promise<string[] | null>>()
   let withContext = 0
   const coded: CodeFrame[] = await Promise.all(
     frames.map(async (frame, i) => {
       const { column: _column, ...rest } = frame
       const out: CodeFrame = { ...rest, inApp: frame.inApp === true, column: frame.column ?? null }
-      if (settings.contextLines && frame.inApp && withContext < CONTEXT_FRAMES) {
+      if (contextLines && frame.inApp && withContext < CONTEXT_FRAMES) {
         withContext += 1
         out.context = await frameContext(parsed[i]!.path, parsed[i]!.line, files).catch(() => null)
       }
@@ -177,6 +209,10 @@ export async function issueAttributes(exception: Attributes): Promise<Attributes
     'benchdog.frames': JSON.stringify(frameList(coded)),
   }
 }
+
+/** An entry span: a server span with no local parent. */
+const isEntry = (span: Span): boolean =>
+  span.kind === SpanKind.SERVER && (!span.parentSpanContext || !!span.parentSpanContext.isRemote)
 
 /** The most error records that the dedupe keeps in mind. */
 const SEEN_LIMIT = 1000
@@ -200,7 +236,7 @@ export class CodeOriginProcessor implements SpanProcessor {
   onStart(span: Span, _parentContext: Context): void {
     const id = span.spanContext().spanId
     const parent = span.parentSpanContext
-    if (span.kind === SpanKind.SERVER && (!parent || parent.isRemote)) {
+    if (isEntry(span)) {
       this.entries.set(id, span)
       this.members.set(span, [id])
       // The http instrumentation starts its span in `Server#emit`, where no app frame is.
@@ -223,11 +259,24 @@ export class CodeOriginProcessor implements SpanProcessor {
     }
     for (const event of span.events) {
       if (event.name !== 'exception' || !event.attributes) continue
-      const key = `${span.spanContext().traceId}\n${String(event.attributes['exception.stacktrace'] ?? event.attributes['exception.message'])}`
-      if (this.seen.has(key)) continue
-      if (this.seen.size >= SEEN_LIMIT) this.seen.clear()
-      this.seen.add(key)
-      const done = issueAttributes(event.attributes).then(attributes =>
+      if (this.isNew(span, event.attributes)) this.writeIssue(span, event.attributes)
+    }
+  }
+
+  /** `false` when a span of the same trace had the exception. */
+  private isNew(span: ReadableSpan, exception: Attributes): boolean {
+    const text = exception['exception.stacktrace'] ?? exception['exception.message']
+    const key = `${span.spanContext().traceId}\n${String(text)}`
+    if (this.seen.has(key)) return false
+    if (this.seen.size >= SEEN_LIMIT) this.seen.clear()
+    this.seen.add(key)
+    return true
+  }
+
+  /** Writes the error record of an exception, in the context of its span. */
+  private writeIssue(span: ReadableSpan, exception: Attributes): void {
+    const done = issueAttributes(exception)
+      .then(attributes =>
         this.logger.emit({
           severityNumber: SeverityNumber.ERROR,
           severityText: 'ERROR',
@@ -236,9 +285,10 @@ export class CodeOriginProcessor implements SpanProcessor {
           context: trace.setSpanContext(ROOT_CONTEXT, span.spanContext()),
         }),
       )
-      this.pending.add(done)
-      void done.finally(() => this.pending.delete(done))
-    }
+      // Telemetry must not stop the app: a rejection with no handler ends the process.
+      .catch((error: unknown) => diag.error('Benchdog: no error record', error))
+    this.pending.add(done)
+    void done.finally(() => this.pending.delete(done))
   }
 
   /** The entry span of an open span, or `undefined`. */
