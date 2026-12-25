@@ -807,6 +807,88 @@ describe('a migration file that a person wrote', () => {
     ).toEqual(['drop_table', 'unknown'])
   })
 
+  it.each<[string, string, string[]]>([
+    [
+      'a += in an if',
+      `operations = [migrations.AddField(model_name="t", name="a", field=models.TextField(null=True))]
+    if settings.CLEAN:
+        operations += [migrations.RunSQL("DROP TABLE users")]`,
+      ['add_column', 'drop_table'],
+    ],
+    [
+      'an append, an insert and an extend',
+      `operations = []
+    operations.append(migrations.RemoveField(model_name="t", name="a"))
+    operations.insert(0, RunSQL("DROP TABLE a"))
+    operations.extend([RunSQL("DROP TABLE b"), own()])
+    operations.extend(more)
+    operations.append(own)`,
+      ['drop_column', 'drop_table', 'drop_table', 'unknown', 'unknown', 'unknown'],
+    ],
+    [
+      'an if and an else',
+      `if settings.CLEAN:
+        operations = [RunSQL("DROP TABLE a")]
+    else:
+        operations: list[Operation] = [RunSQL("DROP TABLE b")]`,
+      ['drop_table', 'drop_table'],
+    ],
+    [
+      'a sum of lists',
+      `operations = [
+        RunSQL("DROP TABLE a"),
+    ] + [
+        RunSQL("DROP TABLE b"),
+    ] + more
+    operations = operations + [RunSQL("DROP TABLE c")]`,
+      ['drop_table', 'drop_table', 'unknown', 'drop_table'],
+    ],
+    [
+      'a choice of lists',
+      `operations = [RunSQL("DROP TABLE a")] if CLEAN else [migrations.RunSQL("DROP TABLE b")]`,
+      ['drop_table', 'unknown', 'drop_table'],
+    ],
+    [
+      'a tuple and a slice',
+      `operations = (migrations.RunSQL("DROP TABLE a"),)
+    operations[0:0] = [RunSQL("DROP TABLE b")]`,
+      ['unknown', 'drop_table', 'drop_table'],
+    ],
+    [
+      'a call in a different call',
+      `operations = [own(migrations.RunSQL("DROP TABLE a")), *[migrations.RunSQL("DROP TABLE b")]]`,
+      ['unknown', 'drop_table', 'unknown', 'drop_table'],
+    ],
+    [
+      'a list after the class and a list before it',
+      `operations = OPERATIONS
+
+OPERATIONS = [migrations.RunSQL("DROP TABLE a")]
+Migration.operations += [RunSQL("DROP TABLE b")]`,
+      ['unknown', 'drop_table', 'drop_table'],
+    ],
+  ])('has a record for each Django operation in %s', (_name, body, expected) => {
+    expect(kinds(`class Migration(migrations.Migration):\n    ${body}\n`, 'django')).toEqual(
+      expected,
+    )
+  })
+
+  it('has no record for a Django operation that is only a name or a text', () => {
+    const text = `"""Use migrations.RunSQL("DROP TABLE a") and operations.append(x)."""
+from django.db.migrations.operations import RunSQL
+from django.contrib.postgres.operations import (
+    AddIndexConcurrently,
+)
+
+class Migration(migrations.Migration):
+    operations = [migrations.RunSQL("SELECT 1", migrations.RunSQL.noop)]
+    for operation in operations:
+        operation.atomic = False
+    assert len(operations) == 1 and operations == list(operations)
+`
+    expect(kinds(text, 'django')).toEqual(['select'])
+  })
+
   it('reads the database operations of SeparateDatabaseAndState', () => {
     const drop = 'migrations.RunSQL("DROP TABLE t")'
     expect(django(`migrations.SeparateDatabaseAndState([${drop}, own()], [])`)).toEqual([
@@ -814,6 +896,9 @@ describe('a migration file that a person wrote', () => {
       'unknown',
     ])
     expect(django(`migrations.SeparateDatabaseAndState(state_operations=[${drop}])`)).toEqual([])
+    expect(django(`migrations.SeparateDatabaseAndState(None, [${drop}])`)).toEqual([])
+    expect(django('migrations.SeparateDatabaseAndState(DATABASE, STATE)')).toEqual(['unknown'])
+    expect(django('migrations.SeparateDatabaseAndState(**OPERATIONS)')).toEqual(['unknown'])
   })
 
   it('has a record when a call has no end', () => {

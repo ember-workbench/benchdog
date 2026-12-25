@@ -1928,8 +1928,8 @@ function closeParen(text: string, open: number): number {
   return -1
 }
 
-/** The parts of a list of code at the commas that are not in brackets or in a string. */
-function codeParts(text: string): string[] {
+/** The parts of a list of code at the separators that are not in brackets or in a string. */
+function codeParts(text: string, separator = ','): string[] {
   const parts: string[] = []
   let start = 0
   let i = 0
@@ -1940,7 +1940,7 @@ function codeParts(text: string): string[] {
       const close = closeParen(text, i)
       i = close === -1 ? text.length : close + 1
     } else {
-      if (char === ',') {
+      if (char === separator) {
         parts.push(text.slice(start, i).trim())
         start = i + 1
       }
@@ -2202,42 +2202,158 @@ const withFinding =
 /** One operation of a Django migration: a call, or code that is not a call of an operation. */
 type Operation = { name: string; call: string; inner: string } | { other: string }
 
-/** The operations of a list, for example of `operations = [...]`. */
-function listedOperations(list: string): Operation[] {
-  const close = list.startsWith('[') ? closeParen(list, 0) : -1
-  if (close === -1) return [{ other: list }]
-  const rest = list.slice(close + 1).trim()
-  return [...codeParts(list.slice(1, close)), ...(rest === '' ? [] : [rest])].map(part => {
-    const m = /^(?:migrations\.)?([A-Z]\w+)\s*\(/.exec(part)
-    if (!m || closeParen(part, m[0].length - 1) !== part.length - 1) return { other: part }
-    return { name: m[1]!, call: part, inner: part.slice(m[0].length, -1) }
+/** The index of the end of a Python expression: the end of the line, outside its brackets. */
+function expressionEnd(text: string, from: number): number {
+  let i = from
+  while (i < text.length && !/[\n;)\]}]/.test(text[i]!)) {
+    const char = text[i]!
+    if (/["']/.test(char)) i = codeStringEnd(text, i)
+    else if (/[([{]/.test(char)) {
+      const close = closeParen(text, i)
+      i = close === -1 ? text.length : close + 1
+    } else i += char === '\\' ? 2 : 1
+  }
+  return Math.min(i, text.length)
+}
+
+/** Calls `read` for each name of a Python text that is not in a string. It gives the next index. */
+function eachName(text: string, read: (name: string, at: number, end: number) => number): void {
+  const pattern = /[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/y
+  let i = 0
+  while (i < text.length) {
+    if (/["']/.test(text[i]!)) {
+      i = codeStringEnd(text, i)
+      continue
+    }
+    pattern.lastIndex = i
+    const name = pattern.exec(text)?.[0]
+    i = name === undefined ? i + 1 : read(name, i, i + name.length)
+  }
+}
+
+interface Call {
+  call: string
+  inner: string
+  next: number
+}
+
+/** The call of a name: its text, what is in its parentheses, and the index after it. */
+function callOf(text: string, at: number, end: number): Call | 'no call' | 'no end' {
+  const open = end + /^\s*/.exec(text.slice(end))![0].length
+  if (text[open] !== '(') return 'no call'
+  const close = closeParen(text, open)
+  if (close === -1) return 'no end'
+  return { call: text.slice(at, close + 1), inner: text.slice(open + 1, close), next: close + 1 }
+}
+/** The name of the operation of `migrations.X`, for example `RunSQL`. */
+const operationName = (name: string): string | undefined => {
+  const found = /(?:^|\.)migrations\.([A-Z]\w+)$/.exec(name)?.[1]
+  return found === 'Migration' ? undefined : found
+}
+
+/** Code that is not a call of an operation, and each call of `migrations.X` that is in it. */
+function otherCode(text: string): Operation[] {
+  const out: Operation[] = [{ other: text }]
+  eachName(text, (name, at, end) => {
+    const operation = operationName(name)
+    const found = operation === undefined ? 'no call' : callOf(text, at, end)
+    if (operation === undefined || typeof found === 'string') return end
+    out.push({ name: operation, call: found.call, inner: found.inner })
+    return found.next
+  })
+  return out
+}
+
+/** One item of a list of operations. */
+function listedOperation(part: string): Operation[] {
+  const m = /^(?:migrations\.)?([A-Z]\w+)\s*\(/.exec(part)
+  if (!m || closeParen(part, m[0].length - 1) !== part.length - 1) return otherCode(part)
+  return [{ name: m[1]!, call: part, inner: part.slice(m[0].length, -1) }]
+}
+
+/**
+ * The operations of an expression that gives a list, for example `[...] + more`. `known` is true
+ * when the file gave the value of the name `operations` before the expression.
+ */
+function listedOperations(expression: string, known = false): Operation[] {
+  return codeParts(expression, '+').flatMap(part => {
+    if (known && part === 'operations') return []
+    const close = part.startsWith('[') ? closeParen(part, 0) : -1
+    if (close === -1) return otherCode(part)
+    const rest = part.slice(close + 1).trim()
+    return [
+      ...codeParts(part.slice(1, close)).flatMap(listedOperation),
+      ...(rest === '' ? [] : otherCode(rest)),
+    ]
   })
 }
 
-/** The operations of a migration file, or of a text that has only calls of `migrations`. */
+/** The methods of a list that add no item to it. */
+const ADDS_NOTHING = /^(?:pop|remove|clear|sort|reverse|index|count|copy)$/
+
+/** The operations that a call of a method of the list `operations` adds. */
+function addedOperations(method: string, { call, inner }: Call): Operation[] {
+  const args = codeParts(inner)
+  if (method === 'append' && args.length === 1) return listedOperation(args[0]!)
+  if (method === 'insert' && args.length === 2) return listedOperation(args[1]!)
+  if (method === 'extend') return listedOperations(inner)
+  return ADDS_NOTHING.test(method) ? [] : otherCode(call)
+}
+
+/**
+ * The operations of a migration file, in the order of the file: each item that the file puts in
+ * the list `operations`, and each other call of `migrations.X`.
+ */
 function djangoOperations(text: string): Operation[] {
-  const start = /^[ \t]*operations\s*(?::[^=\n]+)?=[ \t]*/m.exec(text)
-  if (start) {
-    const from = start.index + start[0].length
-    const close = text[from] === '[' ? closeParen(text, from) : from
-    const lineEnd = close === -1 ? -1 : text.indexOf('\n', close)
-    return listedOperations(text.slice(from, lineEnd === -1 ? text.length : lineEnd).trim())
-  }
   const out: Operation[] = []
-  const pattern = /\bmigrations\.([A-Z]\w+)\s*\(/g
-  let m: RegExpExecArray | null
-  while ((m = pattern.exec(text))) {
-    if (m[1] === 'Migration') continue
-    const open = m.index + m[0].length - 1
-    const close = closeParen(text, open)
-    if (close === -1) return [...out, { other: text.slice(m.index) }]
-    out.push({
-      name: m[1]!,
-      call: text.slice(m.index, close + 1),
-      inner: text.slice(open + 1, close),
-    })
-    pattern.lastIndex = close + 1
+  let known = false
+  const add = (name: string, operations: Operation[]): void => {
+    // The list has a value that this file does not show.
+    if (!known) out.push({ other: name })
+    out.push(...operations)
+    known = true
   }
+  eachName(text, (name, at, end) => {
+    const atLineStart = (): boolean =>
+      text.slice(text.lastIndexOf('\n', at - 1) + 1, at).trim() === ''
+    if (/^(?:from|import)$/.test(name)) return atLineStart() ? expressionEnd(text, end) : end
+
+    const operation = operationName(name)
+    const method = /(?:^|\.)operations\.(\w+)$/.exec(name)?.[1]
+    if (operation !== undefined || method !== undefined) {
+      const found = callOf(text, at, end)
+      if (found === 'no call') return end
+      if (found === 'no end') {
+        out.push({ other: text.slice(at) })
+        return text.length
+      }
+      if (operation !== undefined) {
+        out.push({ name: operation, call: found.call, inner: found.inner })
+      } else {
+        const added = addedOperations(method!, found)
+        if (added.length > 0) add(name, added)
+      }
+      return found.next
+    }
+
+    if (!/(?:^|\.)operations$/.test(name)) return end
+    // `operations = `, `operations: list = `, `operations += ` and `operations[0:0] = `.
+    const slice = /^[ \t]*\[/.exec(text.slice(end))
+    const sliceEnd = slice ? closeParen(text, end + slice[0].length - 1) + 1 : 0
+    const target = sliceEnd === 0 ? end : sliceEnd
+    const assign = (atLineStart() ? /^[ \t]*(?::[^=\n]+)?(\+?)=(?!=)/ : /^[ \t]*(\+?)=(?!=)/).exec(
+      text.slice(target),
+    )
+    if (!assign) return end
+    const from = target + assign[0].length
+    const stop = expressionEnd(text, from)
+    const operations = listedOperations(text.slice(from, stop), known)
+    if (assign[1] === '' && sliceEnd === 0) {
+      out.push(...operations)
+      known = true
+    } else add(name, operations)
+    return stop
+  })
   return out
 }
 
@@ -2263,8 +2379,10 @@ function operationPieces(operations: Operation[], text: string, dialect: Dialect
     const statement = oneLine(call)
     if (name === 'SeparateDatabaseAndState') {
       // Only the database operations change the database.
-      const database = pyArg(args, 'database_operations') ?? args.find(arg => arg.startsWith('['))
-      if (database) pieces.push(...operationPieces(listedOperations(database), text, dialect))
+      const database =
+        pyArg(args, 'database_operations') ?? args.find(arg => !/^\w+\s*=(?!=)/.test(arg))
+      if (database && database !== 'None')
+        pieces.push(...operationPieces(listedOperations(database), text, dialect))
       continue
     }
     const model = pyString(pyArg(args, 'model_name'))
