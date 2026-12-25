@@ -315,10 +315,19 @@ export default class ReplayNetwork extends Component<{ Args: PanelArgs }> {
   activate = (id: string) => {
     const row = this.rows.find(r => r.id === id)
     if (!row) return
+    this.#forgetFailure()
     this.args.onSelect(row)
   }
 
-  openDetail = (tab: DetailTab) => (this.detail = tab)
+  openDetail = (tab: DetailTab) => {
+    this.#forgetFailure()
+    this.detail = tab
+  }
+
+  /** A click on the request or on a tab lets a trace that did not load load again. */
+  #forgetFailure() {
+    if (this.loaded?.failed) this.loaded = null
+  }
 
   /**
    * Loads the spans and the logs of the trace of the request that the Trace tab shows, one time

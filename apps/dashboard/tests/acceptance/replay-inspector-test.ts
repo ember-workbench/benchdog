@@ -144,6 +144,21 @@ module('Acceptance | replay inspector', function (hooks) {
     assert.dom('[data-test-trace-note]').hasText('The trace could not be loaded.')
   })
 
+  test('a click on the Trace tab loads a trace again when it did not load', async function (assert) {
+    const start = ingestHeroSession(backend().observe)
+    ingestOrderTrace(backend().observe, start)
+    const api = this.owner.lookup('service:api') as ApiService
+    const trace = api.trace
+    api.trace = () => Promise.reject(new Error('Down'))
+    await visit('/replays/replay-checkout?tab=network')
+    await inspector().clickRow('Network', 'name', '/orders')
+    await inspector().detailTab('Trace')
+    assert.dom('[data-test-trace-note]').hasText('The trace could not be loaded.')
+    api.trace = trace
+    await inspector().detailTab('Trace')
+    await inspector().traceSpans().should.have.length(4)
+  })
+
   test('a request of 20 days ago keeps its row, and its Trace tab says why there is no trace (NFR-6)', async function () {
     ingestHeroSession(backend().observe, Date.now() - 20 * 86_400_000)
     await visit('/replays/replay-checkout?tab=network')
