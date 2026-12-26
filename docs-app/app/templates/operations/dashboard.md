@@ -14,7 +14,9 @@ the admin API, as in the [Express](/servers/express.md) example.
 ## What it shows
 
 - The flags of each environment, with their gates, rules and fallthrough.
-- The kill switch, and promotion from one environment to the next.
+- One control for who gets a flag: Off, Targeted or Everyone. Off is the kill switch. It asks for a
+  reason and writes it to the audit log.
+- The promotion of a flag from one environment to the next.
 - The approvals that wait in a protected environment (see [lifecycle](/operations/lifecycle.md)).
 - The last use of each flag, and the stale flags.
 - The [audit log](/operations/audit-log.md), and a check of its hash chain.

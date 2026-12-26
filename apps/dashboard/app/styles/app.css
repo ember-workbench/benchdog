@@ -4811,13 +4811,6 @@ h1.bd-page-toolbar-title {
   margin-inline-start: auto;
 }
 
-.bd-header-switch {
-  display: inline-flex;
-  gap: 0.5rem;
-  align-items: center;
-  font-size: 0.875rem;
-}
-
 a.bd-dot-pill {
   text-decoration: none;
 }
@@ -6841,6 +6834,56 @@ h3.bd-sechead {
   line-height: 2.125rem;
 }
 
+/* The one control for who gets a flag: three equal parts, 44 px high, with the words under it. */
+.bd-serving-box {
+  width: 100%;
+}
+
+.bd-serving-control.bd-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  max-width: 35rem;
+  padding: 2px;
+  border: 0;
+  border-radius: 0.625rem;
+  background: var(--muted);
+}
+
+.bd-serving-control.bd-segmented button {
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
+}
+
+.bd-serving-words {
+  min-height: 1.25rem;
+  margin: 0.875rem 0 0;
+}
+
+.bd-serving-off {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 35rem;
+  margin-top: 0.875rem;
+}
+
+.bd-serving-off p {
+  margin: 0;
+}
+
+.bd-serving-off .bd-form-actions {
+  flex-wrap: wrap;
+}
+
+.bd-serving-error {
+  color: var(--destructive);
+  font-size: 0.8125rem;
+}
+
+.bd-serving-error:empty {
+  display: none;
+}
+
 @media (max-width: 48rem) {
   .bd-phone-only {
     display: inline;
@@ -7113,12 +7156,31 @@ h3.bd-sechead {
     grid-column: 3;
   }
 
-  /* The header of a flag: its name in the bar, then the state and the buttons. */
+  /* The header of a flag: its name and the save in the bar, then the state. */
   .bd-flag-header .bd-breadcrumb {
-    flex: 1 0 100%;
+    flex: 1 1 0;
     align-items: center;
     min-width: 0;
     height: 3.5rem;
+  }
+
+  .bd-breadcrumb a,
+  .bd-part-aside a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .bd-flag-header > .bd-pill {
+    order: 1;
+  }
+
+  .bd-flag-tabs {
+    flex-wrap: wrap;
+  }
+
+  .bd-tokens-input {
+    min-height: 2.75rem;
   }
 
   .bd-flag-header h1 {
@@ -7127,12 +7189,20 @@ h3.bd-sechead {
     white-space: nowrap;
   }
 
-  .bd-flag-header > :not(.bd-breadcrumb) {
-    margin-top: 0.75rem;
+  /* A line break in the bar, so the state starts at the gutter of the next line. */
+  .bd-flag-header::after {
+    content: '';
+    order: 0;
+    flex-basis: 100%;
   }
 
   .bd-flag-header > .bd-pill {
+    margin-top: 0.75rem;
     margin-inline-start: -2.375rem;
+  }
+
+  .bd-flag-header > .bd-pill + .bd-pill {
+    margin-inline-start: 0;
   }
 
   .bd-filter-bar .bd-chip {

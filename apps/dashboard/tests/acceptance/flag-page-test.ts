@@ -11,7 +11,14 @@ import {
   visit,
 } from '@ember/test-helpers'
 
-import { addActor, auditA11y, field, setupBackend } from '../helpers.ts'
+import {
+  addActor,
+  auditA11y,
+  field,
+  setupBackend,
+  chooseServing,
+  servingChoice,
+} from '../helpers.ts'
 import type { Backend } from '../helpers.ts'
 
 const ACTORS = '[data-test-fw-field="actors"]'
@@ -188,25 +195,6 @@ module('Acceptance | flag page', function (hooks) {
     assert.deepEqual(await gates(backend()), { actors: ['user:1'], groups: ['staff', 'admins'] })
   })
 
-  test('has a switch for enabled and for on for everyone', async function (assert) {
-    await backend().seed('development', { key: 'a' })
-    await visit('/flags/a')
-    assert.dom('[data-test-header-enabled]').hasAria('checked', 'true')
-    assert.dom(field('everyone', '[role="switch"]')).hasAria('checked', 'false')
-    assert
-      .dom('[data-test-fw-field="everyone"]')
-      .includesText('the audience and the rollout below do not apply')
-
-    await click(field('everyone', '[role="switch"]'))
-    await click('[data-test-header-enabled]')
-    await save()
-    assert.deepEqual((await backend().store.load('development')).flags.a, {
-      key: 'a',
-      enabled: false,
-      gates: { boolean: true },
-    })
-  })
-
   test('ties each rollout slider to its number field', async function (assert) {
     await backend().seed('development', { key: 'a', gates: { percentageOfActors: 25 } })
     await visit('/flags/a')
@@ -234,7 +222,7 @@ module('Acceptance | flag page', function (hooks) {
     await visit('/flags/a')
     assert.dom('[data-test-changes]').hasText('No changes')
 
-    await click(field('everyone', '[role="switch"]'))
+    await chooseServing('everyone')
     await addActor('user:1')
     assert.dom('[data-test-changes]').hasText('2 changes not saved')
     await fillIn(field('owner'), 'Other')
@@ -243,7 +231,7 @@ module('Acceptance | flag page', function (hooks) {
 
     await click('[data-test-discard]')
     assert.dom('[data-test-changes]').hasText('No changes')
-    assert.dom(field('everyone', '[role="switch"]')).hasAria('checked', 'false')
+    assert.strictEqual(servingChoice(), 'targeted')
     assert.deepEqual(tokens(), [])
     assert.dom(field('owner')).hasValue('Search Team')
     assert.dom(field('reason')).hasValue('')
@@ -298,7 +286,9 @@ module('Acceptance | flag page', function (hooks) {
     assert.deepEqual(tokens(), ['user 1'], 'a chip has no remove button')
     assert.dom(INPUT).isDisabled()
     assert.dom('[data-test-group="staff"] [role="checkbox"]').isDisabled()
-    assert.dom('[data-test-header-enabled]').isDisabled()
+    await chooseServing('everyone')
+    assert.strictEqual(servingChoice(), 'targeted', 'the control does not change for a viewer')
+    assert.dom('[data-test-serving] [aria-disabled="true"]').exists({ count: 3 })
     assert.dom(field('percentageOfActors')).isDisabled()
     assert.dom('[data-test-discard]').doesNotExist()
     assert.dom('[data-test-check]').exists('a viewer can check an actor')
