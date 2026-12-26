@@ -8,16 +8,19 @@ import { guidFor } from '@ember/object/internals'
 import { LinkTo } from '@ember/routing'
 import { Form } from '@ember-formwright/ember'
 import type { FormSignature } from '@ember-formwright/ember'
-import { Alert, Button, Input, Switch } from '@ember-joinery/ember'
+import { Alert, Button, Input } from '@ember-joinery/ember'
 import type { Flag, Gates } from '@benchdog-ts/core'
 
 import ActorField from './actor-field.gts'
-import { GroupsControl, PercentControl, SwitchControl, SwitchLayout } from './flag-controls.gts'
+import { GroupsControl, PercentControl } from './flag-controls.gts'
+import { Peg } from './peg.gts'
 import ScheduleCard from './schedule-card.gts'
+import ServingControl, { ServingLayout } from './serving-control.gts'
 import TargetingEditor from './targeting-editor.gts'
 import VariationsCard from './variations-card.gts'
 import { ApiError } from '../services/api.ts'
-import { summarize, whoGetsIt } from '../summary.ts'
+import { servingMode, servingOf, servingWords, whoGetsIt } from '../summary.ts'
+import type { ServingMode } from '../summary.ts'
 import type ApiService from '../services/api.ts'
 import type { Audience, AudienceGroup } from '../services/api.ts'
 import type SessionService from '../services/session.ts'
@@ -25,8 +28,8 @@ import type SessionService from '../services/session.ts'
 /** The editable gates of a flag, as form values. */
 class GateModel {
   @tracked owner: string
-  @tracked enabled: boolean
-  @tracked everyone: boolean
+  /** Off, Targeted or Everyone: the `enabled` field and the boolean gate of the flag. */
+  @tracked serving: ServingMode
   @tracked actors: string[]
   @tracked groups: string[]
   @tracked percentageOfActors: number | null
@@ -36,8 +39,7 @@ class GateModel {
   constructor(flag: Flag) {
     const g = flag.gates ?? {}
     this.owner = flag.owner ?? ''
-    this.enabled = flag.enabled !== false
-    this.everyone = g.boolean === true
+    this.serving = servingMode(flag)
     this.actors = g.actors ?? []
     this.groups = g.groups ?? []
     this.percentageOfActors = g.percentageOfActors ?? 0
@@ -51,7 +53,8 @@ class GateModel {
       if (empty) delete gates[key]
       else gates[key] = value
     }
-    set('boolean', true, !this.everyone)
+    // Off keeps the gates of the flag: they apply again when the flag is on.
+    if (this.serving !== 'off') set('boolean', true, this.serving !== 'everyone')
     set('actors', this.actors, this.actors.length === 0)
     set('groups', this.groups, this.groups.length === 0)
     set('percentageOfActors', this.percentageOfActors ?? 0, !this.percentageOfActors)
@@ -61,7 +64,7 @@ class GateModel {
     return {
       ...rest,
       ...(owner ? { owner } : {}),
-      ...(this.enabled ? {} : { enabled: false }),
+      ...(this.serving === 'off' ? { enabled: false } : {}),
       ...(Object.keys(gates).length ? { gates } : {}),
     }
   }
@@ -70,8 +73,7 @@ class GateModel {
 /** The fields that the save writes. The reason is not one of them. */
 const FIELDS = [
   'owner',
-  'enabled',
-  'everyone',
+  'serving',
   'actors',
   'groups',
   'percentageOfActors',
@@ -122,19 +124,6 @@ const Panel: TOC<{ Args: { formId: string; id: string; tab: string }; Blocks: { 
 /** The parts that the gate form yields. */
 type GateForm = FormSignature<GateModel>['Blocks']['default'][0]
 
-const EnabledSwitch: TOC<{ Args: { editor: FlagEditor } }> = <template>
-  <label class="bd-header-switch">
-    <Switch
-      aria-label="Enabled"
-      @checked={{@editor.model.enabled}}
-      @onCheckedChange={{@editor.setEnabled}}
-      @disabled={{@editor.readonly}}
-      data-test-header-enabled
-    />
-    {{if @editor.model.enabled "On" "Off"}}
-  </label>
-</template>
-
 const FlagHeader: TOC<{ Args: { editor: FlagEditor; flag: Flag; pending: number | undefined } }> = <template>
   <header class="bd-page-toolbar bd-flag-header" data-test-flag-header>
     <nav class="bd-breadcrumb" aria-label="Breadcrumb" data-test-breadcrumb>
@@ -142,16 +131,15 @@ const FlagHeader: TOC<{ Args: { editor: FlagEditor; flag: Flag; pending: number 
       <span aria-hidden="true">/</span>
       <h1 class="bd-mono" data-test-flag-key>{{@flag.key}}</h1>
     </nav>
-    <span class="bd-pill bd-dot-pill" data-tone={{@editor.summary.tone}} data-test-state>{{@editor.summary.text}}</span>
+    <span class="bd-serving-cell" data-test-state><Peg @serving={{@editor.serving}} />{{@editor.serving.text}}</span>
     {{#if @pending}}
       <LinkTo @route="approvals" class="bd-pill bd-dot-pill" data-tone="warn" data-test-pending-pill>{{@editor.pendingText}}</LinkTo>
     {{/if}}
-    <span class="bd-flag-header-end">
-      <EnabledSwitch @editor={{@editor}} />
-      {{#unless @editor.readonly}}
+    {{#unless @editor.readonly}}
+      <span class="bd-flag-header-end">
         <Button type="submit" form={{@editor.formId}} data-test-header-save>{{@editor.saveLabel}}</Button>
-      {{/unless}}
-    </span>
+      </span>
+    {{/unless}}
   </header>
 </template>
 
@@ -187,33 +175,32 @@ const About: TOC<{ Args: { about: string; owner: string | undefined; environment
   </p>
 </template>
 
-const Actions: TOC<{ Args: { editor: FlagEditor } }> = <template>
-  <section class="bd-flag-actions" aria-label="Actions">
+/** The promotion to the next environment. It needs a reason, as each change does. */
+const Promotion: TOC<{ Args: { editor: FlagEditor } }> = <template>
+  <section class="bd-flag-actions" aria-label="Promotion">
     <Input
-      aria-label="Reason for the action"
-      placeholder="Reason for a kill or a promotion"
+      aria-label="Reason for the promotion"
+      placeholder="Reason for the promotion"
       data-test-action-reason
       @value={{@editor.actionReason}}
       @onValueChange={{@editor.setActionReason}}
     />
-    {{#if @editor.promotesTo}}
-      <Button @variant="outline" data-test-promote {{on "click" @editor.promote}}>Promote to {{@editor.promotesTo}}</Button>
-    {{/if}}
-    <Button @variant="destructive" data-test-kill {{on "click" @editor.kill}}>Kill switch</Button>
+    <Button @variant="outline" data-test-promote {{on "click" @editor.promote}}>Promote to {{@editor.promotesTo}}</Button>
   </section>
 </template>
 
-const StatusCard: TOC<{ Args: { form: GateForm } }> = <template>
-  <section class="bd-card" aria-labelledby="bd-status-title">
-    <div class="bd-card-head"><h2 id="bd-status-title">Status</h2><p class="bd-subtitle">The switch in the header turns the flag on and off. Off is the kill switch: no one gets the flag.</p></div>
-    <@form.Field
-      class="bd-card-part bd-switch-field"
-      @for="everyone"
-      @control={{SwitchControl}}
-      @layout={{SwitchLayout}}
-      @label="On for everyone"
-      @hint="When this is on, the audience and the rollout below do not apply."
-    />
+const ServingCard: TOC<{ Args: { form: GateForm; editor: FlagEditor } }> = <template>
+  <section class="bd-card" aria-labelledby="bd-serving-card-title">
+    <div class="bd-card-head"><h2 id="bd-serving-card-title">Who gets this flag</h2></div>
+    <@form.Field class="bd-card-part" @for="serving" @control={{ServingControl}} @layout={{ServingLayout}} @label="Who gets this flag" as |field|>
+      <field.Control
+        @saved={{@editor.saved}}
+        @words={{@editor.servingWords}}
+        @isProtected={{@editor.isProtected}}
+        @onTurnOff={{@editor.kill}}
+        @onAskOff={{@editor.askOff}}
+      />
+    </@form.Field>
   </section>
 </template>
 
@@ -333,7 +320,7 @@ const WhoCard: TOC<{ Args: { editor: FlagEditor } }> = <template>
 const GateFields: TOC<{ Args: { form: GateForm; editor: FlagEditor; audience: Audience | null } }> = <template>
   <div class="bd-flag-grid">
     <div class="bd-flag-main">
-      <StatusCard @form={{@form}} />
+      <ServingCard @form={{@form}} @editor={{@editor}} />
 
       <AudienceCard @form={{@form}} @editor={{@editor}} @audience={{@audience}} />
 
@@ -367,7 +354,7 @@ const Prerequisites: TOC<{ Args: { flag: Flag } }> = <template>
   </section>
 </template>
 
-/** The gate form, the targeting editor, and the kill and promote actions, for one flag. */
+/** The gate form with the serving control, the targeting editor and the promotion, for one flag. */
 export default class FlagEditor extends Component<Signature> {
   @service declare api: ApiService
   @service declare session: SessionService
@@ -395,8 +382,8 @@ export default class FlagEditor extends Component<Signature> {
     return !this.session.canWrite
   }
 
-  get summary() {
-    return summarize(this.args.flag)
+  get serving() {
+    return servingOf(this.args.flag)
   }
 
   get pendingText() {
@@ -406,7 +393,21 @@ export default class FlagEditor extends Component<Signature> {
 
   /** A save in a protected environment makes a change request (an approval). */
   get saveLabel() {
-    return this.session.current?.protected ? 'Save as change request' : 'Save changes'
+    return this.isProtected ? 'Save as change request' : 'Save changes'
+  }
+
+  get isProtected() {
+    return this.session.current?.protected === true
+  }
+
+  /** What the saved flag serves. The form can have another choice that is not saved. */
+  get saved() {
+    return servingMode(this.args.flag)
+  }
+
+  /** Who gets the flag with the values of the form, in plain words. */
+  get servingWords() {
+    return servingWords(this.model.apply(this.args.flag))
   }
 
   /** The type, the owner and the tags of the flag in one line, as the board shows it. */
@@ -430,12 +431,13 @@ export default class FlagEditor extends Component<Signature> {
     return this.tabs.some(t => t.id === this.args.tab) ? this.args.tab : 'targeting'
   }
 
-  /** The header switch: the `enabled` field of the gate form. The save of the form writes it. */
-  setEnabled = (on: boolean) => (this.model.enabled = on)
-
   get promotesTo() {
     const to = this.session.current?.promotesTo
     return to && this.session.can('editor', to) ? to : null
+  }
+
+  get canPromote() {
+    return !this.readonly && this.promotesTo !== null
   }
 
   get lookup() {
@@ -483,6 +485,7 @@ export default class FlagEditor extends Component<Signature> {
     try {
       this.notice = await work()
       this.args.onSaved()
+      return true
     } catch (e) {
       this.error =
         e instanceof ApiError && e.status === 412
@@ -490,6 +493,7 @@ export default class FlagEditor extends Component<Signature> {
           : e instanceof Error
             ? e.message
             : String(e)
+      return false
     }
   }
 
@@ -502,22 +506,28 @@ export default class FlagEditor extends Component<Signature> {
 
   save = (m: GateModel) => this.#run(() => this.#put(m.apply(this.args.flag), m.reason))
 
-  saveTargeting = (flag: Flag, reason: string) => this.#run(() => this.#put(flag, reason))
+  saveTargeting = async (flag: Flag, reason: string) => {
+    await this.#run(() => this.#put(flag, reason))
+  }
 
   setActionReason = (value: string) => (this.actionReason = value)
 
   needReason = () => {
     if (this.actionReason.trim()) return true
-    this.error = 'Say why, in the reason field next to the buttons.'
+    this.error = 'Say why, in the reason field next to the button.'
     return false
   }
 
-  kill = () =>
-    this.needReason() &&
+  /** Off, at once: the kill switch. It does not wait for the save or for an approval. */
+  kill = (reason: string) =>
     this.#run(async () => {
-      await this.api.kill(this.session.environment, this.args.flag.key, this.actionReason)
+      await this.api.kill(this.session.environment, this.args.flag.key, reason)
       return 'The flag is off for everyone in this environment.'
     })
+
+  /** Off, with an approval: a change request in a protected environment. */
+  askOff = (reason: string) =>
+    this.#run(() => this.#put({ ...this.args.flag, enabled: false }, reason))
 
   promote = () =>
     this.needReason() &&
@@ -554,9 +564,9 @@ export default class FlagEditor extends Component<Signature> {
 
     <Panel @formId={{this.formId}} @id="targeting" @tab={{this.tab}}>
       <About @about={{this.about}} @owner={{@flag.owner}} @environment={{this.session.environment}} />
-        {{#unless this.readonly}}
-          <Actions @editor={{this}} />
-        {{/unless}}
+        {{#if this.canPromote}}
+          <Promotion @editor={{this}} />
+        {{/if}}
 
         <Form
           id={{this.formId}}

@@ -1,4 +1,4 @@
-import type { Experiment } from '@benchdog-ts/core'
+import type { Experiment, Metric } from '@benchdog-ts/core'
 
 import type { ExperimentResults, ResultComparison } from './services/api.ts'
 
@@ -20,20 +20,48 @@ export function primaryOf(
   return comparisons.find(c => wins(c, direction)) ?? comparisons[0]
 }
 
-/** The effect with its sign and 2 decimals, as the results grid shows it. */
-export const signed = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(2)}`
+/**
+ * A value of a metric with its unit. A `conversion` is a share of the actors: a mean shows in
+ * percent, and a difference of two means in percentage points. A `count` and a `sum` are a mean
+ * for each actor.
+ */
+export const meanText = (n: number, { aggregate }: Pick<Metric, 'aggregate'>) =>
+  aggregate === 'conversion' ? `${(n * 100).toFixed(2)}%` : n.toFixed(2)
+
+/** The unit of a difference of two means: `points` (of a percentage) or `per actor`. */
+export const unitOf = ({ aggregate }: Pick<Metric, 'aggregate'>) =>
+  aggregate === 'conversion' ? 'points' : 'per actor'
+
+/** A difference of two means, with its unit: `5.10 per actor` or `2.50 points`. */
+export const differenceText = (n: number, metric: Pick<Metric, 'aggregate'>) =>
+  `${(metric.aggregate === 'conversion' ? n * 100 : n).toFixed(2)} ${unitOf(metric)}`
+
+/** The smallest effect that matters, with its unit. It keeps each digit that the user typed. */
+export const minimumText = ({
+  minimumEffect: n,
+  primary,
+}: Pick<Experiment, 'minimumEffect' | 'primary'>) =>
+  `${Number((primary.aggregate === 'conversion' ? n * 100 : n).toPrecision(12))} ${unitOf(primary)}`
+
+/** The effect with its sign, 2 decimals and its unit, as the results grid shows it. */
+export const signed = (n: number, metric: Pick<Metric, 'aggregate'>) =>
+  `${n > 0 ? '+' : ''}${differenceText(n, metric)}`
+
+/** The metrics of an experiment, by id: a result names its metric by id only. */
+export const metricsOf = (e: Experiment) =>
+  new Map([e.primary, ...e.guardrails].map(m => [m.id, m]))
 
 /**
  * "Lift so far" (the console workspace PRD, WI-13): the effect of the primary metric, or `—`
  * when there are no results or too few units. The effect is a difference of means (CUPED), not a
- * percentage, so the list does not show a percentage.
+ * relative change, so its unit is `per actor` or `points`, not a percentage.
  */
 export function liftOf(
   results: ExperimentResults | undefined,
-  direction: 'increase' | 'decrease' = 'increase',
+  primary: Pick<Metric, 'aggregate' | 'direction'>,
 ): string {
-  const c = primaryOf(results, direction)
-  return c?.ready ? signed(c.effect) : '—'
+  const c = primaryOf(results, primary.direction)
+  return c?.ready ? signed(c.effect, primary) : '—'
 }
 
 /**

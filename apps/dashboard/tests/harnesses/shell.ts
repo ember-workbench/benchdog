@@ -174,10 +174,10 @@ export class DashboardShellHarness extends ComponentHarness {
     ].filter(Boolean)
   }
 
-  /** Clicks the "Go to or run…" field of the sidebar: it opens the command menu (FR-10). */
+  /** Clicks the "Search" field of the sidebar: it opens the command menu (FR-10). */
   async openCommandField(): Promise<void> {
     const field = this.frame.sidebar.querySelector<HTMLElement>('[data-test-command-field]')
-    if (!field) throw new Error('No "Go to or run" field in the sidebar')
+    if (!field) throw new Error('No "Search" field in the sidebar')
     await click(field)
   }
 

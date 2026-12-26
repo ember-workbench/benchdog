@@ -12,7 +12,7 @@ import { authzAdmin } from '@benchdog-ts/admin-api/authz'
 import { MemoryGrantStore } from '@benchdog-ts/authz'
 import type { Policy } from '@benchdog-ts/authz'
 import type { AudienceOptions, References, Role } from '@benchdog-ts/admin-api'
-import { fillIn, triggerKeyEvent } from '@ember/test-helpers'
+import { click, fillIn, triggerKeyEvent } from '@ember/test-helpers'
 import type { TestContext } from '@ember/test-helpers'
 import axe from 'axe-core'
 
@@ -205,6 +205,15 @@ export function setupBackend(hooks: NestedHooks): () => Backend {
 
 export const field = (path: string, control = 'input, textarea') =>
   `[data-test-fw-field="${path}"] :is(${control})`
+
+/** Chooses who gets the flag of the flag page: the one control for it (Off, Targeted, Everyone). */
+export const chooseServing = (mode: 'off' | 'targeted' | 'everyone') =>
+  click(`[data-test-serving] [data-test-option="${mode}"]`)
+
+/** The choice that is on in the serving control. */
+export const servingChoice = () =>
+  document.querySelector<HTMLElement>('[data-test-serving] [aria-pressed="true"]')?.dataset
+    .testOption
 
 /** Types an id in a chip field, then adds it with Enter. */
 export async function addActor(id: string, input = '[data-test-fw-field="actors"] input') {

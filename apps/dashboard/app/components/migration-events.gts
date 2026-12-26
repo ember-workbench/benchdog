@@ -47,12 +47,12 @@ const MigrationEvents: TOC<Signature> = <template>
         <t.Body>
           {{#each (newestFirst @events) as |e|}}
             <t.Row data-test-event={{e.action}}>
-              <t.Cell class="bd-muted">{{when e.at}}</t.Cell>
-              <t.Cell><Badge @variant="secondary">{{e.action}}</Badge></t.Cell>
-              <t.Cell class="bd-wrap">{{change e}}</t.Cell>
-              <t.Cell>{{actor e}}</t.Cell>
-              <t.Cell>{{if e.approvedBy e.approvedBy "–"}}</t.Cell>
-              <t.Cell class="bd-wrap">{{if e.reason e.reason "–"}}</t.Cell>
+              <t.Cell class="bd-muted" data-at="sub">{{when e.at}}</t.Cell>
+              <t.Cell data-at="end"><Badge @variant="secondary">{{e.action}}</Badge></t.Cell>
+              <t.Cell class="bd-wrap" data-at="title">{{change e}}</t.Cell>
+              <t.Cell data-at="meta">{{actor e}}</t.Cell>
+              <t.Cell data-at="more" data-label="Approved by">{{if e.approvedBy e.approvedBy "–"}}</t.Cell>
+              <t.Cell class="bd-wrap" data-at="more" data-label="Reason">{{if e.reason e.reason "–"}}</t.Cell>
             </t.Row>
           {{/each}}
         </t.Body>

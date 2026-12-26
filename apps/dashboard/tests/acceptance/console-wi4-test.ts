@@ -98,7 +98,7 @@ function seedSessions(backend: Backend) {
 /** Clicks the link `name` in the list (the centre pane). */
 async function clickInList(name: string) {
   const link = [...document.querySelectorAll<HTMLElement>('.bd-list-inspector-content a')].find(
-    a => a.textContent?.replace(/\s+/g, ' ').trim() === name,
+    a => a.innerText?.replace(/\s+/g, ' ').trim() === name,
   )
   if (!link) throw new Error(`No "${name}" in the list`)
   await click(link)

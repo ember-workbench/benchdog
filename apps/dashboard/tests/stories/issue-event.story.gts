@@ -93,8 +93,8 @@ export const story = {
     await view
       .spans()
       .should.eql([
-        'click [data-test-pay] shop-web 240.0 ms Unset',
-        'POST /api/checkout shop-api 150.5 ms Error',
+        'click [data-test-pay] shop-web 240 ms Unset',
+        'POST /api/checkout shop-api 151 ms Error',
       ])
     await view.logs().should.eql(['ERROR Payment failed'])
   },

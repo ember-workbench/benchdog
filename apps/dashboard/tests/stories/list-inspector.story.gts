@@ -96,6 +96,6 @@ export const story = {
   },
 }
 
-// The story has no `@onOpen`: the header shows no "open as a page" icon.
+// The story has no `@onOpen`: the header shows no "Open" button.
 // The inspector measures its own width: below 768 px its pane is a sheet. The story shows a desktop.
 export const template = <template><div style="width: 1100px; height: 480px"><FlagsDemo /></div></template>

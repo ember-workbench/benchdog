@@ -1,6 +1,6 @@
 import type { AuditEntry, Flag } from '@benchdog-ts/core'
 
-import { summarize } from './summary.ts'
+import { servingOf } from './summary.ts'
 
 /** The title of "Not known" when the dashboard could not read the issues or the audit log. */
 export const RELATED_UNKNOWN = 'The issues or the audit log could not be read.'
@@ -74,8 +74,8 @@ export const minutesAfter = (change: AuditEntry, issue: { firstSeen: string }) =
 export function changeText(change: AuditEntry): string {
   const { before, after } = change
   if (!after) return 'deleted'
-  const now = summarize(after as unknown as Flag).text
-  return before ? `${summarize(before as unknown as Flag).text} → ${now}` : `created: ${now}`
+  const now = servingOf(after as unknown as Flag).text
+  return before ? `${servingOf(before as unknown as Flag).text} → ${now}` : `created: ${now}`
 }
 
 /** `1 event`, `12 events`. */

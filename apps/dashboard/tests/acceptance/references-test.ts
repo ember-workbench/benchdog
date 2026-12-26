@@ -116,7 +116,7 @@ module('Acceptance | code references', function (hooks) {
     )
     await visit('/flags/new-checkout')
     assert.dom('[data-test-flag-key]').hasText('new-checkout')
-    assert.dom('[data-test-kill]').exists()
+    assert.dom('[data-test-serving]').exists()
     assert.dom('[data-test-references-empty]').hasText('Code references could not be loaded')
   })
 })

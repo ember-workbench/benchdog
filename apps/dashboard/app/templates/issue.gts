@@ -11,6 +11,7 @@ import type { CodeHostKind, IssueState } from '@benchdog-ts/core'
 
 import DataGrid from '../components/data-grid.gts'
 import IssueEventView from '../components/issue-event.gts'
+import IssueStateMark from '../components/issue-state.gts'
 import KeyHints from '../components/key-hints.gts'
 import ListInspector from '../components/list-inspector.gts'
 import PageToolbar from '../components/page-toolbar.gts'
@@ -36,7 +37,7 @@ const EVENT_TABS = [
 /** The keys of the issue page: the inspector shows an event, and the page has no ↵. */
 const KEYS = [
   { keys: ['J', 'K'], does: 'move' },
-  { keys: ['Esc'], does: 'close inspector' },
+  { keys: ['Esc'], does: 'closes' },
 ]
 
 /** The state of the select for an issue: a regressed issue is open. */
@@ -81,21 +82,21 @@ const EventGrid: TOC<{ Args: { page: IssuePage; model: IssuePage['args']['model'
       @rowTone={{@page.rowTone}}
       as |g|
     >
-      <g.Column @id="time" @label="Time" @value={{time}} @sortable={{true}} @minSize={{184}}>
+      <g.Column @id="time" @at="title" @label="Time" @value={{time}} @sortable={{true}} @minSize={{184}}>
         <:cell as |c|><LinkTo @route="issue" @model={{@model.issue.fingerprint}} @query={{hash sel=(eventId c.data)}}>{{c.text}}</LinkTo></:cell>
       </g.Column>
-      <g.Column @id="release" @label="Release" @value={{release}} @sortable={{true}} @minSize={{104}} @cellKind="cheap">
+      <g.Column @id="release" @at="fact" @label="Release" @value={{release}} @sortable={{true}} @minSize={{104}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="user" @label="User" @value={{userOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap">
+      <g.Column @id="user" @at="meta" @label="User" @value={{userOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
       <g.Column @id="browser" @label="Browser" @value={{browserOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap" />
-      <g.Column @id="service" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
-      <g.Column @id="path" @label="Path" @value={{pathOf}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
+      <g.Column @id="service" @at="meta" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
+      <g.Column @id="path" @at="meta" @label="Path" @value={{pathOf}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="links" @label="Links" @value={{traceOf}} @minSize={{128}}>
+      <g.Column @id="links" @at="end" @label="Links" @value={{traceOf}} @minSize={{128}}>
         <:cell as |c|>
           <EventLinks @event={{c.data}} />
         </:cell>
@@ -204,9 +205,9 @@ export default class IssuePage extends Component<{
       @onClose={{@controller.close}}
     >
       <:list>
-        <PageToolbar @title={{concat @model.issue.type " " @model.issue.message}}>
+        <PageToolbar @title={{concat @model.issue.type " " @model.issue.message}} @keepSub={{true}}>
           <:crumb><LinkTo @route="issues">Issues</LinkTo></:crumb>
-          <:sub><span class="bd-pill" data-tone={{if (isOpen @model.issue) "on" "off"}} data-test-issue-state>{{@model.issue.state}}</span></:sub>
+          <:sub><IssueStateMark @state={{@model.issue.state}} /></:sub>
         </PageToolbar>
         <div class="bd-issue-head">
           <IssueMeta @issue={{@model.issue}} @releases={{this.releases}} />
@@ -245,5 +246,3 @@ export default class IssuePage extends Component<{
     </ListInspector>
   </template>
 }
-
-const isOpen = (i: Issue) => i.state === 'open' || i.state === 'regressed'

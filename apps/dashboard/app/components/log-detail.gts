@@ -10,6 +10,7 @@ import { codeOrigin } from '@benchdog-ts/core'
 import type { CodeHostKind, LogRecord } from '@benchdog-ts/core'
 
 import CodeLink from './code-link.gts'
+import { LogLevel } from './log-level.gts'
 import type { ReleaseCode } from '../code-links.ts'
 import type ApiService from '../services/api.ts'
 import type SessionService from '../services/session.ts'
@@ -50,7 +51,7 @@ interface Signature {
 
 const Facts: TOC<{ Args: { record: LogRecord; release: string } }> = <template>
   <ul class="bd-trace-facts">
-    <li data-test-log-fact><span class="bd-level" data-level={{@record.severityText}}>{{@record.severityText}}</span></li>
+    <li data-test-log-fact><LogLevel @level={{@record.severityText}} /></li>
     <li data-test-log-fact>{{@record.serviceName}}</li>
     {{#if @release}}<li data-test-log-fact>Release {{@release}}</li>{{/if}}
     <li class="bd-mono" data-test-log-fact>{{@record.timestamp}}</li>

@@ -246,7 +246,7 @@ test('the hero has a drawing of the dashboard with a tag for each part, and the 
   const hero = heroOf(read('index.html'))
   assert.match(hero, /<h1>[^<]+<\/h1>/)
   assert.match(hero, /<div\s+class="stage"\s+role="img"\s+aria-label="[^"]+"/)
-  for (const tag of ['Observe', 'Authz', 'three environments', 'Experiments', 'a second person'])
+  for (const tag of ['Observe', 'Authz', 'who gets each flag', 'Experiments', 'a second person'])
     assert.match(hero, new RegExp(`<span class="tg [^>]*>\\s*${tag}\\s*</span`), `a tag for ${tag}`)
   assert.match(hero, /class="install"/)
   assert.match(hero, /href="#demo-title"/)

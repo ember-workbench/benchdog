@@ -1,4 +1,5 @@
 import type { PlayContext } from '@jig-ts/harnessed'
+import type { Experiment } from '@benchdog-ts/core'
 
 import ExperimentResults from 'benchdog-dashboard/components/experiment-results'
 import type { ExperimentResults as Results } from 'benchdog-dashboard/services/api'
@@ -16,6 +17,17 @@ const comparison = (control: number, treatment: number, extra: object) => ({
   harmful: false,
   ...extra,
 })
+
+const experiment: Experiment = {
+  key: 'blue-button',
+  flag: 'checkout-button',
+  control: 'control',
+  treatments: ['blue'],
+  primary: { id: 'checkout', event: 'checkout.completed', aggregate: 'conversion', windowDays: 7, direction: 'increase' },
+  guardrails: [{ id: 'errors', event: 'error.shown', aggregate: 'count', windowDays: 7, direction: 'decrease' }],
+  minimumEffect: 0.02,
+  status: 'running',
+}
 
 const results: Results = {
   key: 'blue-button',
@@ -41,10 +53,10 @@ export const story = {
     await view
       .rows()
       .should.eql([
-        'Primary checkout blue 0.12 0.15 0.03 0.02 to 0.04 < 0.001 Better',
-        'Guardrail errors blue 0.02 0.02 0.00 -0.01 to 0.01 0.900 No clear effect',
+        'Primary checkout blue 12.00% 15.00% +3.00 points 2.00 to 4.00 points < 0.001 Better',
+        'Guardrail errors blue 0.02 0.02 0.00 per actor -0.01 to 0.01 per actor 0.900 No clear effect',
       ])
   },
 }
 
-export const template = <template><ExperimentResults @results={{results}} /></template>
+export const template = <template><ExperimentResults @experiment={{experiment}} @results={{results}} /></template>

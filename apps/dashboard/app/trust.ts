@@ -4,7 +4,7 @@ import type { AuditEntry, ConsentState } from '@benchdog-ts/core'
 import { LIST_KEYS } from './components/key-hints.gts'
 
 /** The keys of a TRUST list with no page for a row: J and K, and Esc (no ↵). */
-export const SELECT_KEYS = LIST_KEYS.filter(k => k.does !== 'open')
+export const SELECT_KEYS = LIST_KEYS.filter(k => k.does !== 'opens')
 
 /** The kind of an audit action, such as `flag` for `flag.update`: the chips of the audit log. */
 export const auditKind = (action: string) => action.split('.')[0] ?? action

@@ -16,7 +16,7 @@ const groups = navGroups({
 
 // FR-19 and FR-20: the frame of each dashboard page, a fullscreen Joinery AppShell, with the
 // sidebar in groups by job. FR-10 of the console workspace PRD: the live banner across the shell,
-// the environment and "Go to or run…" at the top, and the saved views of the current page. The
+// the environment and "Search" at the top, and the saved views of the current page. The
 // play goes through the badges, a closed group and the rail, and leaves the sidebar as it found it.
 export const story = {
   name: 'Dashboard/Shell',
@@ -30,15 +30,15 @@ export const story = {
     await shell
       .groups()
       .should.eql([
-        'RELEASE: Flags, Segments, Audience, Approvals, Health',
-        'PRODUCT: Events, Experiments',
-        'OBSERVE: Issues, Replays, Traces, Code, Logs, Alerts',
-        'TRUST: Privacy, Consent, Data requests, Audit log',
+        'Release: Flags, Segments, Audience, Approvals, Health',
+        'Product: Events, Experiments',
+        'Observe: Issues, Replays, Traces, Code, Logs, Alerts',
+        'Trust: Privacy, Consent, Data requests, Audit log',
       ])
     await shell.badges().should.eql(['Approvals 3 (3 pending)', 'Issues 12 (12 new)'])
-    await shell.toggleGroup('PRODUCT')
-    await shell.isGroupOpen('PRODUCT').should.be.false()
-    await shell.toggleGroup('PRODUCT')
+    await shell.toggleGroup('Product')
+    await shell.isGroupOpen('Product').should.be.false()
+    await shell.toggleGroup('Product')
     await shell.toggleSidebar()
     await shell.view().should.equal('rail')
     await shell.navLinks().should.include('Replays')

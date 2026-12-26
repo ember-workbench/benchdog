@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
-import { currentURL, select, visit } from '@ember/test-helpers'
+import { click, currentURL, select, visit } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 
 import type ApiService from 'benchdog-dashboard/services/api'
@@ -169,14 +169,14 @@ module('Acceptance | console suspect change', function (hooks) {
   test('Flags: the inspector shows the issues first seen after the last change', async function (assert) {
     await suspectData(backend(), 'development')
     await visit('/?sel=new-checkout')
-    await inspector().textOf('related-issues').should.contain('Related in Observe')
-    await inspector().textOf('related-issues').should.contain('Invalid currency code: undefined')
     await inspector()
       .textOf('related-issues')
-      .should.contain('First seen 0 min after the last change')
+      .should.contain('An issue started after the last change')
+    await inspector().textOf('related-issues').should.contain('Invalid currency code: undefined')
+    await inspector().textOf('related-issues').should.contain('First seen 0 min after it, 1 event')
     await inspector().textOf('related-issues').should.not.contain('Loading chunk 417 failed.')
     await auditA11y(assert)
-    await inspector().clickInPane('RangeError Invalid currency code: undefined')
+    await click('[data-test-related-issues] a')
     assert.strictEqual(currentURL(), `/issues?sel=${NEW}`)
   })
 

@@ -54,7 +54,7 @@ const emptyText = (chip: string, environment: string) =>
 /** The keys that work on this page (FR-3). */
 const KEYS = [
   { keys: ['J', 'K'], does: 'move' },
-  { keys: ['Esc'], does: 'close inspector' },
+  { keys: ['Esc'], does: 'closes' },
 ]
 
 const DecidedAt: TOC<{ Args: { at: string | null | undefined } }> = <template>
@@ -66,6 +66,7 @@ const DecidedAt: TOC<{ Args: { at: string | null | undefined } }> = <template>
 </template>
 
 const Chips: TOC<{ Args: { page: ApprovalsPage; controller: ApprovalsController } }> = <template>
+  <div class="bd-query-chips">
   {{#each @page.chips as |chip|}}
     <button
       type="button"
@@ -75,6 +76,7 @@ const Chips: TOC<{ Args: { page: ApprovalsPage; controller: ApprovalsController 
       {{on "click" (fn @controller.setChip chip.id)}}
     >{{chip.label}}</button>
   {{/each}}
+  </div>
 </template>
 
 const ApprovalTable: TOC<{ Args: { page: ApprovalsPage; controller: ApprovalsController } }> = <template>
@@ -103,18 +105,18 @@ const ApprovalTable: TOC<{ Args: { page: ApprovalsPage; controller: ApprovalsCon
             data-test-approval={{row.approval.id}}
             {{selectRow row.approval.id @page.select}}
           >
-            <t.Cell><LinkTo @route="approvals" @query={{hash sel=row.approval.id}} class="bd-row-link">{{row.text}}</LinkTo></t.Cell>
-            <t.Cell><span class="bd-pill bd-dot-pill" data-tone={{if (eq row.kind "Flag") "partial" "off"}}>{{row.kind}}</span></t.Cell>
-            <t.Cell>{{row.approval.requestedBy}}</t.Cell>
+            <t.Cell data-at="title"><LinkTo @route="approvals" @query={{hash sel=row.approval.id}} class="bd-row-link">{{row.text}}</LinkTo></t.Cell>
+            <t.Cell data-at="end"><span class="bd-pill bd-dot-pill" data-tone={{if (eq row.kind "Flag") "partial" "off"}}>{{row.kind}}</span></t.Cell>
+            <t.Cell data-at="meta">{{row.approval.requestedBy}}</t.Cell>
             {{#if @page.decidedStates}}
               <t.Cell>{{row.approval.decidedBy}}</t.Cell>
               <t.Cell class="bd-muted bd-wrap">{{row.approval.decisionReason}}</t.Cell>
-              <t.Cell class="bd-muted">
+              <t.Cell class="bd-muted" data-at="sub">
                 <DecidedAt @at={{row.approval.decidedAt}} />
               </t.Cell>
             {{else}}
               <t.Cell class="bd-muted bd-wrap">{{row.approval.reason}}</t.Cell>
-              <t.Cell class="bd-muted"><RelativeTime @iso={{row.approval.requestedAt}} /></t.Cell>
+              <t.Cell class="bd-muted" data-at="sub"><RelativeTime @iso={{row.approval.requestedAt}} /></t.Cell>
             {{/if}}
           </t.Row>
         {{/each}}
@@ -264,10 +266,10 @@ export default class ApprovalsPage extends Component<{
    */
   get chips() {
     return [
-      { id: '', label: `Pending · ${this.rows.length}` },
+      { id: '', label: `Pending ${this.rows.length}` },
       { id: 'approved', label: 'Approved' },
       { id: 'rejected', label: 'Rejected' },
-      { id: 'mine', label: `Mine · ${this.rows.filter(r => r.own).length}` },
+      { id: 'mine', label: `Mine ${this.rows.filter(r => r.own).length}` },
     ]
   }
 
@@ -334,7 +336,7 @@ export default class ApprovalsPage extends Component<{
     >
       <:list>
         <PageToolbar @title="Approvals" @sub={{concat "changes in " this.session.environment " that wait for a second person"}} />
-        <div class="bd-query-bar bd-chip-bar">
+        <div class="bd-query-bar">
           {{! The list has no text query: the chips are its filter. }}
           <Chips @page={{this}} @controller={{@controller}} />
         </div>

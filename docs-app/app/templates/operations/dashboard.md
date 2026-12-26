@@ -14,7 +14,9 @@ the admin API, as in the [Express](/servers/express.md) example.
 ## What it shows
 
 - The flags of each environment, with their gates, rules and fallthrough.
-- The kill switch, and promotion from one environment to the next.
+- One control for who gets a flag: Off, Targeted or Everyone. Off is the kill switch. It asks for a
+  reason and writes it to the audit log.
+- The promotion of a flag from one environment to the next.
 - The approvals that wait in a protected environment (see [lifecycle](/operations/lifecycle.md)).
 - The last use of each flag, and the stale flags.
 - The [audit log](/operations/audit-log.md), and a check of its hash chain.
@@ -27,16 +29,17 @@ the admin API, as in the [Express](/servers/express.md) example.
 
 The sidebar puts the pages in four groups by job:
 
-| Group   | Pages                                      |
-| ------- | ------------------------------------------ |
-| RELEASE | Flags, Segments, Audience, Approvals       |
-| PRODUCT | Events, Experiments                        |
-| OBSERVE | Issues, Replays, Traces, Logs, Alerts      |
-| TRUST   | Privacy, Consent, Data requests, Audit log |
+| Group   | Pages                                                    |
+| ------- | -------------------------------------------------------- |
+| Release | Flags, Segments, Audience, Approvals, Health, Migrations |
+| Product | Events, Experiments                                      |
+| Observe | Issues, Replays, Traces, Code, Logs, Alerts              |
+| Trust   | Privacy, Consent, Data requests, Audit log, Access       |
 
-Without the Observe routes, the sidebar shows only RELEASE and the Audit log.
+Without the Observe routes, the sidebar shows only Release and the Audit log.
 
 - Click a group label to open or close the group. The group of the current page stays open.
+  A closed group shows the number of its pages.
 - Click the sidebar button, or press ⌘B (Ctrl+B), to collapse the sidebar to its icons. Rest the
   pointer on an icon to see the name of its page.
 - The browser keeps the open groups and the collapsed sidebar.
