@@ -136,7 +136,7 @@ module('Acceptance | console shell', function (hooks) {
     await page().chips().should.include('[Open · 3]')
     await page().type('Range')
     assert.strictEqual(currentURL(), '/issues?q=Range&state=open')
-    await rows().rows().should.eql(['open RangeError Bad page 1 — None found <time> 1.1'])
+    await rows().rows().should.eql(['Open RangeError Bad page 1 — None found <time> 1.1'])
     await page().chip('Open · 3')
     assert.strictEqual(currentURL(), '/issues?q=Range')
     await auditA11y(assert)
@@ -166,7 +166,7 @@ module('Acceptance | console shell', function (hooks) {
   test('FR-11: the inspector header has the badge, the title, the icons and the tabs', async function (assert) {
     seedIssues(backend())
     await visit(`/issues?sel=${A}`)
-    await inspector().badge().should.equal('open')
+    await inspector().badge().should.equal('Open')
     await inspector().title().should.equal('TypeError No user')
     await inspector()
       .headerControls()

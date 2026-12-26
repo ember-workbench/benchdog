@@ -5,13 +5,13 @@ import { LinkTo } from '@ember/routing'
 import type { CodeHostKind, LogRecord, SpanRecord } from '@benchdog-ts/core'
 
 import type { IssueEventDetail } from '../services/api.ts'
+import { nsText } from '../trace-model.ts'
 import DataGrid from './data-grid.gts'
 import CodeLinksBox from './code-links-box.gts'
 import LevelColumn from './log-level.gts'
 import RelativeTime from './relative-time.gts'
 import StackView from './stack-view.gts'
 
-const ms = (ns: unknown) => `${(Number(ns) / 1e6).toFixed(1)} ms`
 const time = (iso: unknown) => String(iso).slice(11, 23)
 /** The body of a log, or the exception of an error record, which has no body. */
 const logText = (l: LogRecord) =>
@@ -77,7 +77,7 @@ const TraceSpans: TOC<{ Args: { spans: SpanRecord[] } }> = <template>
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
       <g.Column @id="service" @label="Service" @value={{service}} @sortable={{true}} @flex={{2}} @minSize={{88}} />
-      <g.Column @id="duration" @label="Duration" @value={{duration}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{88}} />
+      <g.Column @id="duration" @label="Duration" @value={{duration}} @format={{nsText}} @sortable={{true}} @align="end" @minSize={{88}} />
       <g.Column @id="status" @label="Status" @value={{status}} @sortable={{true}} @minSize={{72}} />
     </DataGrid>
   {{else}}

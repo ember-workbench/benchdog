@@ -52,7 +52,7 @@ export const story = {
     await view.card('exposures').should.equal('Exposures 2380')
     await view.card('sample-ratio').should.equal('Sample ratio OK')
     await view.heading().should.equal('Effect with the 95% always-valid interval')
-    await view.lifts().should.eql(['revenue primary +0.16', 'errors guardrail +0.01 OK'])
+    await view.lifts().should.eql(['revenue primary +0.16 per actor', 'errors guardrail +0.01 per actor OK'])
   },
 }
 

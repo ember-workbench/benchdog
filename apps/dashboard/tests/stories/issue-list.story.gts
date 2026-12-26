@@ -50,9 +50,9 @@ export const story = {
     await view
       .rows()
       .should.eql([
-        "regressed TypeError Cannot read properties of undefined (reading 'id') 42 17 new-checkout <time> 1.4.1, 1.4.2",
-        'open RangeError Invalid page number 3 — None found <time> 1.4.2',
-        'ignored AbortError The user aborted a request 118 64 None found <time>',
+        "Regressed TypeError Cannot read properties of undefined (reading 'id') 42 17 new-checkout <time> 1.4.1, 1.4.2",
+        'Open RangeError Invalid page number 3 — None found <time> 1.4.2',
+        'Ignored AbortError The user aborted a request 118 64 None found <time>',
       ])
     await view.grid('Issues').sortBy('Events')
     await view.grid('Issues').column('events').should.eql(['3', '42', '118'])

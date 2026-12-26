@@ -15,6 +15,7 @@ import DataGrid from '../components/data-grid.gts'
 import ListInspector from '../components/list-inspector.gts'
 import Segmented from '../components/segmented.gts'
 import type { StoredReleaseCode } from '../code-links.ts'
+import { durationText } from '../trace-model.ts'
 import type CodeController from '../controllers/code.ts'
 import PageToolbar from '../components/page-toolbar.gts'
 
@@ -45,7 +46,7 @@ const fileId = (f: CodeFile) => `${f.service}/${f.file}`
 const lineOf = (l: CodeLine) => l.line
 const fnOf = (l: CodeLine) => l.function
 const p95 = (l: CodeLine) => l.p95Ms
-const p95Text = (value: unknown) => (Number(value) > 0 ? `${Math.round(Number(value))} ms` : '')
+const p95Text = (value: unknown) => (Number(value) > 0 ? durationText(Number(value)) : '')
 const lineId = (l: CodeLine) => String(l.line)
 const fileIds = (files: CodeFile[] | undefined) => (files ?? []).map(fileId)
 const lineIds = (lines: CodeLine[] | undefined) => (lines ?? []).map(lineId)

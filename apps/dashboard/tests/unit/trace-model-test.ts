@@ -239,8 +239,8 @@ module('Unit | trace model', function () {
 
   test('durations as text', async function () {
     await TraceModelHarness.create()
-      .durations([1050, 725, 9, 0.4, 61_000])
-      .should.eql(['1.05 s', '725 ms', '9 ms', '0.4 ms', '61 s'])
+      .durations([1050, 725, 9, 0.4, 61_000, 999.4, 999.6, 1000])
+      .should.eql(['1.05 s', '725 ms', '9 ms', '0.4 ms', '61 s', '999 ms', '1 s', '1 s'])
   })
 
   test('find a span: text, service:, status: and duration: (FR-6)', async function () {

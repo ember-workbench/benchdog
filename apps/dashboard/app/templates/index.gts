@@ -10,6 +10,7 @@ import { Badge, Button, Input, buttonClasses } from '@ember-joinery/ember'
 import type { Approval, AuditEntry, Flag, FlagUsage } from '@benchdog-ts/core'
 
 import { describe, subjectOf } from '../approval-diff.ts'
+import IssueState from '../components/issue-state.gts'
 import FlagExposures from '../components/flag-exposures.gts'
 import FlagList, { AUDIT_UNKNOWN, RolloutBar, ago } from '../components/flag-list.gts'
 import RelativeTime from '../components/relative-time.gts'
@@ -134,7 +135,7 @@ const Rules: TOC<{ Args: { flag: Flag } }> = <template>
 const RelatedIssue: TOC<{ Args: { issue: Issue; minutes: number } }> = <template>
   <div class="bd-related-issue">
     <p class="bd-callout-title">
-      <span class="bd-pill bd-dot-pill" data-tone="off">{{@issue.state}}</span>
+      <IssueState @state={{@issue.state}} />
       <LinkTo @route="issues" @query={{hash sel=@issue.fingerprint}} class="bd-related-link"><span class="bd-mono">{{@issue.type}}</span> {{@issue.message}}</LinkTo>
     </p>
     <p class="bd-muted">First seen {{@minutes}} min after the last change · {{eventCount @issue.count}}</p>

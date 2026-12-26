@@ -20,7 +20,7 @@ const ExperimentPage: TOC<{ Args: { model: { experiment: Experiment; results: Re
     <p data-test-stopped>{{@model.experiment.stoppedReason}}</p>
   {{/if}}
   <ExperimentSummary @experiment={{@model.experiment}} @results={{@model.results}} />
-  <ExperimentResults @results={{@model.results}} />
+  <ExperimentResults @experiment={{@model.experiment}} @results={{@model.results}} />
 </template>
 
 export default ExperimentPage

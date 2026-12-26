@@ -5,13 +5,22 @@ import type { GridColumns } from '@ember-lattice/ember'
 /** The OTel severity number of a log: the level column sorts on it (ERROR after WARN). */
 const severity = (l: LogRecord) => l.severityNumber
 
+/** The tone of a level: `error`, `warn`, or `off` for a level that needs no attention. */
+export const toneOfLevel = (level: string) =>
+  /^(ERROR|FATAL)/i.test(level) ? 'error' : /^WARN/i.test(level) ? 'warn' : 'off'
+
+/** The name of a level. Only an error (red) and a warning (amber) have a colour. */
+export const LogLevel: TOC<{ Args: { level: string } }> = <template>
+  <span class="bd-level" data-tone={{toneOfLevel @level}} data-test-log-level>{{@level}}</span>
+</template>
+
 /**
  * The level column of a log grid: it shows the name (`severityText`), and sorts on the OTel
  * severity number. Give it the `g` of the grid: `<LevelColumn @g={{g}} />`.
  */
 const LevelColumn: TOC<{ Args: { g: Pick<GridColumns<LogRecord>, 'Column'> } }> = <template>
   <@g.Column @id="level" @label="Level" @value={{severity}} @sortable={{true}} @minSize={{80}}>
-    <:cell as |c|>{{c.data.severityText}}</:cell>
+    <:cell as |c|><LogLevel @level={{c.data.severityText}} /></:cell>
   </@g.Column>
 </template>
 

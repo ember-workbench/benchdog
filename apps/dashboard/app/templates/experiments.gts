@@ -18,7 +18,7 @@ import ListInspector from '../components/list-inspector.gts'
 import PageToolbar from '../components/page-toolbar.gts'
 import QueryBar from '../components/query-bar.gts'
 import type ExperimentsController from '../controllers/experiments.ts'
-import { experimentState, primaryOf } from '../experiment-state.ts'
+import { experimentState, minimumText, primaryOf } from '../experiment-state.ts'
 import type ApiService from '../services/api.ts'
 import type { ExperimentResults as Results } from '../services/api.ts'
 import type SessionService from '../services/session.ts'
@@ -125,7 +125,7 @@ const Setup: TOC<{ Args: { experiment: Experiment } }> = <template>
     {{#each @experiment.guardrails as |g|}}
       <dt>Guardrail</dt><dd class="bd-mono">{{g.id}}</dd>
     {{/each}}
-    <dt>Minimum effect</dt><dd>{{@experiment.minimumEffect}}</dd>
+    <dt>Minimum effect</dt><dd>{{minimumText @experiment}}</dd>
   </dl>
   {{#if @experiment.stoppedReason}}
     <p data-test-stopped>{{@experiment.stoppedReason}}</p>

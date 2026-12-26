@@ -57,10 +57,10 @@ export const story = {
     await view
       .rows()
       .should.eql([
-        'click [data-test-ask] shop-web 1400.0 ms',
-        '.POST /api/answer shop-api 1300.0 ms',
-        '..SELECT products shop-api 40.0 ms',
-        '..chat claude-sonnet-5-5 shop-api claude-sonnet-5-5 · 1840 in / 312 out · $0.010200 1150.0 ms',
+        'click [data-test-ask] shop-web 1.4 s',
+        '.POST /api/answer shop-api 1.3 s',
+        '..SELECT products shop-api 40 ms',
+        '..chat claude-sonnet-5-5 shop-api claude-sonnet-5-5 · 1840 in / 312 out · $0.010200 1.15 s',
       ])
     // FR-18: beside a replay, the span at the playhead has a highlight.
     await view.atPlayhead().should.equal('chat claude-sonnet-5-5')

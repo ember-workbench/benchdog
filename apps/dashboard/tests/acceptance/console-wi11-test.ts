@@ -102,20 +102,20 @@ module('Acceptance | console workspace WI-11', function (hooks) {
     await inspector().clickInPane('Resolve')
     await page().fill('Reason', 'Fixed the cart')
     await inspector().clickInPane('Resolve the issue')
-    await inspector().badge().should.equal('resolved')
+    await inspector().badge().should.equal('Resolved')
     // With the inspector open, the list is narrow, and Lattice puts only the columns in view in
     // the DOM. Releases is the eighth column, so read the row on the full width of the list.
     await visit('/issues')
     await page()
       .issues()
       .rows()
-      .should.eql([`resolved TypeError No user 2 — None found <time> 1.1, 1.2`])
+      .should.eql([`Resolved TypeError No user 2 — None found <time> 1.1, 1.2`])
   })
 
   test('Issue page: the stack takes the width of the inspector, and the State select agrees with the header', async function (assert) {
     seedEvents(backend())
     await visit(`/issues/${A}`)
-    await page().textOf('issue-state').should.equal('open')
+    await page().textOf('issue-state').should.equal('Open')
     await page().valueOf('State').should.equal('open')
 
     const code = pane().querySelector<HTMLElement>('.bd-issue-code')!

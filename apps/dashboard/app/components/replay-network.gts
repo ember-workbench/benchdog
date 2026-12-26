@@ -18,6 +18,7 @@ import TraceWaterfall from './trace-waterfall.gts'
 import { currentIndex, rowTone } from '../replay-panels.ts'
 import type { PanelArgs } from '../replay-panels.ts'
 import { clockText } from '../replay-index.ts'
+import { durationText } from '../trace-model.ts'
 import type { ReplayRow } from '../replay-index.ts'
 import type ApiService from '../services/api.ts'
 import type SessionService from '../services/session.ts'
@@ -33,8 +34,6 @@ const failed = (r: ReplayRow) => Boolean(r.level)
 
 /** The name of a request: the path of the page origin, or the host and the path. */
 const nameOf = (r: ReplayRow) => r.text.replace(/^\S+ /, '').replace(/ \S+$/, '')
-
-const duration = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`)
 
 const TYPES = [
   { value: 'all', label: 'All' },
@@ -80,7 +79,7 @@ const time = (r: ReplayRow) => r.time
 const clock = (v: unknown) => clockText(Number(v))
 const status = (r: ReplayRow) => request(r).status || 'failed'
 const initiator = (r: ReplayRow) => request(r).initiator
-const durationText = (r: ReplayRow) => duration(request(r).duration)
+const requestTime = (r: ReplayRow) => durationText(request(r).duration)
 const none = () => ''
 const trace = (r: ReplayRow) => r.traceId ?? ''
 
@@ -118,7 +117,7 @@ const BodyTab: TOC<{ Args: { body: string | undefined; recorded: boolean } }> = 
 const TimingTab: TOC<{ Args: { request: Request; start: string } }> = <template>
   <dl class="bd-kv">
     <dt>Start</dt><dd class="bd-mono">{{@start}}</dd>
-    <dt>Duration</dt><dd class="bd-mono">{{duration @request.duration}}</dd>
+    <dt>Duration</dt><dd class="bd-mono">{{durationText @request.duration}}</dd>
     <dt>Request size</dt><dd class="bd-mono">{{@request.requestSize}} B</dd>
     <dt>Response size</dt><dd class="bd-mono">{{@request.responseSize}} B</dd>
     <dt>Initiator</dt><dd class="bd-mono">{{@request.initiator}}</dd>
@@ -204,7 +203,7 @@ const RequestGrid: TOC<{ Args: { panel: ReplayNetwork; onUserScroll: PanelArgs['
     </g.Column>
     <g.Column @id="status" @label="Status" @value={{status}} @minSize={{60}} />
     <g.Column @id="type" @label="Type" @value={{initiator}} @minSize={{64}} />
-    <g.Column @id="duration" @label="Duration" @value={{durationText}} @align="end" @minSize={{76}} />
+    <g.Column @id="duration" @label="Duration" @value={{requestTime}} @align="end" @minSize={{76}} />
     <g.Column @id="waterfall" @label="Waterfall" @value={{none}} @minSize={{80}}>
       <:cell as |c|><span class="bd-wf" aria-hidden="true"><i style={{@panel.barStyle c.data}}></i></span></:cell>
     </g.Column>

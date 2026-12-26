@@ -11,6 +11,9 @@ import type { AlertsView } from '../services/api.ts'
 
 export type AlertChannelView = AlertsView['channels'][number]
 
+/** A limit in ms as text. It keeps each digit that the user typed. */
+const limitText = (ms: number) => (ms < 1000 ? `${ms} ms` : `${ms / 1000} s`)
+
 export const describeCondition = (c: AlertCondition): string => {
   switch (c.kind) {
     case 'issue.new':
@@ -20,9 +23,10 @@ export const describeCondition = (c: AlertCondition): string => {
     case 'errors':
       return `errors > ${c.threshold}`
     case 'latency':
-      return `p95${c.span ? ` of ${c.span}` : ''} > ${c.thresholdMs} ms`
+      return `p95${c.span ? ` of ${c.span}` : ''} > ${limitText(c.thresholdMs)}`
     case 'vital':
-      return `p75 ${c.name} > ${c.threshold}`
+      // CLS is a score. The other web vitals are times in ms.
+      return `p75 ${c.name} > ${c.name === 'CLS' ? c.threshold : limitText(c.threshold)}`
     case 'guardrail':
       return 'a guardrail is harmful'
   }

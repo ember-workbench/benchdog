@@ -246,7 +246,7 @@ module('Acceptance | console workspace | product', function (hooks) {
     await inspector()
       .textOf('experiment-facts')
       .should.equal(
-        'Flagcheckout-button Controlcontrol Treatmentsblue Primary metriccheckout Minimum effect0.02',
+        'Flagcheckout-button Controlcontrol Treatmentsblue Primary metriccheckout Minimum effect0.02 per actor',
       )
     await inspector().selectTab('History')
     await inspector().textOf('experiment-history').should.contain('seed')

@@ -15,7 +15,7 @@ import type { CodeHostKind, LogRecord } from '@benchdog-ts/core'
 import DataGrid from '../components/data-grid.gts'
 import CodeLink from '../components/code-link.gts'
 import ListInspector from '../components/list-inspector.gts'
-import LevelColumn from '../components/log-level.gts'
+import LevelColumn, { toneOfLevel } from '../components/log-level.gts'
 import KeyHints, { LIST_KEYS } from '../components/key-hints.gts'
 import LogDetail, { logMessage, recordJson } from '../components/log-detail.gts'
 import { parseLogSearch, releaseCodeOf } from '../code-links.ts'
@@ -28,10 +28,7 @@ import type SessionService from '../services/session.ts'
 
 /** The time of day of a record, to the ms: the full time is in its title. */
 const clock = (iso: string) => iso.slice(11, 23)
-/** The tone of the level badge. */
 const eq = (a: unknown, b: unknown) => a === b
-const toneOfLevel = (level: string) =>
-  /^(ERROR|FATAL)/i.test(level) ? 'error' : /^WARN/i.test(level) ? 'warn' : 'off'
 /** The Logs page has no full page for a record, so ↵ opens nothing. */
 const KEYS = LIST_KEYS.filter(k => k.does !== 'open')
 
