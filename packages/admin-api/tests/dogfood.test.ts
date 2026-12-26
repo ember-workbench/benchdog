@@ -9,6 +9,7 @@ import { MemoryStore } from '@benchdog-ts/core'
 import { describe, expect, it } from 'vitest'
 
 import { DASHBOARD_PERMISSIONS, DASHBOARD_ROLES, createAdminApi } from '../src/index.js'
+import type { Role } from '../src/index.js'
 import { DASHBOARD_POLICY, authzAdmin } from '../src/authz.js'
 
 // ADR 0105: with Authz, the admin API checks its own permissions with Authz. The roleFor shim
@@ -153,6 +154,31 @@ describe('the Authz dogfood', () => {
     })
     expect((await call('val', 'GET', '/environments/production/flags')).status).toBe(403)
     expect((await call('val', 'GET', '/environments/development/flags')).status).toBe(200)
+  })
+
+  it('gives a role of the dashboard policy its rights, and an unknown role none', async () => {
+    const as = (role: string) => {
+      const handle = createAdminApi({
+        store: new MemoryStore(),
+        environments: [{ name: 'production' }],
+        authenticate: () => ({ id: 'olga' }),
+        roleFor: () => role as Role,
+        references: { root: '/srv/app', generatedAt: '2026-12-01T00:00:00.000Z', references: {} },
+        authz: authzAdmin({
+          store: new MemoryGrantStore(),
+          policy: AUTHZ_ADMIN_POLICY,
+          dashboardPolicy: { roles: { auditor: { permissions: ['flag.read'] } }, rules: [] },
+        }),
+      })
+      return (path: string) => handle(new Request(`http://x${path}`))
+    }
+    const auditor = as('auditor')
+    expect((await auditor('/environments/production/flags')).status).toBe(200)
+    expect((await auditor('/environments/production/audit')).status).toBe(403)
+    expect((await auditor('/references')).status).toBe(200)
+    expect(await (await auditor('/me')).json()).toMatchObject({ roles: { production: 'auditor' } })
+    for (const role of ['owner', 'constructor'])
+      expect((await as(role)('/environments/production/flags')).status).toBe(403)
   })
 
   it('lists the users of the host hook (GET /authz/users)', async () => {

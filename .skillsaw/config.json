@@ -25,5 +25,30 @@
     "baseUrl": "http://localhost:8791/demo/",
     "settle": 800,
     "deviceScale": 1
+  },
+  "quality": {
+    "gate": {
+      "min": 95,
+      "margin": 1,
+      "packages": {
+        "packages/admin-api": 85,
+        "packages/api-tests": 81,
+        "packages/authz": 85,
+        "packages/authz-drizzle": 85,
+        "packages/authz-elements": 85,
+        "packages/authz-tests": 85,
+        "packages/core": 89,
+        "packages/identity-clerk": 85,
+        "packages/identity-oidc": 85,
+        "packages/migrate": 42,
+        "packages/migrate-mcp": 85,
+        "packages/migrate-node": 85,
+        "packages/migrate-salesforce": 85,
+        "python/benchdog-authz": 85,
+        "python/benchdog-migrate": 85,
+        "ruby/benchdog-authz": 85,
+        "ruby/benchdog-migrate": 85
+      }
+    }
   }
 }

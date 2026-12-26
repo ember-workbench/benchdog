@@ -87,6 +87,7 @@ import {
 } from './code.js'
 import type { ReleaseCodeInfo } from './code.js'
 import { releaseCodeProblem, releaseCodeRecord } from './release-code.js'
+import { flagOf } from './flags.js'
 import { guardProblem, readSamples, storedGuard } from './guards.js'
 import { validateEventsFile, validateExpression, validateFlag } from './validators.js'
 
@@ -166,7 +167,10 @@ export interface AdminApiOptions {
   environments: EnvironmentConfig[]
   /** Finds the signed-in user from the request (a session cookie, a token). */
   authenticate(request: Request): Promise<User | null> | User | null
-  /** The user's role in an environment, or `null` for no access. */
+  /**
+   * The user's role in an environment, or `null` for no access. A value that is not a role of this
+   * API gives no access. With Authz, the value can also be a role of the `dashboardPolicy`.
+   */
   roleFor(user: User, environment: string): Promise<Role | null> | Role | null
   /** The actor for `GET /client`. Default: `{ id: user.id }`, or no actor. */
   actorFor?(request: Request, user: User | null): Promise<Actor | undefined> | Actor | undefined
@@ -315,6 +319,11 @@ export const DASHBOARD_ROLES: Record<Role, DashboardPermission[]> = {
 }
 
 const RANK: Record<Role, number> = { viewer: 1, editor: 2, approver: 3, admin: 4 }
+
+/** A host can give a value that is not a role, for example `owner` or `constructor`. */
+const isRole = (value: unknown): value is Role =>
+  typeof value === 'string' && Object.hasOwn(RANK, value)
+
 const SOURCES = new Set<AuditSource>(['dashboard', 'cli'])
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -374,7 +383,7 @@ function checkVariations(flag: Flag): void {
 /** Each prerequisite must name a flag of the set, and a variation of that flag. */
 function checkPrerequisites(flag: Flag, set: FlagSet): void {
   for (const { flag: key, variation } of flag.prerequisites ?? []) {
-    const other = set.flags[key]
+    const other = flagOf(set, key)
     if (!other) throw invalid(`The prerequisite flag "${key}" does not exist`)
     const keys = (other.variations ?? [{ key: 'off' }, { key: 'on' }]).map(v => v.key)
     if (!keys.includes(variation))
@@ -773,6 +782,15 @@ const accessOf = (b: Base) => {
   }
 
   /**
+   * The role that `roleFor` gives, or `null` for a value that is not a role of this API. With
+   * Authz, the dashboard policy of the host decides what a role can do, and it can have more roles.
+   */
+  const roleIn = async (user: User, env: string): Promise<Role | null> => {
+    const role = await options.roleFor(user, env)
+    return role && (options.authz?.allows || isRole(role)) ? role : null
+  }
+
+  /**
    * The check of a route. With Authz (`options.authz.allows`), the admin API checks the
    * dashboard permission with Authz (ADR 0105). Else the role of `roleFor` must have it.
    */
@@ -783,7 +801,7 @@ const accessOf = (b: Base) => {
         throw new Problem(403, 'FORBIDDEN', `This needs ${permission} in ${env}`)
       return
     }
-    const actual = await options.roleFor(user, env)
+    const actual = await roleIn(user, env)
     if (!actual || RANK[actual] < RANK[role]) {
       throw new Problem(403, 'FORBIDDEN', `This needs the ${role} role in ${env}`)
     }
@@ -791,7 +809,7 @@ const accessOf = (b: Base) => {
 
   /** A user with a role in one environment or more: for a read that has no environment. */
   const anyRole = async (user: User) => {
-    const roles = await Promise.all(environments.map(e => options.roleFor(user, e.name)))
+    const roles = await Promise.all(environments.map(e => roleIn(user, e.name)))
     if (!roles.some(Boolean)) throw new Problem(403, 'FORBIDDEN', 'This needs a role')
   }
 
@@ -847,6 +865,7 @@ const accessOf = (b: Base) => {
     environment,
     authzContext,
     signedIn,
+    roleIn,
     need,
     anyRole,
     queryEnvironment,
@@ -987,7 +1006,7 @@ const writesOf = (c: Base & Access & Stores) => {
   }
 
   const flagIn = async (env: string, key: string): Promise<Flag> => {
-    const flag = (await store.load(env)).flags[key]
+    const flag = flagOf(await store.load(env), key)
     if (!flag) throw new Problem(404, 'NOT_FOUND', `No flag "${key}" in ${env}`)
     return flag
   }
@@ -1028,7 +1047,8 @@ type Writes = ReturnType<typeof writesOf>
 type Ctx = Base & Access & Stores & Writes
 
 const flagRoutes = (c: Ctx): RouteDef[] => {
-  const { options, store, environments, environment, signedIn, need, anyRole, etag, flagIn } = c
+  const { options, store, environments, environment, etag, flagIn } = c
+  const { signedIn, roleIn, need, anyRole } = c
 
   const getCapabilities: Handler = async request => {
     await signedIn(request)
@@ -1044,7 +1064,7 @@ const flagRoutes = (c: Ctx): RouteDef[] => {
     const user = await signedIn(request)
     const roles: Record<string, Role> = {}
     for (const e of environments) {
-      const role = await options.roleFor(user, e.name)
+      const role = await roleIn(user, e.name)
       if (role) roles[e.name] = role
     }
     return json({ user, roles })
@@ -1153,7 +1173,7 @@ const flagWriteRoutes = (c: Ctx): RouteDef[] => {
     await flagIn(env, key!)
     const found: [string, Flag][] = []
     for (const target of targets) {
-      const flag = (await store.load(target)).flags[key!]
+      const flag = flagOf(await store.load(target), key!)
       if (!flag) continue
       await need(user, target, 'editor', 'flag.kill')
       found.push([target, flag])
@@ -1442,7 +1462,7 @@ const clientRoutes = (c: Ctx): RouteDef[] => {
     const id = url.searchParams.get('actor')
     if (!id) throw invalid('"actor" is required')
     const set = await store.load(env)
-    const flag = set.flags[key!]
+    const flag = flagOf(set, key!)
     if (!flag) throw new Problem(404, 'NOT_FOUND', `No flag "${key}" in ${env}`)
     // The actor has an id only, so an expression or a group that reads an attribute sees none.
     const actor = { id }
@@ -1635,7 +1655,7 @@ const experimentRoutes = (c: Ctx): RouteDef[] => {
     e: Experiment,
     bad: { metric: string; variant: string },
   ): Promise<boolean> => {
-    const flag = (await store.load(env)).flags[e.flag]
+    const flag = flagOf(await store.load(env), e.flag)
     if (!flag) return false
     const next: Change = {
       kind: 'putFlag',
@@ -2202,15 +2222,16 @@ const eventRoutes = (c: Ctx): RouteDef[] => {
     const range = readAggregateRange(url)
     const rows = await observe.exposureCounts(env, range)
     const flag = url.searchParams.get('flag')
-    const flags: Record<string, { total: number; hours: HourCount[] }> = {}
+    const flags = new Map<string, { total: number; hours: HourCount[] }>()
     for (const { flag: key, bucket, count } of rows) {
       if (flag !== null && key !== flag) continue
-      const entry = (flags[key] ??= { total: 0, hours: [] })
+      const entry = flags.get(key) ?? { total: 0, hours: [] }
+      flags.set(key, entry)
       entry.total += count
       entry.hours.push({ bucket, count })
     }
     // `any` is for the environment, not the flag: with no exposure at all, the page shows —.
-    return json({ any: rows.length > 0, flags })
+    return json({ any: rows.length > 0, flags: Object.fromEntries(flags) })
   }
 
   const getObserveTraces: Handler = async (request, _params, url) => {
@@ -2509,7 +2530,7 @@ const guardRoutes = (c: Ctx): RouteDef[] => {
     window: { env: string; log: AuditEntry[]; to: number },
   ): Promise<HaltedGuard | null> => {
     const { env } = window
-    const flag = (await store.load(env)).flags[g.flag]
+    const flag = flagOf(await store.load(env), g.flag)
     if (!flag || exposure(flag) === 0) return null
     const health = await guardHealth(metrics, g, window)
     const bad = health.variations.find(v => v.breach)

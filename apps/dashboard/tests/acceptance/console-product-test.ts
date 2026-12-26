@@ -262,6 +262,15 @@ module('Acceptance | console workspace | product', function (hooks) {
       .should.contain('blue-button checkout-button checkout — Stopped')
   })
 
+  test('the reason for a stop does not go to another experiment', async function (assert) {
+    await seedExperiments(backend(), ['running'])
+    await visit('/experiments?sel=blue-button')
+    await page().fill('Reason for the stop', 'The test ends')
+    await visit('/experiments?sel=more-1')
+    await inspector().title().should.equal('more-1')
+    assert.dom('[aria-label="Reason for the stop"]').hasValue('')
+  })
+
   test('WI-13 the experiment page and New experiment use the toolbar', async function () {
     await seedExperiments(backend())
     await visit('/experiments/blue-button')

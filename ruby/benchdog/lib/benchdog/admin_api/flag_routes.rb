@@ -26,7 +26,7 @@ module Benchdog
       check_variations(flag)
       check_prerequisites(flag, @store.load(env))
       check_if_match(request, env)
-      change(request, user, env, { "kind" => "putFlag", "flag" => flag }, reason) do
+      change(env, { "kind" => "putFlag", "flag" => flag }, audit_input(request, user, reason)) do
         json(flag, 200, { "etag" => etag(env) })
       end
     end
@@ -36,7 +36,7 @@ module Benchdog
       reason = read_reason(request.query["reason"])
       check_if_match(request, env)
       flag_in(env, key)
-      change(request, user, env, { "kind" => "deleteFlag", "key" => key }, reason) { no_content }
+      change(env, { "kind" => "deleteFlag", "key" => key }, audit_input(request, user, reason)) { no_content }
     end
 
     def kill(request, name, key)
@@ -65,7 +65,8 @@ module Benchdog
 
       need(user, to, "editor")
       flag = flag_in(env, key)
-      change(request, user, to, { "kind" => "putFlag", "flag" => flag }, reason, "flag.promote") { json(flag) }
+      input = audit_input(request, user, reason, "flag.promote")
+      change(to, { "kind" => "putFlag", "flag" => flag }, input) { json(flag) }
     end
 
     def put_segment(request, name, segment)
@@ -77,7 +78,9 @@ module Benchdog
       end
 
       next_change = { "kind" => "putSegment", "name" => segment, "expression" => expression }
-      change(request, user, env, next_change, reason) { json({ "name" => segment, "expression" => expression }) }
+      change(env, next_change, audit_input(request, user, reason)) do
+        json({ "name" => segment, "expression" => expression })
+      end
     end
 
     def delete_segment(request, name, segment)
@@ -86,7 +89,7 @@ module Benchdog
       users = segment_users(@store.load(env), segment)
       raise Problem.new(409, "CONFLICT", "The segment is in use: #{users.join(', ')}") if users.any?
 
-      change(request, user, env, { "kind" => "deleteSegment", "name" => segment }, reason) { no_content }
+      change(env, { "kind" => "deleteSegment", "name" => segment }, audit_input(request, user, reason)) { no_content }
     end
 
     # Each variation key that a flag names must exist (SPEC section 5.3).

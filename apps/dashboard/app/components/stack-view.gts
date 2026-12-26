@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
@@ -35,6 +36,8 @@ const MODES = [
 ]
 
 const eq = (a: unknown, b: unknown) => a === b
+const lineNumber = (start: number, offset: number) => start + offset
+const hasToggle = (stack: string, frame: CodeFrame) => stack === 'main' && Boolean(frame.context)
 
 /** The rows of the frames: in "In app", library frames between app frames are one row. */
 function stackRows(frames: readonly CodeFrame[], all: boolean): StackRow[] {
@@ -80,6 +83,69 @@ interface Signature {
   }
 }
 
+interface FrameArgs {
+  view: StackView
+  /** The frames of the stack. */
+  frames: readonly CodeFrame[]
+  /** The stack: `main`, or the service of a cause. Only a frame of `main` has a "Code" button. */
+  stack: string
+  release: string
+  releaseCode: ReleaseCode | null
+  hosts: Record<string, CodeHostKind> | undefined
+}
+
+const FrameHead: TOC<{ Args: FrameArgs & { frame: CodeFrame; index: number } }> = <template>
+  <div class="bd-frame-row">
+    <span class="bd-frame-fn bd-mono" data-test-frame-function>{{if @frame.function @frame.function "?"}}</span>
+    {{#if @frame.file}}<CodeLink @file={{@frame.file}} @line={{@frame.line}} @release={{@releaseCode}} @releaseName={{@release}} @hosts={{@hosts}} />{{/if}}
+    {{#if @frame.inApp}}<span class="bd-pill" data-test-in-app>in app</span>{{/if}}
+    {{#if (hasToggle @stack @frame)}}
+      <button type="button" class="bd-button-link bd-frame-code" aria-expanded={{if (@view.isOpen @frames @index) "true" "false"}} {{on "click" (fn @view.toggle @frames @index)}}>Code</button>
+    {{/if}}
+  </div>
+</template>
+
+const ContextLines: TOC<{ Args: { context: NonNullable<CodeFrame['context']>; name: string | undefined; main: boolean } }> = <template>
+  <div class="bd-code" role="group" tabindex="0" aria-label="Code of {{@name}}">
+    {{#each @context.lines as |text i|}}
+      {{#let (lineNumber @context.start i) as |n|}}
+        <div data-test-context-line={{if @main ""}} data-line={{n}} data-hit={{if (eq n @context.hit) "true"}}><span>{{n}}</span><span>{{text}}</span></div>
+      {{/let}}
+    {{/each}}
+  </div>
+</template>
+
+const Frame: TOC<{ Args: FrameArgs & { frame: CodeFrame; index: number } }> = <template>
+  <li class="bd-frame" data-test-frame>
+    <FrameHead @view={{@view}} @frames={{@frames}} @stack={{@stack}} @frame={{@frame}} @index={{@index}} @release={{@release}} @releaseCode={{@releaseCode}} @hosts={{@hosts}} />
+    {{#if @frame.context}}
+      {{#if (@view.isOpen @frames @index)}}
+        <ContextLines @context={{@frame.context}} @name={{@frame.function}} @main={{eq @stack "main"}} />
+      {{/if}}
+    {{/if}}
+  </li>
+</template>
+
+/** The rows of one stack. */
+const Frames: TOC<{ Args: FrameArgs }> = <template>
+  {{#each (@view.rows @frames) as |row|}}
+    {{#if row.library}}
+      <li class="bd-frame" data-library data-test-frame><span data-test-frame-summary>{{row.library.count}} frames in {{@view.kind @frames row}} ({{row.library.names}})</span></li>
+    {{else if row.frame}}
+      <Frame @view={{@view}} @frames={{@frames}} @stack={{@stack}} @frame={{row.frame}} @index={{row.index}} @release={{@release}} @releaseCode={{@releaseCode}} @hosts={{@hosts}} />
+    {{/if}}
+  {{/each}}
+</template>
+
+const Cause: TOC<{ Args: { view: StackView; cause: StackCause; hosts: Record<string, CodeHostKind> | undefined } }> = <template>
+  <section class="bd-cause" data-test-cause>
+    <p class="bd-cause-title" data-test-cause-title>Caused by a backend error in the same trace: <b class="bd-mono">{{@cause.type}}</b>: {{@cause.message}} ({{@cause.service}})</p>
+    <ol class="bd-frames">
+      <Frames @view={{@view}} @frames={{@cause.frames}} @stack={{@cause.service}} @release={{@cause.release}} @releaseCode={{@cause.releaseCode}} @hosts={{@hosts}} />
+    </ol>
+  </section>
+</template>
+
 /**
  * The stack of an error (FR-16): the frames as rows with the function, the code link and an "in
  * app" badge. "In app" collapses the library frames into one row; "All frames" shows them; "Raw"
@@ -89,8 +155,8 @@ interface Signature {
  */
 export default class StackView extends Component<Signature> {
   @tracked mode = 'app'
-  /** The open frames, by index. Default: the first in-app frame with context lines. */
-  @tracked open: Set<string> | null = null
+  /** The frames of the main stack that the user opened or closed, by index. */
+  @tracked flipped: { frames: readonly CodeFrame[]; indexes: Set<number> } | null = null
 
   setMode = (mode: string) => (this.mode = mode)
 
@@ -99,25 +165,22 @@ export default class StackView extends Component<Signature> {
   kind = (frames: readonly CodeFrame[], row: StackRow) =>
     libraryKind(frames.slice(row.index - (row.library?.count ?? 0), row.index))
 
-  /** The key of a frame: the stack (`main` or the cause index) and the frame index. */
-  key = (stack: string, index: number) => `${stack}:${index}`
-
-  isOpen = (frames: readonly CodeFrame[], stack: string, index: number) => {
-    if (this.open) return this.open.has(this.key(stack, index))
-    return index === frames.findIndex(f => f.inApp && f.context)
+  /** The flipped frames of a stack. A new stack starts with none, and a cause has no button. */
+  #flippedOf(frames: readonly CodeFrame[]): Set<number> {
+    return this.flipped?.frames === frames ? this.flipped.indexes : new Set()
   }
 
-  toggle = (frames: readonly CodeFrame[], stack: string, index: number) => {
-    const open = new Set(
-      this.open ?? [this.key(stack, frames.findIndex(f => f.inApp && f.context))],
-    )
-    const key = this.key(stack, index)
-    if (open.has(key)) open.delete(key)
-    else open.add(key)
-    this.open = open
+  /** The first in-app frame with context lines is open, until the user closes it. */
+  isOpen = (frames: readonly CodeFrame[], index: number) => {
+    const first = index === frames.findIndex(f => f.inApp && f.context)
+    return first !== this.#flippedOf(frames).has(index)
   }
 
-  lineNumber = (start: number, offset: number) => start + offset
+  toggle = (frames: readonly CodeFrame[], index: number) => {
+    const indexes = new Set(this.#flippedOf(frames))
+    if (!indexes.delete(index)) indexes.add(index)
+    this.flipped = { frames, indexes }
+  }
 
   <template>
     <section class="bd-stack-view" aria-label="Stack trace" data-test-stack-view ...attributes>
@@ -129,60 +192,10 @@ export default class StackView extends Component<Signature> {
         <pre class="bd-stack" aria-label="Raw stack trace" data-test-stack-raw>{{@raw}}</pre>
       {{else}}
         <ol class="bd-frames" data-test-stack-frames>
-          {{#each (this.rows @frames) as |row|}}
-            {{#if row.library}}
-              <li class="bd-frame" data-library data-test-frame><span data-test-frame-summary>{{row.library.count}} frames in {{this.kind @frames row}} ({{row.library.names}})</span></li>
-            {{else}}
-              <li class="bd-frame" data-test-frame>
-                <div class="bd-frame-row">
-                  <span class="bd-frame-fn bd-mono" data-test-frame-function>{{if row.frame.function row.frame.function "?"}}</span>
-                  {{#if row.frame.file}}<CodeLink @file={{row.frame.file}} @line={{row.frame.line}} @release={{@releaseCode}} @releaseName={{@release}} @hosts={{@hosts}} />{{/if}}
-                  {{#if row.frame.inApp}}<span class="bd-pill" data-test-in-app>in app</span>{{/if}}
-                  {{#if row.frame.context}}
-                    <button type="button" class="bd-button-link bd-frame-code" aria-expanded={{if (this.isOpen @frames "main" row.index) "true" "false"}} {{on "click" (fn this.toggle @frames "main" row.index)}}>Code</button>
-                  {{/if}}
-                </div>
-                {{#if row.frame.context}}
-                  {{#if (this.isOpen @frames "main" row.index)}}
-                    <div class="bd-code" role="group" tabindex="0" aria-label="Code of {{row.frame.function}}">
-                      {{#each row.frame.context.lines as |text i|}}
-                        <div data-test-context-line data-line={{this.lineNumber row.frame.context.start i}} data-hit={{if (eq (this.lineNumber row.frame.context.start i) row.frame.context.hit) "true"}}><span>{{this.lineNumber row.frame.context.start i}}</span><span>{{text}}</span></div>
-                      {{/each}}
-                    </div>
-                  {{/if}}
-                {{/if}}
-              </li>
-            {{/if}}
-          {{/each}}
+          <Frames @view={{this}} @frames={{@frames}} @stack="main" @release={{@release}} @releaseCode={{@releaseCode}} @hosts={{@hosts}} />
         </ol>
         {{#each @causes as |cause|}}
-          <section class="bd-cause" data-test-cause>
-            <p class="bd-cause-title" data-test-cause-title>Caused by a backend error in the same trace: <b class="bd-mono">{{cause.type}}</b>: {{cause.message}} ({{cause.service}})</p>
-            <ol class="bd-frames">
-              {{#each (this.rows cause.frames) as |row|}}
-                {{#if row.library}}
-                  <li class="bd-frame" data-library data-test-frame><span data-test-frame-summary>{{row.library.count}} frames in {{this.kind cause.frames row}} ({{row.library.names}})</span></li>
-                {{else}}
-                  <li class="bd-frame" data-test-frame>
-                    <div class="bd-frame-row">
-                      <span class="bd-frame-fn bd-mono" data-test-frame-function>{{if row.frame.function row.frame.function "?"}}</span>
-                      {{#if row.frame.file}}<CodeLink @file={{row.frame.file}} @line={{row.frame.line}} @release={{cause.releaseCode}} @releaseName={{cause.release}} @hosts={{@hosts}} />{{/if}}
-                      {{#if row.frame.inApp}}<span class="bd-pill" data-test-in-app>in app</span>{{/if}}
-                    </div>
-                    {{#if row.frame.context}}
-                      {{#if (this.isOpen cause.frames cause.service row.index)}}
-                        <div class="bd-code" role="group" tabindex="0" aria-label="Code of {{row.frame.function}}">
-                          {{#each row.frame.context.lines as |text i|}}
-                            <div data-line={{this.lineNumber row.frame.context.start i}} data-hit={{if (eq (this.lineNumber row.frame.context.start i) row.frame.context.hit) "true"}}><span>{{this.lineNumber row.frame.context.start i}}</span><span>{{text}}</span></div>
-                          {{/each}}
-                        </div>
-                      {{/if}}
-                    {{/if}}
-                  </li>
-                {{/if}}
-              {{/each}}
-            </ol>
-          </section>
+          <Cause @view={{this}} @cause={{cause}} @hosts={{@hosts}} />
         {{/each}}
       {{/if}}
     </section>

@@ -1,4 +1,5 @@
 import type { AuditEntry } from './audit.js'
+import { own } from './own.js'
 import type { AuditInput, FlagStore } from './store.js'
 import type { Flag, Json, Serve } from './types.js'
 
@@ -38,7 +39,7 @@ export async function writeRolloutStep(
   flag: Flag,
   audit: AuditInput,
 ): Promise<AuditEntry> {
-  const before = (await store.load(environment)).flags[flag.key]
+  const before = own((await store.load(environment)).flags, flag.key)
   const step = before !== undefined && exposure(before) !== exposure(flag)
   const input: AuditInput = step ? { action: 'rollout.step', ...audit } : audit
   return store.write(environment, { kind: 'putFlag', flag }, input)

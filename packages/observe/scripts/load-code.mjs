@@ -43,27 +43,25 @@ const count = async table =>
 
 const seconds = ms => (ms / 1000).toFixed(1)
 
-async function fill() {
-  if (keep && (await count('otel_traces')) === spans) {
-    // The data stays. A new schema file can add an index: build it for the old parts.
-    await migrate(client)
-    for (const table of ['otel_traces', 'otel_logs']) {
-      const indexes = await client.query(
-        `SELECT name FROM system.data_skipping_indices
-         WHERE database = {db:String} AND table = {table:String} AND name LIKE 'idx_code%'`,
-        { db, table },
-      )
-      for (const { name } of indexes) {
-        await client.exec(
-          `ALTER TABLE ${db}.${table} MATERIALIZE INDEX ${name} SETTINGS mutations_sync = 2`,
-        )
-      }
-    }
-    return
-  }
-  await client.exec(`DROP DATABASE IF EXISTS ${db}`)
+/** Builds the indexes of the code columns for the data of an earlier run. */
+async function buildIndexes() {
+  // The data stays. A new schema file can add an index: build it for the old parts.
   await migrate(client)
-  const started = Date.now()
+  for (const table of ['otel_traces', 'otel_logs']) {
+    const indexes = await client.query(
+      `SELECT name FROM system.data_skipping_indices
+       WHERE database = {db:String} AND table = {table:String} AND name LIKE 'idx_code%'`,
+      { db, table },
+    )
+    for (const { name } of indexes) {
+      await client.exec(
+        `ALTER TABLE ${db}.${table} MATERIALIZE INDEX ${name} SETTINGS mutations_sync = 2`,
+      )
+    }
+  }
+}
+
+async function fillSpans(started) {
   for (let offset = 0; offset < spans; offset += BATCH) {
     const size = Math.min(BATCH, spans - offset)
     // One span in 4 has no code origin. 2 % of the spans are errors.
@@ -82,6 +80,9 @@ async function fill() {
     )
     console.log(`spans: ${offset + size} of ${spans} (${seconds(Date.now() - started)} s)`)
   }
+}
+
+async function fillLogs(started) {
   const logs = Math.floor(spans / 10)
   for (let offset = 0; offset < logs; offset += BATCH) {
     const size = Math.min(BATCH, logs - offset)
@@ -101,6 +102,15 @@ async function fill() {
     )
     console.log(`logs: ${offset + size} of ${logs} (${seconds(Date.now() - started)} s)`)
   }
+}
+
+async function fill() {
+  if (keep && (await count('otel_traces')) === spans) return buildIndexes()
+  await client.exec(`DROP DATABASE IF EXISTS ${db}`)
+  await migrate(client)
+  const started = Date.now()
+  await fillSpans(started)
+  await fillLogs(started)
   await client.exec(`OPTIMIZE TABLE ${db}.otel_traces FINAL`)
   await client.exec(`OPTIMIZE TABLE ${db}.otel_logs FINAL`)
   console.log(`filled in ${seconds(Date.now() - started)} s`)

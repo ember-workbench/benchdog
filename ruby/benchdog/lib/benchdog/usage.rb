@@ -4,9 +4,9 @@ require "time"
 
 # The stale-flag report.
 module Benchdog
-  # The stale state of each flag. The Ruby gem keeps no usage counts yet, so a flag is stale only
-  # when it gives every actor the same value and did not change for `days`. `last_changed` maps
-  # each flag to the time of its last audit entry.
+  # The stale state of each flag. The Ruby gem keeps no usage counts yet, so a flag is stale when
+  # it did not change for `days`: the reason says if it gives every actor the same value.
+  # `last_changed` maps each flag to the time of its last audit entry.
   def self.stale_flags(flag_set, last_changed, days: 30, now: Time.now)
     limit = now - (days * 86_400)
     flag_set["flags"].to_h do |key, flag|

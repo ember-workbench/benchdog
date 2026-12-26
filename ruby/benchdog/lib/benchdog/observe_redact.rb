@@ -86,7 +86,8 @@ module Benchdog
       def replace(rule, text) = rule["action"] == "mask" ? MASK : OpenSSL::HMAC.hexdigest("SHA256", @salt, text)
 
       def text(value)
-        current = value
+        # The regular expressions raise for bytes that are not UTF-8 text.
+        current = value.valid_encoding? ? value : value.scrub
         @value_rules.each do |rule, patterns|
           patterns.each do |regexp, card|
             current = apply(rule, regexp, card, current)

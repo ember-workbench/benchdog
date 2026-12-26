@@ -4,6 +4,7 @@ import type { AuditInput } from './store.js'
 import type { AuditSource } from './audit.js'
 import type { Json } from './types.js'
 import type { Experiment, IssueGroup } from './observe-store.js'
+import { own } from './own.js'
 import type { PathMap } from './code-links.js'
 
 /** A condition of an alert rule. A rule sends an alert when one of its conditions holds. */
@@ -239,7 +240,7 @@ const CHANGE_AUDIT: { [K in ChangeKind]: ChangeAudit<ChangeOf<K>> } = {
     after: ch => publicChannel(ch.channel),
   },
   alertState: {
-    before: (c, ch) => c.alerts.active[ch.rule] ?? [],
+    before: (c, ch) => own(c.alerts.active, ch.rule) ?? [],
     after: ch => ({ rule: ch.rule, active: ch.active, fired: ch.fired }),
   },
   subjectDeleted: { before: () => null, after: subjectAfter },

@@ -40,6 +40,24 @@ describe('usage recording', () => {
     benchdog.close()
   })
 
+  it('keeps the counts of a flush that fails for the next flush', async () => {
+    const store = new MemoryStore()
+    await store.write('production', { kind: 'putFlag', flag: { key: 'a' } }, who)
+    const usage = new MemoryUsageStore()
+    const record = usage.record.bind(usage)
+    usage.record = async () => Promise.reject(new Error('down'))
+    const benchdog = createBenchdog({ store, environment: 'production', usage: { store: usage } })
+    await benchdog.ready()
+    benchdog.details('a')
+    const flush = benchdog.flushUsage()
+    benchdog.details('a')
+    await expect(flush).rejects.toThrow('down')
+    usage.record = record
+    await benchdog.flushUsage()
+    expect((await usage.list('production'))[0]!.count).toBe(2)
+    benchdog.close()
+  })
+
   it('does not record a flag that does not exist', async () => {
     const usage = new MemoryUsageStore()
     const benchdog = createBenchdog({

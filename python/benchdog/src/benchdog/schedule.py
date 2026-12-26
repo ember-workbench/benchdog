@@ -3,9 +3,8 @@
 import time
 from typing import Any
 
-from .evaluate import apply_schedule
+from .evaluate import apply_schedule, due_steps
 from .store import FlagStore
-from .values import parse_time
 
 SCHEDULER_ACTOR: dict[str, Any] = {"id": "benchdog:scheduler", "name": "Scheduler"}
 """The audit actor of the scheduler."""
@@ -21,11 +20,7 @@ def apply_due_schedules(store: FlagStore, environment: str, now: float | None = 
     now = time.time() if now is None else now
     changed: list[str] = []
     for flag in store.load(environment)["flags"].values():
-        steps = [
-            (parse_time(step["at"]), index, step)
-            for index, step in enumerate(flag.get("schedule", []))
-        ]
-        due = sorted((at, index, step) for at, index, step in steps if at is not None and at <= now)
+        due = due_steps(flag, now)
         if not due:
             continue
         store.write(

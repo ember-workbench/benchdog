@@ -105,7 +105,13 @@ function createUsageRecorder(options: BenchdogOptions<FlagDeclarations>): UsageR
     if (!options.usage || counts.size === 0) return
     const entries = [...counts.values()]
     counts.clear()
-    await options.usage.store.record(environment, entries)
+    try {
+      await options.usage.store.record(environment, entries)
+    } catch (error) {
+      // The store did not confirm the write, so the counts wait for the next flush.
+      for (const entry of entries) counts.set(entry.flag, mergeUsage(counts.get(entry.flag), entry))
+      throw error
+    }
   }
   const timer = options.usage
     ? setInterval(

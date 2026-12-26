@@ -486,6 +486,12 @@ export function observeStoreContract(
         })
     })
 
+    it('finds nothing for a text with a backslash, a tab or a new line', async () => {
+      for (const q of ['C:\\new', 'a\tb', 'a\nb', 'end\\']) {
+        await store.logs('production', { ...range, q, limit: 50 }).should.eql([])
+      }
+    })
+
     it('gives at most limit log records', async () => {
       await store
         .logs('production', { ...range, limit: 1 })

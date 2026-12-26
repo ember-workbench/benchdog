@@ -8,6 +8,7 @@ and sends the :class:`Response`. The port is from ``packages/admin-api/src/index
     response = handler(Request("GET", "/environments", {}, {"authorization": "..."}))
 """
 
+import hmac
 import json
 import math
 import re
@@ -29,7 +30,7 @@ from .client import client_payload
 from .evaluate import Groups, Result, evaluate
 from .schedule import apply_due_schedules
 from .store import ALL_CAPABILITIES, FlagStore, NotFoundError, iso_time
-from .values import parse_time
+from .values import parse_time, to_utf8
 
 
 @dataclass(frozen=True)
@@ -142,7 +143,7 @@ def _invalid(message: str) -> Problem:
 
 def _json(body: Any, status: int = 200, headers: dict[str, str] | None = None) -> Response:
     text = json.dumps(body, separators=(",", ":"), ensure_ascii=False)
-    return Response(status, {"content-type": "application/json", **(headers or {})}, text.encode())
+    return Response(status, {"content-type": "application/json", **(headers or {})}, to_utf8(text))
 
 
 def _problem(p: Problem) -> Response:
@@ -165,7 +166,9 @@ def _no_constant(name: str) -> Any:
 def _read_body(request: Request) -> dict[str, Any]:
     try:
         body = json.loads(request.body, parse_constant=_no_constant)
-    except ValueError:
+        # The audit hash needs UTF-8: a lone surrogate has none.
+        json.dumps(body, ensure_ascii=False).encode()
+    except (ValueError, RecursionError):
         body = None
     if not isinstance(body, dict):
         raise _invalid("The body must be a JSON object")
@@ -231,25 +234,27 @@ def _uses_segment(expression: Any, name: str) -> bool:
         return False
     for fn, args in expression.items():
         items = args if isinstance(args, list) else [args]
-        if fn == "Segment" and items and items[0] == name:
+        if fn == "Segment" and items[:1] == [name]:
             return True
         if any(_uses_segment(arg, name) for arg in items):
             return True
     return False
 
 
+def _flag_expressions(flag: dict[str, Any]) -> list[Any]:
+    """The expressions of the gate, the rules and the schedule of a flag."""
+    return [
+        flag.get("gates", {}).get("expression"),
+        *(r["expression"] for r in flag.get("rules", [])),
+        *(s["set"].get("gates", {}).get("expression") for s in flag.get("schedule", [])),
+    ]
+
+
 def _segment_users(flag_set: dict[str, Any], name: str) -> list[str]:
     flags = [
         f'flag "{flag["key"]}"'
         for flag in flag_set["flags"].values()
-        if any(
-            _uses_segment(e, name)
-            for e in [
-                flag.get("gates", {}).get("expression"),
-                *(r["expression"] for r in flag.get("rules", [])),
-                *(s["set"].get("gates", {}).get("expression") for s in flag.get("schedule", [])),
-            ]
-        )
+        if any(_uses_segment(e, name) for e in _flag_expressions(flag))
     ]
     segments = [
         f'segment "{other}"'
@@ -259,15 +264,20 @@ def _segment_users(flag_set: dict[str, Any], name: str) -> list[str]:
     return flags + segments
 
 
-def _targeted(flag: dict[str, Any]) -> bool:
-    """Can the flag give different actors different values?"""
-    g = flag.get("gates", {})
+def _targeting_gates(g: dict[str, Any]) -> bool:
     return (
         len(g.get("actors", [])) > 0
         or len(g.get("groups", [])) > 0
         or g.get("expression") is not None
         or g.get("percentageOfActors", 0) > 0
         or g.get("percentageOfTime", 0) > 0
+    )
+
+
+def _targeted(flag: dict[str, Any]) -> bool:
+    """Can the flag give different actors different values?"""
+    return (
+        _targeting_gates(flag.get("gates", {}))
         or len(flag.get("rules", [])) > 0
         or "rollout" in flag.get("fallthrough", {})
         or len(flag.get("schedule", [])) > 0
@@ -357,6 +367,10 @@ def _audit_matches(entry: dict[str, Any], before: float, query: Mapping[str, str
     )
 
 
+def _actor_ids(query: Mapping[str, str]) -> list[str] | None:
+    return [i for i in query["ids"].split(",") if i][:50] if "ids" in query else None
+
+
 def _actor_limit(asked: float, ids: list[str] | None) -> int:
     # With `ids`, the default is one actor for each id.
     wanted = int(asked) if math.isfinite(asked) else len(ids) if ids is not None else 10
@@ -371,18 +385,18 @@ def _actor_query(query: Mapping[str, str], ids: list[str] | None, limit: int) ->
     }
 
 
+def _matching_group(flag: dict[str, Any], registry: Groups, actor: dict[str, Any]) -> str | None:
+    for name in flag.get("gates", {}).get("groups", []):
+        if name in registry and registry[name](actor) is True:
+            return str(name)
+    return None
+
+
 def _check_reason(
     result: Result, flag: dict[str, Any], registry: Groups, actor: dict[str, Any]
 ) -> str:
     """The text of ``GET /flags/:key/check`` for the result of an evaluation."""
-    group = next(
-        (
-            name
-            for name in flag.get("gates", {}).get("groups", [])
-            if name in registry and registry[name](actor) is True
-        ),
-        None,
-    )
+    group = _matching_group(flag, registry, actor)
     if result.gate is None:
         return "The flag is not valid"
     if result.gate == "group" and group:
@@ -390,6 +404,19 @@ def _check_reason(
     if result.gate == "rule" and result.rule_id:
         return f'The rule "{result.rule_id}" matches'
     return CHECK_REASONS[result.gate]
+
+
+def _flags_by_group(flag_set: dict[str, Any]) -> dict[str, list[str]]:
+    """The keys of the flags that name each group."""
+    flags: dict[str, list[str]] = {}
+    for flag in flag_set["flags"].values():
+        for key in dict.fromkeys(flag.get("gates", {}).get("groups", [])):
+            flags.setdefault(key, []).append(flag["key"])
+    return flags
+
+
+def _description(text: Any) -> dict[str, Any]:
+    return {} if text is None else {"description": text}
 
 
 @dataclass(frozen=True)
@@ -436,14 +463,19 @@ class _Api:
             raise Problem(401, "UNAUTHENTICATED", "Sign in first")
         return user
 
+    def role_in(self, user: User, env: str) -> str | None:
+        """The role that ``role_for`` gives, or None for a value that is not a role of this API."""
+        role = self.role_for(user, env)
+        return role if isinstance(role, str) and role in RANK else None
+
     def need(self, user: User, env: str, role: str) -> None:
-        actual = self.role_for(user, env)
+        actual = self.role_in(user, env)
         if not actual or RANK[actual] < RANK[role]:
             raise Problem(403, "FORBIDDEN", f"This needs the {role} role in {env}")
 
     def any_role(self, user: User) -> None:
         """A user with a role in one environment or more: for a read with no environment."""
-        if not any(self.role_for(user, e["name"]) for e in self.environments):
+        if not any(self.role_in(user, e["name"]) for e in self.environments):
             raise Problem(403, "FORBIDDEN", "This needs a role")
 
     def query_environment(self, request: Request) -> str:
@@ -534,7 +566,7 @@ class _Api:
     def me(self, request: Request, _params: list[str]) -> Response:
         user = self.signed_in(request)
         roles = {
-            e["name"]: role for e in self.environments if (role := self.role_for(user, e["name"]))
+            e["name"]: role for e in self.environments if (role := self.role_in(user, e["name"]))
         }
         return _json({"user": user, "roles": roles})
 
@@ -768,9 +800,10 @@ class _Api:
         return _json({"flags": _stale_flags(self.store.load(env), last_changed)})
 
     def cron(self, request: Request, _params: list[str]) -> Response:
-        if (
-            not self.cron_secret
-            or request.headers.get("authorization") != f"Bearer {self.cron_secret}"
+        given = to_utf8(request.headers.get("authorization", ""))
+        # The time of the compare does not tell how much of the secret is correct.
+        if not self.cron_secret or not hmac.compare_digest(
+            given, to_utf8(f"Bearer {self.cron_secret}")
         ):
             raise Problem(401, "UNAUTHENTICATED", "The cron secret is wrong or not set")
         return _json(
@@ -801,10 +834,7 @@ class _Api:
         self.need(user, env, "viewer")
         options: Audience = self.audience or {}
         descriptions = {g["key"]: g.get("description") for g in options.get("groups", [])}
-        flags: dict[str, list[str]] = {}
-        for flag in self.store.load(env)["flags"].values():
-            for key in dict.fromkeys(flag.get("gates", {}).get("groups", [])):
-                flags.setdefault(key, []).append(flag["key"])
+        flags = _flags_by_group(self.store.load(env))
         keys = sorted({*descriptions, *self.registry, *flags})
         lookup = "lookup_actors" in options
         return _json(
@@ -812,11 +842,7 @@ class _Api:
                 "groups": [
                     {
                         "key": key,
-                        **(
-                            {"description": descriptions[key]}
-                            if descriptions.get(key) is not None
-                            else {}
-                        ),
+                        **_description(descriptions.get(key)),
                         "registered": key in self.registry,
                         "flags": sorted(flags.get(key, [])),
                     }
@@ -833,7 +859,7 @@ class _Api:
         q = request.query
         if "q" not in q and "ids" not in q:
             raise _invalid('"q" or "ids" is required')
-        ids = [i for i in q["ids"].split(",") if i][:50] if "ids" in q else None
+        ids = _actor_ids(q)
         limit = _actor_limit(_number(q.get("limit")), ids)
         query = _actor_query(q, ids, limit)
         lookup = (self.audience or {}).get("lookup_actors")
@@ -926,13 +952,13 @@ def create_admin_api(
     """Creates the admin and client API as one handler.
 
     ``authenticate`` finds the signed-in user, and ``role_for`` gives the user's role in an
-    environment (``viewer``, ``editor``, ``approver``, ``admin``) or ``None``. ``actor_for``
-    gives the actor of ``GET /client`` (default: ``{"id": user["id"]}``). ``references`` is the
-    output of ``benchdog refs --json``, or a function that gives it. ``cron_secret`` turns on
-    ``POST /cron/schedules``. ``approvals`` keeps the requests of protected environments
-    (default: in memory). ``observe_rules`` are the Observe rules of ``GET /client``
-    (OBSERVE.md section 7). shortcut: they come from config, and no route writes them. Phase 20
-    or 21 stores them, with audit.
+    environment (``viewer``, ``editor``, ``approver``, ``admin``) or ``None``. A different value
+    gives no access. ``actor_for`` gives the actor of ``GET /client`` (default:
+    ``{"id": user["id"]}``). ``references`` is the output of ``benchdog refs --json``, or a
+    function that gives it. ``cron_secret`` turns on ``POST /cron/schedules``. ``approvals`` keeps
+    the requests of protected environments (default: in memory). ``observe_rules`` are the Observe
+    rules of ``GET /client`` (OBSERVE.md section 7). shortcut: they come from config, and no route
+    writes them. Phase 20 or 21 stores them, with audit.
     """
     return _Api(
         store=store,

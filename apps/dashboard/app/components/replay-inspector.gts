@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { on } from '@ember/modifier'
 import { fn } from '@ember/helper'
@@ -33,6 +34,52 @@ const TABS: readonly { id: InspectorTab; label: string }[] = [
 ]
 
 const eq = (a: unknown, b: unknown) => a === b
+
+const TabList: TOC<{ Args: { inspector: ReplayInspector } }> = <template>
+  <div class="bd-inspector-tabs" role="tablist" aria-label="Inspector" {{on "keydown" @inspector.tabKey}}>
+    {{#each @inspector.tabs as |t|}}
+      <button
+        type="button"
+        role="tab"
+        id="bd-tab-{{t.id}}"
+        aria-controls="bd-panel-{{t.id}}"
+        aria-selected={{if (eq t.id @inspector.tab) "true" "false"}}
+        tabindex={{if (eq t.id @inspector.tab) "0" "-1"}}
+        data-test-tab={{t.id}}
+        {{on "click" (fn @inspector.open t.id)}}
+      >
+        {{t.label}}
+        {{#if t.count}}
+          <span class="bd-count" data-tone={{if t.count.error "error"}}>{{t.count.n}}</span>
+        {{/if}}
+      </button>
+    {{/each}}
+  </div>
+</template>
+
+const Panel: TOC<{
+  Args: {
+    inspector: ReplayInspector
+    clock: ReplayClock
+    replayId: string
+    meta: ReplayMeta | null
+    row: string
+  }
+}> = <template>
+  {{#if (eq @inspector.tab "activity")}}
+    <ReplayActivity @clock={{@clock}} @selected={{@row}} @follow={{@inspector.follow}} @onSelect={{@inspector.select}} @onUserScroll={{@inspector.userScroll}} />
+  {{else if (eq @inspector.tab "console")}}
+    <ReplayConsole @clock={{@clock}} @selected={{@row}} @follow={{@inspector.follow}} @onSelect={{@inspector.select}} @onUserScroll={{@inspector.userScroll}} />
+  {{else if (eq @inspector.tab "network")}}
+    <ReplayNetwork @clock={{@clock}} @selected={{@row}} @follow={{@inspector.follow}} @onSelect={{@inspector.select}} @onUserScroll={{@inspector.userScroll}} />
+  {{else if (eq @inspector.tab "errors")}}
+    <ReplayErrors @clock={{@clock}} @replayId={{@replayId}} @selected={{@row}} @follow={{@inspector.follow}} @onSelect={{@inspector.select}} @onUserScroll={{@inspector.userScroll}} />
+  {{else if (eq @inspector.tab "elements")}}
+    <ReplayElements @clock={{@clock}} />
+  {{else}}
+    <ReplayInfo @clock={{@clock}} @meta={{@meta}} />
+  {{/if}}
+</template>
 
 /**
  * The inspector of the replay page (FR-6 to FR-11): tabs with counts, and a panel for each one.
@@ -118,39 +165,9 @@ export default class ReplayInspector extends Component<{
 
   <template>
     <section class="bd-card bd-inspector" aria-label="Inspector" data-test-inspector ...attributes>
-      <div class="bd-inspector-tabs" role="tablist" aria-label="Inspector" {{on "keydown" this.tabKey}}>
-        {{#each this.tabs as |t|}}
-          <button
-            type="button"
-            role="tab"
-            id="bd-tab-{{t.id}}"
-            aria-controls="bd-panel-{{t.id}}"
-            aria-selected={{if (eq t.id this.tab) "true" "false"}}
-            tabindex={{if (eq t.id this.tab) "0" "-1"}}
-            data-test-tab={{t.id}}
-            {{on "click" (fn this.open t.id)}}
-          >
-            {{t.label}}
-            {{#if t.count}}
-              <span class="bd-count" data-tone={{if t.count.error "error"}}>{{t.count.n}}</span>
-            {{/if}}
-          </button>
-        {{/each}}
-      </div>
+      <TabList @inspector={{this}} />
       <div class="bd-inspector-panel" role="tabpanel" id="bd-panel-{{this.tab}}" aria-labelledby="bd-tab-{{this.tab}}" data-test-panel={{this.tab}}>
-        {{#if (eq this.tab "activity")}}
-          <ReplayActivity @clock={{@clock}} @selected={{@row}} @follow={{this.follow}} @onSelect={{this.select}} @onUserScroll={{this.userScroll}} />
-        {{else if (eq this.tab "console")}}
-          <ReplayConsole @clock={{@clock}} @selected={{@row}} @follow={{this.follow}} @onSelect={{this.select}} @onUserScroll={{this.userScroll}} />
-        {{else if (eq this.tab "network")}}
-          <ReplayNetwork @clock={{@clock}} @selected={{@row}} @follow={{this.follow}} @onSelect={{this.select}} @onUserScroll={{this.userScroll}} />
-        {{else if (eq this.tab "errors")}}
-          <ReplayErrors @clock={{@clock}} @replayId={{@replayId}} @selected={{@row}} @follow={{this.follow}} @onSelect={{this.select}} @onUserScroll={{this.userScroll}} />
-        {{else if (eq this.tab "elements")}}
-          <ReplayElements @clock={{@clock}} />
-        {{else}}
-          <ReplayInfo @clock={{@clock}} @meta={{@meta}} />
-        {{/if}}
+        <Panel @inspector={{this}} @clock={{@clock}} @replayId={{@replayId}} @meta={{@meta}} @row={{@row}} />
       </div>
       <div class="bd-inspector-follow">
         <span>Rows after {{this.time}} are grey.</span>

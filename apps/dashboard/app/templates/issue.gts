@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { cached, tracked } from '@glimmer/tracking'
 import { concat, hash } from '@ember/helper'
 import { LinkTo } from '@ember/routing'
@@ -20,6 +21,7 @@ import { IssueStatusDraft, validateIssueStatus } from '../observe.ts'
 import type ApiService from '../services/api.ts'
 import type { Issue, IssueEventDetail } from '../services/api.ts'
 import type SessionService from '../services/session.ts'
+import ErrorAlert from '../components/error-alert.gts'
 
 const STATES: IssueState[] = ['open', 'resolved', 'ignored']
 
@@ -63,6 +65,70 @@ const ids = (events: IssueEventDetail[]) => events.map(eventId)
 const find = (events: IssueEventDetail[], id: string) => events.find(e => eventId(e) === id)
 /** `selected` for the row of the event in the inspector. */
 const toneOf = (selected: string) => (e: IssueEventDetail) => (eventId(e) === selected ? 'selected' : undefined)
+
+const EventLinks: TOC<{ Args: { event: IssueEventDetail } }> = <template>
+  {{#if @event.replayId}}<LinkTo @route="replay" @model={{@event.replayId}} @query={{hash at=@event.timestamp tab="errors" t=null row=null}}>replay</LinkTo> · {{/if}}
+  {{#if @event.traceId}}<LinkTo @route="trace" @model={{@event.traceId}}>trace</LinkTo>{{/if}}
+</template>
+
+const EventGrid: TOC<{ Args: { page: IssuePage; model: IssuePage['args']['model']; controller: IssueController } }> = <template>
+  <section class="bd-card bd-issue-events">
+    <DataGrid
+      @label="Events"
+      @rows={{@model.events}}
+      @rowId={{eventId}}
+      @onRowActivate={{@controller.select}}
+      @rowTone={{@page.rowTone}}
+      as |g|
+    >
+      <g.Column @id="time" @label="Time" @value={{time}} @sortable={{true}} @minSize={{184}}>
+        <:cell as |c|><LinkTo @route="issue" @model={{@model.issue.fingerprint}} @query={{hash sel=(eventId c.data)}}>{{c.text}}</LinkTo></:cell>
+      </g.Column>
+      <g.Column @id="release" @label="Release" @value={{release}} @sortable={{true}} @minSize={{104}} @cellKind="cheap">
+        <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+      </g.Column>
+      <g.Column @id="user" @label="User" @value={{userOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap">
+        <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+      </g.Column>
+      <g.Column @id="browser" @label="Browser" @value={{browserOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap" />
+      <g.Column @id="service" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
+      <g.Column @id="path" @label="Path" @value={{pathOf}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
+        <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
+      </g.Column>
+      <g.Column @id="links" @label="Links" @value={{traceOf}} @minSize={{128}}>
+        <:cell as |c|>
+          <EventLinks @event={{c.data}} />
+        </:cell>
+      </g.Column>
+    </DataGrid>
+  </section>
+</template>
+
+const IssueMeta: TOC<{ Args: { issue: Issue; releases: string } }> = <template>
+  <p class="bd-issue-meta" data-test-issue-summary>
+    <span class="bd-mono">{{@issue.type}}</span> · {{@issue.state}} · {{@issue.count}} events{{#if (isCount @issue.users)}} · {{@issue.users}} users{{/if}} · first <RelativeTime @iso={{@issue.firstSeen}} /> · last <RelativeTime @iso={{@issue.lastSeen}} /> · releases <span class="bd-mono">{{@releases}}</span>
+  </p>
+  {{#if (sharesOf @issue)}}
+    <p class="bd-issue-meta" data-test-issue-browsers>Browsers: {{sharesOf @issue}}</p>
+  {{/if}}
+  {{#if @issue.status.release}}
+    <p data-test-fixed-in>Fixed in release <span class="bd-mono">{{@issue.status.release}}</span>.</p>
+  {{/if}}
+</template>
+
+/** Links to the event before and after. They change "sel", as a click on a row does. */
+const EventStep: TOC<{ Args: { page: IssuePage; fingerprint: string } }> = <template>
+  {{#if @page.previous}}
+    <LinkTo @route="issue" @model={{@fingerprint}} @query={{hash sel=@page.previous}} class="bd-icon-button" aria-label="Previous event" title="Previous event (K)">
+      <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
+    </LinkTo>
+  {{/if}}
+  {{#if @page.next}}
+    <LinkTo @route="issue" @model={{@fingerprint}} @query={{hash sel=@page.next}} class="bd-icon-button" aria-label="Next event" title="Next event (J)">
+      <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+    </LinkTo>
+  {{/if}}
+</template>
 
 export default class IssuePage extends Component<{
   Args: {
@@ -143,18 +209,8 @@ export default class IssuePage extends Component<{
           <:sub><span class="bd-pill" data-tone={{if (isOpen @model.issue) "on" "off"}} data-test-issue-state>{{@model.issue.state}}</span></:sub>
         </PageToolbar>
         <div class="bd-issue-head">
-          <p class="bd-issue-meta" data-test-issue-summary>
-            <span class="bd-mono">{{@model.issue.type}}</span> · {{@model.issue.state}} · {{@model.issue.count}} events{{#if (isCount @model.issue.users)}} · {{@model.issue.users}} users{{/if}} · first <RelativeTime @iso={{@model.issue.firstSeen}} /> · last <RelativeTime @iso={{@model.issue.lastSeen}} /> · releases <span class="bd-mono">{{this.releases}}</span>
-          </p>
-          {{#if (sharesOf @model.issue)}}
-            <p class="bd-issue-meta" data-test-issue-browsers>Browsers: {{sharesOf @model.issue}}</p>
-          {{/if}}
-          {{#if @model.issue.status.release}}
-            <p data-test-fixed-in>Fixed in release <span class="bd-mono">{{@model.issue.status.release}}</span>.</p>
-          {{/if}}
-          {{#if this.error}}
-            <Alert @variant="destructive" data-test-error as |a|><a.Description>{{this.error}}</a.Description></Alert>
-          {{/if}}
+          <IssueMeta @issue={{@model.issue}} @releases={{this.releases}} />
+          <ErrorAlert @error={{this.error}} data-test-error />
           <section class="bd-issue-state" aria-label="State of the issue">
             <Form @model={{this.draft}} @name="issue-state" @validator={{validateIssueStatus}} @onSubmit={{this.save}} as |f|>
               <f.Field @for="state" @control="select" @label="State" @options={{STATES}} />
@@ -165,37 +221,7 @@ export default class IssuePage extends Component<{
           </section>
           <h2 class="bd-eyebrow">Events · newest first</h2>
         </div>
-        <section class="bd-card bd-issue-events">
-          <DataGrid
-            @label="Events"
-            @rows={{@model.events}}
-            @rowId={{eventId}}
-            @onRowActivate={{@controller.select}}
-            @rowTone={{this.rowTone}}
-            as |g|
-          >
-            <g.Column @id="time" @label="Time" @value={{time}} @sortable={{true}} @minSize={{184}}>
-              <:cell as |c|><LinkTo @route="issue" @model={{@model.issue.fingerprint}} @query={{hash sel=(eventId c.data)}}>{{c.text}}</LinkTo></:cell>
-            </g.Column>
-            <g.Column @id="release" @label="Release" @value={{release}} @sortable={{true}} @minSize={{104}} @cellKind="cheap">
-              <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-            </g.Column>
-            <g.Column @id="user" @label="User" @value={{userOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap">
-              <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-            </g.Column>
-            <g.Column @id="browser" @label="Browser" @value={{browserOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap" />
-            <g.Column @id="service" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
-            <g.Column @id="path" @label="Path" @value={{pathOf}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
-              <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
-            </g.Column>
-            <g.Column @id="links" @label="Links" @value={{traceOf}} @minSize={{128}}>
-              <:cell as |c|>
-                {{#if c.data.replayId}}<LinkTo @route="replay" @model={{c.data.replayId}} @query={{hash at=c.data.timestamp tab="errors" t=null row=null}}>replay</LinkTo> · {{/if}}
-                {{#if c.data.traceId}}<LinkTo @route="trace" @model={{c.data.traceId}}>trace</LinkTo>{{/if}}
-              </:cell>
-            </g.Column>
-          </DataGrid>
-        </section>
+        <EventGrid @page={{this}} @model={{@model}} @controller={{@controller}} />
         <KeyHints @keys={{KEYS}} />
       </:list>
       <:pane as |pane Header|>
@@ -204,16 +230,7 @@ export default class IssuePage extends Component<{
             <Header @title={{concat "Event " (time event)}} @tabs={{EVENT_TABS}} @tab={{@controller.tab}} @onTabChange={{@controller.setTab}}>
               <:actions>
                 {{! Links: they change "sel", as a click on a row does. }}
-                {{#if this.previous}}
-                  <LinkTo @route="issue" @model={{@model.issue.fingerprint}} @query={{hash sel=this.previous}} class="bd-icon-button" aria-label="Previous event" title="Previous event (K)">
-                    <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
-                  </LinkTo>
-                {{/if}}
-                {{#if this.next}}
-                  <LinkTo @route="issue" @model={{@model.issue.fingerprint}} @query={{hash sel=this.next}} class="bd-icon-button" aria-label="Next event" title="Next event (J)">
-                    <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
-                  </LinkTo>
-                {{/if}}
+                <EventStep @page={{this}} @fingerprint={{@model.issue.fingerprint}} />
               </:actions>
               <:tab as |tab|>
                 <IssueEventView @event={{event}} @codeHosts={{@model.codeHosts}} @section={{tab}} />

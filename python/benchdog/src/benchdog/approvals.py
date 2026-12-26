@@ -40,18 +40,21 @@ class MemoryApprovalStore:
         self._lock = threading.Lock()
 
     def create(self, approval: dict[str, Any]) -> None:
-        self._items[(approval["environment"], approval["id"])] = copy.deepcopy(approval)
+        with self._lock:
+            self._items[(approval["environment"], approval["id"])] = copy.deepcopy(approval)
 
     def get(self, environment: str, id: str) -> dict[str, Any] | None:
-        return copy.deepcopy(self._items.get((environment, id)))
+        with self._lock:
+            return copy.deepcopy(self._items.get((environment, id)))
 
     def list(self, environment: str, state: str | None = None) -> list[dict[str, Any]]:
-        found = [
-            a
-            for (env, _id), a in self._items.items()
-            if env == environment and (state is None or a["state"] == state)
-        ]
-        return copy.deepcopy(sorted(found, key=lambda a: str(a["requestedAt"])))
+        with self._lock:
+            found = [
+                a
+                for (env, _id), a in self._items.items()
+                if env == environment and (state is None or a["state"] == state)
+            ]
+            return copy.deepcopy(sorted(found, key=lambda a: str(a["requestedAt"])))
 
     def decide(self, environment: str, id: str, decision: dict[str, Any]) -> dict[str, Any] | None:
         with self._lock:
@@ -62,5 +65,6 @@ class MemoryApprovalStore:
             return copy.deepcopy(item)
 
     def set_state(self, environment: str, id: str, state: str) -> None:
-        if (environment, id) in self._items:
-            self._items[(environment, id)]["state"] = state
+        with self._lock:
+            if (environment, id) in self._items:
+                self._items[(environment, id)]["state"] = state

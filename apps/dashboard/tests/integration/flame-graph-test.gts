@@ -74,6 +74,23 @@ module('Integration | flame graph', function (hooks) {
     await auditA11y(assert)
   })
 
+  test('one bar has the tab stop when the zoom hides the focused bar', async function (assert) {
+    const trace = new TraceModel([span('r', '', 0, 1000), span('a', 'r', 0, 100), span('b', 'r', 600, 100)])
+    const state = new State()
+    const zoom = () => {}
+    const select = (id: string) => (state.selected = id)
+    await render(<template>
+      <div style="width: 800px"><FlameGraph @trace={{trace}} @selected={{state.selected}} @onSelect={{select}} @from={{state.from}} @to={{state.to}} @onZoom={{zoom}} @dimmed={{null}} @critical={{false}} /></div>
+    </template>)
+    await click('[data-id="a"]')
+    assert.dom('.bd-fb[tabindex="0"]').hasAttribute('data-id', 'a')
+    state.from = 500
+    state.to = 1000
+    await settled()
+    assert.dom('[data-id="a"]').doesNotExist()
+    assert.dom('.bd-fb[tabindex="0"]').exists({ count: 1 }).hasAttribute('data-id', 'r')
+  })
+
   test('the flame graph of a 2,000-span trace renders in 300 ms or less at p95 of 10 runs (NFR-1)', async function (assert) {
     const trace = new TraceModel(bigTrace(2000))
     const select = () => {}

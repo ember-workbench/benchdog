@@ -1,3 +1,4 @@
+import { encoder } from './text.js'
 import type { AuditEntry } from './audit.js'
 import type { FlagStore } from './store.js'
 
@@ -33,8 +34,8 @@ export function withAuditSinks(
     async write(environment, change, audit) {
       const entry = await store.write(environment, change, audit)
       for (const sink of sinks) {
-        const job = sink
-          .send(entry)
+        // The async function turns a synchronous throw of `send` into a rejection.
+        const job = (async () => sink.send(entry))()
           .catch(error => options.onError?.(error, entry))
           .finally(() => pending.delete(job))
         pending.add(job)
@@ -62,8 +63,6 @@ const post = async (
 }
 
 const defaultFetch: Fetch = (url, init) => globalThis.fetch(url, init)
-const encoder = new TextEncoder()
-
 const hmac = async (secret: string, body: string): Promise<string> => {
   const key = await globalThis.crypto.subtle.importKey(
     'raw',

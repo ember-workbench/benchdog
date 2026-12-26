@@ -126,6 +126,341 @@ interface NodeInfo {
   parent: number | null
 }
 
+/** The data of a meta event of rrweb (type 4). */
+interface PageData {
+  href?: string
+  width?: number
+  height?: number
+}
+
+/** The data of an incremental event of rrweb (type 3), as far as the index reads it. */
+interface IncrementalData {
+  source?: number
+  type?: number
+  id?: number
+  adds?: { parentId: number; node: SnapshotNode }[]
+  width?: number
+  height?: number
+}
+
+/** The data of a plugin event of rrweb (type 6). */
+interface PluginData {
+  plugin?: string
+  payload?: { level: string; payload: string[]; trace: string[] }
+}
+
+type EventOf<K extends BenchdogEvent['kind']> = Extract<BenchdogEvent, { kind: K }>
+
+const isBenchdog = (e: ReplayEvent) =>
+  e.type === 5 && (e.data as { tag?: string })?.tag === BENCHDOG_EVENT_TAG
+
+/** The origin of a URL, or `''` when it is not a URL. */
+function originOf(url: string | undefined): string {
+  try {
+    return new URL(url ?? '').origin
+  } catch {
+    return ''
+  }
+}
+
+const viewportOf = (page: PageData | undefined) =>
+  page?.width && page.height ? { width: page.width, height: page.height } : null
+
+const consoleLevelOf = (level: string): { level?: 'error' | 'warn' } =>
+  level === 'error' || level === 'warn' ? { level } : {}
+
+const traceOf = (p: { traceId?: string; spanId?: string }) =>
+  p.traceId ? { traceId: p.traceId, spanId: p.spanId } : {}
+
+const byTime = (a: { time: number }, b: { time: number }) => a.time - b.time
+
+/** Reads the events of a replay in time order, one time, and collects what the index shows. */
+class EventReader {
+  readonly activity: ReplayRow[] = []
+  readonly console: ReplayRow[] = []
+  readonly network: ReplayRow[] = []
+  readonly errors: ReplayRow[] = []
+  readonly signals: ReplayRow[] = []
+  readonly inactive: Period[] = []
+  readonly hidden: Period[] = []
+  readonly flags: EventOf<'flag'>[] = []
+  readonly urls: { time: number; url: string }[] = []
+  readonly sizes: { time: number; width: number; height: number }[] = []
+  meta: EventOf<'meta'> | null = null
+  stop: string | null = null
+
+  readonly #nodes = new Map<number, NodeInfo>()
+  readonly #traceCounts = new Map<string, number>()
+  #count = 0
+  #lastInput: number | null = null
+  #lastInputRow: ReplayRow | null = null
+  #hiddenAt: number | null = null
+
+  constructor(
+    readonly start: number,
+    readonly origin: string,
+    /** With no Benchdog events, the index reads the clicks and the pages of rrweb. */
+    readonly hasBenchdogEvents: boolean,
+  ) {}
+
+  #id(prefix: string): string {
+    return `${prefix}-${++this.#count}`
+  }
+
+  read(e: ReplayEvent): void {
+    const t = e.timestamp - this.start
+    if (e.type === 4) this.#page(e.data as PageData, t)
+    if (e.type === 2) walkSnapshot((e.data as { node: SnapshotNode }).node, null, this.#nodes)
+    if (e.type === 3) this.#incremental(e, t)
+    if (e.type === 6) this.#console(e.data as PluginData, t)
+    if (isBenchdog(e)) this.#benchdog((e.data as { payload: BenchdogEvent }).payload, t)
+  }
+
+  /** Ends the last hidden period, and adds the count of the requests to the text of each click. */
+  finish(duration: number): void {
+    if (this.#hiddenAt !== null) this.hidden.push({ from: this.#hiddenAt, to: duration })
+    // A click with the requests of its trace: "Click [data-test-place-order] → 2 requests".
+    for (const row of this.activity) {
+      const count = this.#requestsOf(row)
+      if (count) row.text += ` → ${count} request${count === 1 ? '' : 's'}`
+    }
+    for (const rows of [this.activity, this.console, this.network, this.errors, this.signals]) {
+      rows.sort(byTime)
+    }
+  }
+
+  #requestsOf(row: ReplayRow): number {
+    return row.kind === 'click' && row.traceId ? (this.#traceCounts.get(row.traceId) ?? 0) : 0
+  }
+
+  #page(d: PageData, t: number): void {
+    if (d.href) this.urls.push({ time: t, url: d.href })
+    this.#size(d, t)
+    if (!this.hasBenchdogEvents && d.href && t > 0) {
+      this.activity.push({
+        id: this.#id('nav'),
+        kind: 'navigation',
+        time: t,
+        text: `Navigate ${d.href}`,
+      })
+    }
+  }
+
+  #size(d: { width?: number; height?: number }, t: number): void {
+    if (d.width && d.height) this.sizes.push({ time: t, width: d.width, height: d.height })
+  }
+
+  #incremental(e: ReplayEvent, t: number): void {
+    const d = e.data as IncrementalData
+    if (d.source === 0)
+      for (const add of d.adds ?? []) walkSnapshot(add.node, add.parentId, this.#nodes)
+    if (d.source === 4) this.#size(d, t)
+    if (isUserInput(e)) this.#userInput(t)
+    if (d.id === undefined) return
+    if (d.source === 2 && d.type === 2) this.#oldClick(d.id, t)
+    if (d.source === 5) this.#input(d.id, t)
+  }
+
+  #userInput(t: number): void {
+    if (this.#lastInput !== null && t - this.#lastInput > INACTIVITY_MS) {
+      this.inactive.push({ from: this.#lastInput, to: t })
+    }
+    this.#lastInput = t
+  }
+
+  /** An rrweb click (MouseInteraction type 2) of an older SDK. */
+  #oldClick(node: number, t: number): void {
+    if (this.hasBenchdogEvents) return
+    const selector = selectorOf(this.#nodes, node)
+    this.activity.push({
+      id: this.#id('click'),
+      kind: 'click',
+      time: t,
+      text: `Click ${selector}`,
+      selector,
+    })
+  }
+
+  /** One row for each run of input in one element. */
+  #input(node: number, t: number): void {
+    const selector = selectorOf(this.#nodes, node)
+    const last = this.#lastInputRow
+    if (last?.selector === selector && t - last.time < 2000) return
+    this.#lastInputRow = {
+      id: this.#id('input'),
+      kind: 'input',
+      time: t,
+      text: `Input ${selector} · value masked`,
+      selector,
+    }
+    this.activity.push(this.#lastInputRow)
+  }
+
+  #console(d: PluginData, t: number): void {
+    if (d.plugin !== CONSOLE_PLUGIN || !d.payload) return
+    this.console.push({
+      id: this.#id('console'),
+      kind: 'console',
+      time: t,
+      text: consoleText(d.payload.payload),
+      ...consoleLevelOf(d.payload.level),
+      payload: { kind: 'console', ...d.payload },
+    })
+  }
+
+  #benchdog(p: BenchdogEvent, t: number): void {
+    switch (p.kind) {
+      case 'meta':
+        this.meta = p
+        break
+      case 'stop':
+        this.stop = p.reason
+        break
+      case 'navigation':
+        this.#navigation(p, t)
+        break
+      case 'interaction':
+        this.#interaction(p, t)
+        break
+      default:
+        this.#pageEvent(p, t)
+    }
+  }
+
+  #pageEvent(p: BenchdogEvent, t: number): void {
+    switch (p.kind) {
+      case 'request':
+        this.#request(p)
+        break
+      case 'error':
+        this.#error(p, t)
+        break
+      case 'signal':
+        this.#signal(p, t)
+        break
+      case 'visibility':
+        this.#visibility(p, t)
+        break
+      default:
+        this.#appEvent(p, t)
+    }
+  }
+
+  #appEvent(p: BenchdogEvent, t: number): void {
+    if (p.kind === 'state') {
+      this.activity.push({
+        id: this.#id('state'),
+        kind: 'state',
+        time: t,
+        text: `State ${p.machine}: ${p.to}`,
+        payload: p,
+      })
+    } else if (p.kind === 'flag') {
+      if (!this.flags.some(f => f.key === p.key)) this.flags.push(p)
+      this.activity.push({
+        id: this.#id('flag'),
+        kind: 'flag',
+        time: t,
+        text: `Flag ${p.key} = ${String(p.variation ?? p.value)}`,
+        payload: p,
+      })
+    }
+  }
+
+  #navigation(p: EventOf<'navigation'>, t: number): void {
+    this.urls.push({ time: t, url: p.url })
+    this.activity.push({
+      id: this.#id('nav'),
+      kind: 'navigation',
+      time: t,
+      text: `Navigate ${requestName(p.url, this.origin) || p.url}${p.route ? ` · route ${p.route}` : ''}`,
+      payload: p,
+    })
+  }
+
+  #interaction(p: EventOf<'interaction'>, t: number): void {
+    this.activity.push({
+      id: p.spanId,
+      kind: 'click',
+      time: t,
+      text: `${p.action === 'submit' ? 'Submit' : 'Click'} ${p.selector}`,
+      selector: p.selector,
+      traceId: p.traceId,
+      spanId: p.spanId,
+      payload: p,
+    })
+  }
+
+  #request(p: EventOf<'request'>): void {
+    const row: ReplayRow = {
+      id: p.spanId ?? this.#id('request'),
+      kind: 'request',
+      time: p.start - this.start,
+      text: `${p.method} ${requestName(p.url, this.origin)} ${p.status || 'failed'}`,
+      ...(failedStatus(p.status) ? { level: 'warn' as const } : {}),
+      ...traceOf(p),
+      payload: p,
+    }
+    this.network.push(row)
+    if (p.initiator === 'fetch' || p.initiator === 'xhr') this.activity.push(row)
+    if (p.traceId) this.#traceCounts.set(p.traceId, (this.#traceCounts.get(p.traceId) ?? 0) + 1)
+  }
+
+  #error(p: EventOf<'error'>, t: number): void {
+    const row: ReplayRow = {
+      id: `error-${Math.round(t)}`,
+      kind: 'error',
+      time: t,
+      text: `${p.type}: ${p.message}`,
+      level: 'error',
+      ...traceOf(p),
+      payload: p,
+    }
+    this.errors.push(row)
+    this.activity.push(row)
+  }
+
+  #signal(p: EventOf<'signal'>, t: number): void {
+    const time = p.time ? p.time - this.start : t
+    const name = { rage: 'Rage click', dead: 'Dead click', error: 'Error click' }[p.signal]
+    const row: ReplayRow = {
+      id: `signal-${p.signal}-${Math.round(time)}`,
+      kind: 'signal',
+      time,
+      text: `${name} ${p.selector}${p.count > 1 ? ` × ${p.count}` : ''}`,
+      level: p.signal === 'dead' ? 'warn' : 'error',
+      selector: p.selector,
+      payload: p,
+    }
+    this.signals.push(row)
+    this.activity.push(row)
+  }
+
+  #visibility(p: EventOf<'visibility'>, t: number): void {
+    if (p.hidden) this.#hiddenAt = t
+    else if (this.#hiddenAt !== null) {
+      this.hidden.push({ from: this.#hiddenAt, to: t })
+      this.#hiddenAt = null
+    }
+    this.activity.push({
+      id: this.#id('visibility'),
+      kind: 'visibility',
+      time: t,
+      text: p.hidden ? 'Tab hidden' : 'Tab shown',
+      payload: p,
+    })
+  }
+}
+
+const markerOf =
+  (kind: MarkerKind) =>
+  (row: ReplayRow): Marker => ({ kind, time: row.time, text: row.text, rowId: row.id })
+
+const activityMarkers = (row: ReplayRow): Marker[] => {
+  if (row.kind === 'navigation') return [markerOf('navigation')(row)]
+  return row.kind === 'click' || row.kind === 'input' ? [markerOf('input')(row)] : []
+}
+
 /**
  * The rows, the markers and the time spans of one replay, from its events. The player builds it
  * one time, when the replay loads; each panel reads it with the time of the clock.
@@ -142,269 +477,52 @@ export class ReplayIndex {
   readonly hasBenchdogEvents: boolean
   /** The reason of the stop event, or `null`. */
   readonly stopReason: string | null
-  readonly activity: ReplayRow[] = []
-  readonly console: ReplayRow[] = []
-  readonly network: ReplayRow[] = []
-  readonly errors: ReplayRow[] = []
-  readonly signals: ReplayRow[] = []
+  readonly activity: ReplayRow[]
+  readonly console: ReplayRow[]
+  readonly network: ReplayRow[]
+  readonly errors: ReplayRow[]
+  readonly signals: ReplayRow[]
   /** Periods of more than 10 s with no user input: the player can skip them. */
-  readonly inactive: Period[] = []
+  readonly inactive: Period[]
   /** Periods with the tab hidden. */
-  readonly hidden: Period[] = []
+  readonly hidden: Period[]
   /** Periods with no data (missing chunks). */
-  readonly gaps: Period[] = []
+  readonly gaps: Period[]
   /** The meta event of the SDK, or `null`. */
-  readonly meta: Extract<BenchdogEvent, { kind: 'meta' }> | null = null
+  readonly meta: EventOf<'meta'> | null
   /** The flags that the page checked, in order, one time each. */
-  readonly flags: Extract<BenchdogEvent, { kind: 'flag' }>[] = []
-  private readonly urls: { time: number; url: string }[] = []
-  private readonly sizes: { time: number; width: number; height: number }[] = []
-  private readonly origin: string
+  readonly flags: EventOf<'flag'>[]
+  private readonly urls: { time: number; url: string }[]
+  private readonly sizes: { time: number; width: number; height: number }[]
 
   constructor(events: readonly unknown[], gaps: readonly DataGap[] = []) {
     const list = (events as ReplayEvent[])
       .filter(e => e && typeof e.timestamp === 'number')
       .sort((a, b) => a.timestamp - b.timestamp)
-    this.start = list[0]?.timestamp ?? 0
-    this.duration = list.length ? list.at(-1)!.timestamp - this.start : 0
-    const at = (t: number) => t - this.start
-    const first4 = list.find(e => e.type === 4)?.data as
-      { href?: string; width?: number; height?: number } | undefined
-    this.viewport =
-      first4?.width && first4.height ? { width: first4.width, height: first4.height } : null
+    const start = list[0]?.timestamp ?? 0
+    this.start = start
+    this.duration = list.length ? list.at(-1)!.timestamp - start : 0
+    const page = list.find(e => e.type === 4)?.data as PageData | undefined
+    this.viewport = viewportOf(page)
     this.hasSnapshot = list.some(e => e.type === 2)
-    let origin = ''
-    try {
-      origin = new URL(first4?.href ?? '').origin
-    } catch {
-      origin = ''
-    }
-    this.origin = origin
-    const nodes = new Map<number, NodeInfo>()
-    this.hasBenchdogEvents = list.some(
-      e => e.type === 5 && (e.data as { tag?: string })?.tag === BENCHDOG_EVENT_TAG,
-    )
-    let stop: string | null = null
-    let n = 0
-    const id = (prefix: string) => `${prefix}-${++n}`
-    const traceCounts = new Map<string, number>()
-    let lastInput: number | null = null
-    let hiddenAt: number | null = null
-    let lastInputRow = null as ReplayRow | null
+    this.hasBenchdogEvents = list.some(isBenchdog)
 
-    for (const e of list) {
-      const t = at(e.timestamp)
-      if (e.type === 4) {
-        const d = e.data as { href?: string; width?: number; height?: number }
-        if (d.href) this.urls.push({ time: t, url: d.href })
-        if (d.width && d.height) this.sizes.push({ time: t, width: d.width, height: d.height })
-        if (!this.hasBenchdogEvents && d.href && t > 0) {
-          this.activity.push({
-            id: id('nav'),
-            kind: 'navigation',
-            time: t,
-            text: `Navigate ${d.href}`,
-          })
-        }
-      }
-      if (e.type === 2) walkSnapshot((e.data as { node: SnapshotNode }).node, null, nodes)
-      if (e.type === 3) {
-        const d = e.data as {
-          source?: number
-          type?: number
-          id?: number
-          adds?: { parentId: number; node: SnapshotNode }[]
-          width?: number
-          height?: number
-        }
-        if (d.source === 0)
-          for (const add of d.adds ?? []) walkSnapshot(add.node, add.parentId, nodes)
-        if (d.source === 4 && d.width && d.height) {
-          this.sizes.push({ time: t, width: d.width, height: d.height })
-        }
-        if (isUserInput(e)) {
-          if (lastInput !== null && t - lastInput > INACTIVITY_MS) {
-            this.inactive.push({ from: lastInput, to: t })
-          }
-          lastInput = t
-        }
-        // An rrweb click (MouseInteraction type 2) of an older SDK, and each input.
-        if (d.source === 2 && d.type === 2 && !this.hasBenchdogEvents && d.id !== undefined) {
-          const selector = selectorOf(nodes, d.id)
-          this.activity.push({
-            id: id('click'),
-            kind: 'click',
-            time: t,
-            text: `Click ${selector}`,
-            selector,
-          })
-        }
-        if (d.source === 5 && d.id !== undefined) {
-          const selector = selectorOf(nodes, d.id)
-          // One row for each run of input in one element.
-          if (lastInputRow?.selector !== selector || t - lastInputRow.time >= 2000) {
-            lastInputRow = {
-              id: id('input'),
-              kind: 'input',
-              time: t,
-              text: `Input ${selector} · value masked`,
-              selector,
-            }
-            this.activity.push(lastInputRow)
-          }
-        }
-      }
-      if (e.type === 6) {
-        const d = e.data as {
-          plugin?: string
-          payload?: { level: string; payload: string[]; trace: string[] }
-        }
-        if (d.plugin === CONSOLE_PLUGIN && d.payload) {
-          const level = d.payload.level
-          this.console.push({
-            id: id('console'),
-            kind: 'console',
-            time: t,
-            text: consoleText(d.payload.payload),
-            ...(level === 'error'
-              ? { level: 'error' as const }
-              : level === 'warn'
-                ? { level: 'warn' as const }
-                : {}),
-            payload: { kind: 'console', ...d.payload },
-          })
-        }
-      }
-      if (e.type === 5 && (e.data as { tag?: string })?.tag === BENCHDOG_EVENT_TAG) {
-        const p = (e.data as { payload: BenchdogEvent }).payload
-        switch (p.kind) {
-          case 'meta':
-            ;(this as { meta: typeof p }).meta = p
-            break
-          case 'navigation': {
-            this.urls.push({ time: t, url: p.url })
-            this.activity.push({
-              id: id('nav'),
-              kind: 'navigation',
-              time: t,
-              text: `Navigate ${requestName(p.url, origin) || p.url}${p.route ? ` · route ${p.route}` : ''}`,
-              payload: p,
-            })
-            break
-          }
-          case 'interaction': {
-            const row: ReplayRow = {
-              id: p.spanId,
-              kind: 'click',
-              time: t,
-              text: `${p.action === 'submit' ? 'Submit' : 'Click'} ${p.selector}`,
-              selector: p.selector,
-              traceId: p.traceId,
-              spanId: p.spanId,
-              payload: p,
-            }
-            this.activity.push(row)
-            break
-          }
-          case 'state':
-            this.activity.push({
-              id: id('state'),
-              kind: 'state',
-              time: t,
-              text: `State ${p.machine}: ${p.to}`,
-              payload: p,
-            })
-            break
-          case 'flag':
-            if (!this.flags.some(f => f.key === p.key)) this.flags.push(p)
-            this.activity.push({
-              id: id('flag'),
-              kind: 'flag',
-              time: t,
-              text: `Flag ${p.key} = ${String(p.variation ?? p.value)}`,
-              payload: p,
-            })
-            break
-          case 'request': {
-            const time = at(p.start)
-            const row: ReplayRow = {
-              id: p.spanId ?? id('request'),
-              kind: 'request',
-              time,
-              text: `${p.method} ${requestName(p.url, origin)} ${p.status || 'failed'}`,
-              ...(failedStatus(p.status) ? { level: 'warn' as const } : {}),
-              ...(p.traceId ? { traceId: p.traceId, spanId: p.spanId } : {}),
-              payload: p,
-            }
-            this.network.push(row)
-            if (p.initiator === 'fetch' || p.initiator === 'xhr') this.activity.push(row)
-            if (p.traceId) traceCounts.set(p.traceId, (traceCounts.get(p.traceId) ?? 0) + 1)
-            break
-          }
-          case 'error': {
-            const row: ReplayRow = {
-              id: `error-${Math.round(t)}`,
-              kind: 'error',
-              time: t,
-              text: `${p.type}: ${p.message}`,
-              level: 'error',
-              ...(p.traceId ? { traceId: p.traceId, spanId: p.spanId } : {}),
-              payload: p,
-            }
-            this.errors.push(row)
-            this.activity.push(row)
-            break
-          }
-          case 'signal': {
-            const time = p.time ? at(p.time) : t
-            const name = { rage: 'Rage click', dead: 'Dead click', error: 'Error click' }[p.signal]
-            const row: ReplayRow = {
-              id: `signal-${p.signal}-${Math.round(time)}`,
-              kind: 'signal',
-              time,
-              text: `${name} ${p.selector}${p.count > 1 ? ` × ${p.count}` : ''}`,
-              level: p.signal === 'dead' ? 'warn' : 'error',
-              selector: p.selector,
-              payload: p,
-            }
-            this.signals.push(row)
-            this.activity.push(row)
-            break
-          }
-          case 'visibility':
-            if (p.hidden) hiddenAt = t
-            else if (hiddenAt !== null) {
-              this.hidden.push({ from: hiddenAt, to: t })
-              hiddenAt = null
-            }
-            this.activity.push({
-              id: id('visibility'),
-              kind: 'visibility',
-              time: t,
-              text: p.hidden ? 'Tab hidden' : 'Tab shown',
-              payload: p,
-            })
-            break
-          case 'stop':
-            stop = p.reason
-            break
-          default:
-            break
-        }
-      }
-    }
-    if (hiddenAt !== null) this.hidden.push({ from: hiddenAt, to: this.duration })
-    // A click with the requests of its trace: "Click [data-test-place-order] → 2 requests".
-    for (const row of this.activity) {
-      const count = row.kind === 'click' && row.traceId ? (traceCounts.get(row.traceId) ?? 0) : 0
-      if (count) row.text += ` → ${count} request${count === 1 ? '' : 's'}`
-    }
-    for (const gap of gaps) this.gaps.push({ from: at(gap.from), to: at(gap.to) })
-    this.stopReason = stop
-    const byTime = (a: ReplayRow, b: ReplayRow) => a.time - b.time
-    for (const rows of [this.activity, this.console, this.network, this.errors, this.signals]) {
-      rows.sort(byTime)
-    }
+    const reader = new EventReader(start, originOf(page?.href), this.hasBenchdogEvents)
+    for (const e of list) reader.read(e)
+    reader.finish(this.duration)
+    this.activity = reader.activity
+    this.console = reader.console
+    this.network = reader.network
+    this.errors = reader.errors
+    this.signals = reader.signals
+    this.inactive = reader.inactive
+    this.hidden = reader.hidden
+    this.meta = reader.meta
+    this.flags = reader.flags
+    this.urls = reader.urls
+    this.sizes = reader.sizes
+    this.stopReason = reader.stop
+    this.gaps = gaps.map(gap => ({ from: gap.from - start, to: gap.to - start }))
   }
 
   /** The URL of the page at a replay time. */
@@ -423,22 +541,12 @@ export class ReplayIndex {
 
   /** The markers of the timeline, in time order. */
   get markers(): Marker[] {
-    const marks: Marker[] = []
-    for (const row of this.activity) {
-      if (row.kind === 'navigation')
-        marks.push({ kind: 'navigation', time: row.time, text: row.text, rowId: row.id })
-      if (row.kind === 'click' || row.kind === 'input') {
-        marks.push({ kind: 'input', time: row.time, text: row.text, rowId: row.id })
-      }
-    }
-    for (const row of this.network) {
-      if (row.level) marks.push({ kind: 'failed', time: row.time, text: row.text, rowId: row.id })
-    }
-    for (const row of this.errors)
-      marks.push({ kind: 'error', time: row.time, text: row.text, rowId: row.id })
-    for (const row of this.signals)
-      marks.push({ kind: 'signal', time: row.time, text: row.text, rowId: row.id })
-    return marks.sort((a, b) => a.time - b.time)
+    return [
+      ...this.activity.flatMap(activityMarkers),
+      ...this.network.filter(row => row.level).map(markerOf('failed')),
+      ...this.errors.map(markerOf('error')),
+      ...this.signals.map(markerOf('signal')),
+    ].sort(byTime)
   }
 
   /**
@@ -471,33 +579,40 @@ export class ReplayIndex {
   }
 }
 
-function walkSnapshot(node: SnapshotNode, parent: number | null, nodes: Map<number, NodeInfo>) {
-  if (node.type === 2) {
-    const attrs: Record<string, string> = {}
-    for (const [k, v] of Object.entries(node.attributes ?? {})) {
-      if (v !== null && v !== false) attrs[k] = String(v)
-    }
-    nodes.set(node.id, { tag: String(node.tagName ?? '').toLowerCase(), attrs, parent })
-  } else {
-    nodes.set(node.id, { tag: '', attrs: {}, parent })
+/** The attributes of a snapshot node as text, with no `null` and no `false`. */
+function attributesOf(node: SnapshotNode): Record<string, string> {
+  const attrs: Record<string, string> = {}
+  for (const [k, v] of Object.entries(node.attributes ?? {})) {
+    if (v !== null && v !== false) attrs[k] = String(v)
   }
+  return attrs
+}
+
+function walkSnapshot(node: SnapshotNode, parent: number | null, nodes: Map<number, NodeInfo>) {
+  const element = node.type === 2
+  const tag = element ? String(node.tagName ?? '').toLowerCase() : ''
+  nodes.set(node.id, { tag, attrs: element ? attributesOf(node) : {}, parent })
   for (const child of node.childNodes ?? []) walkSnapshot(child, node.id, nodes)
+}
+
+/** The `data-test-*` selector of a node or of its nearest parent that has one, or `null`. */
+function testSelector(nodes: Map<number, NodeInfo>, id: number): string | null {
+  let info = nodes.get(id)
+  while (info) {
+    const test = Object.entries(info.attrs).find(([k]) => k.startsWith('data-test-'))
+    if (test) return `[${test[0]}${test[1] ? `="${test[1]}"` : ''}]`
+    info = info.parent === null ? undefined : nodes.get(info.parent)
+  }
+  return null
 }
 
 /** The Harnessed selector of a node, as the RUM names elements (`elementName`). */
 function selectorOf(nodes: Map<number, NodeInfo>, id: number): string {
-  for (let at: number | null = id; at !== null; at = nodes.get(at)?.parent ?? null) {
-    const info = nodes.get(at)
-    if (!info) break
-    const test = Object.entries(info.attrs).find(([k]) => k.startsWith('data-test-'))
-    if (test) return `[${test[0]}${test[1] ? `="${test[1]}"` : ''}]`
-  }
+  const test = testSelector(nodes, id)
+  if (test !== null) return test
   const info = nodes.get(id)
   if (!info?.tag) return 'unknown'
   const label = info.attrs['aria-label']
-  return label
-    ? `${info.tag} "${label}"`
-    : info.attrs.id
-      ? `${info.tag}#${info.attrs.id}`
-      : info.tag
+  if (label) return `${info.tag} "${label}"`
+  return info.attrs.id ? `${info.tag}#${info.attrs.id}` : info.tag
 }

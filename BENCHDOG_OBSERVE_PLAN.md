@@ -82,6 +82,9 @@ browser (@benchdog-ts/rum)      backends (benchdog-otel gem, wheel, npm)
   (events, exposures, aliases, consent log, issues, replays). The first task of Phase 20 is a
   side-by-side check of the SigNoz and HyperDX schemas. Record the result here before the
   schema is final.
+- OpenSearch (decision change, 2026-12-12): the Collector also sends logs to OpenSearch with the
+  contrib `opensearch` exporter, for Lumberyard. ClickHouse stays the store of record. The
+  dashboard and `ObserveStore` read only ClickHouse.
 - Analytics events are OTel log records with `event.name` and typed attributes. One pipeline
   carries all data.
 - The query API is new routes in `admin-api`, with the same roles and audit as the flag routes.

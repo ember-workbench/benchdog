@@ -45,6 +45,14 @@ class CollectorConfigHarness extends ComponentHarness {
     return processor.log_statements.some(group => group.statements.join('\n').includes(text))
   }
 
+  /** The CORS options of the OTLP/HTTP receiver, or null with no origins. */
+  async cors(options: CollectorOptions): Promise<unknown> {
+    const { otlp } = collectorConfig(options).receivers as {
+      otlp: { protocols: { http: { cors?: unknown } } }
+    }
+    return otlp.protocols.http.cors ?? null
+  }
+
   async connector(options: CollectorOptions, name: string): Promise<unknown> {
     return collectorConfig(options).connectors[name] ?? null
   }
@@ -369,6 +377,23 @@ describe('the events file', () => {
           },
         ],
       })
+  })
+})
+
+describe('CORS', () => {
+  // The RUM SDK sends `content-type: application/json`, so the browser asks for that header in the
+  // preflight. Without it in the list, the Collector refuses each record of the page.
+  it('allows the content type of the RUM records and the trace headers', async () => {
+    await compiler
+      .cors({ clickhouse, otlp: { corsOrigins: ['https://shop.example'] } })
+      .should.eql({
+        allowed_origins: ['https://shop.example'],
+        allowed_headers: ['content-type', 'traceparent', 'tracestate', 'baggage'],
+      })
+  })
+
+  it('has no CORS options with no origins', async () => {
+    await compiler.cors({ clickhouse }).should.eql(null)
   })
 })
 

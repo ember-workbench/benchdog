@@ -116,17 +116,23 @@ module Benchdog
     # Must replay mask the text and value of the last element of path?
     def replay_masked?(unmask, path)
       element = path.last
-      return true unless element
+      return true if element.nil? || secret_field?(element)
 
+      nearest = path.reverse.find { |e| masks?(e) || unmasks?(unmask, e) }
+      nearest.nil? || masks?(nearest)
+    end
+
+    # A password or card field: no rule unmasks it.
+    def secret_field?(element)
       attrs = element.fetch("attrs")
-      return true if element["tag"].downcase(:ascii) == "input" && attrs["type"].to_s.downcase(:ascii) == "password"
-      return true if attrs["autocomplete"].to_s.start_with?("cc-")
+      password = element["tag"].downcase(:ascii) == "input" && attrs["type"].to_s.downcase(:ascii) == "password"
+      password || attrs["autocomplete"].to_s.start_with?("cc-")
+    end
 
-      path.reverse_each do |e|
-        return true if e["attrs"].key?("data-benchdog-mask")
-        return false if e["attrs"].key?("data-benchdog-unmask") || unmask.any? { |s| selector_match?(s, e) }
-      end
-      true
+    def masks?(element) = element["attrs"].key?("data-benchdog-mask")
+
+    def unmasks?(unmask, element)
+      element["attrs"].key?("data-benchdog-unmask") || unmask.any? { |s| selector_match?(s, element) }
     end
 
     def selector_match?(selector, element)
@@ -172,7 +178,7 @@ module Benchdog
       in_app = all.select { |f| f["inApp"] == true }
       frames = (in_app.empty? ? all : in_app).first(5)
       lines = [error["type"] || "Error"]
-      lines << normal_message(error["message"].to_s) if frames.empty?
+      lines << normal_message(error["message"].to_s.scrub) if frames.empty?
       frames.each do |f|
         where = f["module"] || (f["file"] ? normal_file(f["file"]) : "?")
         lines << "#{where}|#{f['function'] || '?'}"

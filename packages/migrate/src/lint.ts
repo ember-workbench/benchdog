@@ -4,6 +4,8 @@
  * django-migration-linter) check the safety of each schema operation.
  */
 
+import { sqlStrings } from './code-text.js'
+
 export type LintMigrator = 'rails' | 'django'
 
 export type LintCode = 'data_in_chain' | 'mixed_ddl_data' | 'destructive_pre_deploy'
@@ -42,6 +44,8 @@ const DJANGO_DESTRUCTIVE =
 const SQL_DATA = /\b(UPDATE\s+[\w."`]+\s+SET|INSERT\s+INTO|DELETE\s+FROM)\b/g
 const SQL_SCHEMA = /\b(ALTER\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|CREATE\s+TABLE)\b/g
 const SQL_DESTRUCTIVE = /\b(DROP\s+TABLE|DROP\s+COLUMN|RENAME\s+(?:COLUMN|TO))\b/g
+/** A string or a comment of SQL. It can have English text in it. */
+const SQL_TEXT = /'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g
 
 const POST_MARK = /\(post-deploy\)|benchdog:phase\s+post\b/
 const GENERATED_MARK = /Benchdog wrote this file/
@@ -54,6 +58,16 @@ const names = (text: string, pattern: RegExp): string[] => {
     found.add((match[1] ?? match[0]).replace(/\s+/g, ' '))
   }
   return [...found]
+}
+
+/**
+ * The names of a SQL pattern. In uppercase, it is SQL in each place of the file. In lowercase, it
+ * can be English text ("drop column a later"), so it counts only in a string that is SQL.
+ */
+function sqlNames(code: string, sql: string, pattern: RegExp): string[] {
+  const found = names(code, pattern)
+  const more = names(sql, new RegExp(pattern.source, 'gi'))
+  return [...found, ...more.filter(name => !found.includes(name))]
 }
 
 /** The comment lines of a file, and the file with no comment lines. */
@@ -88,14 +102,20 @@ const MESSAGES: Record<LintCode, (report: MigrationReport) => string> = {
 export function lintMigration(text: string, migrator: LintMigrator): MigrationReport {
   const { comments, code } = split(text)
   const rails = migrator === 'rails'
+  const sql = sqlStrings(code, rails ? 'ruby' : 'python')
+    .map(text => text.replace(SQL_TEXT, "''"))
+    .join('\n')
   const report: MigrationReport = {
     phase: POST_MARK.test(comments) ? 'post' : 'pre',
     generated: GENERATED_MARK.test(comments),
-    schema: [...names(code, rails ? RAILS_SCHEMA : DJANGO_SCHEMA), ...names(code, SQL_SCHEMA)],
-    data: [...names(code, rails ? RAILS_DATA : DJANGO_DATA), ...names(code, SQL_DATA)],
+    schema: [
+      ...names(code, rails ? RAILS_SCHEMA : DJANGO_SCHEMA),
+      ...sqlNames(code, sql, SQL_SCHEMA),
+    ],
+    data: [...names(code, rails ? RAILS_DATA : DJANGO_DATA), ...sqlNames(code, sql, SQL_DATA)],
     destructive: [
       ...names(code, rails ? RAILS_DESTRUCTIVE : DJANGO_DESTRUCTIVE),
-      ...names(code, SQL_DESTRUCTIVE),
+      ...sqlNames(code, sql, SQL_DESTRUCTIVE),
     ],
     findings: [],
   }

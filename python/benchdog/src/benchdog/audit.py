@@ -22,11 +22,15 @@ def canonical_json(value: Any) -> str:
         )
     if isinstance(value, list):
         return "[" + ",".join(canonical_json(v) for v in value) + "]"
-    if isinstance(value, float) and not isinstance(value, bool):
-        if not math.isfinite(value):
-            raise ValueError(f"Canonical JSON has no form for {value}")
-        return str(int(value)) if value == math.floor(value) and abs(value) < 1e21 else repr(value)
+    if isinstance(value, float):
+        return _canonical_float(value)
     return json.dumps(value, ensure_ascii=False)
+
+
+def _canonical_float(value: float) -> str:
+    if not math.isfinite(value):
+        raise ValueError(f"Canonical JSON has no form for {value}")
+    return str(int(value)) if value == math.floor(value) and abs(value) < 1e21 else repr(value)
 
 
 def hash_entry(entry: dict[str, Any]) -> str:
@@ -35,17 +39,19 @@ def hash_entry(entry: dict[str, Any]) -> str:
     return hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
 
 
+def _entry_error(entry: dict[str, Any], index: int, prev: str) -> str | None:
+    if entry.get("seq") != index + 1:
+        return "SEQ_GAP"
+    if entry.get("prevHash") != prev:
+        return "PREV_HASH_MISMATCH"
+    return None if hash_entry(entry) == entry.get("hash") else "HASH_MISMATCH"
+
+
 def verify_chain(entries: list[dict[str, Any]]) -> dict[str, Any]:
     """Checks a chain in order (SPEC section 8)."""
     prev = GENESIS_HASH
     for index, entry in enumerate(entries):
-        error = None
-        if entry.get("seq") != index + 1:
-            error = "SEQ_GAP"
-        elif entry.get("prevHash") != prev:
-            error = "PREV_HASH_MISMATCH"
-        elif hash_entry(entry) != entry.get("hash"):
-            error = "HASH_MISMATCH"
+        error = _entry_error(entry, index, prev)
         if error:
             return {"valid": False, "seq": entry.get("seq"), "error": error}
         prev = entry["hash"]

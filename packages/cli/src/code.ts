@@ -160,26 +160,31 @@ function dashboardLink(base: string, file: string, line: number | undefined): st
   return `${base.replace(/\/api$/, '')}/#/code?file=${encodeURIComponent(file)}${suffix}`
 }
 
+/** Runs git: the function of the options, else the git of the system. */
+const gitOf = (options: CodeCommandOptions): ((args: string[]) => string) =>
+  options.git ?? (args => execFileSync('git', args, { cwd: options.cwd, encoding: 'utf8' }))
+
+/** How to ask the API: the fetch, the URL with no `/` at the end, and the token. */
+const connectionOf = (
+  options: CodeCommandOptions,
+): { send: Send; base: string; headers: AuthInit } => ({
+  send: options.fetch ?? globalThis.fetch,
+  base: options.api.replace(/\/$/, ''),
+  headers: options.token ? { headers: { authorization: `Bearer ${options.token}` } } : {},
+})
+
 /**
  * `benchdog code <file>[:<line>]` (FR-19): the telemetry of a file or a line, and the link of the
  * Code page. Gives the text to print and the exit code: 2 for a path outside the git root.
  */
 export async function codeTelemetry(options: CodeCommandOptions): Promise<Result> {
-  const git =
-    options.git ??
-    ((args: string[]) => execFileSync('git', args, { cwd: options.cwd, encoding: 'utf8' }))
-  const target = parseTarget(options.target)
-  const { line } = target
-  const resolved = relativeToRoot(target.file, git)
+  const { file: path, line } = parseTarget(options.target)
+  const resolved = relativeToRoot(path, gitOf(options))
   if ('failure' in resolved) return resolved.failure
   const { file } = resolved
 
-  const send = options.fetch ?? globalThis.fetch
-  const base = options.api.replace(/\/$/, '')
-  const headers: AuthInit = options.token
-    ? { headers: { authorization: `Bearer ${options.token}` } }
-    : {}
-  const answer = await requestCode(options, file, { send, base, headers })
+  const connection = connectionOf(options)
+  const answer = await requestCode(options, file, connection)
   if ('failure' in answer) return answer.failure
   const { data } = answer
   if (options.json) return { code: 0, output: `${JSON.stringify(data, null, 2)}\n` }
@@ -191,7 +196,7 @@ export async function codeTelemetry(options: CodeCommandOptions): Promise<Result
   const out =
     line === undefined
       ? fileSection(lines, view)
-      : await lineSection(lines[0]!, view, { send, base, headers, options })
-  out.push(dashboardLink(base, file, line))
+      : await lineSection(lines[0]!, view, { ...connection, options })
+  out.push(dashboardLink(connection.base, file, line))
   return { code: 0, output: `${out.join('\n')}\n` }
 }
