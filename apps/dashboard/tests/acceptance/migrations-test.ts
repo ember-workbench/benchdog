@@ -83,7 +83,7 @@ module('Acceptance | migrations', function (hooks) {
     backend().migrations = migrations()
     await visit(USERS)
     assert.dom('[data-test-page-toolbar] h1').hasText('users-email-citext')
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Backfilling')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Backfilling')
     assert.dom('[data-test-owner]').hasText('owner: Identity Team')
     assert.dom('[data-test-columns]').hasText('users.email → users.email_ci')
     assert.dom('[data-test-flag]').hasText('migrate.users-email-citext')
@@ -135,7 +135,7 @@ module('Acceptance | migrations', function (hooks) {
   test('the page shows the checks and the error of a failed job', async function (assert) {
     backend().migrations = migrations()
     await visit('/migrations/invoices-address-split')
-    assert.dom('.bd-page-header [data-test-status]').hasText('Failed')
+    assert.dom('[data-test-page-toolbar] [data-test-status]').hasText('Failed')
     assert
       .dom('[data-test-job-error]')
       .hasText('PG::LockNotAvailable: canceling statement due to lock timeout')
@@ -161,12 +161,12 @@ module('Acceptance | migrations', function (hooks) {
 
     await click('[data-test-advance]')
     assert.dom('[data-test-error]').hasText('Say why, in the reason field.')
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Backfilling')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Backfilling')
 
     await fillIn(REASON, 'The jobs are done')
     await click('[data-test-advance]')
     assert.dom('[data-test-error]').doesNotExist()
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Backfilled')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Backfilled')
     assert.dom('[data-test-phase-step][aria-current]').hasText('Backfilled')
     assert.dom('[data-test-next-name]').hasText('Verifying')
     assert.dom(REASON).hasValue('')
@@ -187,7 +187,7 @@ module('Acceptance | migrations', function (hooks) {
     assert
       .dom('[data-test-error]')
       .hasText('These gates are closed: The backfill jobs are complete.')
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Backfilling')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Backfilling')
     assert.dom(REASON).hasValue('Go', 'the reason stays for the next try')
   })
 
@@ -207,7 +207,7 @@ module('Acceptance | migrations', function (hooks) {
     assert.dom('[data-test-approve]').doesNotExist('the person who asked sees no Approve button')
     assert.dom('[data-test-withdraw]').exists()
     assert.dom('[data-test-request-approval]').doesNotExist()
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Reads ramping')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Reads ramping')
 
     // The second person signs in.
     backend().user = { id: 'alice' }
@@ -217,7 +217,7 @@ module('Acceptance | migrations', function (hooks) {
     assert.dom('[data-test-own-request]').doesNotExist()
     await fillIn(REASON, 'I checked the numbers')
     await click('[data-test-approve]')
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Cut over')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Cut over')
     assert.dom('[data-test-request]').doesNotExist()
     assert
       .dom('[data-test-event]')
@@ -260,13 +260,13 @@ module('Acceptance | migrations', function (hooks) {
     await fillIn(REASON, 'The plan is wrong')
     await click('[data-test-rollback]')
     assert.dom('[data-test-rollback-confirm]').includesText('A rollback ends this migration.')
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Backfilling')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Backfilling')
     await click('[data-test-rollback-no]')
     assert.dom('[data-test-rollback-confirm]').doesNotExist()
 
     await click('[data-test-rollback]')
     await click('[data-test-rollback-yes]')
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Rolled back')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Rolled back')
     assert.dom('[data-test-phase-step][aria-current]').hasText('Rolled back')
     assert.dom('[data-test-at-end]').exists()
     assert.dom('[data-test-next-phase] button').doesNotExist()
@@ -288,14 +288,14 @@ module('Acceptance | migrations', function (hooks) {
     await visit(USERS)
     await fillIn(REASON, 'The database is busy')
     await click('[data-test-pause]')
-    assert.dom('.bd-page-header [data-test-status]').hasText('Paused')
+    assert.dom('[data-test-page-toolbar] [data-test-status]').hasText('Paused')
     await fillIn(REASON, 'Go')
     await click('[data-test-advance]')
     assert
       .dom('[data-test-error]')
       .hasText('The migration is not active. Resume it or retry it first.')
     await click('[data-test-resume]')
-    assert.dom('.bd-page-header [data-test-status]').hasText('Active')
+    assert.dom('[data-test-page-toolbar] [data-test-status]').hasText('Active')
   })
 
   test('the last phase asks for two statements', async function (assert) {
@@ -310,7 +310,7 @@ module('Acceptance | migrations', function (hooks) {
     assert.dom('[data-test-error]').hasText('These gates are closed: The scaffolding is removed.')
     await click('[data-test-scaffolding-removed]')
     await click('[data-test-advance]')
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Closed')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Closed')
   })
 
   test('the cleanup asks for the count of the references', async function (assert) {
@@ -336,7 +336,7 @@ module('Acceptance | migrations', function (hooks) {
       .hasText('These gates are closed: No code refers to the old columns.')
     await fillIn('[data-test-reference-count]', '0')
     await click('[data-test-approve]')
-    assert.dom('.bd-page-header [data-test-phase]').hasText('Cleanup merged')
+    assert.dom('[data-test-page-toolbar] [data-test-phase]').hasText('Cleanup merged')
   })
 
   test('a viewer sees no action', async function (assert) {

@@ -24,7 +24,7 @@ const PAGES = [
   '/releases',
   '/replays',
   '/traces',
-  '/traces/none',
+  `/traces/${'0'.repeat(32)}`,
   '/code',
   '/logs',
   '/alerts',
