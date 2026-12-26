@@ -82,6 +82,14 @@ module('Acceptance | phone', function (hooks) {
     }
   })
 
+  test('Audience: the choice of the list has its own row', async function (assert) {
+    phone = await Phone.open('/audience')
+    const tabs = phone.boxes('[data-test-page-tabs] [role="tab"]')
+    assert.strictEqual(tabs.length, 3)
+    for (const { name, box } of tabs) assert.true(box.top >= 56 && box.height >= 44, name)
+    assert.deepEqual(phone.problems(), [])
+  })
+
   test('the menu button is at the start of the one bar, and opens the pages', async function (assert) {
     phone = await Phone.open('/issues')
     const menu = phone.shown('.bd-menu-button')

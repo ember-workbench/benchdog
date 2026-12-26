@@ -6942,7 +6942,9 @@ h3.bd-sechead {
     display: none;
   }
 
-  .bd-page-toolbar-actions {
+  /* The sub text can have a choice, such as the lists of Audience. */
+  .bd-page-toolbar-actions,
+  .bd-page-toolbar-sub:has(.bd-segmented) {
     display: contents;
   }
 
