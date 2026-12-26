@@ -94,13 +94,7 @@ test('the landing page has the Ember Workbench header and footer', () => {
   assert.match(html, /Part of Ember Workbench/)
   assert.match(html, /<link rel="stylesheet" href="workbench-footer\.css"/)
   assert.match(html, /href="https:\/\/ember-workbench\.dev\/benchdog\/" aria-current="page">/)
-  for (const sibling of [
-    'harnessed',
-    'real-enums',
-    'formwright',
-    'joinery',
-    'switchyard',
-  ])
+  for (const sibling of ['harnessed', 'real-enums', 'formwright', 'joinery', 'switchyard'])
     assert.match(html, new RegExp(`href="https://ember-workbench\\.dev/${sibling}/"`))
 })
 
