@@ -12,20 +12,11 @@
     "system": "Benchdog dashboard (Joinery + app.css)",
     "components": "https://ember-workbench.dev/ember-joinery/",
     "chrome": "docs/prd/_design/chrome.html",
-    "tokens": [
-      "docs/prd/_design/dashboard-used.css"
-    ],
-    "rules": [
-      "BENCHDOG_OBSERVE_PLAN.md",
-      "CONTRIBUTING.md"
-    ]
+    "tokens": ["docs/prd/_design/dashboard-used.css"],
+    "rules": ["BENCHDOG_OBSERVE_PLAN.md", "CONTRIBUTING.md"]
   },
   "prd": {
-    "regimes": [
-      "GDPR",
-      "UK GDPR",
-      "CCPA/CPRA"
-    ]
+    "regimes": ["GDPR", "UK GDPR", "CCPA/CPRA"]
   },
   "walkthrough": {
     "viewportWidth": 1440,
