@@ -1066,6 +1066,53 @@ class Migration(migrations.Migration):
     ])
   })
 
+  it('has a record for each line after a Rails block whose end has a different indent', () => {
+    const good = ['create_table :d do |t|', '  t.string :b', 'end']
+    for (const end of ['  end', '    end', ' end']) {
+      const bad = ['create_table :c do |t|', '  t.string :b', end]
+      expect(rails(...bad, 'drop_table :users', ...good)).toEqual([
+        'unknown',
+        'unknown',
+        'drop_table',
+        'create_table',
+      ])
+      const down = ['reversible do |dir|', '  dir.down do', '    drop_table :c', `  ${end}`]
+      const up = ['  dir.up do', '    drop_table :users', '  end', '  dir.down do', '  end', 'end']
+      expect(rails(...down, ...up).slice(-1)).toEqual(['drop_table'])
+      expect(rails(...down, ...up)[0]).toBe('unknown')
+    }
+  })
+
+  it('finds the end of a Rails block after a comment or a heredoc with a small indent', () => {
+    expect(
+      rails(
+        'create_table :a do |t|',
+        '  t.string :b',
+        '',
+        '#  t.string :c',
+        'end # a',
+        'drop_table :users',
+      ),
+    ).toEqual(['create_table', 'drop_table'])
+    const text = `  def change
+    reversible do |dir|
+      dir.down do
+        # It was: execute <<-TEXT
+        execute <<-SQL
+DROP TABLE a;
+        SQL
+      end
+      dir.up do
+        execute "DROP TABLE users"
+        execute <<-TEXT
+          SELECT 1
+        TEXT
+      end
+    end
+  end`
+    expect(kinds(text, 'rails')).toEqual(['drop_table', 'select'])
+  })
+
   it.each([
     'def up; drop_table :users; end',
     'def self.up; drop_table :users; end',
@@ -1110,6 +1157,63 @@ class Migration(migrations.Migration):
 `
     expect(kinds(text, 'django')).toEqual(['select', 'unknown'])
     expect(django()).toEqual([])
+  })
+
+  it.each([
+    ['op.get_bind().execute(sa.text("DROP TABLE users"))', 'unknown'],
+    ['op.get_bind().exec_driver_sql("DROP TABLE users")', 'drop_table'],
+    ['op.get_bind()\\\n        .execute("DROP TABLE users")', 'drop_table'],
+    ['conn.execution_options(a=1).execute("DROP TABLE users")', 'drop_table'],
+    ['binds[0].execute("DROP TABLE users")', 'drop_table'],
+    ['users.drop(op.get_bind())', 'unknown'],
+    ['meta.tables["users"].drop(op.get_bind())', 'unknown'],
+    ['Base.metadata.drop_all(op.get_bind())', 'unknown'],
+  ])('has a record for the Alembic call `%s` after a known one', (call, kind) => {
+    const text = `def upgrade():\n    op.execute("SELECT 1")\n    ${call}\n    op.execute("SELECT 2")\n`
+    const { statements } = explainMigration(text, { dialect: 'postgres', migrator: 'alembic' })
+    expect(statements.map(record => record.kind)).toEqual(['select', kind, 'select'])
+    expect(statements[1]!.dataLoss.risk).not.toBe('none')
+  })
+
+  it('keeps the text of the receiver of an Alembic call', () => {
+    const calls = [
+      'op.get_bind().execute(sa.text("DROP TABLE users"))',
+      'meta.tables["users"].drop(op.get_bind())',
+      'Users.metadata.drop_all(bind)',
+    ]
+    const text = `def upgrade():\n${calls.map(call => `    ${call}\n`).join('')}`
+    const { statements } = explainMigration(text, { dialect: 'postgres', migrator: 'alembic' })
+    expect(statements.map(record => record.statement)).toEqual(calls)
+  })
+
+  it('has a record for executeQuery of Kysely after a known call', () => {
+    const known = "  await sql.raw('SELECT 1').execute(trx)\n"
+    const query = "CompiledQuery.raw('DROP TABLE users')"
+    expect(kysely(`${known}  await trx.executeQuery(${query})`)).toEqual(['select', 'unknown'])
+    expect(kysely(`${known}  await trx.executeQuery<User>(${query})`)).toEqual([
+      'select',
+      'unknown',
+    ])
+    expect(kysely(`${known}  await trx.withSchema('a').executeQuery(query)`)).toEqual([
+      'select',
+      'unknown',
+    ])
+    expect(kysely(`${known}  await db!.executeQuery(sql.join(parts).compile(db))`)).toEqual([
+      'select',
+      'unknown',
+    ])
+    // The explainer reads the SQL of the text in it, as before.
+    const raw = "trx.executeQuery(sql.raw('DROP TABLE users').compile(trx))"
+    expect(kysely(`${known}  await ${raw}`)).toEqual(['select', 'drop_table'])
+  })
+
+  it('finds a sql.raw of Kysely with a type, and one on two lines', () => {
+    expect(kysely("  await sql.raw<unknown>('DROP TABLE users').execute(trx)")).toEqual([
+      'drop_table',
+    ])
+    expect(
+      kysely("  await sql.raw('SELECT 1').execute(trx)\n  await sql\n    .raw('DROP TABLE a')"),
+    ).toEqual(['select', 'drop_table'])
   })
 
   it('has one unknown record for an up step that it cannot read', () => {

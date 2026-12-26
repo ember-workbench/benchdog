@@ -2132,6 +2132,31 @@ function railsSql(method: string, args: string[]): string | null {
   return railsCheck(method, table, args)
 }
 
+const indentOf = (line: string): number => line.length - line.trimStart().length
+
+/** The line where the heredoc that starts on line `at` ends, or `at` when there is none. */
+function heredocEnd(lines: string[], at: number): number {
+  const code = lines[at]!.replace(/#(?!\{).*$/, '')
+  const tag = /<<[~-]?(["']?)([A-Z]\w*)\1/.exec(code)?.[2]
+  const end = tag ? lines.findIndex((line, i) => i > at && line.trim() === tag) : -1
+  return end === -1 ? at : end
+}
+
+/**
+ * The line of the `end` of the block that starts on line `from`: the next line of code whose
+ * indent is not larger. It gives `lines.length` when that line is not an `end` with the same
+ * indent, so that no line after the block is lost.
+ */
+function blockEnd(lines: string[], from: number): number {
+  const indent = indentOf(lines[from]!)
+  for (let i = from + 1; i < lines.length; i = heredocEnd(lines, i) + 1) {
+    const line = lines[i]!
+    if (/^\s*(?:#|$)/.test(line) || indentOf(line) > indent) continue
+    return indentOf(line) === indent && /^\s*end\s*(?:#|$)/.test(line) ? i : lines.length
+  }
+  return lines.length
+}
+
 /** The parts of a Rails migration: the `up` or the `change` method. */
 function railsPieces(text: string, dialect: Dialect): Piece[] {
   const pieces: Piece[] = []
@@ -2139,14 +2164,6 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
   let found = false
   let inBody = false
   let i = 0
-  const indentOf = (line: string): number => line.length - line.trimStart().length
-  /** The line of the `end` with the indent of the first line of a block, or `lines.length`. */
-  const skipBlock = (from: number): number => {
-    const indent = indentOf(lines[from]!)
-    let j = from + 1
-    while (j < lines.length && !(lines[j]!.trim() === 'end' && indentOf(lines[j]!) === indent)) j++
-    return j
-  }
   while (i < lines.length) {
     const line = lines[i]!
     const trimmed = line.trim()
@@ -2171,7 +2188,7 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
       i++
       continue
     }
-    const down = /^\w+\.down do\s*(?:#.*)?$/.test(trimmed) ? skipBlock(i) : lines.length
+    const down = /^\w+\.down do\s*(?:#.*)?$/.test(trimmed) ? blockEnd(lines, i) : lines.length
     if (down < lines.length) {
       i = down + 1
       continue
@@ -2214,7 +2231,7 @@ function railsPieces(text: string, dialect: Dialect): Piece[] {
     const method = call?.[1]
     const args = call ? codeParts(call[2]!) : []
     // The block of create_table has the columns. The explainer needs only the table.
-    const end = call?.[3] ? skipBlock(i) : i
+    const end = call?.[3] ? blockEnd(lines, i) : i
     // With no end of the block, the lines after this one can be a part of the step.
     const sql = method && end < lines.length ? railsSql(method, args) : null
     const last = end === lines.length ? i : end
@@ -2550,6 +2567,14 @@ const EMPTY_STEP = {
   alembic: /^[^:]*:(?:\s|\bpass\b|\.\.\.|"""[\s\S]*?""")*$/,
 }
 
+/** The start of the receiver of a call at `at`: `meta.tables["a"]` for the call `].drop(`. */
+function receiverStart(text: string, at: number): number {
+  let start = at
+  if (/[)\].]/.test(text[at]!) || text[at - 1] === '.')
+    while (start > 0 && /\S/.test(text[start - 1]!)) start--
+  return start
+}
+
 /** The SQL calls of a Kysely or an Alembic migration that the compiler writes. */
 function codePieces(source: string, format: 'kysely' | 'alembic', dialect: Dialect): Piece[] {
   const start =
@@ -2570,8 +2595,9 @@ function codePieces(source: string, format: 'kysely' | 'alembic', dialect: Diale
   const pieces: Piece[] = []
   const pattern =
     format === 'kysely'
-      ? /\bsql\.raw\s*\(|\bsql\s*(?:<[^`]*>\s*)?`|(?:\b\w+|\))\s*\.\s*(?:schema|insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\b[^\n]*/g
-      : /\b(?:\w+\.exec_driver_sql|op\.execute|\w+\.execute)\s*\(|\bop\.(?!get_bind\b|get_context\b|execute\b)\w+\s*\(/g
+      ? // An executeQuery of `sql` has the SQL in it, so the next match reads it.
+        /\bsql\s*\.\s*raw\s*(?:<[^()]*>\s*)?\(|(?:(?:\b\w+|\))\s*)?[?!]?\.\s*executeQuery\s*(?:<[^()]*>\s*)?\((?!\s*sql\s*(?:\.\s*raw\b|[<`]))|\bsql\s*(?:<[^`]*>\s*)?`|(?:\b\w+|\))\s*\.\s*(?:schema|insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\b[^\n]*/g
+      : /(?:\bop\.get_bind\s*\(\s*\)|\b\w+|[)\]])[\s\\]*\.\s*(?:exec_driver_sql|execute|drop|drop_all)\s*\(|\bop\.(?!get_bind\b|get_context\b|execute\b)\w+\s*\(/g
   let m: RegExpExecArray | null
   while ((m = pattern.exec(body))) {
     const found = m[0]
@@ -2582,9 +2608,9 @@ function codePieces(source: string, format: 'kysely' | 'alembic', dialect: Diale
         pieces.push({ type: 'unknown', statement: oneLine(found), why: NO_CALL_END })
         break
       }
-      const call = body.slice(m.index, close + 1)
+      const call = body.slice(receiverStart(body, m.index), close + 1)
       pattern.lastIndex = close + 1
-      if (/sql\.raw|exec_driver_sql|execute/.test(found)) {
+      if (format === 'kysely' || /exec_driver_sql|execute/.test(found)) {
         pieces.push(...codeSql(call, codeParts(body.slice(open + 1, close))[0] ?? '', dialect))
       } else {
         pieces.push({
