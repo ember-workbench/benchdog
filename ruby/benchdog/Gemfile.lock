@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    benchdog (0.1.0)
+    benchdog (0.10.0)
       json_schemer (~> 2.4)
 
 GEM

@@ -1,6 +1,6 @@
 [project]
 name = "benchdog-otel"
-version = "0.1.0"
+version = "0.10.0"
 description = "Benchdog Observe for Python: OpenTelemetry with the Benchdog resource, redaction, flag checks and job traces."
 readme = "README.md"
 license = "MIT"
@@ -8,7 +8,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Joe Gaudet", email = "joe@joegaudet.com" }]
 requires-python = ">=3.11"
 dependencies = [
-    "benchdog==0.1.0",
+    "benchdog==0.10.0",
     "opentelemetry-api>=1.45",
     "opentelemetry-sdk>=1.45",
     "opentelemetry-exporter-otlp-proto-http>=1.45",
