@@ -9,6 +9,7 @@ import type {
   ReplaySignal,
 } from '@benchdog-ts/core'
 
+import { flagOf } from './flags.js'
 import { invalid } from './problem.js'
 import { validateObserveRules } from './validators.js'
 
@@ -201,7 +202,7 @@ export function readExperiment(value: unknown, key: string, set: FlagSet): Exper
   const e = value as Partial<Experiment> | null
   if (!e || typeof e !== 'object') throw invalid('"experiment" is required')
   if (e.key !== key) throw invalid(`The body key "${String(e.key)}" is not the path key "${key}"`)
-  const flag = isText(e.flag) ? set.flags[e.flag] : undefined
+  const flag = isText(e.flag) ? flagOf(set, e.flag) : undefined
   if (!flag) throw invalid(`The flag "${String(e.flag)}" does not exist`)
   checkArms(e, flag)
   checkMetrics(e)

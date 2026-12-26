@@ -1,5 +1,7 @@
 import type { FlagSet, Guard, MetricSample } from '@benchdog-ts/core'
 
+import { flagOf } from './flags.js'
+
 /** The most samples in one `POST /metrics`. */
 export const MAX_SAMPLES = 500
 
@@ -10,7 +12,7 @@ const count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
 const amount = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0
 
 const variationsOf = (set: FlagSet, key: string): string[] | null => {
-  const flag = set.flags[key]
+  const flag = flagOf(set, key)
   return flag ? (flag.variations ?? [{ key: 'off' }, { key: 'on' }]).map(v => v.key) : null
 }
 
@@ -62,7 +64,7 @@ const guardFlagProblem = (g: Partial<Guard>, set: FlagSet): string | null => {
   if (!variations.includes(g.control as string))
     return `The flag "${g.flag}" has no variation "${String(g.control)}"`
   // A halt serves the control: only the off variation gives an exposure of 0.
-  const off = set.flags[g.flag as string]!.offVariation ?? 'off'
+  const off = flagOf(set, g.flag as string)!.offVariation ?? 'off'
   return g.control === off ? null : `The control must be the off variation "${off}" of the flag`
 }
 
