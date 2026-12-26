@@ -1,13 +1,13 @@
 [project]
 name = "benchdog-flask"
-version = "0.1.0"
+version = "0.10.0"
 description = "Benchdog Authz for Flask: an extension and view decorators."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Joe Gaudet", email = "joe@joegaudet.com" }]
 requires-python = ">=3.11"
-dependencies = ["benchdog-authz==0.1.0", "flask>=3.0"]
+dependencies = ["benchdog-authz==0.10.0", "flask>=3.0"]
 classifiers = ["Framework :: Flask", "Typing :: Typed"]
 
 [project.urls]

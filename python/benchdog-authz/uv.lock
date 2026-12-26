@@ -95,7 +95,7 @@ wheels = [
 
 [[package]]
 name = "benchdog"
-version = "0.1.0"
+version = "0.10.0"
 source = { editable = "../benchdog" }
 dependencies = [
     { name = "jsonschema" },
@@ -114,7 +114,7 @@ dev = [
 
 [[package]]
 name = "benchdog-authz"
-version = "0.1.0"
+version = "0.10.0"
 source = { editable = "." }
 dependencies = [
     { name = "benchdog" },

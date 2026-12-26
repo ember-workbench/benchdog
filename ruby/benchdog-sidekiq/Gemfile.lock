@@ -1,20 +1,20 @@
 PATH
   remote: ../benchdog-authz
   specs:
-    benchdog-authz (0.1.0)
-      benchdog (= 0.1.0)
+    benchdog-authz (0.10.0)
+      benchdog (= 0.10.0)
 
 PATH
   remote: ../benchdog
   specs:
-    benchdog (0.1.0)
+    benchdog (0.10.0)
       json_schemer (~> 2.4)
 
 PATH
   remote: .
   specs:
-    benchdog-sidekiq (0.1.0)
-      benchdog-authz (= 0.1.0)
+    benchdog-sidekiq (0.10.0)
+      benchdog-authz (= 0.10.0)
       sidekiq (>= 7.0)
 
 GEM

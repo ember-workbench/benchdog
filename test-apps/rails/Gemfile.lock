@@ -1,21 +1,21 @@
 PATH
   remote: ../../ruby/benchdog-authz
   specs:
-    benchdog-authz (0.1.0)
-      benchdog (= 0.1.0)
+    benchdog-authz (0.10.0)
+      benchdog (= 0.10.0)
 
 PATH
   remote: ../../ruby/benchdog-rails
   specs:
-    benchdog-rails (0.1.0)
+    benchdog-rails (0.10.0)
       activerecord (>= 7.1, < 9)
-      benchdog (= 0.1.0)
+      benchdog (= 0.10.0)
       railties (>= 7.1, < 9)
 
 PATH
   remote: ../../ruby/benchdog
   specs:
-    benchdog (0.1.0)
+    benchdog (0.10.0)
       json_schemer (~> 2.4)
 
 GEM

@@ -1,20 +1,20 @@
 [project]
 name = "benchdog-django"
-version = "0.1.0"
+version = "0.10.0"
 description = "Feature flags for Django: the Benchdog app, admin API, dashboard and template tags."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Joe Gaudet", email = "joe@joegaudet.com" }]
 requires-python = ">=3.11"
-dependencies = ["benchdog==0.1.0", "django>=4.2"]
+dependencies = ["benchdog==0.10.0", "django>=4.2"]
 classifiers = ["Framework :: Django", "Typing :: Typed"]
 
 [project.optional-dependencies]
 # `benchdog_django.authz` needs it. The flag app does not.
-authz = ["benchdog-authz==0.1.0"]
+authz = ["benchdog-authz==0.10.0"]
 # `benchdog_django.authz.drf` needs both.
-drf = ["benchdog-authz==0.1.0", "djangorestframework>=3.15"]
+drf = ["benchdog-authz==0.10.0", "djangorestframework>=3.15"]
 
 [project.urls]
 Homepage = "https://ember-workbench.dev/benchdog/"
@@ -36,7 +36,7 @@ benchdog-authz = { path = "../benchdog-authz", editable = true }
 
 [dependency-groups]
 dev = [
-  "benchdog-authz==0.1.0",
+  "benchdog-authz==0.10.0",
   "django-stubs>=5.1",
   "djangorestframework>=3.15",
   "djangorestframework-stubs>=3.15",
