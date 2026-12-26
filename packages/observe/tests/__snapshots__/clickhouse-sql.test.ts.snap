@@ -954,12 +954,13 @@ FORMAT JSONEachRow",
       "param_suffix": "/src/a.ts",
       "param_to": "1767312000000000000",
       "param_trace": "t",
+      "param_word0": "%boom%",
     },
     "sql": "SELECT toString(toUnixTimestamp64Nano(Timestamp)) AS nanos, TraceId, SpanId, SeverityText,
               SeverityNumber, ServiceName, Body, EventName, LogAttributes, ResourceAttributes
        FROM bench.otel_logs
        WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
-         AND positionCaseInsensitiveUTF8(Body, {q:String}) > 0
+         AND position(lowerUTF8(Body), lowerUTF8({q:String})) > 0 AND lowerUTF8(Body) LIKE {word0:String}
          AND TraceId = {trace:String}
          AND SpanId = {span:String}
          AND (CodeFile = {file:String} OR endsWith(CodeFile, {suffix:String}))

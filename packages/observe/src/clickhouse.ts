@@ -253,6 +253,42 @@ const FILE_MATCH = '(CodeFile = {file:String} OR endsWith(CodeFile, {suffix:Stri
 const fileParams = (file: string) => ({ file, suffix: `/${file}` })
 
 /**
+ * A log search finds the records with the text in any letter case: `lowerUTF8(Body)` has
+ * `lowerUTF8(q)`, as `toLowerCase` in the memory store. Do not use positionCaseInsensitiveUTF8:
+ * it does not match a letter with a lower case of another length, for example the Kelvin sign.
+ */
+const BODY_MATCH = 'position(lowerUTF8(Body), lowerUTF8({q:String})) > 0'
+
+/** The most index filters of one log search ({@link textFilters}). */
+const MAX_TEXT_FILTERS = 8
+
+/**
+ * The filters and the parameters of the text of a log search: {@link BODY_MATCH}, and the
+ * filters that the text index of the body can use (schema 008). Each run of 4 or more ASCII
+ * letters and digits of the text, in lower case, is part of `lowerUTF8(q)`. Thus
+ * `lowerUTF8(Body)` has the run in each record that {@link BODY_MATCH} finds. The filters keep
+ * these records, and the index skips the granules with no token that has the run. A shorter run
+ * cannot use the index (the setting `text_index_like_min_pattern_length`).
+ *
+ * Only the {@link MAX_TEXT_FILTERS} longest runs become filters: each filter is one more HTTP
+ * parameter, and ClickHouse refuses a request with too many of them. A long run skips more
+ * granules than a short run.
+ */
+const textFilters = (q: string | undefined): { sql: string; params: Record<string, string> } => {
+  if (q === undefined) return { sql: '', params: {} }
+  const words = [...new Set((q.match(/[A-Za-z0-9]{4,}/g) ?? []).map(w => w.toLowerCase()))]
+    .sort((a, b) => b.length - a.length)
+    .slice(0, MAX_TEXT_FILTERS)
+  return {
+    sql: [
+      `AND ${BODY_MATCH}`,
+      ...words.map((_, i) => `AND lowerUTF8(Body) LIKE {word${i}:String}`),
+    ].join(' '),
+    params: { q, ...Object.fromEntries(words.map((word, i) => [`word${i}`, `%${word}%`])) },
+  }
+}
+
+/**
  * The level of `quantileExact` that gives the nearest rank: the value at place `ceil(q * n)`
  * (from 1). `quantileExact(q)` gives the value at index `floor(q * n)` (from 0).
  */
@@ -706,7 +742,7 @@ const logsSql = (
               SeverityNumber, ServiceName, Body, EventName, LogAttributes, ResourceAttributes
        FROM ${db}.otel_logs
        WHERE Environment = {env:String} AND ${RANGE}
-         ${query.q === undefined ? '' : 'AND positionCaseInsensitiveUTF8(Body, {q:String}) > 0'}
+         ${textFilters(query.q).sql}
          ${query.traceId === undefined ? '' : 'AND TraceId = {trace:String}'}
          ${query.spanId === undefined ? '' : 'AND SpanId = {span:String}'}
          ${query.codeFile === undefined ? '' : `AND ${FILE_MATCH}`}
@@ -716,7 +752,7 @@ const logsSql = (
 
 /** The parameters of the filters of a log search. */
 const logParams = (query: LogQuery) => ({
-  ...(query.q === undefined ? {} : { q: query.q }),
+  ...textFilters(query.q).params,
   ...(query.traceId === undefined ? {} : { trace: query.traceId }),
   ...(query.spanId === undefined ? {} : { span: query.spanId }),
   ...(query.codeFile === undefined ? {} : fileParams(query.codeFile)),

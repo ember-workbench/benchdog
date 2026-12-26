@@ -1,0 +1,177 @@
+{
+  "round": 1,
+  "level": "high",
+  "commit": "173e3e2",
+  "head": "c5fe6c7c774a0200221be4e878953b22bfb849ee",
+  "score": {
+    "before": 83,
+    "after": 83
+  },
+  "gates": [
+    {
+      "command": "pnpm format:check",
+      "result": "passed"
+    },
+    {
+      "command": "pnpm build",
+      "result": "passed"
+    },
+    {
+      "command": "pnpm lint",
+      "result": "passed"
+    },
+    {
+      "command": "pnpm typecheck",
+      "result": "passed"
+    },
+    {
+      "command": "pnpm test",
+      "result": "1,819 passed, 2 skipped, 0 failed (Vitest 1,715 and node:test 104)"
+    },
+    {
+      "command": "pnpm test:ember",
+      "result": "417 passed, 0 failed"
+    },
+    {
+      "command": "pnpm ruby:check",
+      "result": "846 passed, 0 failed (RSpec 762 and the Ruby contract 84)"
+    },
+    {
+      "command": "pnpm python:check",
+      "result": "1,087 passed, 0 failed (pytest 979 and the Python contract 108)"
+    },
+    {
+      "command": "pnpm test:observe",
+      "result": "67 passed, 0 failed"
+    }
+  ],
+  "notes": [
+    "The score counts the vendored Mermaid bundle (health 84), so it does not measure the Benchdog code. The health of clickhouse.ts went from 73 to 74.",
+    "No review guide matches the diff.",
+    "The passes used the methods of passes.md. The built-in commands can start other agents, so the round did not use them.",
+    "Ruby and Python ran with LANG=C.UTF-8, because the container has no UTF-8 locale.",
+    "After the verify corrections, the round ran format:check, lint, typecheck and the observe build again. It also ran the observe unit tests (54 passed), test:observe (67 passed) and the guide tests (73 passed). All passed.",
+    "Commit b48318a has the verify corrections. Commit 173e3e2 has the fixes of the passes.",
+    "The quality report gives 73 at origin/main and 83 now. The round started and ended at 83."
+  ],
+  "passes": [
+    {
+      "pass": "Simplify",
+      "checked": "The changed functions of clickhouse.ts, the new test harness and the contract cases: reuse, dead code, nesting, repeated work and comments."
+    },
+    {
+      "pass": "Code quality",
+      "checked": "quality measure against origin/main with lizard and ESLint: one broken limit in the Benchdog code, and the limits of the vendored Mermaid bundle."
+    },
+    {
+      "pass": "Code review",
+      "checked": "Each changed file in full, and the two callers of logs() in the admin API (the logs route and causesOf) with their tests. Also the rules of CLAUDE.md and of the Observe plan."
+    },
+    {
+      "pass": "Security review",
+      "checked": "The new SQL filters and parameters. Each value from the request is a bound parameter, and the LIKE patterns have only the characters a to z and 0 to 9."
+    }
+  ],
+  "guides": [],
+  "findings": [
+    {
+      "pass": "Simplify",
+      "severity": "Nit",
+      "file": "packages/observe/src/clickhouse.ts",
+      "line": 227,
+      "finding": "`logs()` handled the search text in three places: the predicate, the index filters and the parameters.",
+      "remediation": "`textFilters(q)` now gives the predicate, the filters and the parameters. `logs()` uses them in one place.",
+      "state": "fixed",
+      "anchor": {
+        "symbol": "textFilters",
+        "snippet": "const textFilters = (q: string | undefined)"
+      }
+    },
+    {
+      "pass": "Code quality",
+      "severity": "Important",
+      "id": "CQ-CC",
+      "file": "packages/observe/src/clickhouse.ts",
+      "line": 482,
+      "finding": "`logs` breaks CQ-CC (12), up from 11: the change added a branch for the search text.",
+      "remediation": "The simplify fix moved the branches of the text to `textFilters`. `logs` now has CC 9, and `textFilters` has CC 3.",
+      "state": "fixed",
+      "anchor": {
+        "symbol": "logs",
+        "snippet": "async logs(environment: string, query: LogQuery)"
+      }
+    },
+    {
+      "pass": "Code quality",
+      "severity": "Important",
+      "id": "CQ-CC",
+      "file": "docs/adr/_assets/mermaid.min.js",
+      "finding": "The vendored Mermaid bundle breaks CQ-CC (557 functions), CQ-PARAM (281), CQ-NEST (42), CQ-FLOC (4) and CQ-LOC (1).",
+      "remediation": "None.",
+      "state": "accepted",
+      "reason": "The skillsaw CLI writes this minified Mermaid 11.17.2 bundle, and CLAUDE.md does not permit edits to docs/*/_assets/."
+    },
+    {
+      "pass": "Code review",
+      "severity": "Important",
+      "file": "packages/observe/src/clickhouse.ts",
+      "line": 231,
+      "finding": "A search text with many words failed. Each word of 4 or more characters added one HTTP parameter, and ClickHouse refused a text of 3,000 words (\"Too many form fields\").",
+      "remediation": "`textFilters` now keeps only the 8 longest words (`MAX_TEXT_FILTERS`). A new contract test searches a text of 3,000 words, and it failed before the fix. A new case of the scale test finds a record with a text of 9 words, and it reads fewer than 25,000 rows. The ADR, the plan note and the changeset give the limit.",
+      "state": "fixed",
+      "anchor": {
+        "symbol": "textFilters",
+        "snippet": ".slice(0, MAX_TEXT_FILTERS)"
+      }
+    },
+    {
+      "pass": "Code review",
+      "severity": "Nit",
+      "file": "docs-app/app/templates/observe/traces-and-logs.md",
+      "line": 58,
+      "finding": "The guide said that each word of 4 letters or digits uses the index. Only the letters A to Z and the digits 0 to 9 count.",
+      "remediation": "The guide now names the letters A to Z and the digits 0 to 9. It gives the rule in two sentences, because each sentence must have fewer than 20 words.",
+      "state": "fixed",
+      "anchor": {
+        "symbol": "Search the logs",
+        "snippet": "Put a word of 4 or more characters in the text"
+      }
+    },
+    {
+      "pass": "Code review",
+      "severity": "Nit",
+      "file": ".changeset/observe-log-search-index.md",
+      "line": 7,
+      "finding": "The changeset said \"letters and digits\" for the runs, but only ASCII letters count.",
+      "remediation": "The changeset now says \"ASCII letters and digits\", and it gives the limit of 8 runs.",
+      "state": "fixed",
+      "anchor": {
+        "symbol": "changeset",
+        "snippet": "The 8 longest runs of 4 or more ASCII letters"
+      }
+    },
+    {
+      "pass": "Code review",
+      "severity": "Nit",
+      "file": "BENCHDOG_OBSERVE_PLAN.md",
+      "line": 555,
+      "finding": "The plan note put OpenSearch in a contrast with \"not\". The STE-CONTRAST rule of the skillsaw prose check does not permit this contrast.",
+      "remediation": "The note now says \"a ClickHouse text index over OpenSearch\".",
+      "state": "fixed",
+      "anchor": {
+        "symbol": "Phase 28",
+        "snippet": "Joe chose a ClickHouse text index over OpenSearch"
+      }
+    }
+  ],
+  "verify": {
+    "by": "A read-only reviewer agent",
+    "result": "corrected",
+    "notes": [
+      "Finding 6 named CLAUDE.md as the source of the contrast rule. The rule is STE-CONTRAST of the skillsaw prose check.",
+      "The fix of finding 4 made a guide sentence of 24 words. The guide now gives the rule in two sentences.",
+      "The new contract test only checked that the request succeeds, and its name said that it finds a text. The test is now \"searches a text of 3,000 words\". A new case of the scale test finds a record with a text of 9 words."
+    ]
+  },
+  "report": "https://claude.ai/artifact/UbUD7tm27oEUVriRU1WSoa"
+}

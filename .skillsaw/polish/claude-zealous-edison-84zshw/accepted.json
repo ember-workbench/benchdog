@@ -1,0 +1,34 @@
+{
+  "accepted": [
+    {
+      "id": "CQ-CC",
+      "file": "docs/adr/_assets/mermaid.min.js",
+      "reason": "The skillsaw CLI writes this minified Mermaid 11.17.2 bundle for the ADR pages. CLAUDE.md does not permit edits to docs/*/_assets/, so the code stays as it is.",
+      "by": "AI agent (polish-once)"
+    },
+    {
+      "id": "CQ-PARAM",
+      "file": "docs/adr/_assets/mermaid.min.js",
+      "reason": "The skillsaw CLI writes this minified Mermaid 11.17.2 bundle for the ADR pages. CLAUDE.md does not permit edits to docs/*/_assets/, so the code stays as it is.",
+      "by": "AI agent (polish-once)"
+    },
+    {
+      "id": "CQ-NEST",
+      "file": "docs/adr/_assets/mermaid.min.js",
+      "reason": "The skillsaw CLI writes this minified Mermaid 11.17.2 bundle for the ADR pages. CLAUDE.md does not permit edits to docs/*/_assets/, so the code stays as it is.",
+      "by": "AI agent (polish-once)"
+    },
+    {
+      "id": "CQ-FLOC",
+      "file": "docs/adr/_assets/mermaid.min.js",
+      "reason": "The skillsaw CLI writes this minified Mermaid 11.17.2 bundle for the ADR pages. CLAUDE.md does not permit edits to docs/*/_assets/, so the code stays as it is.",
+      "by": "AI agent (polish-once)"
+    },
+    {
+      "id": "CQ-LOC",
+      "file": "docs/adr/_assets/mermaid.min.js",
+      "reason": "The skillsaw CLI writes this minified Mermaid 11.17.2 bundle for the ADR pages. CLAUDE.md does not permit edits to docs/*/_assets/, so the code stays as it is.",
+      "by": "AI agent (polish-once)"
+    }
+  ]
+}

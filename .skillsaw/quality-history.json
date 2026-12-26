@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "runs": [
+    {
+      "id": "2026-12-12-claude-zealous-edison-84zshw",
+      "time": "2026-12-12T16:54:09.013Z",
+      "commitTime": "2026-12-12T16:53:33+00:00",
+      "date": "2026-12-12",
+      "branch": "claude/zealous-edison-84zshw",
+      "head": "b48318a39",
+      "base": "origin/main",
+      "score": 83,
+      "direction": "UP",
+      "important": 0,
+      "nit": 0,
+      "good": 0,
+      "accepted": 885,
+      "author": "Claude"
+    }
+  ]
+}
