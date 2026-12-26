@@ -149,6 +149,11 @@ module('Acceptance | flag serving', function (hooks) {
       )
       for (const { name, box } of buttons) assert.true(box.height >= 44, `${name}: ${box.height}`)
       assert.strictEqual(new Set(buttons.map(b => Math.round(b.box.width))).size, 1, 'equal parts')
+      const control = phone.shown('[data-test-serving]').getBoundingClientRect()
+      const text = phone.shown('[data-test-serving-words]').getBoundingClientRect()
+      assert.true(control.width > 300, `the control fills the card: ${control.width}`)
+      assert.true(text.top >= control.bottom, 'the words are under the control')
+      assert.true(text.width > 300, `the words fill the card: ${text.width}`)
       assert.deepEqual(phone.problems(), [])
     } finally {
       phone.close()

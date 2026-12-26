@@ -93,6 +93,7 @@ export default class ServingControl extends Component<Signature> {
   }
 
   <template>
+    <div class="bd-serving-box">
     <Segmented
       id={{@id}}
       class="bd-serving-control"
@@ -135,5 +136,6 @@ export default class ServingControl extends Component<Signature> {
         {{#if this.isDraft}}<strong data-test-serving-draft>Not saved yet.</strong>{{/if}}
       </p>
     {{/if}}
+    </div>
   </template>
 }

@@ -6834,7 +6834,11 @@ h3.bd-sechead {
   line-height: 2.125rem;
 }
 
-/* The one control for who gets a flag: three equal parts, 44 px high. */
+/* The one control for who gets a flag: three equal parts, 44 px high, with the words under it. */
+.bd-serving-box {
+  width: 100%;
+}
+
 .bd-serving-control.bd-segmented {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
