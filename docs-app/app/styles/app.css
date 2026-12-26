@@ -246,6 +246,11 @@ html {
   letter-spacing: -0.015em;
 }
 
+/* A long name breaks on a phone, so the page does not scroll sideways. A table scrolls in its box. */
+.guide-prose :is(h1, h2, h3, p, li) {
+  overflow-wrap: anywhere;
+}
+
 /* The "#" link a heading gets for sharing; shown on hover or focus. */
 .heading-anchor {
   margin-left: 0.4rem;
