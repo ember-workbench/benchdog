@@ -6984,6 +6984,60 @@ h3.bd-pane-title {
   background: var(--muted);
 }
 
+/* The search row: the field, the button and the choices have one height. */
+.bd-filter-bar {
+  align-items: flex-start;
+}
+
+.bd-filter-form .fw-input,
+.bd-filter-form .fw-button--submit {
+  box-sizing: border-box;
+  height: 2.125rem;
+  box-shadow: none;
+}
+
+.bd-filter-bar .bd-chip {
+  min-height: 2.125rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.bd-filter-bar .bd-segmented {
+  box-sizing: border-box;
+  height: 2.125rem;
+  padding: 2px;
+}
+
+/* The first column of a list starts at the gutter of the toolbar. */
+@media (width > 48rem) {
+  .bd-list-inspector-content
+    > :is(.bd-card, .bd-events-summary)
+    .bd-grid
+    :is(.lt-header-cell, [role='gridcell']):first-child {
+    padding-inline-start: 1.25rem;
+  }
+}
+
+.bd-list-inspector-content > :is(.bd-filter-note, .bd-page-note) {
+  margin-inline: 0;
+}
+
+.bd-dot-pill[data-tone='error'] {
+  background: color-mix(in srgb, var(--destructive) 6%, var(--background));
+  color: var(--destructive);
+}
+
+/* The state form of an issue: a field is not wider than its column beside the inspector. */
+.bd-issue-state form > * {
+  min-width: 0;
+}
+
+.bd-issue-state form :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
 /* A message under the toolbar keeps the two gutters. */
 .bd-main > .jn-alert {
   box-sizing: border-box;
@@ -7248,8 +7302,10 @@ h3.bd-pane-title {
     align-items: flex-start;
   }
 
-  .bd-filter-form .fw-input {
-    height: 2.75rem;
+  .bd-filter-form .fw-input,
+  .bd-filter-bar .bd-segmented {
+    height: auto;
+    min-height: 2.75rem;
   }
 
   /* A choice that is wider than the phone uses two lines. */
@@ -7404,6 +7460,7 @@ h3.bd-pane-title {
   }
 
   .bd-filter-bar .bd-chip {
+    min-height: 2.75rem;
     border-radius: 0.625rem;
     font-size: 0.9375rem;
   }
