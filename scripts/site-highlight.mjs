@@ -15,12 +15,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const page = join(repoRoot, 'docs', 'site', 'index.html')
 
-// The code blocks have the code background of Pico: light in the light theme, dark in the dark
-// theme. These are the themes of the guide (docs-app/app/highlight.ts). Each colour is a
-// `light-dark()` pair, so it follows the `color-scheme` that Pico sets. Each token meets WCAG AA
-// on the two backgrounds (scripts/site.test.mjs checks it).
-const THEMES = { light: 'github-light-high-contrast', dark: 'github-dark-high-contrast' }
-
+// Each token gets the name of a colour (`--shiki-token-keyword`), and docs/site/site.css gives the
+// names the code colours of the Workbench. Each colour meets WCAG AA on the background of the code
+// (scripts/site.test.mjs checks it).
 // Prettier can put the attribute on a line of its own: `<pre\n  data-lang="bash"\n>`.
 const BLOCK = /(<pre\s+data-lang="([\w-]+)"\s*>)<code>([\s\S]*?)<\/code><\/pre>/g
 
@@ -37,14 +34,16 @@ const decode = fragment =>
 /** The page, with each `<pre data-lang>` block highlighted. Shiki comes from the guide. */
 export async function highlightPage(html) {
   const require = createRequire(join(repoRoot, 'docs-app', 'package.json'))
-  const { codeToHtml } = await import(pathToFileURL(require.resolve('shiki')).href)
+  const { codeToHtml, createCssVariablesTheme } = await import(
+    pathToFileURL(require.resolve('shiki')).href
+  )
+  const theme = createCssVariablesTheme({ name: 'workbench', variablePrefix: '--shiki-' })
   const blocks = [...html.matchAll(BLOCK)]
   const highlighted = await Promise.all(
     blocks.map(async ([, open, lang, body]) => {
       const shiki = await codeToHtml(decode(body), {
         lang,
-        themes: THEMES,
-        defaultColor: 'light-dark()',
+        theme,
       })
       return `${open}<code>${shiki.match(/<code>([\s\S]*)<\/code>/)[1]}</code></pre>`
     }),
