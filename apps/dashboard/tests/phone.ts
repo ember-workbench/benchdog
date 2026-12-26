@@ -39,6 +39,10 @@ export class Phone {
     await phone.until(() => phone.find('h1'))
     phone.document.documentElement.classList.toggle('dark', scheme === 'dark')
     phone.useFinger()
+    // The scroll bar of a phone is over the page. The one of a desktop takes 15 px of its width.
+    const style = phone.document.createElement('style')
+    style.textContent = '* { scrollbar-width: none !important }'
+    phone.document.head.append(style)
     return phone
   }
 

@@ -97,7 +97,7 @@ interface Signature<T extends object> {
     label: string
     rows: readonly T[]
     rowId: (row: T, index: number) => string
-    /** The tone of each row by its id, as `<DataGrid @rowTone>`. */
+    /** The tone of each row by its id, as the `@rowTone` of a grid. */
     tones: Map<string, string> | null
     onRowActivate?: (id: string) => void
   }
@@ -105,7 +105,7 @@ interface Signature<T extends object> {
 }
 
 /**
- * The rows of a grid on a phone: two lines for each row, with no columns. `<DataGrid>` shows it in
+ * The rows of a grid on a phone: two lines for each row, with no columns. `DataGrid` shows it in
  * place of the Lattice grid when the window is narrow. It renders the same `<g.Column>` block.
  */
 export default class TwoLineList<T extends object> extends Component<Signature<T>> {
