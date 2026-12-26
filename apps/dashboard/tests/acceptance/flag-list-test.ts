@@ -4,6 +4,7 @@ import { click, visit } from '@ember/test-helpers'
 
 import { auditA11y, setupBackend } from '../helpers.ts'
 import type { Backend } from '../helpers.ts'
+import { Phone } from '../phone.ts'
 import { colorOf, fill, shown, textColor } from '../looks.ts'
 import { WorkspaceHarness } from '../harnesses/workspace.ts'
 
@@ -97,5 +98,24 @@ module('Acceptance | flag list', function (hooks) {
     assert.dom('[data-test-peg-raised]').doesNotExist()
     assert.dom('[data-test-serving-lead]').hasText('Nobody')
     await auditA11y(assert)
+  })
+
+  test('on a phone, the key and the words start at one line, and the page of a flag shows its name', async function (assert) {
+    const phone = await Phone.open('/')
+    try {
+      const flag = phone.shown('[data-test-flag="new-checkout"]')
+      const left = (selector: string) =>
+        Math.round(flag.querySelector(selector)!.getBoundingClientRect().left)
+      assert.strictEqual(left('.bd-flag-key'), 16)
+      assert.strictEqual(left('[data-test-peg]'), 16)
+      await phone.visit('/flags/new-checkout', 'new-checkout')
+      const name = phone.shown('[data-test-flag-key]')
+      assert.strictEqual(name.scrollWidth, name.clientWidth, 'the name is not cut')
+      const state = phone.shown('[data-test-state]').getBoundingClientRect()
+      assert.true(state.top >= 56, 'the state is on the next line')
+      assert.strictEqual(Math.round(state.left), 16)
+    } finally {
+      phone.close()
+    }
   })
 })
