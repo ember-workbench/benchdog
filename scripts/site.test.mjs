@@ -1,5 +1,5 @@
 // Checks the static landing page in docs/site (the parts that Pages and link previews need, and
-// the brand colours from the plan, docs/prd/2026-12-01-benchdog-plan/index.html, Phase 0), the guide's docs-app sources and the site build.
+// the shared look of the Workbench), the guide's docs-app sources and the site build.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -24,15 +24,11 @@ test('index.html links the favicon and shows the logo', () => {
   }
 })
 
-test('site.css has the green accent for light and dark themes', () => {
-  const css = read('site.css')
-  assert.match(css, /--brand-green:\s*#15803d;/)
-  assert.match(css, /--brand-amber:\s*#f59e0b;/)
-  assert.match(css, /--brand-green-light:\s*#4ade80;/)
-  assert.match(
-    css,
-    /prefers-color-scheme: dark[\s\S]*--pico-primary:\s*var\(--brand-green-light\);/,
-  )
+test('the page has the look of the Workbench, with the green of Benchdog', () => {
+  const html = read('index.html')
+  assert.match(html, /<link rel="stylesheet" href="workbench-landing\.css" \/>/)
+  assert.match(html, /<div class="wb-page"[^>]*style="--a: #23994c; --at: #86c79d"/)
+  assert.match(html, /<meta name="theme-color" content="#1b1c1e" \/>/)
 })
 
 test('the logo is two dogs that hold a board on a bench top', () => {
@@ -86,22 +82,29 @@ test('the landing page has an Authz section that links the Authz guide', () => {
     assert.match(html, new RegExp(engine))
 })
 
-test('the landing page has the sibling nav and the Ember Workbench footer', () => {
+test('the landing page has the Ember Workbench header and footer', () => {
   const html = read('index.html')
-  assert.match(html, /<nav class="site-nav"[^>]*>/)
-  assert.match(html, /<li class="brand">/)
+  const header = html.slice(html.indexOf('<header class="wb-header">'), html.indexOf('</header>'))
+  assert.match(header, /<a class="wb-tool" href="\.\/">/)
+  for (const href of ['guide/', 'stories/', 'https://github.com/ember-workbench/benchdog'])
+    assert.ok(header.includes(`href="${href}"`), `the header links ${href}`)
+  assert.match(header, /data-workbench-search="header"/)
   assert.match(html, /<footer class="wb-footer">/)
+  assert.match(html, /data-workbench-search="footer"/)
   assert.match(html, /Part of Ember Workbench/)
   assert.match(html, /<link rel="stylesheet" href="workbench-footer\.css"/)
   assert.match(html, /href="https:\/\/ember-workbench\.dev\/benchdog\/" aria-current="page">/)
-  for (const sibling of [
-    'harnessed',
-    'real-enums',
-    'ember-formwright',
-    'ember-joinery',
-    'switchyard',
-  ])
+  for (const sibling of ['harnessed', 'real-enums', 'formwright', 'joinery', 'switchyard'])
     assert.match(html, new RegExp(`href="https://ember-workbench\\.dev/${sibling}/"`))
+})
+
+test('the guide has the header, the footer and the look of the Workbench', () => {
+  const chrome = readApp('app/templates/application.gts')
+  assert.match(chrome, /<WorkbenchHeader \/>/)
+  assert.match(chrome, /<WorkbenchFooter \/>/)
+  const styles = [...readApp('app/app.ts').matchAll(/import '\.\/styles\/([\w-]+)\.css'/g)]
+  assert.equal(styles.at(-1)?.[1], 'workbench-guide', 'the shared look comes last')
+  assert.match(readApp('app/styles/app.css'), /--wb-tool: #86c79d;/)
 })
 
 // The guide is the docs-app (Kolay), as in the sibling projects. Its build writes
@@ -236,16 +239,17 @@ test('scripts/build-site.mjs needs the built guide and stories', async () => {
   )
 })
 
-test('the hero is the dark band of the siblings, with a picture of a rollout', () => {
-  const html = read('index.html')
-  const css = read('site.css')
-  assert.match(html, /<header class="hero-band">/)
-  assert.match(html, /<h1>[^<]*<span class="gradient-text">[^<]+<\/span>\.\s*<\/h1>/)
-  assert.match(html, /<figure\s+class="hero-art"/)
-  assert.match(html, /class="install"/)
-  // The band is dark in both themes and has the faint grid of the siblings.
-  assert.match(css, /\.hero-band\s*\{[^}]*background-color:\s*#0b0b14/)
-  assert.match(css, /\.hero-band::before\s*\{[^}]*background-size:\s*48px 48px/)
+/** The first screen: the heading, the drawn dashboard, and the text under it. */
+const heroOf = html => html.slice(html.indexOf('<header class="px top">'), html.indexOf('<main'))
+
+test('the hero has a drawing of the dashboard with a tag for each part, and the install command', () => {
+  const hero = heroOf(read('index.html'))
+  assert.match(hero, /<h1>[^<]+<\/h1>/)
+  assert.match(hero, /<div\s+class="stage"\s+role="img"\s+aria-label="[^"]+"/)
+  for (const tag of ['Observe', 'Authz', 'three environments', 'Experiments', 'a second person'])
+    assert.match(hero, new RegExp(`<span class="tg [^>]*>\\s*${tag}\\s*</span`), `a tag for ${tag}`)
+  assert.match(hero, /class="install"/)
+  assert.match(hero, /href="#demo-title"/)
 })
 
 /** The HTML of the section that the heading with this id starts, to the end of the section. */
@@ -262,13 +266,11 @@ const sectionOf = (html, id) => {
   return html.slice(start)
 }
 
-test('the nav links the server packages, and their section starts with the Works on rack', () => {
+test('the page links the server packages, and their section starts with the Works on rack', () => {
   const html = read('index.html')
-  const nav = html.slice(html.indexOf('<nav class="site-nav"'), html.indexOf('</nav>'))
-  assert.match(nav, /<a href="#servers">Servers<\/a>/)
+  assert.match(sectionOf(html, 'together-title'), /<a href="#servers">/)
   const servers = sectionOf(html, 'servers')
   assert.match(servers, /^<section id="servers"[^>]*aria-labelledby="stacks-title"/)
-  assert.match(servers, /<p class="eyebrow">Works on<\/p>/)
   const rack = servers.indexOf('data-works-on="benchdog"')
   assert.ok(rack > 0, 'the section has the Works on rack')
   assert.ok(rack < servers.indexOf('<table'), 'the rack comes before the table of the parts')
@@ -276,20 +278,19 @@ test('the nav links the server packages, and their section starts with the Works
 
 // Benchdog is five products: flags, experiments, Observe (APM), Authz (RBAC, ABAC and user
 // management) and Migrate (data migrations). The first screen names the first four. Migrate
-// is in development: it has a nav link, a card and a section.
+// is in development: it has an entry in the overview and a section.
 const PRODUCTS = ['flags', 'experiments', 'observe', 'authz', 'migrate']
 
-test('the description, the hero and the nav name the products', () => {
+test('the description, the hero and the overview name the products', () => {
   const html = read('index.html')
   const description = html.match(/<meta\s+name="description"\s+content="([^"]+)"/)?.[1] ?? ''
   for (const word of [/flags/i, /experiments/i, /APM/, /RBAC/, /ABAC/, /user management/i])
     assert.match(description, word)
-  const hero = html.slice(html.indexOf('<header class="hero-band">'), html.indexOf('</header>'))
+  const hero = heroOf(html)
   for (const word of [/flags?/i, /experiments?/i, /traces/i, /APM/, /RBAC/, /ABAC/, /users/i])
     assert.match(hero, word)
-  const nav = html.slice(html.indexOf('<nav class="site-nav"'), html.indexOf('</nav>'))
-  for (const product of PRODUCTS) assert.match(nav, new RegExp(`href="#${product}-title"`))
-  assert.match(nav, /<li><a href="#observe-title">Observe<\/a><\/li>/)
+  const overview = sectionOf(html, 'products-title')
+  for (const product of PRODUCTS) assert.match(overview, new RegExp(`href="#${product}-title"`))
 })
 
 test('an overview links each product to its section and to its guide', () => {
@@ -300,8 +301,8 @@ test('an overview links each product to its section and to its guide', () => {
     html.indexOf('id="products-title"') < html.indexOf('id="flags-title"'),
     'the overview comes before the products',
   )
-  const cards = overview.match(/<article class="product[^"]*"/g) ?? []
-  assert.equal(cards.length, 5)
+  const products = overview.match(/<li class="product"/g) ?? []
+  assert.equal(products.length, 5)
   for (const product of PRODUCTS) assert.match(overview, new RegExp(`href="#${product}-title"`))
   for (const guide of [
     'guide/concepts/flags.md',
@@ -462,14 +463,14 @@ const codeBlocks = html =>
   [...html.matchAll(/<pre(\s[^>]*)?><code[^>]*>([\s\S]*?)<\/code><\/pre>/g)].map(
     ([, attrs = '', body]) => ({ attrs, body }),
   )
-const COLOUR = /color:light-dark\((#[0-9a-fA-F]{6}), (#[0-9a-fA-F]{6})\)/g
+const COLOUR = /color:var\((--shiki-[\w-]+)\)/g
 
-test('the landing page highlights each code block with Shiki, for light and dark', () => {
+test('the landing page highlights each code block with Shiki, in the code colours of the page', () => {
   const blocks = codeBlocks(read('index.html'))
   assert.equal(blocks.length, 9)
   for (const { attrs, body } of blocks) {
     assert.match(attrs, /^\s+data-lang="[\w-]+"\s*$/, 'each code block names its language')
-    assert.match(body, /<span style="color:light-dark\(#/, textOf(body).slice(0, 40))
+    assert.match(body, /<span style="color:var\(--shiki-token-/, textOf(body).slice(0, 40))
   }
 })
 
@@ -483,7 +484,7 @@ test('scripts/site-highlight.mjs highlights a block from its text, and a second 
   const once = await highlightPage(plain)
   assert.match(
     once,
-    /^<pre data-lang="bash"><code><span class="line"><span style="color:light-dark/,
+    /^<pre data-lang="bash"><code><span class="line"><span style="color:var\(--shiki-/,
   )
   assert.equal(textOf(once), 'pnpm add a && echo <b>')
   assert.equal(await highlightPage(once), once)
@@ -496,11 +497,16 @@ test('scripts/site-highlight.mjs highlights a block from its text, and a second 
   )
 })
 
-test('each colour of the code meets WCAG AA on the code background of Pico, light and dark', () => {
-  const html = read('index.html')
-  // --pico-code-background-color of Pico 2.0.6, which the page loads, in light and in dark.
-  assert.match(html, /cdn\.jsdelivr\.net\/npm\/@picocss\/pico@2\.0\.6\/css\/pico\.min\.css/)
-  const background = { light: '#f3f5f7', dark: '#1a1f28' }
+test('each colour of the code meets WCAG AA on the background of the code', () => {
+  const css = read('site.css') + read('workbench-landing.css')
+  /** The hex colour of a custom property, through each `var()`. */
+  const hexOf = name => {
+    const value = css.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1] ?? ''
+    const next = value.match(/^var\((--[\w-]+)\)$/)?.[1]
+    return next ? hexOf(next) : value
+  }
+  const background = css.match(/\.wb-page \.win \{[^}]*background: (#[0-9a-f]{6});/)?.[1]
+  assert.ok(background, 'the block has a background')
   const luminance = hex =>
     [1, 3, 5]
       .map(at => parseInt(hex.slice(at, at + 2), 16) / 255)
@@ -510,11 +516,11 @@ test('each colour of the code meets WCAG AA on the code background of Pico, ligh
     const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x)
     return (high + 0.05) / (low + 0.05)
   }
-  const colours = [...html.matchAll(COLOUR)]
-  assert.ok(colours.length > 0)
-  for (const [, light, dark] of colours) {
-    assert.ok(contrast(light, background.light) >= 4.5, `${light} on ${background.light}`)
-    assert.ok(contrast(dark, background.dark) >= 4.5, `${dark} on ${background.dark}`)
+  const names = new Set([...read('index.html').matchAll(COLOUR)].map(match => match[1]))
+  assert.ok(names.size > 3)
+  for (const name of names) {
+    assert.match(hexOf(name), /^#[0-9a-f]{6}$/, `${name} has a colour`)
+    assert.ok(contrast(hexOf(name), background) >= 4.5, `${name} on ${background}`)
   }
 })
 
@@ -538,7 +544,5 @@ test('the Migrate section has the workflow diagram of the twelve phases, and lin
     assert.match(migrate, new RegExp(`>\\s*${phase}\\s*<`))
   assert.match(migrate, /in development/)
   assert.match(migrate, /href="guide\/migrate\/overview\.md"/)
-  const css = read('site.css')
-  assert.match(css, /--c-migrate: #0f766e/)
-  assert.match(css, /--c-migrate: #5eead4/)
+  assert.match(read('site.css'), /\.mf-phase\.mf-gate \{\s*stroke: var\(--at\);/)
 })

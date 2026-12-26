@@ -11,6 +11,7 @@ import '@ember-joinery/ember/joinery.css'
 import './styles/app.css'
 // The shared Ember Workbench footer (scripts/workbench-footer/footer.mjs writes this copy).
 import './styles/workbench-footer.css'
+import './styles/workbench-guide.css'
 
 export default class App extends Application {
   modulePrefix = config.modulePrefix
