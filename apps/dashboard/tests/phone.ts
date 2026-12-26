@@ -94,13 +94,16 @@ export class Phone {
       }))
   }
 
-  /** The problems of the rules for a phone: a page that is too wide, a cut or a small control. */
+  /**
+   * The problems of the rules for a phone: a page that is too wide, a cut or a small control. A link
+   * in a sentence has the height of its line (WCAG 2.5.8 has the same exception).
+   */
   problems(): string[] {
     const found: string[] = []
     const width = this.document.documentElement.scrollWidth
     if (width > PHONE.width) found.push(`the page is ${width} px wide`)
     for (const { name, box } of this.boxes(
-      'main :is(a, button, input, select, summary), .bd-menu-button',
+      'main :is(a:not(p a), button, input, select, summary), .bd-menu-button',
     )) {
       if (box.left < -0.5 || box.right > PHONE.width + 0.5)
         found.push(`"${name}" is cut: ${Math.round(box.left)} to ${Math.round(box.right)}`)
@@ -128,7 +131,9 @@ export class Phone {
 /** The box that a finger can hit: an `::after` that covers the row of a link is a part of it. */
 function hitBox(element: HTMLElement, window: Window & typeof globalThis): DOMRect {
   // A label sends the click to its check box or its radio button.
-  const label = element.matches('[type="checkbox"], [type="radio"]') && element.closest('label')
+  const label =
+    element.matches('[type="checkbox"], [type="radio"], [role="checkbox"]') &&
+    ((element as HTMLInputElement).labels?.[0] ?? element.closest('label'))
   const box = (label || element).getBoundingClientRect()
   const cover = window.getComputedStyle(element, '::after')
   if (cover.position !== 'absolute' || cover.content === 'none') return box

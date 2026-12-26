@@ -7033,6 +7033,26 @@ h3.bd-sechead {
     flex: 1;
   }
 
+  .bd-page-toolbar-crumb a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .fw-option {
+    align-items: center;
+  }
+
+  .fw-option label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .bd-main label:has([type='radio'], [type='checkbox'], [role='checkbox']) {
+    min-height: 2.75rem;
+  }
+
   .bd-list-action {
     align-self: flex-start;
     margin: 0.75rem 1rem;
