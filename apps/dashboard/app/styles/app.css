@@ -7011,7 +7011,7 @@ h3.bd-pane-title {
 /* The first column of a list starts at the gutter of the toolbar. */
 @media (width > 48rem) {
   .bd-list-inspector-content
-    > :is(.bd-card, .bd-events-summary)
+    > :is(.bd-card, .bd-events-summary, .bd-traces-models)
     .bd-grid
     :is(.lt-header-cell, [role='gridcell']):first-child {
     padding-inline-start: 1.25rem;
