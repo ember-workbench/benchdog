@@ -28,13 +28,13 @@ const MigrationChecks: TOC<{ Args: { checks: MigrationCheck[] } }> = <template>
         <t.Body>
           {{#each @checks as |check|}}
             <t.Row data-test-check>
-              <t.Cell>{{kind check}}</t.Cell>
-              <t.Cell>{{check.direction}}</t.Cell>
-              <t.Cell class="bd-wrap bd-mono">{{if check.name check.name "–"}}</t.Cell>
-              <t.Cell>{{number check.rowsCompared}}</t.Cell>
-              <t.Cell><Badge @variant={{variant check}} data-test-mismatches>{{number check.mismatches}}</Badge></t.Cell>
-              <t.Cell class="bd-wrap bd-mono">{{keys check}}</t.Cell>
-              <t.Cell class="bd-muted">{{when check.ranAt}}</t.Cell>
+              <t.Cell data-at="title">{{kind check}}</t.Cell>
+              <t.Cell data-at="meta">{{check.direction}}</t.Cell>
+              <t.Cell class="bd-wrap bd-mono" data-at="more" data-label="Name">{{if check.name check.name "–"}}</t.Cell>
+              <t.Cell data-at="more" data-label="Rows compared">{{number check.rowsCompared}}</t.Cell>
+              <t.Cell data-at="end"><Badge @variant={{variant check}} data-test-mismatches>{{number check.mismatches}}</Badge></t.Cell>
+              <t.Cell class="bd-wrap bd-mono" data-at="more" data-label="Sample keys">{{keys check}}</t.Cell>
+              <t.Cell class="bd-muted" data-at="sub">{{when check.ranAt}}</t.Cell>
             </t.Row>
           {{/each}}
         </t.Body>

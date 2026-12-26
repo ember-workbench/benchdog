@@ -12,15 +12,16 @@ The Traces page has one search field. Type the fields and text:
 | `release:`       | `release:1.2`                                          | the traces with a span of the release                  |
 | `name:` and text | `checkout`                                             | the traces with a span name that has the text          |
 
-The range buttons select 1 h, 24 h or 7 d. The facets count the traces of each service, status and
-release for the same search. Check a facet to add it to the search. The histogram shows the
-durations of the traces with p50, p95 and p99. Drag on it to set `duration:<from>..<to>`.
+The range buttons select 1 h, 24 h or 7 d. "Facets" opens the counts of the traces of each service,
+status and release for the same search. Check a facet to add it to the search. For 24 h and
+7 d, a chart shows the traces of each hour, with the errors in red. The histogram shows the durations of the traces with
+p50, p95 and p99. Drag on it to set `duration:<from>..<to>`.
 
-The grid shows the start, the root span, the root service, the duration, the span and service
+The grid shows the start, the root service, the root span, the duration, the span and service
 counts, and a bar of the time of each service. `GET /observe/traces` gives the same traces and the
 facets.
 
-![The Traces page: the search field, the facets, the histogram and the grid](images/traces-list.png)
+![The Traces page: the search field, the chart by hour, the histogram and the grid](images/traces-list.png)
 
 ## The trace page
 

@@ -10,15 +10,15 @@ import {
   sortFn_basic,
 } from '@ember-lattice/core'
 import { LatticeGrid } from '@ember-lattice/ember'
-import type { GridColumns } from '@ember-lattice/ember'
 
-/** What a cell component of the dashboard gets: the data row of its cell. */
-export interface DataCellSignature<T> {
-  Args: { row: T }
-}
+import { phoneWidth } from '../phone.ts'
+import TwoLineList from './two-line-list.gts'
+import type { DashboardColumn } from './two-line-list.gts'
+
+export type { DataCellSignature } from './two-line-list.gts'
 
 interface Signature<T extends object> {
-  Element: HTMLDivElement
+  Element: HTMLElement
   Args: {
     /** The accessible name of the grid. */
     label: string
@@ -56,8 +56,11 @@ interface Signature<T extends object> {
    * The template form of Lattice 1.1 (Lattice ADR 0028): the block declares the columns with
    * `<g.Column>`, and a `<:cell>` block gives the content of a cell. A column sorts only with
    * `@sortable={{true}}`. Each column resizes: drag the edge of its header, or use the arrow keys.
+   *
+   * On a phone each row has two lines. `@at` gives the place of a column in them, and
+   * `@phoneCell` a shorter cell (see `RowPlace` in `two-line-list.gts`).
    */
-  Blocks: { default: [{ Column: GridColumns<T>['Column'] }] }
+  Blocks: { default: [{ Column: DashboardColumn<T> }] }
 }
 
 /** The row height of the Lattice theme (`--lt-row-height`) at the default density. */
@@ -96,6 +99,17 @@ export default class DataGrid<T extends object> extends Component<Signature<T>> 
       ...(subRows ? { getSubRows: (row: T) => subRows(row) } : {}),
     }
   }
+
+  /**
+   * Two lines for each row on a phone. A panel that fills its height or follows the playhead stays
+   * a grid. The rows under a row do not show in the two lines: the inspector has them.
+   */
+  get twoLines() {
+    const { fill, followIndex } = this.args
+    return phoneWidth.matches && !fill && followIndex === undefined
+  }
+
+  idOf = (row: T, index: number) => this.args.rowId?.(row, index) ?? String(index)
 
   /** A new array when the rows change, for example after a search or a refresh of the route. */
   @cached
@@ -204,6 +218,19 @@ export default class DataGrid<T extends object> extends Component<Signature<T>> 
   })
 
   <template>
+    {{#if this.twoLines}}
+      <TwoLineList
+        @label={{@label}}
+        @rows={{this.rows}}
+        @rowId={{this.idOf}}
+        @tones={{this.tones}}
+        @onRowActivate={{@onRowActivate}}
+        ...attributes
+        as |g|
+      >
+        {{yield g}}
+      </TwoLineList>
+    {{else}}
     <div class="bd-grid" data-fill={{if @fill "true"}} style={{this.style}} {{on "click" this.click}} {{this.follow @followIndex}} {{this.tone this.tones}} ...attributes>
       <LatticeGrid
         @data={{this.rows}}
@@ -217,5 +244,6 @@ export default class DataGrid<T extends object> extends Component<Signature<T>> 
         {{yield (hash Column=(component g.Column resizable=true))}}
       </LatticeGrid>
     </div>
+    {{/if}}
   </template>
 }

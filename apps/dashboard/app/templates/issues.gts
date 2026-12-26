@@ -6,6 +6,7 @@ import type { AuditEntry } from '@benchdog-ts/core'
 import { AUDIT_UNKNOWN } from '../components/flag-list.gts'
 import IssueList from '../components/issue-list.gts'
 import IssueResolve from '../components/issue-resolve.gts'
+import IssueState, { issueStateLabel, issueTone } from '../components/issue-state.gts'
 import IssueTopFrame from '../components/issue-top-frame.gts'
 import KeyHints, { LIST_KEYS } from '../components/key-hints.gts'
 import ListInspector from '../components/list-inspector.gts'
@@ -63,7 +64,7 @@ const SuspectChange: TOC<{ Args: { suspects: AuditEntry[] | undefined; known: bo
 
 const IssueSummary: TOC<{ Args: { issue: Issue } }> = <template>
   <dl class="bd-kv" data-test-issue-summary>
-    <dt>State</dt><dd><span class="bd-pill" data-tone={{if (isOpen @issue) "on" "off"}}>{{@issue.state}}</span></dd>
+    <dt>State</dt><dd><IssueState @state={{@issue.state}} /></dd>
     <dt>Events</dt><dd>{{@issue.count}}</dd>
     <dt>First seen</dt><dd><RelativeTime @iso={{@issue.firstSeen}} /></dd>
     <dt>Last seen</dt><dd><RelativeTime @iso={{@issue.lastSeen}} /></dd>
@@ -114,7 +115,7 @@ const IssuesPage: TOC<{
   >
     <:list>
       <PageToolbar @title="Issues" @sub="last 14 days">
-        <LinkTo @route="releases" class="bd-button-link">Releases and source maps</LinkTo>
+        <LinkTo @route="releases" class="bd-button-link"><span class="bd-phone-hidden">Releases and source maps</span><span class="bd-phone-only">Releases</span></LinkTo>
       </PageToolbar>
       <QueryBar
         @label="Filter issues"
@@ -137,8 +138,8 @@ const IssuesPage: TOC<{
         {{#if issue}}
           {{#let (get @controller.suspects issue.fingerprint) as |suspects|}}
           <Header
-            @badge={{issue.state}}
-            @tone={{if (isOpen issue) "on" "off"}}
+            @badge={{issueStateLabel issue.state}}
+            @tone={{issueTone issue.state}}
             @tabs={{tabs issue}}
             @tab={{@controller.tab}}
             @onTabChange={{@controller.setTab}}
@@ -167,7 +168,5 @@ const IssuesPage: TOC<{
     </:pane>
   </ListInspector>
 </template>
-
-const isOpen = (i: Issue) => i.state === 'open'
 
 export default IssuesPage

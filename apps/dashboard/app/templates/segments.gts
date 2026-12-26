@@ -125,7 +125,7 @@ const SegmentTable: TOC<{ Args: { page: SegmentsPage; selected: string } }> = <t
             data-test-segment-row={{row.name}}
             {{selectRow row.name @page.edit}}
           >
-            <t.Cell class="bd-segment-cell">
+            <t.Cell class="bd-segment-cell" data-at="title">
               <button
                 type="button"
                 class="bd-row-link bd-mono"
@@ -134,8 +134,8 @@ const SegmentTable: TOC<{ Args: { page: SegmentsPage; selected: string } }> = <t
                 {{on "click" (fn @page.edit row.name)}}
               >{{row.name}}</button>
             </t.Cell>
-            <t.Cell class="bd-muted" data-test-segment-kind-cell>{{row.kind}}</t.Cell>
-            <t.Cell class="bd-wrap" data-test-segment-summary>{{row.summary}}</t.Cell>
+            <t.Cell class="bd-muted" data-at="end" data-test-segment-kind-cell>{{row.kind}}</t.Cell>
+            <t.Cell class="bd-wrap" data-at="meta" data-test-segment-summary>{{row.summary}}</t.Cell>
             <t.Cell class="bd-wrap bd-used-by" data-test-used-by>
               <UsedBy @users={{row.users}} />
             </t.Cell>

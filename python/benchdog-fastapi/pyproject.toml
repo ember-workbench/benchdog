@@ -1,13 +1,13 @@
 [project]
 name = "benchdog-fastapi"
-version = "0.1.0"
+version = "0.10.0"
 description = "Benchdog Authz for FastAPI: dependencies for the principal and the checks."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Joe Gaudet", email = "joe@joegaudet.com" }]
 requires-python = ">=3.11"
-dependencies = ["benchdog-authz==0.1.0", "fastapi>=0.115"]
+dependencies = ["benchdog-authz==0.10.0", "fastapi>=0.115"]
 classifiers = ["Framework :: FastAPI", "Typing :: Typed"]
 
 [project.urls]

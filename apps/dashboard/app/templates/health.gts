@@ -2,15 +2,11 @@ import type { TOC } from '@ember/component/template-only'
 import { Alert } from '@ember-joinery/ember'
 
 import GuardHealth from '../components/guard-health.gts'
+import PageToolbar from '../components/page-toolbar.gts'
 import type { GuardWithHealth } from '../services/api.ts'
 
 const HealthPage: TOC<{ Args: { model: { guards: GuardWithHealth[]; kept: boolean } } }> = <template>
-  <div class="bd-page-header">
-    <div>
-      <h1>Health</h1>
-      <p class="bd-subtitle">The guards of each rollout. A breach halts the rollout or rolls it back one step.</p>
-    </div>
-  </div>
+  <PageToolbar @title="Health" @sub="the guards of each rollout · a breach halts the rollout or rolls it back one step" />
   {{#if @model.kept}}
     <GuardHealth @guards={{@model.guards}} />
   {{else}}

@@ -102,15 +102,15 @@ module('Acceptance | console workspace: observe pages to the boards', function (
     await traces().searchText().should.equal('')
   })
 
-  test('Traces: the inspector shows the status, the ms of each service, and Open and Replay', async function (assert) {
+  test('Traces: the inspector shows the status, the time of each service, and Open and Replay', async function (assert) {
     seedTrace(backend())
     await visit(`/traces?sel=${DEMO_TRACE_ID}`)
     await inspector().badge().should.equal('error')
-    await inspector().textOf('trace-sub').should.equal('1050.0 ms · 15 spans · 5 services')
+    await inspector().textOf('trace-sub').should.equal('1.05 s · 15 spans · 5 services')
     await inspector()
       .textOf('trace-services')
       .should.match(
-        /^shop-api \d+ ms shop-web \d+ ms shop-worker \d+ ms shop-recs \d+ ms shop-notify \d+ ms$/,
+        /^shop-api [\d.]+ s shop-web [\d.]+ s shop-worker \d+ ms shop-recs \d+ ms shop-notify \d+ ms$/,
       )
     await inspector()
       .headerControls()
@@ -125,17 +125,11 @@ module('Acceptance | console workspace: observe pages to the boards', function (
     seedTrace(backend())
     await seedAlerts(backend())
     await visit('/traces')
-    await page()
-      .textOf('key-hints')
-      .should.match(/^J K move\s+·\s+↵ open\s+·\s+Esc close inspector$/)
+    await page().textOf('key-hints').should.equal('J and K move, Enter opens, Esc closes')
     await visit('/logs')
-    await page()
-      .textOf('key-hints')
-      .should.match(/^J K move\s+·\s+Esc close inspector$/)
+    await page().textOf('key-hints').should.equal('J and K move, Esc closes')
     await visit('/alerts')
-    await page()
-      .textOf('key-hints')
-      .should.match(/^J K move\s+·\s+Esc close inspector$/)
+    await page().textOf('key-hints').should.equal('J and K move, Esc closes')
   })
 
   test('Trace page: the waterfall opens first, and the flame graph is the second view', async function (assert) {

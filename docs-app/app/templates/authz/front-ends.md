@@ -26,7 +26,7 @@ For sign-in, the router guard, `canVisit` and the data layer, see
 [Ember router and session](ember-router.md).
 
 `<MemberList>` in `@benchdog-ts/ember/authz/member-list` lists the members of a tenant and
-changes their roles, on the Authz admin routes. It uses [Joinery](https://joegaudet.com/joinery/)
+changes their roles, on the Authz admin routes. It uses [Joinery](https://ember-workbench.dev/joinery/)
 (`@ember-joinery/ember`), so install Joinery to use it.
 
 ## React, Vue and Svelte

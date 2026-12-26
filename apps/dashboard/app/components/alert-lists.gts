@@ -11,6 +11,9 @@ import type { AlertsView } from '../services/api.ts'
 
 export type AlertChannelView = AlertsView['channels'][number]
 
+/** A limit in ms as text. It keeps each digit that the user typed. */
+const limitText = (ms: number) => (ms < 1000 ? `${ms} ms` : `${ms / 1000} s`)
+
 export const describeCondition = (c: AlertCondition): string => {
   switch (c.kind) {
     case 'issue.new':
@@ -20,9 +23,10 @@ export const describeCondition = (c: AlertCondition): string => {
     case 'errors':
       return `errors > ${c.threshold}`
     case 'latency':
-      return `p95${c.span ? ` of ${c.span}` : ''} > ${c.thresholdMs} ms`
+      return `p95${c.span ? ` of ${c.span}` : ''} > ${limitText(c.thresholdMs)}`
     case 'vital':
-      return `p75 ${c.name} > ${c.threshold}`
+      // CLS is a score. The other web vitals are times in ms.
+      return `p75 ${c.name} > ${c.name === 'CLS' ? c.threshold : limitText(c.threshold)}`
     case 'guardrail':
       return 'a guardrail is harmful'
   }
@@ -45,7 +49,7 @@ const channelName = (c: AlertChannelView) => c.name
 /** The kind of a channel as its badge: `webhook` as `Webhook`. */
 const kindLabel = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1)
 /** A rule or a channel has no full page, so ↵ opens nothing. */
-const KEYS = LIST_KEYS.filter(k => k.does !== 'open')
+const KEYS = LIST_KEYS.filter(k => k.does !== 'opens')
 const kind = (c: AlertChannelView) => c.kind
 const target = (c: AlertChannelView) => c.target
 /** A rule and a channel can have the same id, so the selection has a prefix. */
@@ -74,16 +78,16 @@ const Rules: TOC<{ Args: { alerts: AlertsView; selected: string; onSelect: (id: 
     <section class="bd-card bd-flush-grid">
       <DataGrid @label="Rules" @rows={{ruleRows @alerts}} @rowId={{ruleId}} @onRowActivate={{@onSelect}} @rowTone={{toneOf ruleId @selected}} as |g|>
         {{! The name: a link that selects the rule. The id is in the inspector. }}
-        <g.Column @id="rule" @label="Rule" @value={{ruleName}} @sortable={{true}} @flex={{2}} @minSize={{160}}>
+        <g.Column @id="rule" @at="title" @label="Rule" @value={{ruleName}} @sortable={{true}} @flex={{2}} @minSize={{160}}>
           <:cell as |c|><span class="bd-rule-name"><LinkTo @route="alerts" @query={{hash sel=(concat "rule:" c.data.id)}}>{{c.data.name}}</LinkTo>{{#unless c.data.enabled}} <span class="bd-pill bd-pill-small" data-tone="off">off</span>{{/unless}}</span></:cell>
         </g.Column>
-        <g.Column @id="when" @label="When" @value={{conditions}} @sortable={{true}} @flex={{3}} @minSize={{160}} />
-        <g.Column @id="window" @label="Window" @value={{windowMinutes}} @format={{minutes}} @sortable={{true}} @align="end" @minSize={{76}} />
+        <g.Column @id="when" @at="meta" @label="When" @value={{conditions}} @sortable={{true}} @flex={{3}} @minSize={{160}} />
+        <g.Column @id="window" @at="sub" @label="Window" @value={{windowMinutes}} @format={{minutes}} @sortable={{true}} @align="end" @minSize={{76}} />
         <g.Column @id="channels" @label="Channels" @value={{ruleChannels}} @sortable={{true}} @flex={{2}} @minSize={{150}} @cellKind="cheap">
           <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
         </g.Column>
         {{! "Firing · N" with the count of the signals that fire now, else "Quiet". }}
-        <g.Column @id="firing" @label="Firing" @value={{firing}} @sortable={{true}} @minSize={{104}}>
+        <g.Column @id="firing" @at="end" @label="Firing" @value={{firing}} @sortable={{true}} @minSize={{104}}>
           <:cell as |c|>
             <Firing @count={{c.data.firing}} />
           </:cell>
@@ -100,13 +104,13 @@ const Channels: TOC<{ Args: { alerts: AlertsView; selected: string; onSelect: (i
   {{#if @alerts.channels.length}}
     <section class="bd-card bd-flush-grid">
       <DataGrid @label="Channels" @rows={{@alerts.channels}} @rowId={{channelId}} @onRowActivate={{@onSelect}} @rowTone={{toneOf channelId @selected}} as |g|>
-        <g.Column @id="channel" @label="Channel" @value={{channelName}} @sortable={{true}} @flex={{2}} @minSize={{150}}>
+        <g.Column @id="channel" @at="title" @label="Channel" @value={{channelName}} @sortable={{true}} @flex={{2}} @minSize={{150}}>
           <:cell as |c|><LinkTo @route="alerts" @query={{hash sel=(concat "channel:" c.data.id)}}>{{c.data.name}}</LinkTo></:cell>
         </g.Column>
-        <g.Column @id="kind" @label="Kind" @value={{kind}} @sortable={{true}} @minSize={{104}}>
+        <g.Column @id="kind" @at="end" @label="Kind" @value={{kind}} @sortable={{true}} @minSize={{104}}>
           <:cell as |c|><span class="bd-pill bd-pill-small" data-tone="off">{{kindLabel c.data.kind}}</span></:cell>
         </g.Column>
-        <g.Column @id="target" @label="Target" @value={{target}} @sortable={{true}} @flex={{3}} @minSize={{200}} @cellKind="cheap">
+        <g.Column @id="target" @at="meta" @label="Target" @value={{target}} @sortable={{true}} @flex={{3}} @minSize={{200}} @cellKind="cheap">
           <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
         </g.Column>
       </DataGrid>

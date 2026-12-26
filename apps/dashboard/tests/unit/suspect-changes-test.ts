@@ -91,7 +91,7 @@ module('Unit | suspect changes', function () {
     assert.strictEqual(changeText(change(flag(25), null)), 'deleted')
     assert.strictEqual(
       changeText(change(flag(25), { ...flag(25), enabled: false })),
-      '25% of actors → Killed',
+      '25% of actors → Nobody, killed',
     )
   })
 

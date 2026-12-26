@@ -152,7 +152,7 @@ class ReplayView extends Component<{ Args: { model: Loaded; controller: ReplayCo
     <div class="bd-replay-page" data-test-replay-page>
       <PageToolbar @title={{concat "Replay of " this.person}}>
         <:crumb><LinkTo @route="replays">Replays</LinkTo></:crumb>
-        <:sub>{{#if this.meta.pageLoad}}· page {{this.meta.pageLoad}} of {{this.pageLoads.length}}{{/if}}</:sub>
+        <:sub>{{#if this.meta.pageLoad}}page {{this.meta.pageLoad}} of {{this.pageLoads.length}}{{/if}}</:sub>
         <:default>
           <ReplayActions @page={{this}} />
         </:default>
@@ -202,12 +202,10 @@ const ReplayPage: TOC<{ Args: { model: ReplayModel; controller: ReplayController
         <ReplayView @model={{replay}} @controller={{@controller}} />
       {{/each}}
     {{else}}
-      <div class="bd-page-header">
-        <div>
-          <h1>Replay</h1>
-          <p class="bd-subtitle bd-mono">{{@model.replayId}}</p>
-        </div>
-      </div>
+      <PageToolbar @title="Replay">
+        <:crumb><LinkTo @route="replays">Replays</LinkTo></:crumb>
+        <:sub><span class="bd-mono">{{@model.replayId}}</span></:sub>
+      </PageToolbar>
       <p class="bd-card bd-card-padded" data-test-stage-message>This replay was deleted or is older than 30 days</p>
     {{/if}}
   {{/let}}

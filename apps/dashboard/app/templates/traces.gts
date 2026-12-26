@@ -14,6 +14,8 @@ import type { AiModelUsage, TraceFacets, TraceSummary } from '@benchdog-ts/core'
 
 import AiUsage from '../components/ai-usage.gts'
 import DataGrid from '../components/data-grid.gts'
+import type { DataCellSignature } from '../components/data-grid.gts'
+import { Dotted } from '../components/two-line-list.gts'
 import HourBars from '../components/hour-bars.gts'
 import KeyHints, { LIST_KEYS } from '../components/key-hints.gts'
 import ListInspector from '../components/list-inspector.gts'
@@ -25,9 +27,8 @@ import type TracesController from '../controllers/traces.ts'
 import { TraceSearch, durationToken, parseTraceSearch, validateTraceSearch, withTraceField } from '../observe.ts'
 import type ApiService from '../services/api.ts'
 import type SessionService from '../services/session.ts'
-import { serviceColor } from '../trace-model.ts'
+import { durationText, nsText, serviceColor } from '../trace-model.ts'
 
-const ms = (ns: unknown) => `${(Number(ns) / 1e6).toFixed(1)} ms`
 const rootName = (t: TraceSummary) => t.rootName
 const rootService = (t: TraceSummary) => t.rootService
 const spans = (t: TraceSummary) => t.spanCount
@@ -62,13 +63,13 @@ function timeBar(t: TraceSummary) {
   }
 }
 
-/** The time of each service of a trace in ms, the most first, as a bar of the longest one. */
+/** The time of each service of a trace, the most first, as a bar of the longest one. */
 function serviceMeters(t: TraceSummary) {
   const entries = Object.entries(t.services ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   const most = entries[0]?.[1] || 1
   return entries.map(([service, v]) => ({
     service,
-    ms: Math.round(v),
+    time: durationText(v),
     style: htmlSafe(`width: ${(v / most) * 100}%; background: ${serviceColor(service)}`),
   }))
 }
@@ -116,7 +117,7 @@ const FacetRow: TOC<{ Args: { facet: Facet; onToggle: (facet: Facet) => void } }
 
 const Facets: TOC<{ Args: { page: TracesPage } }> = <template>
   <details class="bd-facets-menu" data-test-facets-menu>
-    <summary class="bd-chip" data-test-facets-toggle>Facets</summary>
+    <summary class="bd-chip" data-test-facets-toggle><span class="bd-phone-hidden">Facets</span><span class="bd-phone-only">Filter</span></summary>
     <div class="bd-facets" aria-label="Facets" role="group">
       {{#each @page.facetGroups as |g|}}
         <fieldset class="bd-facet-group">
@@ -151,6 +152,14 @@ const Hours: TOC<{ Args: { facets: TraceFacets; chart: Model['chart'] } }> = <te
 
 const RootSpan: TOC<{ Args: { trace: TraceSummary } }> = <template><span class="bd-root-span"><LinkTo @route="traces" @query={{hash sel=@trace.traceId}} class="bd-mono" data-test-root-name>{{@trace.rootName}}</LinkTo>{{#if @trace.errorCount}} <span class="bd-pill bd-pill-small" data-tone="error">error</span>{{/if}}</span></template>
 
+// The cells of the two-line row of a phone: the name, the time (red after a failure), and the
+// service with the number of spans.
+const TraceName: TOC<DataCellSignature<TraceSummary>> = <template><LinkTo @route="traces" @query={{hash sel=@row.traceId}} class="bd-mono" data-test-root-name>{{@row.rootName}}</LinkTo></template>
+
+const TraceDuration: TOC<DataCellSignature<TraceSummary>> = <template><span class="bd-two-line-strong" data-tone={{if @row.errorCount "error"}}>{{nsText @row.durationNs}}</span></template>
+
+const TraceMeta: TOC<DataCellSignature<TraceSummary>> = <template><Dotted style={{dot @row.rootService}}>{{if @row.errorCount "Failed" @row.rootService}}, {{plural @row.spanCount "span"}}</Dotted></template>
+
 const TimeBar: TOC<{ Args: { trace: TraceSummary } }> = <template>
   {{#let (timeBar @trace) as |bar|}}
     <span class="bd-time-bar" role="img" aria-label={{bar.label}} data-test-time-bar>{{#each bar.parts as |p|}}<span style={{p.style}}></span>{{/each}}</span>
@@ -160,17 +169,17 @@ const TimeBar: TOC<{ Args: { trace: TraceSummary } }> = <template>
 const TraceGrid: TOC<{ Args: { traces: TraceSummary[]; controller: TracesController } }> = <template>
   <section class="bd-card bd-flush-grid">
     <DataGrid @label="Traces" @rows={{@traces}} @rowId={{traceId}} @maxRows={{15}} @onRowActivate={{@controller.select}} @rowTone={{toneOf @controller.sel}} as |g|>
-      <g.Column @id="start" @label="Start" @value={{start}} @sortable={{true}} @minSize={{72}}>
+      <g.Column @id="start" @at="sub" @label="Start" @value={{start}} @sortable={{true}} @minSize={{72}}>
         <:cell as |c|><RelativeTime @iso={{c.data.start}} /></:cell>
       </g.Column>
-      <g.Column @id="service" @label="Root service" @value={{rootService}} @sortable={{true}} @minSize={{128}}>
-        <:cell as |c|><span class="bd-svc-dot" style={{dot c.data.rootService}}></span> {{c.data.rootService}}</:cell>
+      <g.Column @id="service" @at="meta" @phoneCell={{TraceMeta}} @label="Root service" @value={{rootService}} @sortable={{true}} @minSize={{128}}>
+        <:cell as |c|><span class="bd-svc-cell" data-test-service><i class="bd-svc-dot" style={{dot c.data.rootService}} aria-hidden="true"></i>{{c.data.rootService}}</span></:cell>
       </g.Column>
       {{! The name of the root span: a link that selects the trace (FR-1 of the console PRD). }}
-      <g.Column @id="trace" @label="Root span" @value={{rootName}} @sortable={{true}} @flex={{3}} @minSize={{140}}>
+      <g.Column @id="trace" @at="title" @phoneCell={{TraceName}} @label="Root span" @value={{rootName}} @sortable={{true}} @flex={{3}} @minSize={{140}}>
         <:cell as |c|><RootSpan @trace={{c.data}} /></:cell>
       </g.Column>
-      <g.Column @id="duration" @label="Duration" @value={{duration}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{100}} />
+      <g.Column @id="duration" @at="end" @phoneCell={{TraceDuration}} @label="Duration" @value={{duration}} @format={{nsText}} @sortable={{true}} @align="end" @minSize={{100}} />
       <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{76}} />
       <g.Column @id="services" @label="Services" @value={{serviceCount}} @sortable={{true}} @align="end" @minSize={{92}} />
       <g.Column @id="time" @label="Time by service" @value={{serviceCount}} @minSize={{148}}>
@@ -192,11 +201,11 @@ const Models: TOC<{ Args: { models: AiModelUsage[] } }> = <template>
 </template>
 
 const TraceDetail: TOC<{ Args: { trace: TraceSummary } }> = <template>
-  <p class="bd-muted bd-inspector-sub" data-test-trace-sub>{{ms @trace.durationNs}} · {{@trace.spanCount}} spans · {{@trace.serviceCount}} services</p>
+  <p class="bd-muted bd-inspector-sub" data-test-trace-sub>{{nsText @trace.durationNs}} · {{@trace.spanCount}} spans · {{@trace.serviceCount}} services</p>
   <h3 class="bd-sechead">Time by service</h3>
   <ul class="bd-service-meters" data-test-trace-services>
     {{#each (serviceMeters @trace) as |m|}}
-      <li><span class="bd-service-meter-name">{{m.service}}</span> <span class="bd-meter" aria-hidden="true"><span style={{m.style}}></span></span> <span class="bd-num">{{m.ms}} ms</span></li>
+      <li><span class="bd-service-meter-name">{{m.service}}</span> <span class="bd-meter" aria-hidden="true"><span style={{m.style}}></span></span> <span class="bd-num">{{m.time}}</span></li>
     {{/each}}
   </ul>
   <dl class="bd-kv">
@@ -310,19 +319,25 @@ export default class TracesPage extends Component<{ Args: { model: Model; contro
       <:list>
         <PageToolbar @title="Traces" @sub="the traces that the sampler kept">
           <Segmented aria-label="Range" data-test-trace-range @value={{@controller.range}} @options={{RANGES}} @onChange={{this.setRange}} />
-          <LinkTo @route="logs" class="bd-button-link">Search the logs</LinkTo>
+          <LinkTo @route="logs" class="bd-button-link"><span class="bd-phone-hidden">Search the logs</span><span class="bd-phone-only">Logs</span></LinkTo>
         </PageToolbar>
-        <div class="bd-filter-bar">
+        <div class="bd-filter-bar bd-traces-filter">
           <Form @model={{this.form}} @name="trace-search" @validator={{validateTraceSearch}} @onSubmit={{this.search}} class="bd-filter-form" as |f|>
             <f.Field @for="q" @label="Search" @placeholder="service:shop-api status:error duration:>500ms" @hint="The fields service:, status:error, duration:, release: and name:, and text in a span name." />
             <f.Submit>Search</f.Submit>
           </Form>
-          <button type="button" class="bd-chip" aria-pressed={{if this.query.errors "true" "false"}} {{on "click" this.toggleErrors}}>Errors only</button>
+          <button type="button" class="bd-chip bd-phone-hidden" aria-pressed={{if this.query.errors "true" "false"}} {{on "click" this.toggleErrors}}>Errors only</button>
           {{! The facets of the Keep list, in a menu as on the board. }}
           <Facets @page={{this}} />
         </div>
+        {{! A phone shows the median and the p95 in place of the histogram, which needs a drag. }}
+        <p class="bd-trace-stats bd-phone-only" data-test-trace-stats>
+          <strong>{{durationText @model.facets.p50Ms}}</strong>
+          <span>median, {{plural this.traceCount "trace"}}</span>
+          <span class="bd-push-end">p95 {{durationText @model.facets.p95Ms}}</span>
+        </p>
         <Hours @facets={{@model.facets}} @chart={{@model.chart}} />
-        <div class="bd-traces-histogram">
+        <div class="bd-traces-histogram bd-phone-hidden">
           <TraceHistogram @durations={{@model.facets.durationsMs}} @count={{this.traceCount}} @p50={{@model.facets.p50Ms}} @p95={{@model.facets.p95Ms}} @p99={{@model.facets.p99Ms}} @onSelect={{this.pickDuration}} />
         </div>
         {{#if @model.traces.length}}

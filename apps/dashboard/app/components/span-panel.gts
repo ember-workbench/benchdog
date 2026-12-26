@@ -9,6 +9,7 @@ import { codeOrigin, readFrames } from '@benchdog-ts/core'
 import type { CodeHostKind, LogRecord } from '@benchdog-ts/core'
 
 import CodeLink from './code-link.gts'
+import { LogLevel } from './log-level.gts'
 import StackView from './stack-view.gts'
 import type { ReleaseCode } from '../code-links.ts'
 
@@ -109,7 +110,7 @@ const SpanLogs: TOC<{ Args: { logs: LogRecord[] } }> = <template>
       <h3>Logs of this span</h3>
       <ul class="bd-span-logs">
         {{#each @logs as |l|}}
-          <li data-test-span-log><span class="bd-level" data-level={{l.severityText}}>{{l.severityText}}</span> {{logText l}}</li>
+          <li data-test-span-log><LogLevel @level={{l.severityText}} /> {{logText l}}</li>
         {{/each}}
       </ul>
     </section>
@@ -160,7 +161,7 @@ const ErrorsTab: TOC<{ Args: { panel: SpanPanel; hosts: Record<string, CodeHostK
 const LogsTab: TOC<{ Args: { logs: LogRecord[] } }> = <template>
   <ul class="bd-span-logs">
     {{#each @logs as |l|}}
-      <li data-test-span-log><span class="bd-level" data-level={{l.severityText}}>{{l.severityText}}</span> {{logText l}}</li>
+      <li data-test-span-log><LogLevel @level={{l.severityText}} /> {{logText l}}</li>
     {{else}}
       <li class="bd-muted">No logs in this span.</li>
     {{/each}}

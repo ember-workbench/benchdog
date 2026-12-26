@@ -1,6 +1,6 @@
 [project]
 name = "benchdog"
-version = "0.1.0"
+version = "0.10.0"
 description = "Feature flags for Python: gates, rollouts, variants and audit."
 readme = "README.md"
 license = "MIT"

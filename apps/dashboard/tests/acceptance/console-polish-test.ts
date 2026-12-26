@@ -69,10 +69,10 @@ module('Acceptance | console polish', function (hooks) {
   setupApplicationTest(hooks)
   const backend = setupBackend(hooks)
 
-  test('Issues: the heads are in capitals and the issue is plain text, as on the board', async function (assert) {
+  test('Issues: the heads are in sentence case and the issue is plain text', async function (assert) {
     seedIssue(backend())
     await visit('/issues')
-    await page().headStyle().should.equal('uppercase')
+    await page().headStyle().should.equal('sentence')
     await page().linkLook('TypeError').should.equal('plain')
     // The row still selects the issue.
     await issues().select('TypeError')
@@ -83,9 +83,9 @@ module('Acceptance | console polish', function (hooks) {
   test('the other list grids use the same heads: a Lattice grid and a table', async function () {
     seedIssue(backend())
     await visit('/logs')
-    await page().headStyle().should.equal('uppercase')
+    await page().headStyle().should.equal('sentence')
     await visit('/audit')
-    await page().headStyle().should.equal('uppercase')
+    await page().headStyle().should.equal('sentence')
   })
 
   test('FR-10: each page has its own line in the banner, from its board', async function () {

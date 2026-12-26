@@ -11,8 +11,32 @@
       "name": "benchdog"
     },
     {
+      "dir": "python/benchdog-authz",
+      "name": "benchdog-authz"
+    },
+    {
       "dir": "python/benchdog-django",
       "name": "benchdog-django"
+    },
+    {
+      "dir": "python/benchdog-fastapi",
+      "name": "benchdog-fastapi"
+    },
+    {
+      "dir": "python/benchdog-flask",
+      "name": "benchdog-flask"
+    },
+    {
+      "dir": "python/benchdog-celery",
+      "name": "benchdog-celery"
+    },
+    {
+      "dir": "python/benchdog-migrate",
+      "name": "benchdog-migrate"
+    },
+    {
+      "dir": "python/benchdog-otel",
+      "name": "benchdog-otel"
     }
   ],
   "rubygems": [
@@ -21,12 +45,24 @@
       "name": "benchdog"
     },
     {
+      "dir": "ruby/benchdog-authz",
+      "name": "benchdog-authz"
+    },
+    {
       "dir": "ruby/benchdog-rails",
       "name": "benchdog-rails"
     },
     {
       "dir": "ruby/benchdog-flipper",
       "name": "benchdog-flipper"
+    },
+    {
+      "dir": "ruby/benchdog-otel",
+      "name": "benchdog-otel"
+    },
+    {
+      "dir": "ruby/benchdog-sidekiq",
+      "name": "benchdog-sidekiq"
     }
   ],
   "rubygemsOwner": "257293"

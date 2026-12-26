@@ -81,7 +81,7 @@ module('Acceptance | console shell', function (hooks) {
     await shell().liveBanner().should.equal('')
   })
 
-  test('FR-10: the environment and "Go to or run…" are at the top of the sidebar', async function () {
+  test('FR-10: the environment and "Search" are at the top of the sidebar', async function () {
     await visit('/')
     await shell().top().should.eql(['environment', 'search'])
     await shell().foot().should.eql(['user'])
@@ -101,19 +101,19 @@ module('Acceptance | console shell', function (hooks) {
     await visit('/')
     await shell().openView('Rolling out')
     assert.strictEqual(currentURL(), '/?chip=rolling')
-    await page().chips().should.include('[Rolling out · 1]')
+    await page().chips().should.include('[Rolling out 1]')
   })
 
   test('FR-10: each list page has a one-line toolbar with its title', async function () {
     await seedFlags(backend())
     await visit('/')
     await page().toolbarTitle().should.equal('Flags')
-    await page().toolbarSub().should.equal('· 4 in development')
+    await page().toolbarSub().should.equal('4 in development')
     await page().toolbarActions().should.eql(['New flag'])
     seedIssues(backend())
     await visit('/issues')
     await page().toolbarTitle().should.equal('Issues')
-    await page().toolbarSub().should.equal('· last 14 days')
+    await page().toolbarSub().should.equal('last 14 days')
     await page().toolbarActions().should.eql(['Releases and source maps'])
   })
 
@@ -121,7 +121,7 @@ module('Acceptance | console shell', function (hooks) {
     seedIssues(backend())
     await visit('/issues')
     await page().listInset().should.equal(0)
-    await page().keyHints().should.equal('J K move · ↵ open · Esc close inspector')
+    await page().keyHints().should.equal('J and K move, Enter opens, Esc closes')
     await visit(`/issues?sel=${A}`)
     await page().listInset().should.equal(0)
     await auditA11y(assert)
@@ -130,14 +130,14 @@ module('Acceptance | console shell', function (hooks) {
   test('FR-12: on Issues the chips filter in the browser, and the URL keeps the chip', async function (assert) {
     seedIssues(backend())
     await visit('/issues')
-    await page().chips().should.eql(['Open · 3', 'Regressed · 0', 'Resolved · 0', 'Ignored · 0'])
-    await page().chip('Open · 3')
+    await page().chips().should.eql(['Open 3', 'Regressed 0', 'Resolved 0', 'Ignored 0'])
+    await page().chip('Open 3')
     assert.strictEqual(currentURL(), '/issues?state=open')
-    await page().chips().should.include('[Open · 3]')
+    await page().chips().should.include('[Open 3]')
     await page().type('Range')
     assert.strictEqual(currentURL(), '/issues?q=Range&state=open')
-    await rows().rows().should.eql(['open RangeError Bad page 1 — None found <time> 1.1'])
-    await page().chip('Open · 3')
+    await rows().rows().should.eql(['Open RangeError Bad page 1 — None found <time> 1.1'])
+    await page().chip('Open 3')
     assert.strictEqual(currentURL(), '/issues?q=Range')
     await auditA11y(assert)
   })
@@ -145,8 +145,10 @@ module('Acceptance | console shell', function (hooks) {
   test('FR-12: on Flags the chips filter the rows', async function (assert) {
     await seedFlags(backend())
     await visit('/')
-    await page().chips().should.eql(['Rolling out · 1', 'On · 1', 'Off · 2', 'Stale · 0'])
-    await page().chip('Off · 2')
+    await page()
+      .chips()
+      .should.eql(['[All 4]', 'Rolling out 1', 'Targeted 0', 'On 1', 'Off 2', 'Stale 0'])
+    await page().chip('Off 2')
     assert.strictEqual(currentURL(), '/?chip=off')
     assert.deepEqual(
       [...document.querySelectorAll('[data-test-flag]')].map(row =>
@@ -166,7 +168,7 @@ module('Acceptance | console shell', function (hooks) {
   test('FR-11: the inspector header has the badge, the title, the icons and the tabs', async function (assert) {
     seedIssues(backend())
     await visit(`/issues?sel=${A}`)
-    await inspector().badge().should.equal('open')
+    await inspector().badge().should.equal('Open')
     await inspector().title().should.equal('TypeError No user')
     await inspector()
       .headerControls()

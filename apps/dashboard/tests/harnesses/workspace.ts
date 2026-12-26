@@ -13,8 +13,8 @@ const squash = (text: string | null | undefined) => (text ?? '').replace(/\s+/g,
  *
  *   const page = new WorkspaceHarness()
  *   await page.toolbarTitle().should.equal('Issues')
- *   await page.chip('Regressed · 1')
- *   await page.chips().should.eql(['Open · 1', '[Regressed · 1]'])
+ *   await page.chip('Regressed 1')
+ *   await page.chips().should.eql(['Open 1', '[Regressed 1]'])
  */
 export class WorkspaceHarness extends ComponentHarness {
   constructor(env: EnvConfig = ember()) {
@@ -39,7 +39,8 @@ export class WorkspaceHarness extends ComponentHarness {
   async toolbarActions(): Promise<string[]> {
     const actions = this.one('[data-test-page-toolbar-actions]')
     return [...(actions?.querySelectorAll<HTMLElement>('a, button') ?? [])].map(element =>
-      squash(element.getAttribute('aria-label') ?? element.textContent),
+      // `innerText`: a label can have a shorter form that only a phone shows.
+      squash(element.getAttribute('aria-label') ?? element.innerText),
     )
   }
 
@@ -53,7 +54,7 @@ export class WorkspaceHarness extends ComponentHarness {
     await this.elementBy(testId('query')).fill(text)
   }
 
-  /** Each chip: its text, in brackets when it is on (`[Open · 2]`). */
+  /** Each chip: its text, in brackets when it is on (`[Open 2]`). */
   async chips(): Promise<string[]> {
     return [...document.querySelectorAll<HTMLElement>('[data-test-chip]')].map(chip => {
       const text = squash(chip.textContent)
@@ -102,21 +103,21 @@ export class WorkspaceHarness extends ComponentHarness {
   }
 
   /**
-   * How the column heads of the first list in `main` look: `uppercase` when each head is in
-   * capitals with letter-spacing, as on the boards; else `mixed`. It reads the element that holds
-   * the text (the label of a Lattice head), not the cell.
+   * How the column heads of the first list in `main` look: `sentence` when each head is 12 px, with
+   * no capitals and no letter-spacing; else `mixed`. It reads the element that holds the text (the
+   * label of a Lattice head), not the cell.
    */
-  async headStyle(): Promise<'uppercase' | 'mixed'> {
+  async headStyle(): Promise<'sentence' | 'mixed'> {
     const main = this.one('[data-test-jn="app-shell"] main') ?? document.body
     const heads = [...main.querySelectorAll<HTMLElement>('thead th, [role="columnheader"]')]
       .filter(head => squash(head.textContent))
       .map(head => head.querySelector<HTMLElement>('.lt-header-label') ?? head)
     if (heads.length === 0) throw new Error('No column heads in main')
-    const capitals = (head: HTMLElement) => {
-      const style = getComputedStyle(head)
-      return style.textTransform === 'uppercase' && style.letterSpacing !== 'normal'
+    const sentence = (head: HTMLElement) => {
+      const { fontSize, letterSpacing, textTransform } = getComputedStyle(head)
+      return textTransform === 'none' && letterSpacing === 'normal' && fontSize === '12px'
     }
-    return heads.every(capitals) ? 'uppercase' : 'mixed'
+    return heads.every(sentence) ? 'sentence' : 'mixed'
   }
 
   /**

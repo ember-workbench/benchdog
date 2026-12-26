@@ -7,13 +7,15 @@ import type { AuditEntry } from '@benchdog-ts/core'
 import type { Issue } from '../services/api.ts'
 import { AUDIT_UNKNOWN } from './flag-list.gts'
 import DataGrid from './data-grid.gts'
+import type { DataCellSignature } from './data-grid.gts'
+import IssueState from './issue-state.gts'
 import RelativeTime from './relative-time.gts'
 import Sparkline from './sparkline.gts'
-const eq = (a: unknown, b: unknown) => a === b
 
 const state = (i: Issue) => i.state
 const issueText = (i: Issue) => `${i.type} ${i.message}`
 const events = (i: Issue) => i.count
+const eventsText = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'event' : 'events'}`
 const lastSeen = (i: Issue) => i.lastSeen
 const releases = (i: Issue) => i.releases.map(r => r.release).join(', ')
 // The console API data PRD, FR-5 (WI-4). A row with no count of users sorts before 0.
@@ -35,6 +37,9 @@ const Users: TOC<{ Args: { users: Issue['users'] } }> = <template>
     {{@users}}
   {{/if}}
 </template>
+
+/** The count of events in the row of a phone, with its unit. */
+const EventCount: TOC<DataCellSignature<Issue>> = <template>{{eventsText @row.count}}</template>
 
 const Day: TOC<{ Args: { issue: Issue } }> = <template>
   {{#if @issue.hours}}
@@ -79,15 +84,15 @@ const IssueList: TOC<{
       @rowTone={{toneOf @selected}}
       as |g|
     >
-      {{! The state as a pill with a dot. }}
-      <g.Column @id="state" @label="State" @value={{state}} @sortable={{true}} @minSize={{112}}>
-        <:cell as |c|><span class="bd-pill" data-tone={{if (eq c.data.state "open") "on" "off"}}>{{c.data.state}}</span></:cell>
+      {{! The state as a dot and a word: red for open, amber for regressed, grey for the rest. }}
+      <g.Column @id="state" @at="meta" @label="State" @value={{state}} @sortable={{true}} @minSize={{112}}>
+        <:cell as |c|><IssueState @state={{c.data.state}} /></:cell>
       </g.Column>
       {{! The error type and the message: a link that selects the issue (FR-1, FR-2 of the console PRD). }}
-      <g.Column @id="issue" @label="Issue" @value={{issueText}} @sortable={{true}} @flex={{4}} @minSize={{240}}>
+      <g.Column @id="issue" @at="title" @label="Issue" @value={{issueText}} @sortable={{true}} @flex={{4}} @minSize={{240}}>
         <:cell as |c|><LinkTo @route="issues" @query={{hash sel=c.data.fingerprint}}><span class="bd-mono">{{c.data.type}}</span> {{c.data.message}}</LinkTo></:cell>
       </g.Column>
-      <g.Column @id="events" @label="Events" @value={{events}} @sortable={{true}} @align="end" />
+      <g.Column @id="events" @at="end" @phoneCell={{EventCount}} @label="Events" @value={{events}} @sortable={{true}} @align="end" />
       {{#if (hasUsers @issues)}}
         <g.Column @id="users" @label="Users" @value={{users}} @sortable={{true}} @align="end" @minSize={{72}}>
           <:cell as |c|>
@@ -109,7 +114,7 @@ const IssueList: TOC<{
         </:cell>
       </g.Column>
       {{! The age of the last event (FR-13 of the console PRD); the sort uses the ISO time. }}
-      <g.Column @id="last-seen" @label="Last seen" @value={{lastSeen}} @sortable={{true}} @minSize={{112}}>
+      <g.Column @id="last-seen" @at="sub" @label="Last seen" @value={{lastSeen}} @sortable={{true}} @minSize={{112}}>
         <:cell as |c|><RelativeTime @iso={{c.data.lastSeen}} /></:cell>
       </g.Column>
       <g.Column @id="releases" @label="Releases" @value={{releases}} @sortable={{true}} @minSize={{120}} @cellKind="cheap">

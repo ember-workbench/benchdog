@@ -17,7 +17,7 @@ import type { ExperimentResults } from '../services/api.ts'
 import type SessionService from '../services/session.ts'
 
 /** The form has no open page, so ↵ is not a key here. */
-const NEW_KEYS = LIST_KEYS.filter(k => k.does !== 'open')
+const NEW_KEYS = LIST_KEYS.filter(k => k.does !== 'opens')
 const keys = (experiments: Experiment[] | null) => (experiments ?? []).map(e => e.key)
 
 /**

@@ -168,7 +168,8 @@ release then publishes the first real version through OIDC.
 
 **The gems and the Python packages** have their own versions: the `v*` tag does not set them.
 `release.yml` runs `pnpm prepack:native` to copy the dashboard, then builds each gem and each
-Python package. It publishes only a version that RubyGems.org or PyPI does not have. With no new
+Python package in `release-kit.json`: all of them except the gem `benchdog-migrate`. It publishes
+only a version that RubyGems.org or PyPI does not have. With no new
 version, the publish jobs do not run. They publish through OIDC, in the GitHub environment
 `release`. Each gem and each PyPI project must name `ember-workbench/benchdog`, `release.yml` and the
 environment `release` as its trusted publisher. `node scripts/release-kit/trust.mjs` prints the

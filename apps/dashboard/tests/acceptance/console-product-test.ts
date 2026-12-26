@@ -171,24 +171,24 @@ module('Acceptance | console workspace | product', function (hooks) {
     await seedEvents(backend())
     await visit('/events')
     await workspace().toolbarTitle().should.equal('Events')
-    await workspace().chips().should.eql(['[All · 2]', 'Not in the file · 1', 'Rejected · 1'])
+    await workspace().chips().should.eql(['[All 2]', 'Not in the file 1', 'Rejected 1'])
     const sparklines = await page().events().sparklines()
     assert.strictEqual(sparklines.length, 2)
     assert.true(
       sparklines.every(l => /^Last 7 days: (\d+, ){6}\d+$/.test(l)),
       sparklines.join(' | '),
     )
-    await workspace().keyHints().should.equal('J K move · ↵ open · Esc close inspector')
+    await workspace().keyHints().should.equal('J and K move, Enter opens, Esc closes')
 
     await workspace().type('nothing')
     await page().hasText('no-match').should.be.true()
     await workspace().type('')
-    await workspace().chip('Not in the file · 1')
+    await workspace().chip('Not in the file 1')
     assert.strictEqual(currentURL(), '/events?chip=missing')
     await page().events().events().should.eql(['cart.viewed 1 — Not in the file'])
-    await workspace().chip('Rejected · 1')
+    await workspace().chip('Rejected 1')
     await page().events().events().should.eql(['checkout.completed 2 — In the file'])
-    await workspace().chip('All · 2')
+    await workspace().chip('All 2')
     await workspace().type('cart')
     await page().events().events().should.eql(['cart.viewed 1 — Not in the file'])
 
@@ -221,7 +221,7 @@ module('Acceptance | console workspace | product', function (hooks) {
       ],
     })
     await visit('/experiments')
-    await workspace().chips().should.eql(['Running · 1', 'Draft · 1', 'Stopped · 1'])
+    await workspace().chips().should.eql(['Running 1', 'Draft 1', 'Stopped 1'])
     await page()
       .experiments()
       .rows()
@@ -230,7 +230,7 @@ module('Acceptance | console workspace | product', function (hooks) {
         'green-button checkout-button checkout — Draft',
         'more-1 checkout-button checkout — Stopped',
       ])
-    await workspace().chip('Draft · 1')
+    await workspace().chip('Draft 1')
     assert.strictEqual(currentURL(), '/experiments?chip=draft')
     await page().experiments().rows().should.eql(['green-button checkout-button checkout — Draft'])
 
@@ -246,7 +246,7 @@ module('Acceptance | console workspace | product', function (hooks) {
     await inspector()
       .textOf('experiment-facts')
       .should.equal(
-        'Flagcheckout-button Controlcontrol Treatmentsblue Primary metriccheckout Minimum effect0.02',
+        'Flagcheckout-button Controlcontrol Treatmentsblue Primary metriccheckout Minimum effect0.02 per actor',
       )
     await inspector().selectTab('History')
     await inspector().textOf('experiment-history').should.contain('seed')

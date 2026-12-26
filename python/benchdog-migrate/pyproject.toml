@@ -1,6 +1,6 @@
 [project]
 name = "benchdog-migrate"
-version = "0.1.0"
+version = "0.10.0"
 description = "Benchdog Migrate for Python: the phase machine, plan rules, backfill pacing, compare, and the runtimes for Django and for SQLAlchemy with Alembic."
 readme = "README.md"
 license = "MIT"

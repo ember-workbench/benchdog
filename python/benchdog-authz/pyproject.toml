@@ -1,13 +1,13 @@
 [project]
 name = "benchdog-authz"
-version = "0.1.0"
+version = "0.10.0"
 description = "Authz for Python hosts: RBAC and ABAC checks, query plans, grants and their audit."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Joe Gaudet", email = "joe@joegaudet.com" }]
 requires-python = ">=3.11"
-dependencies = ["benchdog==0.1.0"]
+dependencies = ["benchdog==0.10.0"]
 classifiers = ["Typing :: Typed"]
 
 # The engine adapters. Each one is a module in benchdog_authz.engines. The OPA, Cerbos and

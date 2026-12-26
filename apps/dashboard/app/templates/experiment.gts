@@ -14,13 +14,13 @@ const list = (items: string[]) => items.join(', ')
  */
 const ExperimentPage: TOC<{ Args: { model: { experiment: Experiment; results: Results } } }> = <template>
   <PageToolbar @title={{@model.experiment.key}} class="bd-mono-title">
-    <:sub>· <span class="bd-mono">{{@model.experiment.flag}}</span>: {{@model.experiment.control}} against {{list @model.experiment.treatments}} · {{@model.experiment.status}}</:sub>
+    <:sub><span class="bd-mono">{{@model.experiment.flag}}</span>: {{@model.experiment.control}} against {{list @model.experiment.treatments}} · {{@model.experiment.status}}</:sub>
   </PageToolbar>
   {{#if @model.experiment.stoppedReason}}
     <p data-test-stopped>{{@model.experiment.stoppedReason}}</p>
   {{/if}}
   <ExperimentSummary @experiment={{@model.experiment}} @results={{@model.results}} />
-  <ExperimentResults @results={{@model.results}} />
+  <ExperimentResults @experiment={{@model.experiment}} @results={{@model.results}} />
 </template>
 
 export default ExperimentPage
