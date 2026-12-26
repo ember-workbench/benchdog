@@ -33,11 +33,15 @@ export const HELP = `benchdog: the Benchdog command line
   benchdog collector-config [--config <config.json>] [--rules <rules.json>]
       [--clickhouse <tcp://host:9000>]
       [--database <name>] [--keep-percent <n>] [--slow-ms <n>] [--cors <origin>]...
+      [--opensearch <http://host:9200> [--opensearch-index <name>] [--opensearch-auth]]
       Prints the OTel Collector config (YAML) with the Observe redaction rules. The rules file is
       the rules object, or a client payload (GET /benchdog/api/client) that has a rules field.
       --config is GET /benchdog/api/observe/config: the rules and the events file. The Collector
       then sends the events that fail the events file to the rejects table.
       ClickHouse user and password come from $CLICKHOUSE_USER and $CLICKHOUSE_PASSWORD.
+      --opensearch also sends the log records (not the events or replays) to OpenSearch, in the
+      daily index <name>-yyyy.MM.dd (default benchdog-logs). ClickHouse stays the store of the
+      dashboard. --opensearch-auth signs in with $OPENSEARCH_USER and $OPENSEARCH_PASSWORD.
 
   benchdog deploy railway --project <id> --environment <id> [--domain <host>]
       [--repo <owner/name>] [--public-clickhouse] [--config <config.json>] [--rules <rules.json>]

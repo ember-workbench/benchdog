@@ -1,0 +1,182 @@
+# The Benchdog OTel Collector config. collectorYaml() in @benchdog-ts/observe writes it.
+# Do not change it by hand: `benchdog collector-config` writes it again with your rules.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+connectors:
+  routing/events:
+    default_pipelines:
+      - logs/otel
+    table:
+      - context: log
+        condition: log.event_name == "benchdog.replay"
+        pipelines:
+          - logs/replays
+      - context: log
+        condition: log.attributes["benchdog.reject"] != nil
+        pipelines:
+          - logs/rejects
+      - context: log
+        condition: log.event_name != ""
+        pipelines:
+          - logs/events
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+  transform/benchdog:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements:
+          - flatten(resource.attributes)
+      - context: span
+        statements:
+          - flatten(span.attributes)
+    log_statements:
+      - context: resource
+        statements:
+          - flatten(resource.attributes)
+      - context: log
+        statements:
+          - flatten(log.attributes)
+    metric_statements:
+      - context: resource
+        statements:
+          - flatten(resource.attributes)
+      - context: datapoint
+        statements:
+          - flatten(datapoint.attributes)
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 100000
+    expected_new_traces_per_sec: 1000
+    decision_cache:
+      sampled_cache_size: 500000
+      non_sampled_cache_size: 500000
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes:
+            - ERROR
+      - name: slow
+        type: latency
+        latency:
+          threshold_ms: 2000
+      - name: replay
+        type: ottl_condition
+        ottl_condition:
+          error_mode: ignore
+          span:
+            - span.attributes["benchdog.replay"] == true
+      - name: rest
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: 10
+exporters:
+  clickhouse:
+    endpoint: tcp://clickhouse:9000
+    database: benchdog
+    username: ${env:CLICKHOUSE_USER}
+    password: ${env:CLICKHOUSE_PASSWORD}
+    create_schema: false
+    sending_queue:
+      batch:
+        flush_timeout: 5s
+        min_size: 10000
+  clickhouse/events:
+    endpoint: tcp://clickhouse:9000
+    database: benchdog
+    username: ${env:CLICKHOUSE_USER}
+    password: ${env:CLICKHOUSE_PASSWORD}
+    create_schema: false
+    logs_table_name: bd_events
+    sending_queue:
+      batch:
+        flush_timeout: 5s
+        min_size: 10000
+  clickhouse/rejects:
+    endpoint: tcp://clickhouse:9000
+    database: benchdog
+    username: ${env:CLICKHOUSE_USER}
+    password: ${env:CLICKHOUSE_PASSWORD}
+    create_schema: false
+    logs_table_name: bd_event_rejects
+    sending_queue:
+      batch:
+        flush_timeout: 5s
+        min_size: 10000
+  clickhouse/replays:
+    endpoint: tcp://clickhouse:9000
+    database: benchdog
+    username: ${env:CLICKHOUSE_USER}
+    password: ${env:CLICKHOUSE_PASSWORD}
+    create_schema: false
+    logs_table_name: bd_replays
+    sending_queue:
+      batch:
+        flush_timeout: 5s
+        min_size: 10000
+  opensearch:
+    http:
+      endpoint: http://opensearch:9200
+    logs_index: benchdog-logs
+    logs_index_time_format: yyyy.MM.dd
+service:
+  pipelines:
+    traces:
+      receivers:
+        - otlp
+      processors:
+        - memory_limiter
+        - transform/benchdog
+        - tail_sampling
+      exporters:
+        - clickhouse
+    metrics:
+      receivers:
+        - otlp
+      processors:
+        - memory_limiter
+        - transform/benchdog
+      exporters:
+        - clickhouse
+    logs:
+      receivers:
+        - otlp
+      processors:
+        - memory_limiter
+        - transform/benchdog
+      exporters:
+        - routing/events
+    logs/otel:
+      receivers:
+        - routing/events
+      processors: []
+      exporters:
+        - clickhouse
+        - opensearch
+    logs/rejects:
+      receivers:
+        - routing/events
+      processors: []
+      exporters:
+        - clickhouse/rejects
+    logs/events:
+      receivers:
+        - routing/events
+      processors: []
+      exporters:
+        - clickhouse/events
+    logs/replays:
+      receivers:
+        - routing/events
+      processors: []
+      exporters:
+        - clickhouse/replays

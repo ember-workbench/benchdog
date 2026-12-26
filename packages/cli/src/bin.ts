@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util'
 
 import { ClickHouseClient, collectorYaml, migrate } from '@benchdog-ts/observe'
 import type { EventsFile, ObserveRules } from '@benchdog-ts/core'
+import type { OpenSearchSink } from '@benchdog-ts/observe'
 
 import {
   eventsCodegen,
@@ -119,6 +120,29 @@ type CollectorFlags = {
   'keep-percent'?: string
   'slow-ms'?: string
   cors?: string[]
+  opensearch?: string
+  'opensearch-index'?: string
+  'opensearch-auth'?: boolean
+}
+
+/** The OpenSearch log sink of the `--opensearch` flags, or nothing with no `--opensearch`. */
+function openSearchOf(values: CollectorFlags): { opensearch?: OpenSearchSink } {
+  if (!values.opensearch) {
+    if (values['opensearch-index'] || values['opensearch-auth']) {
+      fail('--opensearch-index and --opensearch-auth need --opensearch <url>')
+    }
+    return {}
+  }
+  const auth = values['opensearch-auth']
+    ? { username: '${env:OPENSEARCH_USER}', password: '${env:OPENSEARCH_PASSWORD}' }
+    : {}
+  return {
+    opensearch: {
+      endpoint: values.opensearch,
+      ...optional('index', values['opensearch-index']),
+      ...auth,
+    },
+  }
 }
 
 /** `{ [key]: value }` when the flag has a value, else nothing. */
@@ -168,6 +192,7 @@ function samplingOf(values: CollectorFlags) {
 function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
   const { rules, events } = readRules(values)
   const sampling = samplingOf(values)
+  const sink = openSearchOf(values)
   try {
     return collectorYaml({
       clickhouse: {
@@ -180,6 +205,7 @@ function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
       ...(events ? { events } : {}),
       sampling,
       ...(values.cors ? { otlp: { corsOrigins: values.cors } } : {}),
+      ...sink,
     })
   } catch (e) {
     return fail((e as Error).message)
@@ -192,6 +218,9 @@ function collectorConfigCommand(argv: string[]) {
     options: {
       ...COLLECTOR_FLAGS,
       clickhouse: { type: 'string', default: 'tcp://clickhouse:9000' },
+      opensearch: { type: 'string' },
+      'opensearch-index': { type: 'string' },
+      'opensearch-auth': { type: 'boolean' },
     },
   })
   process.stdout.write(collectorYamlOf(values, values.clickhouse))

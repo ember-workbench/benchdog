@@ -7,7 +7,13 @@ import type { EnvConfig, Selector } from '@harnessed-ts/core'
 import type { ObserveRules } from '@benchdog-ts/core'
 import { describe, it } from 'vitest'
 
-import { COMPOSE_COLLECTOR, collectorConfig, collectorYaml, re2Pattern } from '../src/index.js'
+import {
+  COMPOSE_COLLECTOR,
+  COMPOSE_COLLECTOR_OPENSEARCH,
+  collectorConfig,
+  collectorYaml,
+  re2Pattern,
+} from '../src/index.js'
 import type { CollectorOptions } from '../src/index.js'
 
 const SALT = '0123456789abcdef0123456789abcdef'
@@ -53,6 +59,14 @@ class CollectorConfigHarness extends ComponentHarness {
 
   async exporter(options: CollectorOptions, name: string): Promise<unknown> {
     return collectorConfig(options).exporters[name] ?? null
+  }
+
+  async extension(options: CollectorOptions, name: string): Promise<unknown> {
+    return collectorConfig(options).extensions?.[name] ?? null
+  }
+
+  async serviceExtensions(options: CollectorOptions): Promise<string[]> {
+    return collectorConfig(options).service.extensions ?? []
   }
 
   /** The error message of the compiler, or `''`. */
@@ -415,4 +429,78 @@ it('collector/otelcol.yaml is the compiled config for docker compose', async () 
     'utf8',
   )
   await compiler.yaml(COMPOSE_COLLECTOR).should.equal(committed)
+})
+
+describe('the OpenSearch log sink', () => {
+  const opensearch = { endpoint: 'http://opensearch:9200' }
+
+  it('sends no data to OpenSearch with no opensearch option', async () => {
+    await compiler.exporter({ clickhouse }, 'opensearch').should.equal(null)
+    await compiler
+      .pipeline({ clickhouse }, 'logs/otel')
+      .should.eql(['routing/events', '|', '|', 'clickhouse'])
+    await compiler.serviceExtensions({ clickhouse }).should.eql([])
+  })
+
+  it('sends the log records to OpenSearch and to ClickHouse', async () => {
+    await compiler
+      .pipeline({ clickhouse, opensearch }, 'logs/otel')
+      .should.eql(['routing/events', '|', '|', 'clickhouse', 'opensearch'])
+    await compiler.exporter({ clickhouse, opensearch }, 'opensearch').should.eql({
+      http: { endpoint: 'http://opensearch:9200' },
+      logs_index: 'benchdog-logs',
+      logs_index_time_format: 'yyyy.MM.dd',
+    })
+  })
+
+  it('sends no events, rejects, replays or spans to OpenSearch', async () => {
+    for (const name of ['logs/events', 'logs/rejects', 'logs/replays', 'traces', 'metrics']) {
+      const without = await compiler.pipeline({ clickhouse }, name)
+      await compiler.pipeline({ clickhouse, opensearch }, name).should.eql(without)
+    }
+  })
+
+  it('sends the log records after the redaction rules', async () => {
+    const options = { ...withRules({ redact: [] }), opensearch }
+    await compiler
+      .pipeline(options, 'logs')
+      .should.eql(['otlp', '|', 'memory_limiter', 'transform/benchdog', '|', 'routing/events'])
+  })
+
+  it('uses the index of the option', async () => {
+    await compiler
+      .exporter({ clickhouse, opensearch: { ...opensearch, index: 'shop-logs' } }, 'opensearch')
+      .should.eql({
+        http: { endpoint: 'http://opensearch:9200' },
+        logs_index: 'shop-logs',
+        logs_index_time_format: 'yyyy.MM.dd',
+      })
+  })
+
+  it('signs in with basic auth when the option has a user', async () => {
+    const options = {
+      clickhouse,
+      opensearch: { ...opensearch, username: 'bd', password: '${env:OPENSEARCH_PASSWORD}' },
+    }
+    await compiler.extension(options, 'basicauth/opensearch').should.eql({
+      client_auth: { username: 'bd', password: '${env:OPENSEARCH_PASSWORD}' },
+    })
+    await compiler.serviceExtensions(options).should.eql(['basicauth/opensearch'])
+    await compiler.exporter(options, 'opensearch').should.eql({
+      http: {
+        endpoint: 'http://opensearch:9200',
+        auth: { authenticator: 'basicauth/opensearch' },
+      },
+      logs_index: 'benchdog-logs',
+      logs_index_time_format: 'yyyy.MM.dd',
+    })
+  })
+})
+
+it('collector/otelcol.opensearch.yaml is the compiled config for the OpenSearch override', async () => {
+  const committed = readFileSync(
+    new URL('../../../collector/otelcol.opensearch.yaml', import.meta.url),
+    'utf8',
+  )
+  await compiler.yaml(COMPOSE_COLLECTOR_OPENSEARCH).should.equal(committed)
 })

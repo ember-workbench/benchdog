@@ -34,6 +34,32 @@ The config has the OTLP receivers (gRPC 4317, HTTP 4318), the redaction processo
 sampling, and the ClickHouse exporters. Each log record with an event name goes to `bd_events`,
 a rejected event goes to `bd_event_rejects`, and a replay chunk goes to `bd_replays`.
 
+## Send the logs to OpenSearch
+
+OpenSearch is an extra sink for the log records. The Collector sends each log record to
+ClickHouse and to OpenSearch. Events, rejected events, replay chunks and spans go to ClickHouse
+only. The dashboard reads ClickHouse. Other tools, for example Lumberyard, can read OpenSearch.
+
+```bash
+npx benchdog collector-config --config config.json \
+  --opensearch https://search.example:9200 --opensearch-auth > otelcol.yaml
+```
+
+- The Collector writes each day to the index `benchdog-logs-yyyy.MM.dd`. Change the prefix with
+  `--opensearch-index <name>`.
+- `--opensearch-auth` signs in with basic auth. Set `OPENSEARCH_USER` and
+  `OPENSEARCH_PASSWORD` in the environment of the Collector.
+- The log records go to OpenSearch after the redaction rules.
+- Benchdog does not delete old indices. Set a retention policy (ISM) in OpenSearch.
+
+To try it on your machine, add `collector/docker-compose.opensearch.yml`. It starts OpenSearch
+with no security plugin, and the Collector uses `collector/otelcol.opensearch.yaml`.
+
+```bash
+docker compose -f collector/docker-compose.yml -f collector/docker-compose.opensearch.yml up -d
+curl -s 'http://localhost:9200/benchdog-logs-*/_search?size=1'
+```
+
 ## Tail sampling
 
 The Collector keeps each trace with an error, a slow span (2 seconds) or a session replay, and
