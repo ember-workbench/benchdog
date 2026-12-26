@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/admin-api",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "The Benchdog admin and client HTTP API as one Fetch handler, for any JavaScript host.",
   "keywords": [
     "feature-flags",

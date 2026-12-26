@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/migrate-salesforce",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Experimental: the Salesforce data path of Benchdog Migrate. Bulk API 2.0 extract, an outbox with Bulk upsert, and an off-platform compare.",
   "keywords": [
     "migrations",

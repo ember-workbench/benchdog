@@ -1,5 +1,16 @@
 # @benchdog-ts/migrate-mcp
 
+## 0.10.0
+
+### Patch Changes
+
+- Updated dependencies [7b6a1cf]
+- Updated dependencies [62924a3]
+- Updated dependencies [9566e0b]
+- Updated dependencies [9352c9b]
+  - @benchdog-ts/cli@0.10.0
+  - @benchdog-ts/migrate@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

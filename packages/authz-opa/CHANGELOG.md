@@ -1,5 +1,11 @@
 # @benchdog-ts/authz-opa
 
+## 0.10.0
+
+### Patch Changes
+
+- @benchdog-ts/authz@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

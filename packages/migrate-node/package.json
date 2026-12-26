@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/migrate-node",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "The Node runtime of Benchdog Migrate: the ledger, the phase control, the backfill, the checks and the admin API on PostgreSQL, MySQL and SQLite.",
   "keywords": [
     "migrations",

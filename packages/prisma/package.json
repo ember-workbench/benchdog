@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/prisma",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "A Benchdog flag store on Prisma: PostgreSQL, MySQL and SQLite.",
   "keywords": [
     "feature-flags",

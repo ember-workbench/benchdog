@@ -1,5 +1,11 @@
 # @benchdog-ts/migrate-salesforce
 
+## 0.10.0
+
+### Patch Changes
+
+- @benchdog-ts/migrate-node@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes
