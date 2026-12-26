@@ -54,7 +54,9 @@
 <ul>
 <li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
 <li><a href="guide/">Guide</a></li>
+<li><a href="docs/index.html">Docs</a></li>
 <li><a href="stories/">Stories</a></li>
+<li><a href="demo/">Demo</a></li>
 <li><a href="https://github.com/ember-workbench/benchdog">GitHub</a></li>
 </ul>
 </nav>
@@ -65,7 +67,9 @@
 <ul>
 <li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
 <li><a href="guide/">Guide</a></li>
+<li><a href="docs/index.html">Docs</a></li>
 <li><a href="stories/">Stories</a></li>
+<li><a href="demo/">Demo</a></li>
 <li><a href="https://github.com/ember-workbench/benchdog">GitHub</a></li>
 </ul>
 </nav>
@@ -99,35 +103,67 @@
               style="left: 0; top: 0; bottom: 0; width: 180px; padding: 16px 10px"
             >
               <p class="q" style="margin: 0; padding: 0 10px 14px; font-size: 15px">Benchdog</p>
+              <p
+                class="m"
+                style="margin: 0; padding: 0 10px; height: 24px; font-size: 12px; line-height: 24px"
+              >
+                Release
+              </p>
               <div
                 class="r sb f3"
-                style="height: 33px; padding: 0 10px; border-radius: 8px; font-weight: 600"
+                style="height: 30px; padding: 0 10px; border-radius: 8px; font-weight: 600"
               >
                 <span>Flags</span
                 ><span class="m num" style="font-size: 13px; font-weight: 400">4</span>
               </div>
-              <div class="r sb s" style="height: 33px; padding: 0 10px; border-radius: 8px">
+              <div class="r sb s" style="height: 30px; padding: 0 10px; border-radius: 8px">
+                <span>Approvals</span
+                ><span class="m num" style="font-size: 13px; font-weight: 400">1</span>
+              </div>
+              <div class="r sb s" style="height: 30px; padding: 0 10px; border-radius: 8px">
+                <span>Health</span
+                ><span class="m num" style="font-size: 13px; font-weight: 400"></span>
+              </div>
+              <p
+                class="m"
+                style="margin: 0; padding: 0 10px; height: 24px; font-size: 12px; line-height: 24px"
+              >
+                Product
+              </p>
+              <div class="r sb s" style="height: 30px; padding: 0 10px; border-radius: 8px">
                 <span>Experiments</span
                 ><span class="m num" style="font-size: 13px; font-weight: 400">2</span>
               </div>
-              <div class="r sb s" style="height: 33px; padding: 0 10px; border-radius: 8px">
+              <p
+                class="m"
+                style="margin: 0; padding: 0 10px; height: 24px; font-size: 12px; line-height: 24px"
+              >
+                Observe
+              </p>
+              <div class="r sb s" style="height: 30px; padding: 0 10px; border-radius: 8px">
+                <span>Issues</span
+                ><span class="m num" style="font-size: 13px; font-weight: 400">2</span>
+              </div>
+              <div class="r sb s" style="height: 30px; padding: 0 10px; border-radius: 8px">
                 <span>Traces</span
                 ><span class="m num" style="font-size: 13px; font-weight: 400"></span>
               </div>
-              <div class="r sb s" style="height: 33px; padding: 0 10px; border-radius: 8px">
-                <span>Issues</span
-                ><span class="m num" style="font-size: 13px; font-weight: 400">0</span>
-              </div>
-              <div class="r sb s" style="height: 33px; padding: 0 10px; border-radius: 8px">
-                <span>Replays</span
+              <div class="r sb s" style="height: 30px; padding: 0 10px; border-radius: 8px">
+                <span>Logs</span
                 ><span class="m num" style="font-size: 13px; font-weight: 400"></span>
               </div>
-              <div class="r sb s" style="height: 33px; padding: 0 10px; border-radius: 8px">
-                <span>Users</span
-                ><span class="m num" style="font-size: 13px; font-weight: 400"></span>
-              </div>
-              <div class="r sb s" style="height: 33px; padding: 0 10px; border-radius: 8px">
+              <p
+                class="m"
+                style="margin: 0; padding: 0 10px; height: 24px; font-size: 12px; line-height: 24px"
+              >
+                Trust
+              </p>
+              <div class="r sb s" style="height: 30px; padding: 0 10px; border-radius: 8px">
                 <span>Audit log</span
+                ><span class="m num" style="font-size: 13px; font-weight: 400"></span>
+              </div>
+              <div class="r sb s" style="height: 30px; padding: 0 10px; border-radius: 8px">
+                <span>Access</span
                 ><span class="m num" style="font-size: 13px; font-weight: 400"></span>
               </div>
             </div>
@@ -135,388 +171,148 @@
               <div class="r sb lb" style="height: 58px; padding: 0 18px; gap: 14px">
                 <h4 style="font-size: 18px; letter-spacing: -0.012em; white-space: nowrap">
                   Flags
+                  <span
+                    class="m"
+                    style="margin-left: 6px; font-size: 13px; font-weight: 400; letter-spacing: 0"
+                    >4 in production</span
+                  >
                 </h4>
-                <span class="r" style="gap: 8px"
-                  ><span class="sbn">Promote</span><span class="pb">New flag</span></span
-                >
+                <span class="pb">New flag</span>
               </div>
               <div
                 class="g m"
                 style="
-                  grid-template-columns: 1fr 124px 124px 124px 40px;
+                  grid-template-columns: 1fr 224px 118px 104px;
                   gap: 12px;
                   padding: 0 20px;
-                  height: 34px;
                   align-items: center;
+                  height: 34px;
                   font-size: 13px;
                 "
               >
-                <span>Flag</span><span>development</span><span>staging</span><span>production</span
-                ><span>On</span>
+                <span>Flag</span><span>Serving</span
+                ><span style="text-align: right">Exposures, 24 h</span
+                ><span style="text-align: right">Changed</span>
               </div>
               <div
                 class="g lt f3"
                 style="
-                  grid-template-columns: 1fr 124px 124px 124px 40px;
+                  grid-template-columns: 1fr 224px 118px 104px;
                   gap: 12px;
+                  padding: 0 20px;
                   align-items: center;
                   height: 48px;
-                  padding: 0 20px;
                 "
               >
-                <span class="mo" style="font-size: 13.5px">new-checkout</span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 100%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">100%</span></span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 100%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">100%</span></span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 25%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">25%</span></span
-                ><span
-                  style="
-                    flex: none;
-                    display: block;
-                    width: 34px;
-                    height: 20px;
-                    border-radius: 99px;
-                    background: var(--ok);
-                    box-shadow: inset 0 0 0 1px var(--fl2);
-                    padding: 2px;
-                  "
-                  ><span
-                    style="
-                      display: block;
-                      width: 16px;
-                      height: 16px;
-                      border-radius: 50%;
-                      background: var(--f1);
-                      margin-left: 14px;
-                    "
+                <span
+                  ><span class="mo" style="display: block; font-size: 13.5px; line-height: 18px"
+                    >new-checkout</span
+                  ><span class="m" style="display: block; font-size: 12px; line-height: 16px"
+                    >Payments Team</span
                   ></span
-                ></span>
+                ><span class="r s" style="gap: 9px; font-size: 13.5px"
+                  ><svg
+                    viewBox="0 0 20 20"
+                    width="20"
+                    height="20"
+                    aria-hidden="true"
+                    style="flex: none"
+                  >
+                    <rect x="6" y="13.0" width="8" height="3.5" rx="1.5" fill="var(--a)" />
+                    <path d="M2 17.5h16" stroke="var(--fl2)" stroke-width="2" /></svg
+                  ><span>25% of actors</span></span
+                ><span class="num s" style="font-size: 13px; text-align: right">12,480</span
+                ><span class="m" style="font-size: 13px; text-align: right">18 min ago</span>
               </div>
               <div
                 class="g lt"
                 style="
-                  grid-template-columns: 1fr 124px 124px 124px 40px;
+                  grid-template-columns: 1fr 224px 118px 104px;
                   gap: 12px;
+                  padding: 0 20px;
                   align-items: center;
                   height: 48px;
-                  padding: 0 20px;
                 "
               >
-                <span class="mo" style="font-size: 13.5px">delivery-map</span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 100%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">100%</span></span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 100%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">100%</span></span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 100%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">100%</span></span
-                ><span
-                  style="
-                    flex: none;
-                    display: block;
-                    width: 34px;
-                    height: 20px;
-                    border-radius: 99px;
-                    background: var(--ok);
-                    box-shadow: inset 0 0 0 1px var(--fl2);
-                    padding: 2px;
-                  "
-                  ><span
-                    style="
-                      display: block;
-                      width: 16px;
-                      height: 16px;
-                      border-radius: 50%;
-                      background: var(--f1);
-                      margin-left: 14px;
-                    "
+                <span
+                  ><span class="mo" style="display: block; font-size: 13.5px; line-height: 18px"
+                    >delivery-map</span
+                  ><span class="m" style="display: block; font-size: 12px; line-height: 16px"
+                    >Delivery Team</span
                   ></span
-                ></span>
+                ><span class="r s" style="gap: 9px; font-size: 13.5px"
+                  ><svg
+                    viewBox="0 0 20 20"
+                    width="20"
+                    height="20"
+                    aria-hidden="true"
+                    style="flex: none"
+                  >
+                    <rect x="6" y="2.5" width="8" height="14" rx="1.5" fill="var(--a)" />
+                    <path d="M2 17.5h16" stroke="var(--fl2)" stroke-width="2" /></svg
+                  ><span>Everyone</span></span
+                ><span class="num s" style="font-size: 13px; text-align: right">8,102</span
+                ><span class="m" style="font-size: 13px; text-align: right">1 week ago</span>
               </div>
               <div
                 class="g lt"
                 style="
-                  grid-template-columns: 1fr 124px 124px 124px 40px;
+                  grid-template-columns: 1fr 224px 118px 104px;
                   gap: 12px;
+                  padding: 0 20px;
                   align-items: center;
                   height: 48px;
-                  padding: 0 20px;
                 "
               >
-                <span class="mo" style="font-size: 13.5px">cut-list-v2</span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 100%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">100%</span></span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 50%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">50%</span></span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 0%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">0%</span></span
-                ><span
-                  style="
-                    flex: none;
-                    display: block;
-                    width: 34px;
-                    height: 20px;
-                    border-radius: 99px;
-                    background: var(--f3);
-                    box-shadow: inset 0 0 0 1px var(--fl2);
-                    padding: 2px;
-                  "
-                  ><span
-                    style="
-                      display: block;
-                      width: 16px;
-                      height: 16px;
-                      border-radius: 50%;
-                      background: var(--f1);
-                      margin-left: 0px;
-                    "
+                <span
+                  ><span class="mo" style="display: block; font-size: 13.5px; line-height: 18px"
+                    >cut-list-v2</span
+                  ><span class="m" style="display: block; font-size: 12px; line-height: 16px"
+                    >Workshop Team</span
                   ></span
-                ></span>
+                ><span class="r s" style="gap: 9px; font-size: 13.5px"
+                  ><svg
+                    viewBox="0 0 20 20"
+                    width="20"
+                    height="20"
+                    aria-hidden="true"
+                    style="flex: none"
+                  >
+                    <rect x="6" y="9.5" width="8" height="7.0" rx="1.5" fill="var(--a)" />
+                    <path d="M2 17.5h16" stroke="var(--fl2)" stroke-width="2" /></svg
+                  ><span>50% split, after 2 rules</span></span
+                ><span class="num s" style="font-size: 13px; text-align: right">3,340</span
+                ><span class="m" style="font-size: 13px; text-align: right">2 days ago</span>
               </div>
               <div
                 class="g lt"
                 style="
-                  grid-template-columns: 1fr 124px 124px 124px 40px;
+                  grid-template-columns: 1fr 224px 118px 104px;
                   gap: 12px;
+                  padding: 0 20px;
                   align-items: center;
                   height: 48px;
-                  padding: 0 20px;
                 "
               >
-                <span class="mo" style="font-size: 13.5px">bulk-approve</span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 100%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">100%</span></span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 0%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">0%</span></span
-                ><span class="r" style="gap: 9px"
-                  ><span
-                    style="
-                      display: block;
-                      width: 74px;
-                      height: 7px;
-                      border-radius: 9px;
-                      background: var(--f3);
-                    "
-                    ><span
-                      style="
-                        display: block;
-                        width: 0%;
-                        height: 7px;
-                        border-radius: 9px;
-                        background: var(--a);
-                      "
-                    ></span></span
-                  ><span class="num s" style="font-size: 13px; width: 38px">0%</span></span
-                ><span
-                  style="
-                    flex: none;
-                    display: block;
-                    width: 34px;
-                    height: 20px;
-                    border-radius: 99px;
-                    background: var(--f3);
-                    box-shadow: inset 0 0 0 1px var(--fl2);
-                    padding: 2px;
-                  "
-                  ><span
-                    style="
-                      display: block;
-                      width: 16px;
-                      height: 16px;
-                      border-radius: 50%;
-                      background: var(--f1);
-                      margin-left: 0px;
-                    "
+                <span
+                  ><span class="mo" style="display: block; font-size: 13.5px; line-height: 18px"
+                    >bulk-approve</span
+                  ><span class="m" style="display: block; font-size: 12px; line-height: 16px"
+                    >Payments Team</span
                   ></span
-                ></span>
+                ><span class="r m" style="gap: 9px; font-size: 13.5px"
+                  ><svg
+                    viewBox="0 0 20 20"
+                    width="20"
+                    height="20"
+                    aria-hidden="true"
+                    style="flex: none"
+                  >
+                    <path d="M2 17.5h16" stroke="var(--fl2)" stroke-width="2" />
+                    <path d="M6.5 19h7" stroke="currentColor" stroke-width="2" opacity=".5" /></svg
+                  ><span>Nobody, killed</span></span
+                ><span class="num s" style="font-size: 13px; text-align: right">0</span
+                ><span class="m" style="font-size: 13px; text-align: right">4 days ago</span>
               </div>
               <div
                 class="a lt lr"
@@ -725,13 +521,13 @@
               </div>
             </div>
           </div>
-          <span class="tg tl_" style="top: 118px; height: 24px">Observe</span
-          ><span class="wire" style="left: 192px; top: 130px; width: 17px"></span
-          ><span class="pin" style="left: 205px; top: 126px"></span
-          ><span class="tg tl_" style="top: 217px; height: 24px">Authz</span
-          ><span class="wire" style="left: 192px; top: 229px; width: 17px"></span
-          ><span class="pin" style="left: 205px; top: 225px"></span
-          ><span class="tg tr_" style="top: 104px; height: 24px">three environments</span
+          <span class="tg tl_" style="top: 277px; height: 24px">Observe</span
+          ><span class="wire" style="left: 192px; top: 289px; width: 17px"></span
+          ><span class="pin" style="left: 205px; top: 285px"></span
+          ><span class="tg tl_" style="top: 391px; height: 24px">Authz</span
+          ><span class="wire" style="left: 192px; top: 403px; width: 17px"></span
+          ><span class="pin" style="left: 205px; top: 399px"></span
+          ><span class="tg tr_" style="top: 104px; height: 24px">who gets each flag</span
           ><span class="wire" style="left: 1231px; top: 116px; width: 17px"></span
           ><span class="pin" style="left: 1227px; top: 112px"></span
           ><span class="tg tr_" style="top: 328px; height: 24px">Experiments</span
@@ -1845,7 +1641,7 @@
             >
           </h2>
           <p class="sub">
-            Each of these tools does some of the work well. Benchdog does all four parts in one
+            Each of these tools does some of the work well. Benchdog does all of it in one
             dashboard, and you run it.
           </p>
           <div class="tbl">
@@ -2520,7 +2316,9 @@
 <a class="wb-name" href="./"><img src="logo.svg" alt="" width="30" height="30">Benchdog</a>
 <ul class="wb-links">
 <li><a href="guide/">Guide</a></li>
+<li><a href="docs/index.html">Docs</a></li>
 <li><a href="stories/">Stories</a></li>
+<li><a href="demo/">Demo</a></li>
 <li><a href="https://github.com/ember-workbench/benchdog">GitHub</a></li>
 <li><a href="https://github.com/ember-workbench/benchdog/blob/main/CONTRIBUTING.md">Contributing</a></li>
 </ul>

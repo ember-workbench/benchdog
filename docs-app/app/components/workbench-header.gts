@@ -8,7 +8,9 @@ const WorkbenchHeader = <template>
 <ul>
 <li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
 <li><a href="https://ember-workbench.dev/benchdog/guide/">Guide</a></li>
+<li><a href="https://ember-workbench.dev/benchdog/docs/index.html">Docs</a></li>
 <li><a href="https://ember-workbench.dev/benchdog/stories/">Stories</a></li>
+<li><a href="https://ember-workbench.dev/benchdog/demo/">Demo</a></li>
 <li><a href="https://github.com/ember-workbench/benchdog">GitHub</a></li>
 </ul>
 </nav>
@@ -19,7 +21,9 @@ const WorkbenchHeader = <template>
 <ul>
 <li><a href="https://ember-workbench.dev/#tools">Tools</a></li>
 <li><a href="https://ember-workbench.dev/benchdog/guide/">Guide</a></li>
+<li><a href="https://ember-workbench.dev/benchdog/docs/index.html">Docs</a></li>
 <li><a href="https://ember-workbench.dev/benchdog/stories/">Stories</a></li>
+<li><a href="https://ember-workbench.dev/benchdog/demo/">Demo</a></li>
 <li><a href="https://github.com/ember-workbench/benchdog">GitHub</a></li>
 </ul>
 </nav>

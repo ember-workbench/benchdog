@@ -5,12 +5,18 @@
   "header": true,
   "links": [
     ["Guide", "guide/"],
+    ["Docs", "docs/index.html"],
     ["Stories", "stories/"],
+    ["Demo", "demo/"],
     ["GitHub", "https://github.com/ember-workbench/benchdog"],
     ["Contributing", "https://github.com/ember-workbench/benchdog/blob/main/CONTRIBUTING.md"]
   ],
   "targets": [
-    { "type": "html", "root": "docs/site", "pages": ["index.html"] },
+    {
+      "type": "html",
+      "root": "docs/site",
+      "pages": ["index.html"]
+    },
     {
       "type": "gts",
       "file": "docs-app/app/components/workbench-footer.gts",
