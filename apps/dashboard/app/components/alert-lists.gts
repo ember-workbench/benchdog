@@ -78,16 +78,16 @@ const Rules: TOC<{ Args: { alerts: AlertsView; selected: string; onSelect: (id: 
     <section class="bd-card bd-flush-grid">
       <DataGrid @label="Rules" @rows={{ruleRows @alerts}} @rowId={{ruleId}} @onRowActivate={{@onSelect}} @rowTone={{toneOf ruleId @selected}} as |g|>
         {{! The name: a link that selects the rule. The id is in the inspector. }}
-        <g.Column @id="rule" @label="Rule" @value={{ruleName}} @sortable={{true}} @flex={{2}} @minSize={{160}}>
+        <g.Column @id="rule" @at="title" @label="Rule" @value={{ruleName}} @sortable={{true}} @flex={{2}} @minSize={{160}}>
           <:cell as |c|><span class="bd-rule-name"><LinkTo @route="alerts" @query={{hash sel=(concat "rule:" c.data.id)}}>{{c.data.name}}</LinkTo>{{#unless c.data.enabled}} <span class="bd-pill bd-pill-small" data-tone="off">off</span>{{/unless}}</span></:cell>
         </g.Column>
-        <g.Column @id="when" @label="When" @value={{conditions}} @sortable={{true}} @flex={{3}} @minSize={{160}} />
-        <g.Column @id="window" @label="Window" @value={{windowMinutes}} @format={{minutes}} @sortable={{true}} @align="end" @minSize={{76}} />
+        <g.Column @id="when" @at="meta" @label="When" @value={{conditions}} @sortable={{true}} @flex={{3}} @minSize={{160}} />
+        <g.Column @id="window" @at="sub" @label="Window" @value={{windowMinutes}} @format={{minutes}} @sortable={{true}} @align="end" @minSize={{76}} />
         <g.Column @id="channels" @label="Channels" @value={{ruleChannels}} @sortable={{true}} @flex={{2}} @minSize={{150}} @cellKind="cheap">
           <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
         </g.Column>
         {{! "Firing · N" with the count of the signals that fire now, else "Quiet". }}
-        <g.Column @id="firing" @label="Firing" @value={{firing}} @sortable={{true}} @minSize={{104}}>
+        <g.Column @id="firing" @at="end" @label="Firing" @value={{firing}} @sortable={{true}} @minSize={{104}}>
           <:cell as |c|>
             <Firing @count={{c.data.firing}} />
           </:cell>
@@ -104,13 +104,13 @@ const Channels: TOC<{ Args: { alerts: AlertsView; selected: string; onSelect: (i
   {{#if @alerts.channels.length}}
     <section class="bd-card bd-flush-grid">
       <DataGrid @label="Channels" @rows={{@alerts.channels}} @rowId={{channelId}} @onRowActivate={{@onSelect}} @rowTone={{toneOf channelId @selected}} as |g|>
-        <g.Column @id="channel" @label="Channel" @value={{channelName}} @sortable={{true}} @flex={{2}} @minSize={{150}}>
+        <g.Column @id="channel" @at="title" @label="Channel" @value={{channelName}} @sortable={{true}} @flex={{2}} @minSize={{150}}>
           <:cell as |c|><LinkTo @route="alerts" @query={{hash sel=(concat "channel:" c.data.id)}}>{{c.data.name}}</LinkTo></:cell>
         </g.Column>
-        <g.Column @id="kind" @label="Kind" @value={{kind}} @sortable={{true}} @minSize={{104}}>
+        <g.Column @id="kind" @at="end" @label="Kind" @value={{kind}} @sortable={{true}} @minSize={{104}}>
           <:cell as |c|><span class="bd-pill bd-pill-small" data-tone="off">{{kindLabel c.data.kind}}</span></:cell>
         </g.Column>
-        <g.Column @id="target" @label="Target" @value={{target}} @sortable={{true}} @flex={{3}} @minSize={{200}} @cellKind="cheap">
+        <g.Column @id="target" @at="meta" @label="Target" @value={{target}} @sortable={{true}} @flex={{3}} @minSize={{200}} @cellKind="cheap">
           <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
         </g.Column>
       </DataGrid>

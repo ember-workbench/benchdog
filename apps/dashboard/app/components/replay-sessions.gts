@@ -144,7 +144,7 @@ const toneOf = (selected: string | undefined) => (r: SessionRow) =>
  * The person links to the row in the inspector of the Replays page (console WI-4).
  */
 const ReplaySessions: TOC<{
-  Element: HTMLDivElement
+  Element: HTMLElement
   Args: {
     replays: readonly ReplaySummary[]
     /** The id of the row in the inspector, or `''`. */
@@ -167,20 +167,20 @@ const ReplaySessions: TOC<{
     <g.Column @id="play" @label="Play" @value={{replay}} @minSize={{80}}>
       <:cell as |c|><LinkTo @route="replay" @model={{c.data.replayId}} @query={{hash t=null tab=null row=null at=null}} aria-label={{c.data.playLabel}} data-test-play-link>▶ Play</LinkTo></:cell>
     </g.Column>
-    <g.Column @id="person" @label="User" @value={{person}} @flex={{2}} @minSize={{112}}>
+    <g.Column @id="person" @at="title" @label="User" @value={{person}} @flex={{2}} @minSize={{112}}>
       <:cell as |c|><LinkTo @route="replays" @query={{hash sel=c.data.id}} class="bd-mono" data-test-person>{{c.text}}</LinkTo></:cell>
     </g.Column>
-    <g.Column @id="url" @label="First page" @value={{entryPath}} @flex={{3}} @minSize={{160}} @cellKind="cheap">
+    <g.Column @id="url" @at="meta" @label="First page" @value={{entryPath}} @flex={{3}} @minSize={{160}} @cellKind="cheap">
       <:cell as |c|><span class="bd-mono" title={{c.data.entryUrl}} data-test-entry-path>{{c.text}}</span></:cell>
     </g.Column>
-    <g.Column @id="duration" @label="Duration" @value={{durationMs}} @format={{clock}} @sortable={{true}} @align="end" @minSize={{96}} />
+    <g.Column @id="duration" @at="end" @label="Duration" @value={{durationMs}} @format={{clock}} @sortable={{true}} @align="end" @minSize={{96}} />
     <g.Column @id="pages" @label="Pages" @value={{pages}} @align="end" @minSize={{72}} />
     <g.Column @id="signals" @label="Signals" @value={{signals}} @flex={{2}} @minSize={{176}}>
       <:cell as |c|>
         <span class="bd-signals" data-test-session-signals>{{#each c.data.signalList as |sig|}}<span class="bd-signal" data-tone={{sig.tone}}>{{sig.text}}</span> {{/each}}</span>
       </:cell>
     </g.Column>
-    <g.Column @id="start" @label="Started" @value={{start}} @sortable={{true}} @minSize={{96}}>
+    <g.Column @id="start" @at="sub" @label="Started" @value={{start}} @sortable={{true}} @minSize={{96}}>
       <:cell as |c|><RelativeTime @iso={{c.data.start}} /></:cell>
     </g.Column>
     <g.Column @id="device" @label="Device" @value={{device}} @minSize={{140}} />

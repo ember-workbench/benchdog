@@ -24,11 +24,11 @@ const EntryRow: TOC<{
     {{else}}
       <@table.Cell class="bd-muted">{{@entry.seq}}</@table.Cell>
     {{/if}}
-    <@table.Cell class="bd-muted">{{when @entry.at}}</@table.Cell>
-    <@table.Cell>{{if @entry.actor.name @entry.actor.name @entry.actor.id}}</@table.Cell>
-    <@table.Cell><Badge @variant="secondary">{{@entry.action}}</Badge></@table.Cell>
+    <@table.Cell class="bd-muted" data-at="sub">{{when @entry.at}}</@table.Cell>
+    <@table.Cell data-at="meta">{{if @entry.actor.name @entry.actor.name @entry.actor.id}}</@table.Cell>
+    <@table.Cell data-at="end"><Badge @variant="secondary">{{@entry.action}}</Badge></@table.Cell>
     {{#if @showFlag}}<@table.Cell class="bd-mono">{{@entry.flag}}{{@entry.segment}}</@table.Cell>{{/if}}
-    <@table.Cell class="bd-wrap">{{@entry.reason}}</@table.Cell>
+    <@table.Cell class="bd-wrap" data-at="title">{{@entry.reason}}</@table.Cell>
     <@table.Cell class="bd-muted">{{@entry.source}}</@table.Cell>
   </@table.Row>
 </template>

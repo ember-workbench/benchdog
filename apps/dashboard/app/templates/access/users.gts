@@ -51,12 +51,12 @@ const unique = (items: string[]) => [...new Set(items)]
 
 const UserRow: TOC<{ Args: { row: Row; selected: boolean } }> = <template>
   <tr data-test-access-user={{@row.user.id}} data-selected={{if @selected "true"}}>
-    <th scope="row">
+    <th scope="row" data-at="title">
       <LinkTo @route="access.users" @query={{hash sel=@row.user.id}} data-test-user-row>{{if @row.user.name @row.user.name @row.user.id}}</LinkTo>
       {{#if @row.user.name}}<div class="bd-mono bd-muted bd-trust-small">{{@row.user.id}}</div>{{/if}}
     </th>
-    <td>{{#each @row.roles as |r|}}<span class="bd-trust-tag" data-tone="off">{{r}}</span> {{/each}}</td>
-    <td class="bd-mono bd-trust-small">{{if @row.tenants @row.tenants "global"}}</td>
+    <td data-at="meta">{{#each @row.roles as |r|}}<span class="bd-trust-tag" data-tone="off">{{r}}</span> {{/each}}</td>
+    <td class="bd-mono bd-trust-small" data-at="end">{{if @row.tenants @row.tenants "global"}}</td>
   </tr>
 </template>
 

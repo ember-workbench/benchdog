@@ -94,26 +94,26 @@ export default class ExperimentResults extends Component<{ Element: HTMLDivEleme
       {{/if}}
       <p class="bd-muted">Units: {{this.arms}}</p>
       <DataGrid @label="Metrics" @rows={{this.rows}} as |g|>
-        <g.Column @id="metric" @label="Metric" @value={{metric}} @sortable={{true}} @flex={{2}} @minSize={{176}}>
+        <g.Column @id="metric" @at="title" @label="Metric" @value={{metric}} @sortable={{true}} @flex={{2}} @minSize={{176}}>
           <:cell as |c|><span>{{c.data.role}} <span class="bd-mono">{{c.data.metric}}</span></span></:cell>
         </g.Column>
-        <g.Column @id="variant" @label="Variant" @value={{variant}} @sortable={{true}} @cellKind="cheap">
+        <g.Column @id="variant" @at="fact" @label="Variant" @value={{variant}} @sortable={{true}} @cellKind="cheap">
           <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
         </g.Column>
-        <g.Column @id="control" @label="Control" @value={{control}} @sortable={{true}} @align="end">
+        <g.Column @id="control" @at="fact" @label="Control" @value={{control}} @sortable={{true}} @align="end">
           <:cell as |c|>{{c.data.controlText}}</:cell>
         </g.Column>
-        <g.Column @id="treatment" @label="Treatment" @value={{treatment}} @sortable={{true}} @align="end" @minSize={{104}}>
+        <g.Column @id="treatment" @at="fact" @label="Treatment" @value={{treatment}} @sortable={{true}} @align="end" @minSize={{104}}>
           <:cell as |c|>{{c.data.treatmentText}}</:cell>
         </g.Column>
-        <g.Column @id="effect" @label="Effect" @value={{effect}} @sortable={{true}} @align="end" @minSize={{136}}>
+        <g.Column @id="effect" @at="end" @label="Effect" @value={{effect}} @sortable={{true}} @align="end" @minSize={{136}}>
           <:cell as |c|>{{c.data.effectText}}</:cell>
         </g.Column>
-        <g.Column @id="interval" @label="Interval" @value={{low}} @sortable={{true}} @flex={{2}} @minSize={{184}}>
+        <g.Column @id="interval" @at="fact" @label="Interval" @value={{low}} @sortable={{true}} @flex={{2}} @minSize={{184}}>
           <:cell as |c|>{{c.data.interval}}</:cell>
         </g.Column>
-        <g.Column @id="p" @label="p" @value={{pOf}} @format={{pValue}} @sortable={{true}} @align="end" @minSize={{72}} />
-        <g.Column @id="verdict" @label="Verdict" @value={{verdictOf}} @sortable={{true}} @minSize={{136}} />
+        <g.Column @id="p" @at="fact" @label="p" @value={{pOf}} @format={{pValue}} @sortable={{true}} @align="end" @minSize={{72}} />
+        <g.Column @id="verdict" @at="sub" @label="Verdict" @value={{verdictOf}} @sortable={{true}} @minSize={{136}} />
       </DataGrid>
     </div>
   </template>

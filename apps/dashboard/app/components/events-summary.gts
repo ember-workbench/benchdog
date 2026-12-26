@@ -114,13 +114,13 @@ const NoEvents: TOC<{ Args: { filtered: boolean } }> = <template>
 const Rejects: TOC<{ Args: { rejects: RejectCount[] } }> = <template>
   {{#if @rejects.length}}
     <DataGrid @label="Rejected events" @rows={{@rejects}} as |g|>
-      <g.Column @id="name" @label="Name" @value={{name}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
+      <g.Column @id="name" @at="title" @label="Name" @value={{name}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="reason" @label="Reason" @value={{reason}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
+      <g.Column @id="reason" @at="meta" @label="Reason" @value={{reason}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="count" @label="Count" @value={{count}} @sortable={{true}} @align="end" />
+      <g.Column @id="count" @at="end" @label="Count" @value={{count}} @sortable={{true}} @align="end" />
     </DataGrid>
   {{else}}
     <p class="bd-card-padded bd-muted">No rejected events.</p>
@@ -163,7 +163,7 @@ export default class EventsSummary extends Component<Signature> {
             as |g|
           >
             {{! The name: a link that selects the event (FR-1, FR-2 of the console PRD). }}
-            <g.Column @id="name" @label="Event" @value={{name}} @sortable={{true}} @flex={{2}} @minSize={{160}}>
+            <g.Column @id="name" @at="title" @label="Event" @value={{name}} @sortable={{true}} @flex={{2}} @minSize={{160}}>
               <:cell as |c|><LinkTo @route="events" @query={{hash sel=c.data.name}} class="bd-mono">{{c.data.name}}</LinkTo></:cell>
             </g.Column>
             {{#if @from}}
@@ -171,15 +171,15 @@ export default class EventsSummary extends Component<Signature> {
                 <:cell as |c|><Sparkline @label="Last 7 days" @values={{c.data.days}} data-test-sparkline /></:cell>
               </g.Column>
             {{/if}}
-            <g.Column @id="count" @label="Count" @value={{count}} @sortable={{true}} @align="end" />
+            <g.Column @id="count" @at="end" @label="Count" @value={{count}} @sortable={{true}} @align="end" />
             {{#if @users}}
-              <g.Column @id="users" @label="Users" @value={{usersOf}} @sortable={{true}} @align="end">
+              <g.Column @id="users" @at="fact" @label="Users" @value={{usersOf}} @sortable={{true}} @align="end">
                 <:cell as |c|>
                   <Users @row={{c.data}} />
                 </:cell>
               </g.Column>
             {{/if}}
-            <g.Column @id="schema" @label="In the file" @value={{schema}} @sortable={{true}} @minSize={{144}}>
+            <g.Column @id="schema" @at="meta" @label="In the file" @value={{schema}} @sortable={{true}} @minSize={{144}}>
               <:cell as |c|><span class="bd-status-badge" data-tone={{schemaTone c.data.schema}}>{{c.text}}</span></:cell>
             </g.Column>
           </DataGrid>

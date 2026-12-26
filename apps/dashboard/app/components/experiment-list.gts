@@ -41,17 +41,17 @@ const ExperimentList: TOC<{
       as |g|
     >
       {{! The key: a link that selects the experiment (FR-1, FR-2 of the console PRD). }}
-      <g.Column @id="experiment" @label="Experiment" @value={{experimentKey}} @sortable={{true}} @flex={{2}} @minSize={{176}}>
+      <g.Column @id="experiment" @at="title" @label="Experiment" @value={{experimentKey}} @sortable={{true}} @flex={{2}} @minSize={{176}}>
         <:cell as |c|><LinkTo @route="experiments" @query={{hash sel=c.data.key}} class="bd-mono">{{c.data.key}}</LinkTo></:cell>
       </g.Column>
       <g.Column @id="flag" @label="Flag" @value={{flag}} @sortable={{true}} @flex={{2}} @minSize={{144}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="primary" @label="Primary metric" @value={{primary}} @sortable={{true}} @flex={{2}} @minSize={{144}} />
-      <g.Column @id="lift" @label="Lift so far" @value={{liftBy @results}} @sortable={{true}} @minSize={{136}} @cellKind="cheap">
+      <g.Column @id="primary" @at="meta" @label="Primary metric" @value={{primary}} @sortable={{true}} @flex={{2}} @minSize={{144}} />
+      <g.Column @id="lift" @at="end" @label="Lift so far" @value={{liftBy @results}} @sortable={{true}} @minSize={{136}} @cellKind="cheap">
         <:cell as |c|><span class="bd-lift" data-sign={{c.text}}>{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="status" @label="Status" @value={{stateBy @results}} @sortable={{true}} @minSize={{144}}>
+      <g.Column @id="status" @at="sub" @label="Status" @value={{stateBy @results}} @sortable={{true}} @minSize={{144}}>
         <:cell as |c|><span class="bd-status-badge" data-tone={{badgeTone c.data @results}}>{{c.text}}</span></:cell>
       </g.Column>
     </DataGrid>

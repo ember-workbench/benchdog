@@ -67,7 +67,7 @@ export default class ConsentPage extends Component<{ Args: { model: { config: Ob
               <thead><tr><th scope="col">Choice</th><th scope="col">Analytics events</th><th scope="col">Replay</th><th scope="col">Errors</th><th scope="col">Traces and logs</th></tr></thead>
               <tbody>
                 {{#each ROWS as |row|}}
-                  <tr data-test-consent-choice><td>{{row.choice}}</td><td>{{row.events}}</td><td>{{row.replay}}</td><td>{{row.errors}}</td><td>{{row.traces}}</td></tr>
+                  <tr data-test-consent-choice><td data-at="title">{{row.choice}}</td><td data-at="more" data-label="Analytics events">{{row.events}}</td><td data-at="more" data-label="Replay">{{row.replay}}</td><td data-at="more" data-label="Errors">{{row.errors}}</td><td data-at="more" data-label="Traces and logs">{{row.traces}}</td></tr>
                 {{/each}}
               </tbody>
             </table>

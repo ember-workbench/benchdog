@@ -4,8 +4,7 @@
 /** The one visible element for `selector`, with the text `text` when it is given. */
 export function shown(selector: string, text?: string, root: ParentNode = document): HTMLElement {
   const found = [...root.querySelectorAll<HTMLElement>(selector)].filter(
-    e =>
-      e.getClientRects().length > 0 && (text === undefined || (e.textContent ?? '').includes(text)),
+    e => e.checkVisibility() && (text === undefined || (e.textContent ?? '').includes(text)),
   )
   if (!found.length) throw new Error(`Nothing shows for ${selector} ${text ?? ''}`)
   return found[0]!

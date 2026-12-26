@@ -202,10 +202,10 @@ const TraceLogs: TOC<{ Args: { logs: LogRecord[] } }> = <template>
     <h2 id="bd-trace-logs-h">Logs · {{@logs.length}}</h2>
     {{#if @logs.length}}
       <DataGrid @label="Logs" @rows={{@logs}} as |g|>
-        <g.Column @id="time" @label="Time" @value={{timestamp}} @format={{time}} @sortable={{true}} @minSize={{200}} />
+        <g.Column @id="time" @at="sub" @label="Time" @value={{timestamp}} @format={{time}} @sortable={{true}} @minSize={{200}} />
         <LevelColumn @g={{g}} />
-        <g.Column @id="service" @label="Service" @value={{service}} @sortable={{true}} @minSize={{112}} />
-        <g.Column @id="message" @label="Message" @value={{body}} @sortable={{true}} @flex={{4}} @minSize={{240}} />
+        <g.Column @id="service" @at="meta" @label="Service" @value={{service}} @sortable={{true}} @minSize={{112}} />
+        <g.Column @id="message" @at="title" @label="Message" @value={{body}} @sortable={{true}} @flex={{4}} @minSize={{240}} />
       </DataGrid>
     {{else}}
       <p class="bd-muted">No logs in this trace.</p>
