@@ -8,6 +8,8 @@ const LISTS: [string, string][] = [
   ['/', 'Flags'],
   ['/segments', 'Segments'],
   ['/audience', 'Audience'],
+  ['/health', 'Health'],
+  ['/migrations', 'Migrations'],
   ['/events', 'Events'],
   ['/experiments', 'Experiments'],
   ['/issues', 'Issues'],

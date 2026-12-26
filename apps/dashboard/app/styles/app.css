@@ -6984,6 +6984,17 @@ h3.bd-pane-title {
   background: var(--muted);
 }
 
+/* A message under the toolbar keeps the two gutters. */
+.bd-main > .jn-alert {
+  box-sizing: border-box;
+  width: auto;
+}
+
+/* The title of a pane starts at the gutter of its body. */
+.bd-inspector-title-row > .bd-inspector-title {
+  padding-inline: 0;
+}
+
 /* A page that is one table: the table runs from edge to edge, as each list does. */
 .bd-main > .bd-page-toolbar + .bd-table-compact {
   margin: 0;
