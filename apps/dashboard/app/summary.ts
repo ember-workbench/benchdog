@@ -71,6 +71,51 @@ function isRollingOut(flag: Flag): boolean {
 const isAtAll = (flag: Flag) =>
   flag.enabled !== false && (flag.gates?.percentageOfActors ?? 0) >= 100
 
+/** The three choices of the flag page. */
+export type ServingMode = 'off' | 'targeted' | 'everyone'
+
+export function servingMode(flag: Flag): ServingMode {
+  if (flag.enabled === false) return 'off'
+  return flag.gates?.boolean ? 'everyone' : 'targeted'
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+const listed = (parts: string[]) =>
+  parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+
+/** What a flag names: `2 actors`, `staff`, `1 expression`, `2 rules`. */
+function namedParts(flag: Flag): string[] {
+  const g = flag.gates ?? {}
+  return [
+    g.actors?.length ? count(g.actors.length, 'actor') : '',
+    ...(g.groups ?? []),
+    isSet(g.expression) ? '1 expression' : '',
+    flag.rules?.length ? count(flag.rules.length, 'rule') : '',
+  ].filter(Boolean)
+}
+
+/** Who gets a targeted flag, in a sentence for each state that the API has. */
+function targetedWords(flag: Flag): string {
+  const g = flag.gates ?? {}
+  const named = listed(namedParts(flag))
+  if (g.percentageOfActors)
+    return `${g.percentageOfActors}% of all actors get it, plus any actor, group or rule you add.`
+  if (hasRollout(flag))
+    return `A split gives each actor a variation${named ? `, after ${named}` : ''}.`
+  if (g.percentageOfTime)
+    return `${g.percentageOfTime}% of all checks get it, plus any actor, group or rule you add.`
+  if (named) return `Only ${named} can get it.`
+  return 'Nobody gets it yet. Add an actor, a group, a rule or a share.'
+}
+
+/** Who gets a flag with its serving mode, in one or two sentences. */
+export function servingWords(flag: Flag): string {
+  const mode = servingMode(flag)
+  if (mode === 'targeted') return targetedWords(flag)
+  if (mode === 'everyone') return 'All actors get it. The audience below does not apply.'
+  return 'Nobody gets it. The audience below stays for the next time that the flag is on.'
+}
+
 /** One line of "Who gets it now": a short lead (a count or a share) and what it counts. */
 export interface WhoLine {
   lead: string

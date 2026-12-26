@@ -2,7 +2,7 @@ import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
 import { click, currentRouteName, fillIn, find, findAll, select, visit } from '@ember/test-helpers'
 
-import { addActor, auditA11y, field, setupBackend } from '../helpers.ts'
+import { addActor, auditA11y, field, setupBackend, chooseServing } from '../helpers.ts'
 
 module('Acceptance | dashboard', function (hooks) {
   setupApplicationTest(hooks)
@@ -182,7 +182,7 @@ module('Acceptance | dashboard', function (hooks) {
   test('needs a reason to save', async function (assert) {
     await backend().seed('development', { key: 'a' })
     await visit('/flags/a')
-    await click(field('everyone', '[role="switch"]'))
+    await chooseServing('everyone')
     await click('[data-test-fw-submit]')
     assert.dom('[data-test-fw-field="reason"] [data-test-fw-error]').exists()
     assert.strictEqual((await backend().store.auditLog('development')).length, 1)
@@ -201,11 +201,12 @@ module('Acceptance | dashboard', function (hooks) {
   test('kills a flag, with a reason', async function (assert) {
     await backend().seed('development', { key: 'a', gates: { boolean: true } })
     await visit('/flags/a')
-    await click('[data-test-kill]')
-    assert.dom('[data-test-error]').includesText('Say why')
+    await chooseServing('off')
+    await click('[data-test-turn-off-now]')
+    assert.dom('[data-test-off-error]').includesText('Say why')
 
-    await fillIn('[data-test-action-reason]', 'Incident 42')
-    await click('[data-test-kill]')
+    await fillIn('[data-test-off-reason]', 'Incident 42')
+    await click('[data-test-turn-off-now]')
     assert.dom('[data-test-state]').hasText('Killed')
     const log = await backend().store.auditLog('development')
     assert.strictEqual(log.at(-1)!.action, 'flag.kill')
@@ -251,7 +252,8 @@ module('Acceptance | dashboard', function (hooks) {
     assert.dom('[data-test-new-flag]').doesNotExist()
     await click('[data-test-flag="a"] a')
     assert.dom('[data-test-fw-submit]').doesNotExist()
-    assert.dom('[data-test-kill]').doesNotExist()
+    await chooseServing('off')
+    assert.dom('[data-test-serving-off]').doesNotExist()
     assert.dom(field('actors')).isDisabled()
   })
 
@@ -259,7 +261,8 @@ module('Acceptance | dashboard', function (hooks) {
     backend().user = { id: 'eve' }
     await backend().seed('development', { key: 'a' })
     await visit('/flags/a')
-    assert.dom('[data-test-kill]').exists()
+    await chooseServing('off')
+    assert.dom('[data-test-turn-off-now]').exists()
     assert.dom('[data-test-promote]').doesNotExist()
   })
 

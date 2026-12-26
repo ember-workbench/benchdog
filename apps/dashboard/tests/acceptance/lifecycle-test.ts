@@ -4,7 +4,7 @@ import { click, currentURL, fillIn, findAll, select, visit } from '@ember/test-h
 
 import type SessionService from 'benchdog-dashboard/services/session'
 
-import { auditA11y, field, setupBackend } from '../helpers.ts'
+import { auditA11y, field, setupBackend, chooseServing } from '../helpers.ts'
 
 const DAY = 86_400_000
 
@@ -18,7 +18,7 @@ module('Acceptance | lifecycle', function (hooks) {
     await visit('/')
     await select('[data-test-environment]', 'regulated')
     await click('[data-test-flag="a"] a')
-    await click(field('everyone', '[role="switch"]'))
+    await chooseServing('everyone')
     await fillIn(field('reason'), 'Open it up')
     await click('[data-test-fw-submit]')
     assert.dom('[data-test-notice]').includesText('approval')

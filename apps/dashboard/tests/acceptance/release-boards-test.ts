@@ -12,7 +12,7 @@ import {
 
 import type SessionService from 'benchdog-dashboard/services/session'
 
-import { auditA11y, field, setupBackend } from '../helpers.ts'
+import { auditA11y, field, setupBackend, chooseServing } from '../helpers.ts'
 import type { Backend } from '../helpers.ts'
 import { ListInspectorHarness } from '../harnesses/inspector.ts'
 import { WorkspaceHarness } from '../harnesses/workspace.ts'
@@ -337,9 +337,9 @@ module('Acceptance | release boards', function (hooks) {
       .should.eql(['[Targeting]', 'Variations', 'Schedule', 'Usage', 'Code references', 'History'])
     await auditA11y(assert)
 
-    await click('[data-test-header-enabled]')
-    await fillIn(field('reason'), 'Turn it off for the audit')
-    await click('[data-test-header-save]')
+    await chooseServing('off')
+    await fillIn('[data-test-off-reason]', 'Turn it off for the audit')
+    await click('[data-test-ask-off]')
     assert.dom('[data-test-notice]').includesText('Sent for approval')
     assert.strictEqual(
       (await backend().approvals.list('regulated', 'pending')).at(-1)?.change.kind,
