@@ -47,7 +47,7 @@ module('Acceptance | release boards', function (hooks) {
   setupApplicationTest(hooks)
   const backend = setupBackend(hooks)
 
-  test('Flags: the rollout bar, the pending badge, Changed and Tags (A1-Flags)', async function (assert) {
+  test('Flags: Serving with the peg, the pending badge and Changed', async function (assert) {
     await backend().seed('regulated', {
       key: 'new-checkout',
       owner: 'Payments Team',
@@ -62,31 +62,12 @@ module('Acceptance | release boards', function (hooks) {
     await page()
       .columns()
       // The host has an Observe store, so the list has Exposures 24 h (the console API data PRD).
-      .should.eql([
-        'Flag',
-        'State',
-        'Rollout',
-        'Owner',
-        'Exposures 24 h',
-        'Last used',
-        'Changed',
-        'Tags',
-      ])
+      .should.eql(['Flag', 'Serving', 'Exposures, 24 h', 'Changed'])
     await page()
       .cells('flag', 'new-checkout')
-      .should.eql([
-        'new-checkout Show',
-        '25% of actors 1 pending',
-        '',
-        'Payments Team',
-        '—',
-        'never',
-        'now',
-        'client',
-      ])
-    assert
-      .dom('[data-test-flag="new-checkout"] [data-test-rollout-bar]')
-      .hasAttribute('aria-label', 'on 25%, off 75%')
+      .should.eql(['new-checkout Show Payments Team', '25% of actors 1 pending', '—', 'now'])
+    assert.dom('[data-test-flag="new-checkout"] [data-test-peg="share"]').exists()
+    assert.dom('[data-test-flag="dark-mode"] [data-test-peg="everyone"]').exists()
     assert.dom('[data-test-flag="dark-mode"] [data-test-pending]').doesNotExist()
     await auditA11y(assert)
   })
@@ -101,11 +82,10 @@ module('Acceptance | release boards', function (hooks) {
     await asApprover(this, backend())
     await visit('/?sel=new-checkout')
 
-    await inspector().badge().should.equal('1 rule · 25% of actors')
     await inspector().tabs().should.eql(['[Overview]', 'Targeting', 'Usage', 'History · 1'])
     await inspector().textOf('pending-change').should.contain('Save the flag new-checkout')
     await inspector().textOf('pending-change').should.contain('“Staging is clean”')
-    await inspector().textOf('serving-now').should.equal('on 25% off 75%')
+    await inspector().textOf('serving-now').should.equal('25% of all other actors get it')
     await inspector().textOf('short-rules').should.equal('if the actor is in staff → on')
     await auditA11y(assert)
 
@@ -117,7 +97,7 @@ module('Acceptance | release boards', function (hooks) {
     await fillIn('[data-test-pending-reason]', 'Looks good')
     await inspector().clickInPane('Approve')
     await inspector().textOf('pending-change').should.equal('')
-    await inspector().textOf('serving-now').should.equal('on 50% off 50%')
+    await inspector().textOf('serving-now').should.equal('50% of all actors get it')
 
     await inspector().selectTab('History · 2')
     assert.strictEqual(currentURL(), '/?sel=new-checkout&tab=history')
@@ -163,7 +143,7 @@ module('Acceptance | release boards', function (hooks) {
     await page()
       .cells('approval', 'approval-new-checkout')
       .should.eql(['Save the flag new-checkout', 'Flag', 'eve', 'Staging is clean', 'now'])
-    await page().chips().should.eql(['[Pending · 2]', 'Approved', 'Rejected', 'Mine · 1'])
+    await page().chips().should.eql(['[Pending 2]', 'Approved', 'Rejected', 'Mine 1'])
     await page().keyHints().should.equal('J K move · Esc close inspector')
 
     await inspector().badge().should.equal('Pending')
@@ -178,7 +158,7 @@ module('Acceptance | release boards', function (hooks) {
     await inspector().selectTab('Flag')
     await inspector().textOf('approval-change').should.contain('"percentageOfActors": 50')
 
-    await page().chip('Mine · 1')
+    await page().chip('Mine 1')
     assert.dom('[data-test-approval]').exists({ count: 1 })
     await page()
       .cells('approval', 'approval-segment')
@@ -212,7 +192,7 @@ module('Acceptance | release boards', function (hooks) {
     })
     await asApprover(this, backend())
     await visit('/approvals')
-    await page().chips().should.eql(['[Pending · 1]', 'Approved', 'Rejected', 'Mine · 0'])
+    await page().chips().should.eql(['[Pending 1]', 'Approved', 'Rejected', 'Mine 0'])
 
     await page().chip('Rejected')
     assert.true(currentURL().includes('chip=rejected'))

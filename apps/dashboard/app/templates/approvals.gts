@@ -66,6 +66,7 @@ const DecidedAt: TOC<{ Args: { at: string | null | undefined } }> = <template>
 </template>
 
 const Chips: TOC<{ Args: { page: ApprovalsPage; controller: ApprovalsController } }> = <template>
+  <div class="bd-query-chips">
   {{#each @page.chips as |chip|}}
     <button
       type="button"
@@ -75,6 +76,7 @@ const Chips: TOC<{ Args: { page: ApprovalsPage; controller: ApprovalsController 
       {{on "click" (fn @controller.setChip chip.id)}}
     >{{chip.label}}</button>
   {{/each}}
+  </div>
 </template>
 
 const ApprovalTable: TOC<{ Args: { page: ApprovalsPage; controller: ApprovalsController } }> = <template>
@@ -264,10 +266,10 @@ export default class ApprovalsPage extends Component<{
    */
   get chips() {
     return [
-      { id: '', label: `Pending · ${this.rows.length}` },
+      { id: '', label: `Pending ${this.rows.length}` },
       { id: 'approved', label: 'Approved' },
       { id: 'rejected', label: 'Rejected' },
-      { id: 'mine', label: `Mine · ${this.rows.filter(r => r.own).length}` },
+      { id: 'mine', label: `Mine ${this.rows.filter(r => r.own).length}` },
     ]
   }
 
@@ -334,7 +336,7 @@ export default class ApprovalsPage extends Component<{
     >
       <:list>
         <PageToolbar @title="Approvals" @sub={{concat "changes in " this.session.environment " that wait for a second person"}} />
-        <div class="bd-query-bar bd-chip-bar">
+        <div class="bd-query-bar">
           {{! The list has no text query: the chips are its filter. }}
           <Chips @page={{this}} @controller={{@controller}} />
         </div>

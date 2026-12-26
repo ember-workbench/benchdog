@@ -77,11 +77,8 @@ module('Acceptance | lifecycle', function (hooks) {
       .dom('[data-test-flag="old"] [data-test-stale]')
       .hasAttribute('title', 'Not evaluated for 30 days')
     assert.dom('[data-test-flag="fresh"] [data-test-stale]').doesNotExist()
-    assert.ok(
-      findAll('[data-test-flag="fresh"] [data-test-last-used]')[0]!.textContent!.includes(
-        '1 day ago',
-      ),
-    )
     assert.strictEqual(currentURL(), '/')
+    await visit('/?sel=fresh')
+    assert.dom('[data-test-flag-last-used]').hasText('1 day ago')
   })
 })

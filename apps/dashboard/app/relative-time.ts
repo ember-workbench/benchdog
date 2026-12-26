@@ -23,6 +23,17 @@ function dayAge(days: number): string | null {
   return days < 365 ? `${days} d` : null
 }
 
+const UNITS: Record<string, string> = { min: 'min', h: 'hour', d: 'day', w: 'week' }
+
+/** The age in words: `now`, `18 min ago`, `1 week ago`, `3 days ago`. A date stays a date. */
+export function relativeWords(iso: string | null | undefined, now = Date.now()): string {
+  const age = relativeTime(iso, now)
+  const [n, unit = ''] = age.split(' ')
+  const word = UNITS[unit]
+  if (!word) return age
+  return `${n} ${word}${n === '1' || word === 'min' ? '' : 's'} ago`
+}
+
 /** The full local time, for the `title` of a relative time: `7 Dec 2026, 14:02:10`. */
 export function fullTime(iso: string | null | undefined): string {
   const at = iso ? Date.parse(iso) : NaN

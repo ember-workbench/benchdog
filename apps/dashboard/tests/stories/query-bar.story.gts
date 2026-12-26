@@ -61,14 +61,14 @@ export const story = {
   harness: WorkspaceHarness,
   play: async ({ env }: PlayContext<WorkspaceHarness>) => {
     const page = new WorkspaceHarness(env)
-    await page.chips().should.eql(['[Rolling out · 2]', 'On · 1', 'Off · 1'])
+    await page.chips().should.eql(['[Rolling out 2]', 'On 1', 'Off 1'])
     await page.type('search')
     await page.query().should.equal('search')
-    await page.chip('On · 1')
-    await page.chips().should.eql(['Rolling out · 2', '[On · 1]', 'Off · 1'])
+    await page.chip('On 1')
+    await page.chips().should.eql(['Rolling out 2', '[On 1]', 'Off 1'])
     await page.type('')
-    await page.chip('On · 1')
-    await page.chip('Rolling out · 2')
+    await page.chip('On 1')
+    await page.chip('Rolling out 2')
   },
 }
 

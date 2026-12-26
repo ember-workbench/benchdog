@@ -18,10 +18,10 @@ export const issueStateLabel = (state: Issue['state']) => LABELS[state]
 export const issueTone = (state: Issue['state']) =>
   state === 'open' ? 'error' : state === 'regressed' ? 'warn' : 'off'
 
-/** The state of an issue: a dot in its tone, and the word. */
-const IssueState: TOC<{ Element: HTMLSpanElement; Args: { state: Issue['state'] } }> = <template>
+/** The state of an issue: a dot in its tone, and the word. With `@dot`, only the dot shows. */
+const IssueState: TOC<{ Element: HTMLSpanElement; Args: { state: Issue['state']; dot?: boolean } }> = <template>
   <span class="bd-issue-state-mark" data-tone={{issueTone @state}} data-test-issue-state={{@state}} ...attributes>
-    <i aria-hidden="true" data-test-issue-state-dot></i>{{issueStateLabel @state}}
+    <i aria-hidden="true" data-test-issue-state-dot></i><span class={{if @dot "bd-visually-hidden"}}>{{issueStateLabel @state}}</span>
   </span>
 </template>
 

@@ -24,9 +24,9 @@ module('Acceptance | dashboard', function (hooks) {
         row.querySelector('[data-test-state]')!.textContent!.trim(),
       ]),
       [
-        ['dark-mode', 'On for everyone'],
+        ['dark-mode', 'Everyone'],
         ['new-checkout', '25% of actors'],
-        ['old-search', 'Killed'],
+        ['old-search', 'Nobody, killed'],
       ],
     )
     assert.dom('[data-test-user]').includesText('alice')
@@ -55,7 +55,7 @@ module('Acceptance | dashboard', function (hooks) {
       [
         ['dark-mode', 'ana@example.com'],
         ['new-checkout', 'Payments Team'],
-        ['old-search', ''],
+        ['old-search', 'No owner'],
       ],
     )
     await fillIn('[data-test-search]', 'payments')
@@ -172,7 +172,7 @@ module('Acceptance | dashboard', function (hooks) {
     await click('[data-test-fw-submit]')
 
     assert.dom('[data-test-notice]').hasText('Saved.')
-    assert.dom('[data-test-state]').hasText('2 actors · 25% of actors')
+    assert.dom('[data-test-state]').hasText('25% of actors, plus 2 actors')
     const saved = (await backend().store.load('development')).flags.theme!
     assert.deepEqual(saved.gates, { actors: ['user:1', 'user:2'], percentageOfActors: 25 })
     assert.strictEqual(saved.variations?.length, 2)
@@ -207,7 +207,7 @@ module('Acceptance | dashboard', function (hooks) {
 
     await fillIn('[data-test-off-reason]', 'Incident 42')
     await click('[data-test-turn-off-now]')
-    assert.dom('[data-test-state]').hasText('Killed')
+    assert.dom('[data-test-state]').hasText('Nobody, killed')
     const log = await backend().store.auditLog('development')
     assert.strictEqual(log.at(-1)!.action, 'flag.kill')
   })

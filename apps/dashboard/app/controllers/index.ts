@@ -29,13 +29,14 @@ export default class IndexController extends SelectionController {
   @tracked chip = ''
   @tracked tab = 'overview'
 
-  /** The chips of the board, each with its count of flags. */
+  /** All, and the filters, each with its count of flags. */
   get chips() {
     const { flags, usage } = this.model
-    return FLAG_CHIPS.map(chip => ({
+    const filters = FLAG_CHIPS.map(chip => ({
       ...chip,
       count: flags.filter(flag => inFlagChip(chip.id, flag, usage[flag.key])).length,
     }))
+    return [{ id: '', label: 'All', count: flags.length }, ...filters]
   }
 
   /** The flags in the chip, with the text query in the key, a tag or the owner. */
