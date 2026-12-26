@@ -54,7 +54,7 @@ const emptyText = (chip: string, environment: string) =>
 /** The keys that work on this page (FR-3). */
 const KEYS = [
   { keys: ['J', 'K'], does: 'move' },
-  { keys: ['Esc'], does: 'close inspector' },
+  { keys: ['Esc'], does: 'closes' },
 ]
 
 const DecidedAt: TOC<{ Args: { at: string | null | undefined } }> = <template>

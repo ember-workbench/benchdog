@@ -55,10 +55,10 @@ function error(backend: Backend, type: string) {
 }
 
 const ALL_GROUPS = [
-  'RELEASE: Flags, Segments, Audience, Approvals, Health',
-  'PRODUCT: Events, Experiments',
-  'OBSERVE: Issues, Replays, Traces, Code, Logs, Alerts',
-  'TRUST: Privacy, Consent, Data requests, Audit log, Access',
+  'Release: Flags, Segments, Audience, Approvals, Health',
+  'Product: Events, Experiments',
+  'Observe: Issues, Replays, Traces, Code, Logs, Alerts',
+  'Trust: Privacy, Consent, Data requests, Audit log, Access',
 ]
 
 // Phase 31c, WI-17: the sidebar has groups by job, an icon rail and count badges (FR-20).
@@ -81,8 +81,8 @@ module('Acceptance | sidebar', function (hooks) {
     await shell()
       .groups()
       .should.eql([
-        'RELEASE: Flags, Segments, Audience, Approvals, Health',
-        'TRUST: Audit log, Access',
+        'Release: Flags, Segments, Audience, Approvals, Health',
+        'Trust: Audit log, Access',
       ])
   })
 
@@ -110,7 +110,7 @@ module('Acceptance | sidebar', function (hooks) {
 
   test('the rail shows the icons of each group, also of a closed group', async function () {
     await visit('/')
-    await shell().toggleGroup('OBSERVE')
+    await shell().toggleGroup('Observe')
     await shell().toggleSidebar()
     await shell().navLinks().should.include('Replays')
     await shell().navigate('Replays')
@@ -122,25 +122,25 @@ module('Acceptance | sidebar', function (hooks) {
 
   test('a group label opens and closes its group', async function () {
     await visit('/')
-    await shell().isGroupOpen('OBSERVE').should.be.true()
-    await shell().toggleGroup('OBSERVE')
-    await shell().isGroupOpen('OBSERVE').should.be.false()
+    await shell().isGroupOpen('Observe').should.be.true()
+    await shell().toggleGroup('Observe')
+    await shell().isGroupOpen('Observe').should.be.false()
     await shell()
       .groups()
-      .should.eql(ALL_GROUPS.map(g => (g.startsWith('OBSERVE') ? 'OBSERVE' : g)))
-    await shell().toggleGroup('OBSERVE')
+      .should.eql(ALL_GROUPS.map(g => (g.startsWith('Observe') ? 'Observe' : g)))
+    await shell().toggleGroup('Observe')
     await shell().groups().should.eql(ALL_GROUPS)
   })
 
   test('the group of the current page is always open', async function () {
     await visit('/')
-    await shell().toggleGroup('OBSERVE')
-    await shell().toggleGroup('RELEASE')
-    await shell().isGroupOpen('RELEASE').should.be.true()
+    await shell().toggleGroup('Observe')
+    await shell().toggleGroup('Release')
+    await shell().isGroupOpen('Release').should.be.true()
     await visit('/replays')
-    await shell().isGroupOpen('OBSERVE').should.be.true()
+    await shell().isGroupOpen('Observe').should.be.true()
     await shell().navigate('Flags')
-    await shell().isGroupOpen('OBSERVE').should.be.false()
+    await shell().isGroupOpen('Observe').should.be.false()
   })
 
   test('Approvals and Issues show their counts for the current environment', async function (assert) {
@@ -180,7 +180,7 @@ module('Acceptance | sidebar', function (hooks) {
       'Benchdog',
       'Sidebar',
       'Environment',
-      'Go to or run…',
+      'Search',
       'Flags',
       // The saved views of the current page (FR-10 of the console workspace PRD).
       'Rolling out 0',
@@ -189,17 +189,17 @@ module('Acceptance | sidebar', function (hooks) {
       'Audience',
       'Approvals',
       'Health',
-      'PRODUCT',
+      'Product',
       'Events',
       'Experiments',
-      'OBSERVE',
+      'Observe',
       'Issues',
       'Replays',
       'Traces',
       'Code',
       'Logs',
       'Alerts',
-      'TRUST',
+      'Trust',
       'Privacy',
       'Consent',
       'Data requests',
@@ -212,7 +212,7 @@ module('Acceptance | sidebar', function (hooks) {
     const links = ALL_GROUPS.flatMap(g => g.split(': ')[1]!.split(', '))
     await shell()
       .tabOrder()
-      .should.eql(['Benchdog', 'Sidebar', 'Environment', 'Go to or run…', ...links])
+      .should.eql(['Benchdog', 'Sidebar', 'Environment', 'Search', ...links])
     await auditA11y(assert)
   })
 })

@@ -37,7 +37,7 @@ const EVENT_TABS = [
 /** The keys of the issue page: the inspector shows an event, and the page has no ↵. */
 const KEYS = [
   { keys: ['J', 'K'], does: 'move' },
-  { keys: ['Esc'], does: 'close inspector' },
+  { keys: ['Esc'], does: 'closes' },
 ]
 
 /** The state of the select for an issue: a regressed issue is open. */
@@ -205,7 +205,7 @@ export default class IssuePage extends Component<{
       @onClose={{@controller.close}}
     >
       <:list>
-        <PageToolbar @title={{concat @model.issue.type " " @model.issue.message}}>
+        <PageToolbar @title={{concat @model.issue.type " " @model.issue.message}} @keepSub={{true}}>
           <:crumb><LinkTo @route="issues">Issues</LinkTo></:crumb>
           <:sub><IssueStateMark @state={{@model.issue.state}} /></:sub>
         </PageToolbar>

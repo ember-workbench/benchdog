@@ -13,6 +13,7 @@ import MigrationJobs from '../components/migration-jobs.gts'
 import MigrationNext from '../components/migration-next.gts'
 import MigrationPhaseTrack from '../components/migration-phase-track.gts'
 import MigrationStatus from '../components/migration-status.gts'
+import PageToolbar from '../components/page-toolbar.gts'
 import { behaviourText, phaseLabel } from '../migrate.ts'
 
 const SHAPE = {
@@ -44,21 +45,14 @@ export default class MigrationPage extends Component<{ Args: { model: MigrationD
   refresh = () => void this.router.refresh()
 
   <template>
-    <LinkTo class="bd-back" @route="migrations">
-      <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 15 7 10l5-5" /></svg>
-      Migrations
-    </LinkTo>
-    <div class="bd-page-header">
-      <div>
-        <h1 class="bd-mono" data-test-migration-id>{{@model.id}}</h1>
-        <p class="bd-subtitle">
-          <Badge @variant="secondary" data-test-phase>{{phaseLabel @model.phase}}</Badge>
-          <MigrationStatus @status={{@model.status}} />
-          <span aria-hidden="true">·</span>
-          <span data-test-owner>owner: {{@model.owner}}</span>
-        </p>
-      </div>
-    </div>
+    <PageToolbar @title={{@model.id}} @keepSub={{true}} class="bd-mono-title">
+      <:crumb><LinkTo @route="migrations">Migrations</LinkTo></:crumb>
+      <:sub>
+        <Badge @variant="secondary" data-test-phase>{{phaseLabel @model.phase}}</Badge>
+        <MigrationStatus @status={{@model.status}} />
+        <span data-test-owner>owner: {{@model.owner}}</span>
+      </:sub>
+    </PageToolbar>
 
     <div class="bd-card bd-card-padded">
       <MigrationPhaseTrack @phase={{@model.phase}} @status={{@model.status}} @events={{@model.events}} />

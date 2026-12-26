@@ -49,7 +49,7 @@ const channelName = (c: AlertChannelView) => c.name
 /** The kind of a channel as its badge: `webhook` as `Webhook`. */
 const kindLabel = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1)
 /** A rule or a channel has no full page, so ↵ opens nothing. */
-const KEYS = LIST_KEYS.filter(k => k.does !== 'open')
+const KEYS = LIST_KEYS.filter(k => k.does !== 'opens')
 const kind = (c: AlertChannelView) => c.kind
 const target = (c: AlertChannelView) => c.target
 /** A rule and a channel can have the same id, so the selection has a prefix. */

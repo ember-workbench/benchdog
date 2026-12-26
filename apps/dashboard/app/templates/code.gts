@@ -29,7 +29,7 @@ interface Model {
 }
 
 /** With the lines of a file, ↵ opens nothing. */
-const LINE_KEYS = LIST_KEYS.filter(k => k.does !== 'open')
+const LINE_KEYS = LIST_KEYS.filter(k => k.does !== 'opens')
 
 const RANGES = [
   { value: '1', label: '1 day' },

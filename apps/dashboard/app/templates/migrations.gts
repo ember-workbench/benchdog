@@ -4,6 +4,7 @@ import { Badge, Table } from '@ember-joinery/ember'
 import type { MigrationSummary } from '@benchdog-ts/migrate'
 
 import MigrationStatus from '../components/migration-status.gts'
+import PageToolbar from '../components/page-toolbar.gts'
 import { gatesText, phaseLabel, rowsText } from '../migrate.ts'
 
 const backfill = (m: MigrationSummary) =>
@@ -44,7 +45,7 @@ const MigrationTable: TOC<{ Args: { migrations: MigrationSummary[] } }> = <templ
         {{#each @migrations as |m|}}
           <t.Row data-test-migration={{m.id}}>
             <t.Cell class="bd-wrap" data-at="title">
-              <LinkTo class="bd-mono" @route="migration" @model={{m.id}} data-test-migration-link>{{m.id}}</LinkTo>
+              <LinkTo class="bd-row-link bd-mono" @route="migration" @model={{m.id}} data-test-migration-link>{{m.id}}</LinkTo>
               <span class="bd-muted" data-test-table>Table <span class="bd-mono">{{m.table}}</span></span>
             </t.Cell>
             <t.Cell>{{m.owner}}</t.Cell>
@@ -67,12 +68,7 @@ const MigrationTable: TOC<{ Args: { migrations: MigrationSummary[] } }> = <templ
 </template>
 
 const MigrationsPage: TOC<Signature> = <template>
-  <div class="bd-page-header">
-    <div>
-      <h1>Migrations</h1>
-      <p class="bd-subtitle">The data migrations of this app, and the phase of each.</p>
-    </div>
-  </div>
+  <PageToolbar @title="Migrations" @sub="the data migrations of this app, and the phase of each" />
   {{#if @model.migrations.length}}
     <MigrationTable @migrations={{@model.migrations}} />
   {{else if @model.installed}}

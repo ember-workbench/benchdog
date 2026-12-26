@@ -178,7 +178,7 @@ module('Acceptance | console workspace | product', function (hooks) {
       sparklines.every(l => /^Last 7 days: (\d+, ){6}\d+$/.test(l)),
       sparklines.join(' | '),
     )
-    await workspace().keyHints().should.equal('J K move · ↵ open · Esc close inspector')
+    await workspace().keyHints().should.equal('J and K move, Enter opens, Esc closes')
 
     await workspace().type('nothing')
     await page().hasText('no-match').should.be.true()

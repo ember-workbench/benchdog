@@ -12,7 +12,7 @@ export const story = {
   play: async ({ env }: PlayContext<WorkspaceHarness>) => {
     const page = new WorkspaceHarness(env)
     await page.toolbarTitle().should.equal('Flags')
-    await page.toolbarSub().should.equal('· 38 in production')
+    await page.toolbarSub().should.equal('38 in production')
     await page.toolbarActions().should.eql(['New flag'])
   },
 }

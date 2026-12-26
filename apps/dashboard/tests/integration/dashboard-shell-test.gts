@@ -80,15 +80,15 @@ module('Integration | dashboard shell', function (hooks) {
   test('the open state of each group stays after a reload', async function () {
     const page = new Page()
     await renderShell(page)
-    await shell().toggleGroup('OBSERVE')
-    await shell().toggleGroup('TRUST')
+    await shell().toggleGroup('Observe')
+    await shell().toggleGroup('Trust')
     await reload(page)
-    await shell().isGroupOpen('OBSERVE').should.be.false()
-    await shell().isGroupOpen('TRUST').should.be.false()
-    await shell().isGroupOpen('PRODUCT').should.be.true()
-    await shell().toggleGroup('TRUST')
+    await shell().isGroupOpen('Observe').should.be.false()
+    await shell().isGroupOpen('Trust').should.be.false()
+    await shell().isGroupOpen('Product').should.be.true()
+    await shell().toggleGroup('Trust')
     await reload(page)
-    await shell().isGroupOpen('TRUST').should.be.true()
+    await shell().isGroupOpen('Trust').should.be.true()
   })
 
   test('on a phone the sidebar is a sheet that a trigger opens', async function (assert) {
@@ -102,10 +102,10 @@ module('Integration | dashboard shell', function (hooks) {
     await shell()
       .groups()
       .should.eql([
-        'RELEASE: Flags, Segments, Audience, Approvals, Health',
-        'PRODUCT: Events, Experiments',
-        'OBSERVE: Issues, Replays, Traces, Code, Logs, Alerts',
-        'TRUST: Privacy, Consent, Data requests, Audit log',
+        'Release: Flags, Segments, Audience, Approvals, Health',
+        'Product: Events, Experiments',
+        'Observe: Issues, Replays, Traces, Code, Logs, Alerts',
+        'Trust: Privacy, Consent, Data requests, Audit log',
       ])
     await shell().top().should.eql(['environment', 'search'])
     await shell().foot().should.eql(['user'])

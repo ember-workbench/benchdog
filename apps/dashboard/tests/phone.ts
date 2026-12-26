@@ -106,6 +106,9 @@ export class Phone {
     const found: string[] = []
     const width = this.document.documentElement.scrollWidth
     if (width > PHONE.width) found.push(`the page is ${width} px wide`)
+    // The shell cuts what is too wide, so the width of the page does not tell it.
+    for (const { name, box } of this.boxes('[data-test-workspace] > *'))
+      if (box.right > PHONE.width + 0.5) found.push(`"${name}" goes to ${Math.round(box.right)} px`)
     for (const { name, box } of this.boxes(
       'main :is(a:not(p a), button, input, select, summary), .bd-menu-button',
     )) {
