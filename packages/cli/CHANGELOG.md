@@ -1,5 +1,28 @@
 # @benchdog-ts/cli
 
+## 0.10.0
+
+### Minor Changes
+
+- 9352c9b: Add OpenSearch as an extra sink for the log records. `collectorConfig` takes an `opensearch`
+  option, and `benchdog collector-config` takes `--opensearch`, `--opensearch-index` and
+  `--opensearch-auth`. ClickHouse stays the store of the dashboard.
+
+### Patch Changes
+
+- 7b6a1cf: An error and an unknown command exit with 2 and one line on stderr. The exit code 1 is now only the answer of a check: a broken audit chain, an unused flag, a lint finding or an API error of `benchdog code`. `events codegen` escapes the event names and the descriptions, and refuses two events that have one class name. `audit-verify` encodes the name of the environment.
+- 62924a3: `benchdog collector-config --cors <origin>` now allows the `content-type` header. The RUM SDK sends
+  `content-type: application/json`, so before this change the browser blocked each RUM record that
+  went to a Collector on another origin. Write the Collector config again and deploy it.
+- Updated dependencies [62924a3]
+- Updated dependencies [ddc0ec4]
+- Updated dependencies [9566e0b]
+- Updated dependencies [be88a85]
+- Updated dependencies [9352c9b]
+  - @benchdog-ts/observe@0.10.0
+  - @benchdog-ts/core@0.10.0
+  - @benchdog-ts/migrate@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

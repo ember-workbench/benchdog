@@ -1,5 +1,22 @@
 # @benchdog-ts/dashboard
 
+## 0.10.0
+
+### Minor Changes
+
+- 066a439: The list of flags has one Serving column in place of State and Rollout: a peg that is as high as the share, and plain words ("25% of actors", "2 actors, staff, 1 expression", "Nobody, killed"). A flag that a rule targets does not look dead. The filters All and Targeted are new, so the counts add up. The owner is under the key. The tags and the last use are in the inspector, which shows the peg in its bench. A flag that serves its new variation to all other actors counts as "On".
+- b5757a2: The page of a flag has one control for who gets the flag: Off, Targeted or Everyone. It replaces the switch in the header, "On for everyone" and the Kill switch button. Off is the kill switch: it asks for a reason, writes the reason in the audit log and does not wait for the save. In a protected environment, "Send for approval" asks a second person in place of the kill switch. The control says who gets the flag in plain words, and the page has two lines of tabs on a phone.
+- be8a660: The dashboard fits a phone. Each list shows two lines for each row in place of the desktop columns. The page has one bar with the menu button, the title and the actions. The time range of Traces, Replays and Code has a row of its own, and nothing hides under the search. Each control in a list is 44 px high or more. A tap on a row opens its inspector as a sheet: before, the sheet stayed closed on a phone. The keyboard hints do not show when the pointer is a finger. The charts by hour are grey, and only the errors in them are red.
+- 5bb12dc: Each page has one toolbar of 52 px with a title of 16 px. Health, Migrations, the page of a migration and the page of a trace have it too. Each label is 12 px in sentence case: the heads of the tables, the groups of the sidebar and the heads in a panel. The sidebar shows its counts as plain numbers, and a closed group shows the number of its pages. The keys of a page are a sentence: "J and K move, Enter opens, Esc closes".
+
+### Patch Changes
+
+- 36bb745: On the flag page, a reason, a notice or a check result does not go to another flag or another environment. A new variation key that starts with the key of the off value does not take the off value. The keys of rules and variations are saved with no space around them.
+- dd299b7: The Approvals page shows the diff of a new flag or segment with the name `constructor`. It gave an error before.
+- e2fddd3: On the Users page of Access, a decision, an error of Explain and a late error of a load show only for their own user. An older answer of Explain does not replace a newer one. On the Experiments page, a typed reason does not go to another experiment.
+- d649c06: After "Next" on a replay, the rows open the traces of the new replay. The Trace tab of a request shows only the trace of that request, and says when the trace did not load. A click loads it again. "Pick an element" ends when another tab opens. A click on a frame of a stack does not close the code of the backend cause. The flame graph always has one bar in the tab order. The form of a migration does not go to another migration.
+- 9a790cf: An open issue has a red dot, a regressed issue an amber dot, and a resolved or an ignored issue a grey ring. Green stays with "on". The message of a log and the name of a trace have the colour of the text, and only the levels ERROR and WARN have a colour. A duration of 1,000 ms or more shows in seconds on each page. The effect of an experiment has its unit: "per actor", or "points" for a conversion metric. 8 px are between the dot of a service and its name.
+
 ## 0.9.0
 
 ### Minor Changes

@@ -1,5 +1,22 @@
 # @benchdog-ts/observe
 
+## 0.10.0
+
+### Minor Changes
+
+- 9352c9b: Add OpenSearch as an extra sink for the log records. `collectorConfig` takes an `opensearch`
+  option, and `benchdog collector-config` takes `--opensearch`, `--opensearch-index` and
+  `--opensearch-auth`. ClickHouse stays the store of the dashboard.
+
+### Patch Changes
+
+- 62924a3: `benchdog collector-config --cors <origin>` now allows the `content-type` header. The RUM SDK sends
+  `content-type: application/json`, so before this change the browser blocked each RUM record that
+  went to a Collector on another origin. Write the Collector config again and deploy it.
+- be88a85: A text parameter of a ClickHouse query can have a backslash, a tab or a new line: a log search or a person id with one of them gave an error or looked for another text. `ClickHouseClient` also takes a list of strings as an `Array(String)` parameter. The Collector config escapes `$$` and `${` of the salt, the patterns and the events file, and a quote in a key that a rule drops. The memory store deletes a person also when it has many records.
+- Updated dependencies [ddc0ec4]
+  - @benchdog-ts/core@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

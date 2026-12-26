@@ -1,5 +1,11 @@
 # @benchdog-ts/migrate
 
+## 0.10.0
+
+### Patch Changes
+
+- 9566e0b: The explainer gives a record for more statements and calls of a migration file. It lost a statement after a string with an escaped quote, after a comment with a quote, after a routine with a `;` in its body, and between two marks of the runner. It left out each Django operation that it does not know, each operation outside the first `operations = [...]`, and some Kysely calls. It does not call a statement safe when a name hides the risk: a temporary table stays temporary only until its removal. The lint rules also read SQL in lowercase, in the strings that are SQL. The expand and the contract migration of one compile have two versions. A file whose up step or list of operations it cannot read has one `unknown` record. A Rails line with more than one call, a method on one line and the options with `=>` are read, or are `unknown`. A `REPLACE` counts as a change of the rows that are there, and only the full text of a transaction statement counts as one.
+
 ## 0.9.0
 
 ### Minor Changes

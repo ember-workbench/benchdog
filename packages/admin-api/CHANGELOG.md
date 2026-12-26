@@ -1,5 +1,17 @@
 # @benchdog-ts/admin-api
 
+## 0.10.0
+
+### Patch Changes
+
+- 931ef0c: A flag name such as `constructor`, `toString` or `__proto__` gives the same answer as each other flag that is not there. Before, the admin API read such a name from `Object.prototype`: `GET /environments/production/flags/constructor` gave 200, and `POST .../flags/constructor/kill` gave 200 and wrote a flag with the key `undefined`. The checks of a prerequisite, a guard, a metric sample and an experiment accepted such a name too, and `GET /observe/exposures` failed for a flag with such a name. A flag that has the key `constructor` works as before.
+- 6469640: Security: the admin API refuses a role that it does not know. Before, a value of `roleFor` that is not `viewer`, `editor`, `approver` or `admin`, for example `owner`, gave the user all rights in that environment. Such a value now gives no access: each route answers 403, and `GET /me` does not list it. This is for a host with no Authz. With Authz, the dashboard policy decides, as before. When your `roleFor` can give a different value, change it to one of the four roles or `null`.
+- Updated dependencies [ddc0ec4]
+- Updated dependencies [5bf277b]
+  - @benchdog-ts/core@0.10.0
+  - @benchdog-ts/stats@0.10.0
+  - @benchdog-ts/authz@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

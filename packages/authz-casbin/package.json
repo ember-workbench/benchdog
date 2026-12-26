@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/authz-casbin",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Casbin engine for Benchdog Authz: the default RBAC-with-domains model, in process, with no server.",
   "keywords": [
     "authorization",
