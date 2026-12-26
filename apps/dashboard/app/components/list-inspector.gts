@@ -149,7 +149,7 @@ interface HeaderSignature {
     pane: InspectorPaneParts
     /** @internal Bound by `ListInspector`: the close icon. */
     onClose: () => void
-    /** @internal Bound by `ListInspector`: the "open as a page" icon shows when it is set. */
+    /** @internal Bound by `ListInspector`: the "Open" button shows when it is set. */
     onOpen?: () => void
     /** The title, when the `title` block does not give it. */
     title?: string
@@ -175,9 +175,7 @@ const HeaderRow: TOC<{
         {{#if @badge}}<span class="bd-pill" data-tone={{@tone}} data-test-inspector-badge>{{@badge}}</span>{{/if}}
         <@pane.Title class="bd-inspector-title">{{#if @hasTitle}}{{yield to="title"}}{{else}}{{@title}}{{/if}}</@pane.Title>
         {{#if @onOpen}}
-          <button type="button" class="bd-icon-button" aria-label="Open as a page" title="Open as a page (↵)" {{on "click" @onOpen}}>
-            <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 4h5v5M16 4l-7 7M14 12v4H4V6h4" /></svg>
-          </button>
+          <button type="button" class="bd-open-button" aria-label="Open as a page" title="Open as a page (↵)" {{on "click" @onOpen}}>Open</button>
         {{/if}}
         <button type="button" class="bd-icon-button" aria-label="Close the inspector" title="Close the inspector (Esc)" {{on "click" @onClose}}>
           <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
@@ -198,7 +196,7 @@ const HeaderRow: TOC<{
 
 /**
  * The header of the inspector (FR-11 of the console workspace PRD): the state badge, the title,
- * the "open as a page" icon, the close icon, the actions of the row and the tabs. `ListInspector`
+ * the "Open" button (the page of the row), the close icon, the actions of the row and the tabs. `ListInspector`
  * yields it bound to its pane; see the example there.
  */
 export const InspectorHeader: TOC<HeaderSignature> = <template>

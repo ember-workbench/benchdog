@@ -101,7 +101,7 @@ module('Acceptance | console shell', function (hooks) {
     await visit('/')
     await shell().openView('Rolling out')
     assert.strictEqual(currentURL(), '/?chip=rolling')
-    await page().chips().should.include('[Rolling out · 1]')
+    await page().chips().should.include('[Rolling out 1]')
   })
 
   test('FR-10: each list page has a one-line toolbar with its title', async function () {
@@ -130,14 +130,14 @@ module('Acceptance | console shell', function (hooks) {
   test('FR-12: on Issues the chips filter in the browser, and the URL keeps the chip', async function (assert) {
     seedIssues(backend())
     await visit('/issues')
-    await page().chips().should.eql(['Open · 3', 'Regressed · 0', 'Resolved · 0', 'Ignored · 0'])
-    await page().chip('Open · 3')
+    await page().chips().should.eql(['Open 3', 'Regressed 0', 'Resolved 0', 'Ignored 0'])
+    await page().chip('Open 3')
     assert.strictEqual(currentURL(), '/issues?state=open')
-    await page().chips().should.include('[Open · 3]')
+    await page().chips().should.include('[Open 3]')
     await page().type('Range')
     assert.strictEqual(currentURL(), '/issues?q=Range&state=open')
     await rows().rows().should.eql(['Open RangeError Bad page 1 — None found <time> 1.1'])
-    await page().chip('Open · 3')
+    await page().chip('Open 3')
     assert.strictEqual(currentURL(), '/issues?q=Range')
     await auditA11y(assert)
   })
@@ -145,8 +145,10 @@ module('Acceptance | console shell', function (hooks) {
   test('FR-12: on Flags the chips filter the rows', async function (assert) {
     await seedFlags(backend())
     await visit('/')
-    await page().chips().should.eql(['Rolling out · 1', 'On · 1', 'Off · 2', 'Stale · 0'])
-    await page().chip('Off · 2')
+    await page()
+      .chips()
+      .should.eql(['[All 4]', 'Rolling out 1', 'Targeted 0', 'On 1', 'Off 2', 'Stale 0'])
+    await page().chip('Off 2')
     assert.strictEqual(currentURL(), '/?chip=off')
     assert.deepEqual(
       [...document.querySelectorAll('[data-test-flag]')].map(row =>

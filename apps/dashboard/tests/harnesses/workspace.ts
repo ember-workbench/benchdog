@@ -13,8 +13,8 @@ const squash = (text: string | null | undefined) => (text ?? '').replace(/\s+/g,
  *
  *   const page = new WorkspaceHarness()
  *   await page.toolbarTitle().should.equal('Issues')
- *   await page.chip('Regressed · 1')
- *   await page.chips().should.eql(['Open · 1', '[Regressed · 1]'])
+ *   await page.chip('Regressed 1')
+ *   await page.chips().should.eql(['Open 1', '[Regressed 1]'])
  */
 export class WorkspaceHarness extends ComponentHarness {
   constructor(env: EnvConfig = ember()) {
@@ -54,7 +54,7 @@ export class WorkspaceHarness extends ComponentHarness {
     await this.elementBy(testId('query')).fill(text)
   }
 
-  /** Each chip: its text, in brackets when it is on (`[Open · 2]`). */
+  /** Each chip: its text, in brackets when it is on (`[Open 2]`). */
   async chips(): Promise<string[]> {
     return [...document.querySelectorAll<HTMLElement>('[data-test-chip]')].map(chip => {
       const text = squash(chip.textContent)

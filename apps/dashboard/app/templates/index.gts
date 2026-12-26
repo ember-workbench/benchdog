@@ -12,7 +12,8 @@ import type { Approval, AuditEntry, Flag, FlagUsage } from '@benchdog-ts/core'
 import { describe, subjectOf } from '../approval-diff.ts'
 import IssueState from '../components/issue-state.gts'
 import FlagExposures from '../components/flag-exposures.gts'
-import FlagList, { AUDIT_UNKNOWN, RolloutBar, ago } from '../components/flag-list.gts'
+import FlagList, { AUDIT_UNKNOWN, ago } from '../components/flag-list.gts'
+import { PegFigure } from '../components/peg.gts'
 import RelativeTime from '../components/relative-time.gts'
 import KeyHints, { LIST_KEYS } from '../components/key-hints.gts'
 import ListInspector from '../components/list-inspector.gts'
@@ -20,7 +21,7 @@ import PageToolbar from '../components/page-toolbar.gts'
 import QueryBar from '../components/query-bar.gts'
 import TargetingEditor from '../components/targeting-editor.gts'
 import type IndexController from '../controllers/index.ts'
-import { shortRules, summarize, whoGetsIt } from '../summary.ts'
+import { servingNow, servingOf, shortRules, whoGetsIt } from '../summary.ts'
 import { RELATED_UNKNOWN, eventCount, lastChange, minutesAfter, suspectIssues } from '../suspect-changes.ts'
 import type ApiService from '../services/api.ts'
 import type { Exposures, Issue } from '../services/api.ts'
@@ -60,6 +61,9 @@ const tabs = (changes: number, known: boolean, usage: boolean) => [
   { id: 'history', label: known ? `History · ${changes}` : 'History' },
 ]
 const has = (value: unknown) => Boolean(value)
+const isMany = (lines: unknown[]) => lines.length > 1
+/** `Boolean`, `String`: the type of the values of a flag. */
+const typeName = (type: Flag['type']) => (type ?? 'boolean').replace(/^./, c => c.toUpperCase())
 /** Why the list is empty: the search, the chip, or no flags at all. */
 const emptyText = (q: string, chip: string, environment: string) => {
   if (q) return `No flag matches "${q}".`
@@ -75,7 +79,7 @@ const NoFlags: TOC<{ Args: { page: FlagsPage; controller: IndexController } }> =
     {{#if @controller.q}}
       <p class="bd-empty-hint">Try another key, tag or owner.</p>
     {{else if @controller.chip}}
-      <p class="bd-empty-hint">Turn off the chip to see each flag.</p>
+      <p class="bd-empty-hint">Choose All to see each flag.</p>
     {{else if @page.session.canWrite}}
       <p class="bd-empty-hint">Create a flag, then turn it on for the people who need it.</p>
       <LinkTo @route="new-flag" class={{@page.buttonClass}}>New flag</LinkTo>
@@ -121,8 +125,8 @@ const PendingChange: TOC<{ Args: { page: FlagsPage; row: ReturnType<FlagsPage['p
 const Rules: TOC<{ Args: { flag: Flag } }> = <template>
   {{#let (shortRules @flag) as |rules|}}
     {{#if rules.length}}
-      <section aria-labelledby="bd-rules-title">
-        <h3 class="bd-eyebrow bd-eyebrow-row" id="bd-rules-title">
+      <section class="bd-pane-section" aria-labelledby="bd-rules-title">
+        <h3 class="bd-pane-title bd-eyebrow-row" id="bd-rules-title">
           Rules
           <LinkTo @route="flag" @model={{@flag.key}} aria-label="Edit the rules of {{@flag.key}}">Edit</LinkTo>
         </h3>
@@ -133,26 +137,23 @@ const Rules: TOC<{ Args: { flag: Flag } }> = <template>
 </template>
 
 const RelatedIssue: TOC<{ Args: { issue: Issue; minutes: number } }> = <template>
-  <div class="bd-related-issue">
-    <p class="bd-callout-title">
-      <IssueState @state={{@issue.state}} />
-      <LinkTo @route="issues" @query={{hash sel=@issue.fingerprint}} class="bd-related-link"><span class="bd-mono">{{@issue.type}}</span> {{@issue.message}}</LinkTo>
-    </p>
-    <p class="bd-muted">First seen {{@minutes}} min after the last change · {{eventCount @issue.count}}</p>
-  </div>
+  <LinkTo @route="issues" @query={{hash sel=@issue.fingerprint}} class="bd-related-issue">
+    <IssueState @state={{@issue.state}} @dot={{true}} />
+    <span>{{@issue.type}}: {{@issue.message}} <small class="bd-muted">First seen {{@minutes}} min after it, {{eventCount @issue.count}}</small></span>
+  </LinkTo>
 </template>
 
 /** The issues that came after the last change of the flag (FR-7). */
 const Related: TOC<{ Args: { related: ReturnType<FlagsPage['relatedOf']> } }> = <template>
   {{#if (isNull @related)}}
     <section aria-labelledby="bd-related-title" data-test-related-unknown>
-      <h3 class="bd-eyebrow" id="bd-related-title">Related in Observe</h3>
+      <h3 class="bd-pane-title" id="bd-related-title">Issues after the last change</h3>
       <p><span class="bd-muted" title={{RELATED_UNKNOWN}}>Not known</span></p>
     </section>
   {{/if}}
   {{#if @related.length}}
-    <section aria-labelledby="bd-related-title" data-test-related-issues>
-      <h3 class="bd-eyebrow" id="bd-related-title">Related in Observe</h3>
+    <section class="bd-pane-section" aria-labelledby="bd-related-title" data-test-related-issues>
+      <h3 class="bd-pane-title" id="bd-related-title">{{if (eq @related.length 1) "An issue" "Issues"}} started after the last change</h3>
       {{#each @related as |r|}}
         <RelatedIssue @issue={{r.issue}} @minutes={{r.minutes}} />
       {{/each}}
@@ -160,23 +161,37 @@ const Related: TOC<{ Args: { related: ReturnType<FlagsPage['relatedOf']> } }> = 
   {{/if}}
 </template>
 
+/** Each part of the audience, when the flag has more than the one line of the figure. */
 const Who: TOC<{ Args: { flag: Flag } }> = <template>
-  <section aria-labelledby="bd-who-title">
-    <h3 class="bd-eyebrow" id="bd-who-title">Who gets it</h3>
-    <ul class="bd-who-lines" data-test-flag-who>
-      {{#each (whoGetsIt @flag) as |line|}}
-        <li class={{if line.muted "bd-muted"}}><strong>{{line.lead}}</strong> {{line.text}}</li>
-      {{/each}}
+  {{#let (whoGetsIt @flag) as |lines|}}
+    {{#if (isMany lines)}}
+      <section class="bd-pane-section" aria-labelledby="bd-who-title">
+        <h3 class="bd-pane-title" id="bd-who-title">Who gets it</h3>
+        <ul class="bd-who-lines" data-test-flag-who>
+          {{#each lines as |line|}}
+            <li class={{if line.muted "bd-muted"}}><strong>{{line.lead}}</strong> {{line.text}}</li>
+          {{/each}}
+        </ul>
+      </section>
+    {{/if}}
+  {{/let}}
+</template>
+
+/** The share of each variation, for a flag that gives values and not only on and off. */
+const Shares: TOC<{ Args: { flag: Flag } }> = <template>
+  {{#if @flag.variations.length}}
+    <ul class="bd-share-list" aria-label="The share of each variation" data-test-shares>
+      {{#each (servingNow @flag) as |s|}}<li><span class="bd-mono">{{s.variation}}</span> {{s.weight}}%</li>{{/each}}
     </ul>
-  </section>
+  {{/if}}
 </template>
 
 const Facts: TOC<{ Args: { flag: Flag; usages: Record<string, FlagUsage> } }> = <template>
   {{#let (usageOf @usages @flag.key) as |usage|}}
-    <dl class="bd-kv">
-      <dt>Type</dt><dd data-test-flag-type>{{if @flag.type @flag.type "boolean"}}</dd>
-      <dt>Owner</dt><dd data-test-flag-owner>{{@flag.owner}}</dd>
-      <dt>Tags</dt><dd data-test-flag-tags>{{#each @flag.tags as |tag|}}<Badge @variant="outline">{{tag}}</Badge> {{/each}}</dd>
+    <dl class="bd-facts">
+      <dt>Type</dt><dd data-test-flag-type>{{typeName @flag.type}}</dd>
+      <dt>Owner</dt><dd data-test-flag-owner>{{if @flag.owner @flag.owner "No owner"}}</dd>
+      <dt>Tags</dt><dd data-test-flag-tags>{{#each @flag.tags as |tag i|}}{{if i ", "}}{{tag}}{{else}}None{{/each}}</dd>
       <dt>Last used</dt>
       <dd>
         <span data-test-flag-last-used>{{ago usage.lastEvaluatedAt}}</span>
@@ -190,9 +205,9 @@ const Overview: TOC<{ Args: { page: FlagsPage; flag: Flag; usages: Record<string
   {{#each (@page.pendingOf @flag.key) as |row|}}
     <PendingChange @page={{@page}} @row={{row}} />
   {{/each}}
-  <section aria-labelledby="bd-serving-title">
-    <h3 class="bd-eyebrow" id="bd-serving-title">Serving now</h3>
-    <div class="bd-serving" data-test-serving-now><RolloutBar @flag={{@flag}} @legend={{true}} /></div>
+  <section class="bd-pane-section" aria-label="Serving now">
+    <PegFigure @serving={{servingOf @flag}} data-test-serving-now />
+    <Shares @flag={{@flag}} />
   </section>
   <Rules @flag={{@flag}} />
   <Related @related={{@page.relatedOf @flag.key}} />
@@ -347,20 +362,13 @@ export default class FlagsPage extends Component<{ Args: { model: FlagsModel; co
       <:pane as |pane Header|>
         {{#let (find @model.flags @controller.sel) as |flag|}}
           {{#if flag}}
-            {{#let (summarize flag) (this.historyOf flag.key) as |summary history|}}
+            {{#let (this.historyOf flag.key) as |history|}}
               <Header
-                @badge={{summary.text}}
-                @tone={{summary.tone}}
                 @tabs={{tabs history.length @model.auditRead (has @model.exposures)}}
                 @tab={{@controller.tab}}
                 @onTabChange={{@controller.setTab}}
               >
                 <:title><span class="bd-mono">{{flag.key}}</span></:title>
-                <:actions>
-                  <p class="bd-inspector-sub" data-test-flag-about>
-                    {{if flag.type flag.type "boolean"}}{{#if flag.owner}} · owner {{flag.owner}}{{/if}}
-                  </p>
-                </:actions>
                 <:tab as |tab|>
                   <FlagTab
                     @page={{this}}

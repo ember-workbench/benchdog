@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 
-import { relativeTime } from 'benchdog-dashboard/relative-time'
+import { relativeWords, relativeTime } from 'benchdog-dashboard/relative-time'
 
 const NOW = Date.parse('2026-12-07T14:00:00Z')
 const ago = (ms: number) => new Date(NOW - ms).toISOString()
@@ -23,5 +23,15 @@ module('Unit | relative time', function () {
     assert.strictEqual(relativeTime(ago(-5 * MIN), NOW), 'now')
     assert.strictEqual(relativeTime('not a time', NOW), '')
     assert.strictEqual(relativeTime(null, NOW), '')
+  })
+
+  test('gives the age in words', function (assert) {
+    assert.strictEqual(relativeWords(ago(20_000), NOW), 'now')
+    assert.strictEqual(relativeWords(ago(18 * MIN), NOW), '18 min ago')
+    assert.strictEqual(relativeWords(ago(60 * MIN), NOW), '1 hour ago')
+    assert.strictEqual(relativeWords(ago(5 * 24 * 60 * MIN), NOW), '5 days ago')
+    assert.strictEqual(relativeWords(ago(7 * 24 * 60 * MIN), NOW), '1 week ago')
+    assert.strictEqual(relativeWords(ago(400 * 24 * 60 * MIN), NOW), '2025-11-02')
+    assert.strictEqual(relativeWords(null, NOW), '')
   })
 })

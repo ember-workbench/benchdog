@@ -13,12 +13,13 @@ import type { Flag, Gates } from '@benchdog-ts/core'
 
 import ActorField from './actor-field.gts'
 import { GroupsControl, PercentControl } from './flag-controls.gts'
+import { Peg } from './peg.gts'
 import ScheduleCard from './schedule-card.gts'
 import ServingControl, { ServingLayout } from './serving-control.gts'
 import TargetingEditor from './targeting-editor.gts'
 import VariationsCard from './variations-card.gts'
 import { ApiError } from '../services/api.ts'
-import { servingMode, servingWords, summarize, whoGetsIt } from '../summary.ts'
+import { servingMode, servingOf, servingWords, whoGetsIt } from '../summary.ts'
 import type { ServingMode } from '../summary.ts'
 import type ApiService from '../services/api.ts'
 import type { Audience, AudienceGroup } from '../services/api.ts'
@@ -130,7 +131,7 @@ const FlagHeader: TOC<{ Args: { editor: FlagEditor; flag: Flag; pending: number 
       <span aria-hidden="true">/</span>
       <h1 class="bd-mono" data-test-flag-key>{{@flag.key}}</h1>
     </nav>
-    <span class="bd-pill bd-dot-pill" data-tone={{@editor.summary.tone}} data-test-state>{{@editor.summary.text}}</span>
+    <span class="bd-serving-cell" data-test-state><Peg @serving={{@editor.serving}} />{{@editor.serving.text}}</span>
     {{#if @pending}}
       <LinkTo @route="approvals" class="bd-pill bd-dot-pill" data-tone="warn" data-test-pending-pill>{{@editor.pendingText}}</LinkTo>
     {{/if}}
@@ -381,8 +382,8 @@ export default class FlagEditor extends Component<Signature> {
     return !this.session.canWrite
   }
 
-  get summary() {
-    return summarize(this.args.flag)
+  get serving() {
+    return servingOf(this.args.flag)
   }
 
   get pendingText() {

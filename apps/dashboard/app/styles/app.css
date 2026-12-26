@@ -14,6 +14,12 @@
   --bd-canvas: #f6f8fa;
   /* The count in a chart: grey, so that only the errors have a colour. */
   --bd-bar: #c3cad3;
+  /* The peg: the bench, its grain, the part of the peg in it, and the outline of a full peg. */
+  --bd-bench: #1a1f36;
+  --bd-grain: #4a5170;
+  --bd-peg-in: #0f5c2c;
+  --bd-peg-outline: #a9b3bf;
+  --bd-peg-down: #8b95a1;
   --bd-live: #c2410c;
   --bd-live-soft: #fff4ed;
   --bd-shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 1px 3px rgb(16 24 40 / 6%);
@@ -55,6 +61,10 @@
   --bd-pressed: #3a424e;
   --bd-canvas: #0d1117;
   --bd-bar: #4b5563;
+  --bd-bench: #3a424e;
+  --bd-grain: #6b7688;
+  --bd-peg-in: #15803d;
+  --bd-peg-outline: #6b7688;
   --bd-live: #fb923c;
   --bd-live-soft: rgb(251 146 60 / 12%);
   --bd-shadow: 0 1px 2px rgb(0 0 0 / 40%);
@@ -4327,29 +4337,62 @@ h1.bd-page-toolbar-title {
   margin-left: auto;
 }
 
-/* The query bar (FR-12): the query field and the chips. */
+/* The query bar (FR-12): the query field, then the filters. */
 .bd-query-bar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.625rem 1.25rem;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem;
   border-bottom: 1px solid var(--border);
   background: var(--background);
 }
 
 .bd-query-input {
-  flex: 1 1 13.75rem;
+  flex: none;
   min-width: 0;
-  min-height: 2rem;
-  padding: 0.375rem 0.625rem;
+  min-height: 2.125rem;
+  padding: 0.375rem 0.75rem;
   border: 1px solid var(--input);
   border-radius: 0.5rem;
   background: var(--background);
   color: var(--foreground);
   font: inherit;
-  font-family: var(--bd-mono);
-  font-size: 0.78125rem;
+}
+
+/* The filters of a list: a word and its count. The one that is on is dark. */
+.bd-query-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.bd-query-bar .bd-chip {
+  min-height: 1.875rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  font-size: 0.875rem;
+}
+
+.bd-query-bar .bd-chip:hover {
+  background: var(--muted);
+}
+
+.bd-query-bar .bd-chip[data-apart] {
+  color: var(--muted-foreground);
+}
+
+.bd-query-bar .bd-chip[aria-pressed='true'] {
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 400;
+}
+
+.bd-query-divider {
+  width: 1px;
+  margin: 0.375rem 0.5rem;
+  background: var(--input);
 }
 
 .bd-query-input:focus-visible {
@@ -4589,36 +4632,6 @@ h1.bd-page-toolbar-title {
 
 .bd-dot-pill + .bd-dot-pill {
   margin-inline-start: 0.25rem;
-}
-
-/* The rollout bar: the share of each variation. The off variation has no fill. */
-.bd-rollout-bar {
-  display: flex;
-  width: 7.5rem;
-  height: 0.375rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--muted);
-}
-
-.bd-rollout-part[data-tone='on'] {
-  background: var(--bd-green);
-}
-
-.bd-rollout-part[data-tone='alt'] {
-  background: var(--bd-blue);
-}
-
-.bd-serving .bd-rollout-bar {
-  width: 100%;
-  height: 0.5rem;
-}
-
-.bd-rollout-legend {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 0.375rem;
-  font-size: 0.8125rem;
 }
 
 .bd-flag-table td {
@@ -4904,10 +4917,6 @@ a.bd-dot-pill {
   height: auto;
   margin-inline-start: 0.5rem;
   clip-path: none;
-}
-
-.bd-flag-table .bd-rollout-bar {
-  width: 5rem;
 }
 
 /* Console WI-3: the Events and Experiments inspectors. */
@@ -6268,25 +6277,6 @@ h3.bd-sechead {
   white-space: nowrap;
 }
 
-.bd-related-issue {
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  font-size: 0.8125rem;
-}
-
-.bd-related-issue p {
-  margin: 0;
-}
-
-.bd-related-link {
-  flex: 1;
-  min-width: 0;
-  color: inherit;
-}
-
 /* WI-8: the tools of FR-9 (A-R3-Segments, A-T1-Privacy, A-O7-Logs) */
 .bd-segment-test,
 .bd-redact-sample {
@@ -6834,6 +6824,230 @@ h3.bd-sechead {
   line-height: 2.125rem;
 }
 
+/* The peg and the words for who gets a flag. */
+.bd-serving-cell {
+  display: inline-flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.bd-serving-cell[data-kind='off'] {
+  color: var(--muted-foreground);
+}
+
+.bd-peg {
+  flex: none;
+}
+
+.bd-peg-up {
+  fill: var(--bd-green);
+}
+
+.bd-peg-named {
+  fill: none;
+  stroke: var(--bd-green);
+  stroke-width: 1.75;
+}
+
+.bd-peg-down {
+  stroke: var(--bd-peg-down);
+  stroke-width: 3;
+}
+
+.bd-peg-line {
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+
+.bd-peg-figure {
+  display: flex;
+  gap: 1.75rem;
+  align-items: flex-end;
+}
+
+.bd-peg-figure > svg {
+  flex: none;
+}
+
+.bd-peg-figure > p {
+  min-width: 0;
+  margin: 0;
+  padding-bottom: 2.75rem;
+}
+
+.bd-peg-figure > p > * {
+  display: block;
+}
+
+.bd-peg-lead {
+  font-size: 2.75rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 3rem;
+}
+
+/* Words in place of a number. */
+.bd-peg-lead[data-long] {
+  font-size: 1.125rem;
+  letter-spacing: 0;
+  line-height: 1.5rem;
+}
+
+.bd-peg-outline {
+  fill: none;
+  stroke: var(--bd-peg-outline);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+}
+
+.bd-peg-outline[data-named] {
+  stroke: var(--bd-green);
+  stroke-width: 2.5;
+  stroke-dasharray: none;
+}
+
+.bd-bench {
+  fill: var(--bd-bench);
+}
+
+.bd-peg-in {
+  fill: var(--bd-peg-in);
+}
+
+.bd-peg-in[data-off] {
+  fill: var(--bd-peg-down);
+}
+
+.bd-bench-grain {
+  fill: none;
+  stroke: var(--bd-grain);
+  stroke-width: 1.5;
+}
+
+/* The list of flags: two lines for the key, and a wide column for who gets it. */
+.bd-flag-table .jn-table {
+  table-layout: fixed;
+}
+
+.bd-flag-table .jn-table-head:nth-child(1) {
+  width: 32%;
+}
+
+.bd-flag-table .jn-table-head:nth-child(2) {
+  width: 38%;
+}
+
+.bd-flag-table .jn-table-head:last-child {
+  width: 14%;
+}
+
+.bd-flag-table .jn-table-cell {
+  height: 3.5rem;
+  padding-block: 0.375rem;
+}
+
+@media (width > 48rem) {
+  .bd-flag-table :is(.jn-table-head, .jn-table-cell):first-child {
+    padding-inline-start: 1.25rem;
+  }
+}
+
+.bd-flag-table .bd-flag-key {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.bd-flag-owner {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+}
+
+/* The sections of a pane, with a line under each. */
+.bd-inspector-body > .bd-pane-section {
+  margin: 0 -1rem 1.25rem;
+  padding: 0 1.25rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+h3.bd-pane-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.bd-share-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  color: var(--muted-foreground);
+  list-style: none;
+}
+
+.bd-related-issue {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.bd-related-issue + .bd-related-issue {
+  margin-top: 0.75rem;
+}
+
+.bd-related-issue:hover {
+  text-decoration: underline;
+}
+
+.bd-related-issue > .bd-issue-state-mark {
+  height: 1.3125rem;
+}
+
+.bd-related-issue small {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.bd-facts {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 0.625rem 0.75rem;
+  margin: 0;
+  padding: 0 0.25rem;
+}
+
+.bd-facts dt {
+  color: var(--muted-foreground);
+}
+
+.bd-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* "Open" in the header of a pane: the page of the row. */
+.bd-open-button {
+  flex: none;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.bd-open-button:hover {
+  background: var(--muted);
+}
+
 /* The one control for who gets a flag: three equal parts, 44 px high, with the words under it. */
 .bd-serving-box {
   width: 100%;
@@ -7026,8 +7240,24 @@ h3.bd-sechead {
     padding: 0.75rem 1rem;
   }
 
-  .bd-query-input {
-    flex-basis: 100%;
+  .bd-query-bar .bd-chip {
+    min-height: 2.75rem;
+  }
+
+  .bd-query-divider {
+    display: none;
+  }
+
+  .bd-open-button {
+    min-height: 2.75rem;
+  }
+
+  .bd-shell tr > [data-at='title'] > .bd-flag-owner {
+    display: none;
+  }
+
+  .bd-shell .bd-serving-cell {
+    gap: 0.5rem;
   }
 
   /* The keyboard of the phone has the key that sends the search. */
@@ -7171,7 +7401,7 @@ h3.bd-sechead {
     min-height: 2.75rem;
   }
 
-  .bd-flag-header > .bd-pill {
+  .bd-flag-header > :is(.bd-pill, .bd-serving-cell) {
     order: 1;
   }
 
@@ -7196,13 +7426,12 @@ h3.bd-sechead {
     flex-basis: 100%;
   }
 
-  .bd-flag-header > .bd-pill {
+  .bd-flag-header > :is(.bd-pill, .bd-serving-cell) {
     margin-top: 0.75rem;
-    margin-inline-start: -2.375rem;
   }
 
-  .bd-flag-header > .bd-pill + .bd-pill {
-    margin-inline-start: 0;
+  .bd-flag-header > .bd-serving-cell {
+    margin-inline-start: -2.375rem;
   }
 
   .bd-filter-bar .bd-chip {
