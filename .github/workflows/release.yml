@@ -207,7 +207,13 @@ jobs:
         run: |
           set -euo pipefail
           python -m build --outdir "$GITHUB_WORKSPACE/dist/pypi" python/benchdog
+          python -m build --outdir "$GITHUB_WORKSPACE/dist/pypi" python/benchdog-authz
           python -m build --outdir "$GITHUB_WORKSPACE/dist/pypi" python/benchdog-django
+          python -m build --outdir "$GITHUB_WORKSPACE/dist/pypi" python/benchdog-fastapi
+          python -m build --outdir "$GITHUB_WORKSPACE/dist/pypi" python/benchdog-flask
+          python -m build --outdir "$GITHUB_WORKSPACE/dist/pypi" python/benchdog-celery
+          python -m build --outdir "$GITHUB_WORKSPACE/dist/pypi" python/benchdog-migrate
+          python -m build --outdir "$GITHUB_WORKSPACE/dist/pypi" python/benchdog-otel
       - name: Keep only the versions that PyPI does not have
         id: new
         run: node scripts/release-kit/unpublished.mjs pypi dist/pypi
@@ -269,8 +275,11 @@ jobs:
           set -euo pipefail
           mkdir -p dist/gems
           (cd ruby/benchdog && gem build benchdog.gemspec && mv benchdog-*.gem "$GITHUB_WORKSPACE/dist/gems/")
+          (cd ruby/benchdog-authz && gem build benchdog-authz.gemspec && mv benchdog-authz-*.gem "$GITHUB_WORKSPACE/dist/gems/")
           (cd ruby/benchdog-rails && gem build benchdog-rails.gemspec && mv benchdog-rails-*.gem "$GITHUB_WORKSPACE/dist/gems/")
           (cd ruby/benchdog-flipper && gem build benchdog-flipper.gemspec && mv benchdog-flipper-*.gem "$GITHUB_WORKSPACE/dist/gems/")
+          (cd ruby/benchdog-otel && gem build benchdog-otel.gemspec && mv benchdog-otel-*.gem "$GITHUB_WORKSPACE/dist/gems/")
+          (cd ruby/benchdog-sidekiq && gem build benchdog-sidekiq.gemspec && mv benchdog-sidekiq-*.gem "$GITHUB_WORKSPACE/dist/gems/")
       - name: Keep only the versions that RubyGems.org does not have
         id: new
         run: node scripts/release-kit/unpublished.mjs rubygems dist/gems
