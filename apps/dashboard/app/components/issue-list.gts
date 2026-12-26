@@ -7,9 +7,9 @@ import type { AuditEntry } from '@benchdog-ts/core'
 import type { Issue } from '../services/api.ts'
 import { AUDIT_UNKNOWN } from './flag-list.gts'
 import DataGrid from './data-grid.gts'
+import IssueState from './issue-state.gts'
 import RelativeTime from './relative-time.gts'
 import Sparkline from './sparkline.gts'
-const eq = (a: unknown, b: unknown) => a === b
 
 const state = (i: Issue) => i.state
 const issueText = (i: Issue) => `${i.type} ${i.message}`
@@ -79,9 +79,9 @@ const IssueList: TOC<{
       @rowTone={{toneOf @selected}}
       as |g|
     >
-      {{! The state as a pill with a dot. }}
+      {{! The state as a dot and a word: red for open, amber for regressed, grey for the rest. }}
       <g.Column @id="state" @label="State" @value={{state}} @sortable={{true}} @minSize={{112}}>
-        <:cell as |c|><span class="bd-pill" data-tone={{if (eq c.data.state "open") "on" "off"}}>{{c.data.state}}</span></:cell>
+        <:cell as |c|><IssueState @state={{c.data.state}} /></:cell>
       </g.Column>
       {{! The error type and the message: a link that selects the issue (FR-1, FR-2 of the console PRD). }}
       <g.Column @id="issue" @label="Issue" @value={{issueText}} @sortable={{true}} @flex={{4}} @minSize={{240}}>

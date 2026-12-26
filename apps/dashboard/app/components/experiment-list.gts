@@ -12,7 +12,7 @@ type Results = Record<string, ExperimentResults>
 const flag = (e: Experiment) => e.flag
 const primary = (e: Experiment) => e.primary.id
 const experimentKey = (e: Experiment) => e.key
-const liftBy = (results: Results | undefined) => (e: Experiment) => liftOf(results?.[e.key], e.primary.direction)
+const liftBy = (results: Results | undefined) => (e: Experiment) => liftOf(results?.[e.key], e.primary)
 const stateBy = (results: Results | undefined) => (e: Experiment) => experimentState(e, results?.[e.key]).label
 const badgeTone = (e: Experiment, results: Results | undefined) => experimentState(e, results?.[e.key]).tone
 
@@ -48,7 +48,7 @@ const ExperimentList: TOC<{
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
       <g.Column @id="primary" @label="Primary metric" @value={{primary}} @sortable={{true}} @flex={{2}} @minSize={{144}} />
-      <g.Column @id="lift" @label="Lift so far" @value={{liftBy @results}} @sortable={{true}} @cellKind="cheap">
+      <g.Column @id="lift" @label="Lift so far" @value={{liftBy @results}} @sortable={{true}} @minSize={{136}} @cellKind="cheap">
         <:cell as |c|><span class="bd-lift" data-sign={{c.text}}>{{c.text}}</span></:cell>
       </g.Column>
       <g.Column @id="status" @label="Status" @value={{stateBy @results}} @sortable={{true}} @minSize={{144}}>

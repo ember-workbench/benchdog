@@ -1,7 +1,7 @@
 import type { TOC } from '@ember/component/template-only'
 import type { Experiment } from '@benchdog-ts/core'
 
-import { signed } from '../experiment-state.ts'
+import { metricsOf, signed } from '../experiment-state.ts'
 import type { ExperimentResults, ResultComparison } from '../services/api.ts'
 
 interface LiftRow {
@@ -22,6 +22,7 @@ const x = (v: number, scale: number) => (50 + (45 * v) / scale).toFixed(1)
 /** A row for each metric and treatment. Each row has its own scale: the metrics have no common unit. */
 function liftRows(e: Experiment, results: ExperimentResults): LiftRow[] {
   const many = e.treatments.length > 1
+  const metrics = metricsOf(e)
   return results.metrics.flatMap(m =>
     m.comparisons.map((c: ResultComparison) => {
       const scale = Math.max(Math.abs(c.interval[0]), Math.abs(c.interval[1]), Math.abs(c.effect)) || 1
@@ -29,7 +30,7 @@ function liftRows(e: Experiment, results: ExperimentResults): LiftRow[] {
         metric: m.id,
         role: many ? `${m.role} · ${c.variant}` : m.role,
         ready: c.ready,
-        value: c.ready ? signed(c.effect) : 'Not enough data',
+        value: c.ready ? signed(c.effect, metrics.get(m.id) ?? e.primary) : 'Not enough data',
         low: x(c.interval[0], scale),
         mid: x(c.effect, scale),
         high: x(c.interval[1], scale),

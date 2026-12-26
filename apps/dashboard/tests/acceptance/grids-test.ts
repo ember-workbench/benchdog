@@ -90,7 +90,7 @@ module('Acceptance | Lattice grids', function (hooks) {
     await grid.sortBy('Duration')
     await grid.column('trace').should.eql(['GET /fast', 'GET /mid', 'GET /slow'])
     await grid.sortBy('Duration')
-    await grid.column('duration').should.eql(['1200.0 ms', '300.0 ms', '90.0 ms'])
+    await grid.column('duration').should.eql(['1.2 s', '300 ms', '90 ms'])
     await page().follow('GET /mid')
     await page().heading().should.equal('GET /mid')
     await visit('/traces')

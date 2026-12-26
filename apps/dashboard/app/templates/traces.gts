@@ -25,9 +25,8 @@ import type TracesController from '../controllers/traces.ts'
 import { TraceSearch, durationToken, parseTraceSearch, validateTraceSearch, withTraceField } from '../observe.ts'
 import type ApiService from '../services/api.ts'
 import type SessionService from '../services/session.ts'
-import { serviceColor } from '../trace-model.ts'
+import { durationText, nsText, serviceColor } from '../trace-model.ts'
 
-const ms = (ns: unknown) => `${(Number(ns) / 1e6).toFixed(1)} ms`
 const rootName = (t: TraceSummary) => t.rootName
 const rootService = (t: TraceSummary) => t.rootService
 const spans = (t: TraceSummary) => t.spanCount
@@ -62,13 +61,13 @@ function timeBar(t: TraceSummary) {
   }
 }
 
-/** The time of each service of a trace in ms, the most first, as a bar of the longest one. */
+/** The time of each service of a trace, the most first, as a bar of the longest one. */
 function serviceMeters(t: TraceSummary) {
   const entries = Object.entries(t.services ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   const most = entries[0]?.[1] || 1
   return entries.map(([service, v]) => ({
     service,
-    ms: Math.round(v),
+    time: durationText(v),
     style: htmlSafe(`width: ${(v / most) * 100}%; background: ${serviceColor(service)}`),
   }))
 }
@@ -164,13 +163,13 @@ const TraceGrid: TOC<{ Args: { traces: TraceSummary[]; controller: TracesControl
         <:cell as |c|><RelativeTime @iso={{c.data.start}} /></:cell>
       </g.Column>
       <g.Column @id="service" @label="Root service" @value={{rootService}} @sortable={{true}} @minSize={{128}}>
-        <:cell as |c|><span class="bd-svc-dot" style={{dot c.data.rootService}}></span> {{c.data.rootService}}</:cell>
+        <:cell as |c|><span class="bd-svc-cell" data-test-service><i class="bd-svc-dot" style={{dot c.data.rootService}} aria-hidden="true"></i>{{c.data.rootService}}</span></:cell>
       </g.Column>
       {{! The name of the root span: a link that selects the trace (FR-1 of the console PRD). }}
       <g.Column @id="trace" @label="Root span" @value={{rootName}} @sortable={{true}} @flex={{3}} @minSize={{140}}>
         <:cell as |c|><RootSpan @trace={{c.data}} /></:cell>
       </g.Column>
-      <g.Column @id="duration" @label="Duration" @value={{duration}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{100}} />
+      <g.Column @id="duration" @label="Duration" @value={{duration}} @format={{nsText}} @sortable={{true}} @align="end" @minSize={{100}} />
       <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{76}} />
       <g.Column @id="services" @label="Services" @value={{serviceCount}} @sortable={{true}} @align="end" @minSize={{92}} />
       <g.Column @id="time" @label="Time by service" @value={{serviceCount}} @minSize={{148}}>
@@ -192,11 +191,11 @@ const Models: TOC<{ Args: { models: AiModelUsage[] } }> = <template>
 </template>
 
 const TraceDetail: TOC<{ Args: { trace: TraceSummary } }> = <template>
-  <p class="bd-muted bd-inspector-sub" data-test-trace-sub>{{ms @trace.durationNs}} · {{@trace.spanCount}} spans · {{@trace.serviceCount}} services</p>
+  <p class="bd-muted bd-inspector-sub" data-test-trace-sub>{{nsText @trace.durationNs}} · {{@trace.spanCount}} spans · {{@trace.serviceCount}} services</p>
   <h3 class="bd-sechead">Time by service</h3>
   <ul class="bd-service-meters" data-test-trace-services>
     {{#each (serviceMeters @trace) as |m|}}
-      <li><span class="bd-service-meter-name">{{m.service}}</span> <span class="bd-meter" aria-hidden="true"><span style={{m.style}}></span></span> <span class="bd-num">{{m.ms}} ms</span></li>
+      <li><span class="bd-service-meter-name">{{m.service}}</span> <span class="bd-meter" aria-hidden="true"><span style={{m.style}}></span></span> <span class="bd-num">{{m.time}}</span></li>
     {{/each}}
   </ul>
   <dl class="bd-kv">

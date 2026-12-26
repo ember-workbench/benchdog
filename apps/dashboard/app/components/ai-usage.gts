@@ -1,9 +1,9 @@
 import type { TOC } from '@ember/component/template-only'
 import type { AiModelUsage } from '@benchdog-ts/core'
 
+import { nsText } from '../trace-model.ts'
 import DataGrid from './data-grid.gts'
 
-const ms = (ns: unknown) => `${(Number(ns) / 1e6).toFixed(0)} ms`
 const usd = (n: unknown) => `$${Number(n).toFixed(4)}`
 const model = (m: AiModelUsage) => `${m.provider} ${m.model}`
 const calls = (m: AiModelUsage) => m.calls
@@ -25,7 +25,7 @@ const AiUsage: TOC<{ Element: HTMLElement; Args: { models: AiModelUsage[] } }> =
       <g.Column @id="input" @label="Input tokens" @value={{input}} @sortable={{true}} @align="end" @minSize={{128}} />
       <g.Column @id="output" @label="Output tokens" @value={{output}} @sortable={{true}} @align="end" @minSize={{136}} />
       <g.Column @id="cost" @label="Cost" @value={{cost}} @format={{usd}} @sortable={{true}} @align="end" @minSize={{80}} />
-      <g.Column @id="latency" @label="Mean latency" @value={{latency}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{128}} />
+      <g.Column @id="latency" @label="Mean latency" @value={{latency}} @format={{nsText}} @sortable={{true}} @align="end" @minSize={{128}} />
     </DataGrid>
   </section>
 </template>

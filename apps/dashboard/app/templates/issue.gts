@@ -11,6 +11,7 @@ import type { CodeHostKind, IssueState } from '@benchdog-ts/core'
 
 import DataGrid from '../components/data-grid.gts'
 import IssueEventView from '../components/issue-event.gts'
+import IssueStateMark from '../components/issue-state.gts'
 import KeyHints from '../components/key-hints.gts'
 import ListInspector from '../components/list-inspector.gts'
 import PageToolbar from '../components/page-toolbar.gts'
@@ -206,7 +207,7 @@ export default class IssuePage extends Component<{
       <:list>
         <PageToolbar @title={{concat @model.issue.type " " @model.issue.message}}>
           <:crumb><LinkTo @route="issues">Issues</LinkTo></:crumb>
-          <:sub><span class="bd-pill" data-tone={{if (isOpen @model.issue) "on" "off"}} data-test-issue-state>{{@model.issue.state}}</span></:sub>
+          <:sub><IssueStateMark @state={{@model.issue.state}} /></:sub>
         </PageToolbar>
         <div class="bd-issue-head">
           <IssueMeta @issue={{@model.issue}} @releases={{this.releases}} />
@@ -245,5 +246,3 @@ export default class IssuePage extends Component<{
     </ListInspector>
   </template>
 }
-
-const isOpen = (i: Issue) => i.state === 'open' || i.state === 'regressed'

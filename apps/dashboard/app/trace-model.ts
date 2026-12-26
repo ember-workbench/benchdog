@@ -17,13 +17,19 @@ export function serviceColor(service: string): string {
   return `var(--bd-svc-${hash % SERVICE_COLORS})`
 }
 
-/** A duration in ms as text: `0.4 ms`, `725 ms`, `1.05 s`, `61 s`. */
+/**
+ * A duration in ms as text: `0.4 ms`, `725 ms`, `1.05 s`, `61 s`. Each page shows a duration with
+ * it, so the unit changes to seconds at 1,000 ms on each page.
+ */
 export function durationText(ms: number): string {
   if (ms < 1) return `${Number(ms.toFixed(1))} ms`
-  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (Math.round(ms) < 1000) return `${Math.round(ms)} ms`
   if (ms < 10_000) return `${Number((ms / 1000).toFixed(2))} s`
   return `${Math.round(ms / 1000)} s`
 }
+
+/** A duration in nanoseconds (as the spans have it) as text. */
+export const nsText = (ns: unknown): string => durationText(Number(ns) / 1e6)
 
 /** One span in the tree. Times are in ms after the start of the trace. */
 export interface TraceNode {

@@ -9,7 +9,7 @@ import { tracked } from '@glimmer/tracking'
 import { cached } from '@glimmer/tracking'
 import type { SpanRecord } from '@benchdog-ts/core'
 
-import { TraceModel, durationText, serviceColor } from '../trace-model.ts'
+import { TraceModel, durationText, nsText, serviceColor } from '../trace-model.ts'
 import type { TraceNode } from '../trace-model.ts'
 
 /** One row of the waterfall: a span, its depth, and its bar as percentages of the trace. */
@@ -30,8 +30,6 @@ interface Row {
 const ROW_PX = 30
 /** More rows than this: only the rows in view are in the DOM (NFR-1). */
 const VIRTUAL_ABOVE = 200
-
-const ms = (ns: number) => `${(ns / 1e6).toFixed(1)} ms`
 
 /** The start of a span in nanoseconds from its ISO time (which has nanoseconds). */
 const nanos = (s: SpanRecord) =>
@@ -223,7 +221,7 @@ export default class TraceWaterfall extends Component<{
         bar: htmlSafe(`margin-left: ${left.toFixed(2)}%; width: ${width.toFixed(2)}%`),
         indent: htmlSafe(`padding-left: ${node.depth * 1.25}rem`),
         color: htmlSafe(`--c:${serviceColor(node.service)}`),
-        duration: ms(node.span.durationNs),
+        duration: nsText(node.span.durationNs),
         ai: aiSummary(node.span.attributes),
         hidden: closed ? node.descendants : 0,
       })
