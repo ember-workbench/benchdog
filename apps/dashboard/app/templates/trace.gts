@@ -2,7 +2,6 @@ import type { TOC } from '@ember/component/template-only'
 import Component from '@glimmer/component'
 import { cached, tracked } from '@glimmer/tracking'
 import { on } from '@ember/modifier'
-import { LinkTo } from '@ember/routing'
 import { Input } from '@ember-joinery/ember'
 import type { CodeHostKind, LogRecord, SpanRecord } from '@benchdog-ts/core'
 import type { ReleaseCode } from '../code-links.ts'
@@ -148,12 +147,9 @@ class TraceView extends Component<{
         {{! The span panel is the inspector column at the right, as on the board (WI-12). }}
         <div class="bd-trace-workspace">
           <div class="bd-trace-col">
-            <div class="bd-trace-bar">
-              <LinkTo @route="traces" class="bd-trace-crumb">Traces</LinkTo>
-              <span class="bd-muted" aria-hidden="true">/</span>
-              <TraceHeader @trace={{this.trace}} @traceId={{@model.traceId}} @replayId={{this.replay}} @anchor={{this.anchor}} @selectedName={{this.selectedName}} />
+            <TraceHeader @trace={{this.trace}} @traceId={{@model.traceId}} @replayId={{this.replay}} @anchor={{this.anchor}} @selectedName={{this.selectedName}}>
               <Segmented aria-label="View" @value={{this.view}} @options={{VIEWS}} @onChange={{this.setView}} data-test-trace-views />
-            </div>
+            </TraceHeader>
             <div class="bd-trace-tools">
               <Input type="search" class="bd-trace-find" placeholder="service:shop-api status:error duration:>100ms" aria-label="Find a span" value={{this.query}} {{on "input" this.find}} />
               {{#if this.matchCount}}<span class="bd-muted" role="status" data-test-match-count>{{this.matchCount}}</span>{{/if}}
@@ -187,7 +183,7 @@ class TraceView extends Component<{
         </div>
       {{else}}
         <PageToolbar @title="Trace">
-          <:sub><span class="bd-mono">· {{@model.traceId}}</span></:sub>
+          <:sub><span class="bd-mono">{{@model.traceId}}</span></:sub>
         </PageToolbar>
         <p class="bd-muted" data-test-no-trace>The trace is not kept (sampling or retention).</p>
         <TraceLogs @logs={{@model.logs}} />

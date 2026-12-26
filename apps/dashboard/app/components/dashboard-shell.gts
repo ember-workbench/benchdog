@@ -162,7 +162,7 @@ const CommandField: TOC<{ Args: { commandKey: string; onOpen: () => void } }> = 
     {{on "click" @onOpen}}
   >
     <svg class="bd-nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 3a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M13 13l4 4" /></svg>
-    <span class="bd-command-text">Go to or run…</span>
+    <span class="bd-command-text">Search</span>
     {{! The key is in CSS content: it is not a part of the name of the button. }}
     <kbd class="bd-kbd" data-key={{@commandKey}} aria-hidden="true"></kbd>
   </button>
@@ -274,6 +274,8 @@ const Group: TOC<{
     <@sidebar.Group>
       <@sidebar.GroupLabel @as="button" class="bd-nav-label" {{c.trigger}}>
         {{@group.label}}
+        {{! The number of the pages while the group is closed. In CSS content: it is not in the name. }}
+        <span class="bd-nav-pages" data-pages={{@group.items.length}} aria-hidden="true"></span>
         <svg class="bd-nav-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg>
       </@sidebar.GroupLabel>
       <c.Content>
@@ -309,7 +311,7 @@ const User: TOC<{ Args: { userId: string | undefined; role: string | undefined }
  * `@liveLine` after the name of the environment (FR-10 of the console workspace PRD).
  *
  * The sidebar (FR-20) is the Joinery `Sidebar`. At its top: the brand and the trigger, the
- * environment (E) and the "Go to or run…" field, which opens the command menu (⌘K). Then the
+ * environment (E) and the "Search" field, which opens the command menu (⌘K). Then the
  * groups of `@groups`, with the saved views of the current page under its link, and the user at
  * its foot. The trigger, ⌘B (Ctrl+B) and the rail collapse it to its icons, each with a tooltip.
  * On a phone it is the off-canvas sheet. Each group label opens and closes its group. The browser

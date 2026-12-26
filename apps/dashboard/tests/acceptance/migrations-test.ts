@@ -82,7 +82,7 @@ module('Acceptance | migrations', function (hooks) {
   test('the page of a migration shows the plan, the phase track and the gates', async function (assert) {
     backend().migrations = migrations()
     await visit(USERS)
-    assert.dom('[data-test-migration-id]').hasText('users-email-citext')
+    assert.dom('[data-test-page-toolbar] h1').hasText('users-email-citext')
     assert.dom('.bd-page-header [data-test-phase]').hasText('Backfilling')
     assert.dom('[data-test-owner]').hasText('owner: Identity Team')
     assert.dom('[data-test-columns]').hasText('users.email → users.email_ci')

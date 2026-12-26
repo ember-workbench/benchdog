@@ -59,7 +59,7 @@ module('Acceptance | console workspace, trust pages to their boards', function (
     await trust().rows('access-user').should.eql(['auth0|2 viewer global'])
     assert.dom('[data-test-user-tenant]').hasAttribute('placeholder', 'All tenants')
     assert.dom('label[for="bd-user-tenant"]').hasText('Tenant')
-    await workspace().keyHints().should.include('J K move')
+    await workspace().keyHints().should.include('J and K move')
     await auditA11y(assert)
   })
 
@@ -194,7 +194,7 @@ module('Acceptance | console workspace, trust pages to their boards', function (
     assert.dom('textarea[name="unmask"], [data-test-fw-field="unmask"] textarea').doesNotExist()
     await trust().click('Edit the replay unmask list')
     assert.dom('[data-test-fw-field="unmask"] textarea').exists()
-    await workspace().keyHints().should.include('J K move')
+    await workspace().keyHints().should.include('J and K move')
     await auditA11y(assert)
   })
 })

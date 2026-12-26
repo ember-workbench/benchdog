@@ -171,9 +171,7 @@ module('Acceptance | console workspace WI-11', function (hooks) {
   test('Replays: the 1 h range shows only the last hour', async function (assert) {
     seedSessions(backend())
     await visit('/replays?days=1h')
-    await page()
-      .textOf('page-toolbar-sub')
-      .should.equal('· sessions with a replay in the last hour')
+    await page().textOf('page-toolbar-sub').should.equal('sessions with a replay in the last hour')
     const people = [...document.querySelectorAll('[data-test-person]')].map(e => e.textContent)
     assert.deepEqual(people, ['user:0'])
   })

@@ -81,7 +81,7 @@ module('Acceptance | console shell', function (hooks) {
     await shell().liveBanner().should.equal('')
   })
 
-  test('FR-10: the environment and "Go to or run…" are at the top of the sidebar', async function () {
+  test('FR-10: the environment and "Search" are at the top of the sidebar', async function () {
     await visit('/')
     await shell().top().should.eql(['environment', 'search'])
     await shell().foot().should.eql(['user'])
@@ -108,12 +108,12 @@ module('Acceptance | console shell', function (hooks) {
     await seedFlags(backend())
     await visit('/')
     await page().toolbarTitle().should.equal('Flags')
-    await page().toolbarSub().should.equal('· 4 in development')
+    await page().toolbarSub().should.equal('4 in development')
     await page().toolbarActions().should.eql(['New flag'])
     seedIssues(backend())
     await visit('/issues')
     await page().toolbarTitle().should.equal('Issues')
-    await page().toolbarSub().should.equal('· last 14 days')
+    await page().toolbarSub().should.equal('last 14 days')
     await page().toolbarActions().should.eql(['Releases and source maps'])
   })
 
@@ -121,7 +121,7 @@ module('Acceptance | console shell', function (hooks) {
     seedIssues(backend())
     await visit('/issues')
     await page().listInset().should.equal(0)
-    await page().keyHints().should.equal('J K move · ↵ open · Esc close inspector')
+    await page().keyHints().should.equal('J and K move, Enter opens, Esc closes')
     await visit(`/issues?sel=${A}`)
     await page().listInset().should.equal(0)
     await auditA11y(assert)

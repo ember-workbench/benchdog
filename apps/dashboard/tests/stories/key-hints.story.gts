@@ -23,7 +23,7 @@ export const story = {
   harness: WorkspaceHarness,
   play: async ({ env }: PlayContext<WorkspaceHarness>) => {
     const page = new WorkspaceHarness(env)
-    await page.keyHints().should.equal('J K move · ↵ open · Esc close inspector')
+    await page.keyHints().should.equal('J and K move, Enter opens, Esc closes')
     await page.times().should.eql(['2 min (title)', '5 d (title)'])
   },
 }

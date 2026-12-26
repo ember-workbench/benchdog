@@ -30,7 +30,7 @@ import type SessionService from '../services/session.ts'
 const clock = (iso: string) => iso.slice(11, 23)
 const eq = (a: unknown, b: unknown) => a === b
 /** The Logs page has no full page for a record, so ↵ opens nothing. */
-const KEYS = LIST_KEYS.filter(k => k.does !== 'open')
+const KEYS = LIST_KEYS.filter(k => k.does !== 'opens')
 
 /**
  * The body; for an error record with no body, its exception; for a RUM record with no body (a

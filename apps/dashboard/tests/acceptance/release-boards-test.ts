@@ -144,7 +144,7 @@ module('Acceptance | release boards', function (hooks) {
       .cells('approval', 'approval-new-checkout')
       .should.eql(['Save the flag new-checkout', 'Flag', 'eve', 'Staging is clean', 'now'])
     await page().chips().should.eql(['[Pending 2]', 'Approved', 'Rejected', 'Mine 1'])
-    await page().keyHints().should.equal('J K move · Esc close inspector')
+    await page().keyHints().should.equal('J and K move, Esc closes')
 
     await inspector().badge().should.equal('Pending')
     await inspector().tabs().should.eql(['[Diff]', 'Flag'])
