@@ -1,5 +1,5 @@
 {
-  "repo": "joegaudet/benchdog",
+  "repo": "ember-workbench/benchdog",
   "npm": {
     "packages": "packages/*"
   },
