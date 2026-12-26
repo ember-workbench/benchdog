@@ -2610,7 +2610,7 @@ function codePieces(source: string, format: 'kysely' | 'alembic', dialect: Diale
       }
       const call = body.slice(receiverStart(body, m.index), close + 1)
       pattern.lastIndex = close + 1
-      if (format === 'kysely' || /exec_driver_sql|execute/.test(found)) {
+      if (/^sql\b|executeQuery[^(]*\($|exec_driver_sql|\.\s*execute\s*\($/.test(found)) {
         pieces.push(...codeSql(call, codeParts(body.slice(open + 1, close))[0] ?? '', dialect))
       } else {
         pieces.push({

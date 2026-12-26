@@ -1207,6 +1207,27 @@ DROP TABLE a;
     expect(kysely(`${known}  await ${raw}`)).toEqual(['select', 'drop_table'])
   })
 
+  it.each(["db.schema.alterTable('users').dropColumn", 'db.schema.dropTable'])(
+    'does not read an argument of %s on its own line as SQL',
+    call => {
+      for (const name of ['end', 'begin', 'commit', 'rollback', 'select', 'email']) {
+        const text = `export async function up(db: Kysely<unknown>) {
+  await sql.raw('SELECT 1').execute(db)
+  await ${call}(
+    '${name}',
+  ).execute()
+}
+`
+        const { statements } = explainMigration(text, { dialect: 'postgres', migrator: 'kysely' })
+        expect(statements.map(record => record.kind)).toEqual(['select', 'unknown'])
+        expect(statements[1]).toMatchObject({
+          statement: `${call}( '${name}', )`,
+          dataLoss: { risk: 'unknown' },
+        })
+      }
+    },
+  )
+
   it('finds a sql.raw of Kysely with a type, and one on two lines', () => {
     expect(kysely("  await sql.raw<unknown>('DROP TABLE users').execute(trx)")).toEqual([
       'drop_table',
