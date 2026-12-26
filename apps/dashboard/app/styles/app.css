@@ -7055,6 +7055,10 @@ h3.bd-sechead {
     min-height: 2.75rem;
   }
 
+  .bd-part-aside {
+    align-items: center;
+  }
+
   .bd-list-action {
     align-self: flex-start;
     margin: 0.75rem 1rem;
@@ -7210,8 +7214,10 @@ h3.bd-sechead {
 
   .bd-shell tr > [data-at][data-at][data-at] {
     display: block;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .bd-shell tr > [data-at='title'] {
@@ -7229,6 +7235,7 @@ h3.bd-sechead {
   }
 
   /* The second line of the title is on the page of the row. */
+  .bd-shell .jn-table-cell[data-at='title'][data-at] > .bd-muted,
   .bd-shell tr > [data-at='title'] > .bd-muted {
     display: none;
   }

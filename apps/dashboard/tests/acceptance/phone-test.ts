@@ -90,6 +90,29 @@ module('Acceptance | phone', function (hooks) {
     assert.deepEqual(phone.problems(), [])
   })
 
+  test('a tap on a row opens its inspector as a sheet, and the close goes back to the list', async function (assert) {
+    phone = await Phone.open('/issues')
+    const sheet = () => phone.find('[role="dialog"]')
+    const tap = async (text: string) => {
+      phone.shown('[data-row-id]', text).click()
+      await phone.until(() => sheet()?.textContent?.includes('Open the issue page'))
+    }
+    await tap('ChunkLoadError')
+    assert.true(sheet()!.textContent!.includes('Loading chunk 417 failed.'))
+    const box = sheet()!.getBoundingClientRect()
+    assert.strictEqual(Math.round(box.width), PHONE.width, 'the sheet has the width of the phone')
+    phone.shown('[role="dialog"] [aria-label="Close the inspector"]').click()
+    await phone.until(() => !sheet())
+    assert.false(phone.frame.contentWindow!.location.hash.includes('sel='), 'no row is selected')
+
+    await tap('RangeError')
+    assert.true(sheet()!.textContent!.includes('Invalid currency code'))
+    // The sheet itself closes on Esc.
+    sheet()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await phone.until(() => !sheet())
+    assert.false(phone.frame.contentWindow!.location.hash.includes('sel='), 'no row is selected')
+  })
+
   test('the menu button is at the start of the one bar, and opens the pages', async function (assert) {
     phone = await Phone.open('/issues')
     const menu = phone.shown('.bd-menu-button')
