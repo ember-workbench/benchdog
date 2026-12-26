@@ -92,16 +92,16 @@ const ReleaseGrid: TOC<{ Args: { page: ReleasesPage; releases: SourceMapRelease[
       @rowTone={{@page.rowTone}}
       as |g|
     >
-      <g.Column @id="release" @label="Release" @value={{releaseId}} @sortable={{true}} @flex={{2}} @minSize={{112}}>
+      <g.Column @id="release" @at="title" @label="Release" @value={{releaseId}} @sortable={{true}} @flex={{2}} @minSize={{112}}>
         <:cell as |c|><LinkTo @route="releases" @query={{hash sel=c.data.release}} class="bd-mono">{{c.text}}</LinkTo></:cell>
       </g.Column>
-      <g.Column @id="files" @label="Files" @value={{fileCount}} @sortable={{true}} @align="end" @minSize={{80}}>
+      <g.Column @id="files" @at="fact" @label="Files" @value={{fileCount}} @sortable={{true}} @align="end" @minSize={{80}}>
         <:cell as |c|><span class="bd-mono" data-test-release-files-row={{c.data.release}}>{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="uploaded" @label="Uploaded" @value={{uploaded}} @sortable={{true}} @minSize={{112}}>
+      <g.Column @id="uploaded" @at="end" @label="Uploaded" @value={{uploaded}} @sortable={{true}} @minSize={{112}}>
         <:cell as |c|><RelativeTime @iso={{c.data.uploadedAt}} /></:cell>
       </g.Column>
-      <g.Column @id="issues" @label="Issues" @value={{@page.newIssues}} @sortable={{true}} @minSize={{112}}>
+      <g.Column @id="issues" @at="sub" @label="Issues" @value={{@page.newIssues}} @sortable={{true}} @minSize={{112}}>
         <:cell as |c|>
           <span class="bd-signal" data-tone={{if c.value "error"}} data-test-release-issues-row={{c.data.release}}>{{c.text}} new</span>
         </:cell>
@@ -193,7 +193,7 @@ export default class ReleasesPage extends Component<{ Args: { model: Model; cont
           <:crumb><LinkTo @route="issues">Issues</LinkTo></:crumb>
           <:default>
             {{#if this.hasStore}}
-              <LinkTo @route="releases" @query={{hash sel=NEW}} class="bd-button-link bd-button-primary" data-test-upload-source-map>Upload a source map</LinkTo>
+              <LinkTo @route="releases" @query={{hash sel=NEW}} class="bd-button-link bd-button-primary" data-test-upload-source-map><span class="bd-phone-hidden">Upload a source map</span><span class="bd-phone-only">Upload</span></LinkTo>
             {{/if}}
           </:default>
         </PageToolbar>

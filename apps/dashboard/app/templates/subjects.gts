@@ -47,11 +47,11 @@ const RequestTable: TOC<{ Args: { requests: ObserveAuditEntry[] } }> = <template
       <t.Body>
         {{#each @requests as |r|}}
           <t.Row data-test-data-request={{r.seq}}>
-            <t.Cell class="bd-mono">{{subjectOf r}}</t.Cell>
-            <t.Cell>{{kindText r}}</t.Cell>
-            <t.Cell>{{r.actor.id}}</t.Cell>
-            <t.Cell class="bd-muted bd-wrap">{{if r.reason r.reason "—"}}</t.Cell>
-            <t.Cell class="bd-muted"><RelativeTime @iso={{r.at}} /></t.Cell>
+            <t.Cell class="bd-mono" data-at="title">{{subjectOf r}}</t.Cell>
+            <t.Cell data-at="end">{{kindText r}}</t.Cell>
+            <t.Cell data-at="meta">{{r.actor.id}}</t.Cell>
+            <t.Cell class="bd-muted bd-wrap" data-at="more" data-label="Reason">{{if r.reason r.reason "—"}}</t.Cell>
+            <t.Cell class="bd-muted" data-at="sub"><RelativeTime @iso={{r.at}} /></t.Cell>
           </t.Row>
         {{/each}}
       </t.Body>
@@ -157,8 +157,8 @@ export default class SubjectsPage extends Component<{
     >
       <:list>
         <PageToolbar @title="Data requests" @sub="export or delete the data of one person (GDPR, CCPA) · admin role">
-          <Button @variant="outline" @size="sm" aria-pressed={{if (eq @controller.sel "export") "true" "false"}} {{on "click" @controller.newExport}}>New export</Button>
-          <Button @size="sm" aria-pressed={{if (eq @controller.sel "delete") "true" "false"}} {{on "click" @controller.newDeletion}}>New deletion</Button>
+          <Button @variant="outline" @size="sm" aria-pressed={{if (eq @controller.sel "export") "true" "false"}} {{on "click" @controller.newExport}}><span class="bd-phone-hidden">New export</span><span class="bd-phone-only">Export</span></Button>
+          <Button @size="sm" aria-pressed={{if (eq @controller.sel "delete") "true" "false"}} {{on "click" @controller.newDeletion}}><span class="bd-phone-hidden">New deletion</span><span class="bd-phone-only">Delete</span></Button>
         </PageToolbar>
         {{#if this.deleted}}
           <Alert class="bd-trust-chain" data-test-deleted as |a|><a.Description>The data of {{this.deleted}} is deleted.</a.Description></Alert>

@@ -139,23 +139,23 @@ export default class FlagList extends Component<Signature> {
               data-test-flag={{row.flag.key}}
               {{selectRow row.flag.key @onSelect}}
             >
-              <t.Cell>
+              <t.Cell data-at="title">
                 <LinkTo class="bd-flag-key" @route="flag" @model={{row.flag.key}}>{{row.flag.key}}</LinkTo>
                 {{! The keyboard way to the inspector. It shows when it has the focus. }}
                 <LinkTo class="bd-visually-hidden bd-focus-shows" @route="index" @query={{hash sel=row.flag.key}} aria-label="Show {{row.flag.key}}" data-test-select-flag={{row.flag.key}}>Show</LinkTo>
               </t.Cell>
-              <t.Cell class="bd-flag-state">
+              <t.Cell class="bd-flag-state" data-at="end">
                 <StateCell @row={{row}} @pending={{@pending}} />
               </t.Cell>
               <t.Cell><RolloutBar @flag={{row.flag}} /></t.Cell>
-              <t.Cell class="bd-muted" data-test-owner>{{row.flag.owner}}</t.Cell>
+              <t.Cell class="bd-muted" data-at="meta" data-test-owner>{{row.flag.owner}}</t.Cell>
               {{#if @exposures}}
                 <t.Cell class="bd-num" title={{unless @exposures.any NO_EXPOSURES}} data-test-exposures>{{exposureText @exposures row.flag.key}}</t.Cell>
               {{/if}}
               <t.Cell>
                 <UsageCell @usage={{row.usage}} />
               </t.Cell>
-              <t.Cell class="bd-muted" data-test-changed>
+              <t.Cell class="bd-muted" data-at="sub" data-test-changed>
                 <ChangedCell @changed={{@changed}} @flagKey={{row.flag.key}} />
               </t.Cell>
               <t.Cell class="bd-muted bd-flag-tags">{{#each row.flag.tags as |tag i|}}{{if i ", "}}{{tag}}{{/each}}</t.Cell>

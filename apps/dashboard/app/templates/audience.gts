@@ -81,9 +81,9 @@ const GroupsCard: TOC<{ Args: { groups: Audience['groups'] | undefined; controll
               data-test-group-row={{g.key}}
               {{selectRow (groupId g.key) @controller.select}}
             >
-              <t.Cell class="bd-mono bd-segment-cell"><LinkTo @route="audience" @query={{hash sel=(groupId g.key)}}>{{g.key}}</LinkTo></t.Cell>
-              <t.Cell class="bd-wrap" data-test-group-about>{{g.description}}</t.Cell>
-              <t.Cell data-test-group-source>
+              <t.Cell class="bd-mono bd-segment-cell" data-at="title"><LinkTo @route="audience" @query={{hash sel=(groupId g.key)}}>{{g.key}}</LinkTo></t.Cell>
+              <t.Cell class="bd-wrap" data-at="meta" data-test-group-about>{{g.description}}</t.Cell>
+              <t.Cell data-at="end" data-test-group-source>
                 <GroupSource @registered={{g.registered}} />
               </t.Cell>
               <t.Cell class="bd-wrap bd-used-by" data-test-group-used>
@@ -124,9 +124,9 @@ const ListsCard: TOC<{ Args: { page: AudiencePage; controller: AudienceControlle
               data-test-list-row={{list.name}}
               {{selectRow (listId list.name) @controller.select}}
             >
-              <t.Cell class="bd-mono bd-segment-cell"><LinkTo @route="audience" @query={{hash sel=(listId list.name)}}>{{list.name}}</LinkTo></t.Cell>
-              <t.Cell data-test-list-count>{{list.actors}}</t.Cell>
-              <t.Cell class="bd-wrap bd-used-by" data-test-list-used>
+              <t.Cell class="bd-mono bd-segment-cell" data-at="title"><LinkTo @route="audience" @query={{hash sel=(listId list.name)}}>{{list.name}}</LinkTo></t.Cell>
+              <t.Cell data-at="end" data-label="actors" data-test-list-count>{{list.actors}}</t.Cell>
+              <t.Cell class="bd-wrap bd-used-by" data-at="meta" data-test-list-used>
                 <UsedBy @flags={{list.flags}} />
               </t.Cell>
             </t.Row>

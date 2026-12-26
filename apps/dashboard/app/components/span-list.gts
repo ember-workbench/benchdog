@@ -23,19 +23,19 @@ const bar = (g: SpanGroup) => htmlSafe(`--c:${serviceColor(g.service)};width:${M
  * its slowest span.
  */
 const SpanList: TOC<{
-  Element: HTMLDivElement
+  Element: HTMLElement
   Args: { trace: TraceModel; onSelect: (spanId: string) => void }
 }> = <template>
   <DataGrid @label="Span list" @rows={{@trace.groups}} @rowId={{rowId}} @maxRows={{14}} @onRowActivate={{@onSelect}} ...attributes as |g|>
-    <g.Column @id="service" @label="Service" @value={{service}} @sortable={{true}} @minSize={{120}}>
+    <g.Column @id="service" @at="meta" @label="Service" @value={{service}} @sortable={{true}} @minSize={{120}}>
       <:cell as |c|><span class="bd-svc" style={{dot c.data}}><i aria-hidden="true"></i>{{c.data.service}}</span></:cell>
     </g.Column>
-    <g.Column @id="name" @label="Span" @value={{name}} @sortable={{true}} @flex={{3}} @minSize={{160}}>
+    <g.Column @id="name" @at="title" @label="Span" @value={{name}} @sortable={{true}} @flex={{3}} @minSize={{160}}>
       <:cell as |c|><span class="bd-mono">{{c.data.name}}</span>{{#if c.data.errors}} <span class="bd-count" data-tone="error" aria-label="{{c.data.errors}} errors">{{c.data.errors}}</span>{{/if}}</:cell>
     </g.Column>
-    <g.Column @id="count" @label="Spans" @value={{count}} @sortable={{true}} @align="end" @minSize={{72}} />
-    <g.Column @id="mean" @label="Mean" @value={{mean}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{88}} />
-    <g.Column @id="exec" @label="Exec time" @value={{exec}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{100}} />
+    <g.Column @id="count" @at="fact" @label="Spans" @value={{count}} @sortable={{true}} @align="end" @minSize={{72}} />
+    <g.Column @id="mean" @at="fact" @label="Mean" @value={{mean}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{88}} />
+    <g.Column @id="exec" @at="end" @label="Exec time" @value={{exec}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{100}} />
     <g.Column @id="percent" @label="% exec" @value={{percent}} @format={{pct}} @sortable={{true}} @minSize={{112}}>
       <:cell as |c|><span class="bd-pct">{{c.text}}<span class="bd-pct-bar" aria-hidden="true"><b style={{bar c.data}}></b></span></span></:cell>
     </g.Column>

@@ -115,7 +115,7 @@ const IssuesPage: TOC<{
   >
     <:list>
       <PageToolbar @title="Issues" @sub="last 14 days">
-        <LinkTo @route="releases" class="bd-button-link">Releases and source maps</LinkTo>
+        <LinkTo @route="releases" class="bd-button-link"><span class="bd-phone-hidden">Releases and source maps</span><span class="bd-phone-only">Releases</span></LinkTo>
       </PageToolbar>
       <QueryBar
         @label="Filter issues"

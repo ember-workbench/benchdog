@@ -38,10 +38,10 @@ const EntryTable: TOC<{ Args: { controller: AuditController } }> = <template>
     <tbody>
       {{#each @controller.entries as |e|}}
         <tr data-test-entry={{e.seq}} data-selected={{if (eq (seqOf e) @controller.sel) "true"}}>
-          <td class="bd-mono bd-trust-small"><LinkTo @route="audit" @query={{hash sel=(seqOf e)}}><RelativeTime @iso={{e.at}} /><span class="bd-sr-only">, entry {{e.seq}}</span></LinkTo></td>
-          <td>{{who e}}</td>
-          <td><span class="bd-trust-tag" data-tone={{tone e.action}}>{{e.action}}</span></td>
-          <td class="bd-mono bd-trust-small">{{e.flag}}{{e.segment}}</td>
+          <td class="bd-mono bd-trust-small" data-at="sub" data-cover><LinkTo @route="audit" @query={{hash sel=(seqOf e)}}><RelativeTime @iso={{e.at}} /><span class="bd-sr-only">, entry {{e.seq}}</span></LinkTo></td>
+          <td data-at="meta">{{who e}}</td>
+          <td data-at="end"><span class="bd-trust-tag" data-tone={{tone e.action}}>{{e.action}}</span></td>
+          <td class="bd-mono bd-trust-small" data-at="title">{{e.flag}}{{e.segment}}</td>
           <td class="bd-muted bd-trust-small">{{e.reason}}</td>
         </tr>
       {{else}}

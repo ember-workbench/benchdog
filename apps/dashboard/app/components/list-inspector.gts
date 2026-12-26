@@ -3,6 +3,7 @@ import type { TOC } from '@ember/component/template-only'
 import { on } from '@ember/modifier'
 import type { WithBoundArgs } from '@glint/template'
 import { Inspector, Tabs, type InspectorPaneParts, type TabsYield } from '@ember-joinery/ember'
+import { modifier } from 'ember-modifier'
 
 /** An element that uses a key for itself: a field, a button, a link or a menu. */
 const OWNS_KEYS = 'input, textarea, select, button, a[href], [contenteditable], [role="menu"], [role="listbox"]'
@@ -57,6 +58,29 @@ export default class ListInspector extends Component<{
     if (!open) this.args.onClose()
   }
 
+  /** The row that the sheet of a phone opened for, and `true` while the sheet is open. */
+  #sheet = { row: '', open: false }
+
+  /**
+   * In a narrow window the pane is a sheet, and Joinery keeps the state of the sheet: it does not
+   * read `@open`, and does not call `@onOpenChange`. So a new selected row opens the sheet here, and
+   * a sheet that the user closed clears the selected row.
+   */
+  syncSheet = modifier(
+    (
+      _element: HTMLElement,
+      [isCompact, open, selected, setOpen]: [boolean, boolean, string, (open: boolean) => void],
+    ) => {
+      const last = this.#sheet
+      this.#sheet = { row: isCompact ? selected : '', open: isCompact && open }
+      if (!isCompact) return
+      // After this render, which has read the state already.
+      if (selected && last.row !== selected) queueMicrotask(() => setOpen(true))
+      else if (!selected && open) queueMicrotask(() => setOpen(false))
+      else if (selected && last.open && !open) queueMicrotask(() => this.args.onClose())
+    },
+  )
+
   move(step: number) {
     const { ids, selected } = this.args
     if (!ids.length) return
@@ -103,7 +127,7 @@ export default class ListInspector extends Component<{
       ...attributes
       as |inspector|
     >
-      <inspector.Content class="bd-list-inspector-content">{{yield to="list"}}</inspector.Content>
+      <inspector.Content class="bd-list-inspector-content" {{this.syncSheet inspector.isCompact inspector.open @selected inspector.setOpen}}>{{yield to="list"}}</inspector.Content>
       {{#if this.isOpen}}
         <inspector.Pane @label={{@label}} class="bd-list-inspector-pane" tabindex="-1" as |pane|>
           {{yield pane (component InspectorHeader pane=pane onClose=@onClose onOpen=@onOpen) to="pane"}}

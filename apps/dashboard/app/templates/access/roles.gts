@@ -50,9 +50,9 @@ const RoleTable: TOC<{ Args: { rows: Row[]; sel: string } }> = <template>
     <tbody>
       {{#each @rows as |row|}}
         <tr data-test-role={{row.name}} data-selected={{if (eq row.name @sel) "true"}}>
-          <th scope="row"><LinkTo @route="access.roles" @query={{hash sel=row.name}}><span data-test-role-name>{{row.name}}</span></LinkTo></th>
-          <td><code>{{row.permissions}}</code></td>
-          <td><Badge @variant="secondary">{{row.source}}</Badge></td>
+          <th scope="row" data-at="title"><LinkTo @route="access.roles" @query={{hash sel=row.name}}><span data-test-role-name>{{row.name}}</span></LinkTo></th>
+          <td data-at="meta"><code>{{row.permissions}}</code></td>
+          <td data-at="end"><Badge @variant="secondary">{{row.source}}</Badge></td>
         </tr>
       {{/each}}
     </tbody>
@@ -176,7 +176,7 @@ export default class AccessRoles extends Component<{
         <AccessToolbar />
         <ErrorAlert @error={{this.error}} data-test-access-error />
         {{#if this.canWrite}}
-          <Button @variant="outline" data-test-role-new {{on "click" (fn @controller.select NEW)}}>New role</Button>
+          <Button @variant="outline" class="bd-list-action" data-test-role-new {{on "click" (fn @controller.select NEW)}}>New role</Button>
         {{/if}}
         <RoleTable @rows={{this.rows}} @sel={{@controller.sel}} />
         <KeyHints @keys={{SELECT_KEYS}} />

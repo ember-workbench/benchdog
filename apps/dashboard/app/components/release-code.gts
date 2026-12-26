@@ -69,14 +69,14 @@ export default class ReleaseCode extends Component<Signature> {
       {{#if @code.releases.length}}
         <section class="bd-card">
           <DataGrid @label="Code links" @rows={{@code.releases}} @rowId={{rowId}} as |g|>
-            <g.Column @id="release" @label="Release" @value={{release}} @sortable={{true}} @minSize={{96}} @cellKind="cheap">
+            <g.Column @id="release" @at="title" @label="Release" @value={{release}} @sortable={{true}} @minSize={{96}} @cellKind="cheap">
               <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
             </g.Column>
-            <g.Column @id="service" @label="Service" @value={{serviceName}} @sortable={{true}} @minSize={{120}} />
-            <g.Column @id="repository" @label="Repository" @value={{repository}} @sortable={{true}} @flex={{3}} @minSize={{240}} @cellKind="cheap">
+            <g.Column @id="service" @at="end" @label="Service" @value={{serviceName}} @sortable={{true}} @minSize={{120}} />
+            <g.Column @id="repository" @at="meta" @label="Repository" @value={{repository}} @sortable={{true}} @flex={{3}} @minSize={{240}} @cellKind="cheap">
               <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
             </g.Column>
-            <g.Column @id="commit" @label="Commit" @value={{commit}} @minSize={{96}} @cellKind="cheap">
+            <g.Column @id="commit" @at="sub" @label="Commit" @value={{commit}} @minSize={{96}} @cellKind="cheap">
               <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
             </g.Column>
             <g.Column @id="maps" @label="Path maps" @value={{maps}} @flex={{2}} @minSize={{160}} @cellKind="cheap">

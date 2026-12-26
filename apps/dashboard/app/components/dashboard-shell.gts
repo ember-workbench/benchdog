@@ -5,7 +5,7 @@ import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import { modifier } from 'ember-modifier'
 import { AppShell, Badge, Collapsible, SidebarProvider } from '@ember-joinery/ember'
-import type { SidebarBlockParams } from '@ember-joinery/ember'
+import type { IconNode, SidebarBlockParams } from '@ember-joinery/ember'
 
 import type { NavGroup, NavItem } from '../navigation.ts'
 import CommandMenu from './command-menu.gts'
@@ -123,10 +123,19 @@ const LiveBanner: TOC<{ Args: { environment: string; line: string | undefined } 
   {{#if @line}}<span class="bd-live-line">{{@line}}</span>{{/if}}
 </template>
 
+/** Three lines: the menu of a phone. */
+const MENU_ICON: IconNode = [
+  ['path', { d: 'M4 7h16M4 12h16M4 17h16' }],
+]
+
+/**
+ * On a phone: the menu button, with the brand. On a page with a toolbar the brand does not show,
+ * and the button is at the start of the toolbar (`app.css`), so the phone has one bar.
+ */
 const MobileBar: TOC<{ Args: { sidebar: SidebarBlockParams } }> = <template>
   <div class="bd-mobile-bar">
     <a class="bd-brand" href="#/"><img src="./favicon.svg" alt="" width="28" height="28" />Benchdog</a>
-    <@sidebar.Trigger @label="Menu" />
+    <@sidebar.Trigger @label="Menu" @icon={{MENU_ICON}} class="bd-menu-button" />
   </div>
 </template>
 

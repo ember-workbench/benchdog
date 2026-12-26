@@ -82,21 +82,21 @@ const EventGrid: TOC<{ Args: { page: IssuePage; model: IssuePage['args']['model'
       @rowTone={{@page.rowTone}}
       as |g|
     >
-      <g.Column @id="time" @label="Time" @value={{time}} @sortable={{true}} @minSize={{184}}>
+      <g.Column @id="time" @at="title" @label="Time" @value={{time}} @sortable={{true}} @minSize={{184}}>
         <:cell as |c|><LinkTo @route="issue" @model={{@model.issue.fingerprint}} @query={{hash sel=(eventId c.data)}}>{{c.text}}</LinkTo></:cell>
       </g.Column>
-      <g.Column @id="release" @label="Release" @value={{release}} @sortable={{true}} @minSize={{104}} @cellKind="cheap">
+      <g.Column @id="release" @at="fact" @label="Release" @value={{release}} @sortable={{true}} @minSize={{104}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="user" @label="User" @value={{userOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap">
+      <g.Column @id="user" @at="meta" @label="User" @value={{userOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
       <g.Column @id="browser" @label="Browser" @value={{browserOf}} @sortable={{true}} @minSize={{120}} @cellKind="cheap" />
-      <g.Column @id="service" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
-      <g.Column @id="path" @label="Path" @value={{pathOf}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
+      <g.Column @id="service" @at="meta" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
+      <g.Column @id="path" @at="meta" @label="Path" @value={{pathOf}} @sortable={{true}} @flex={{2}} @minSize={{160}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="links" @label="Links" @value={{traceOf}} @minSize={{128}}>
+      <g.Column @id="links" @at="end" @label="Links" @value={{traceOf}} @minSize={{128}}>
         <:cell as |c|>
           <EventLinks @event={{c.data}} />
         </:cell>

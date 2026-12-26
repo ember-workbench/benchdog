@@ -43,13 +43,13 @@ const MigrationTable: TOC<{ Args: { migrations: MigrationSummary[] } }> = <templ
       <t.Body>
         {{#each @migrations as |m|}}
           <t.Row data-test-migration={{m.id}}>
-            <t.Cell class="bd-wrap">
+            <t.Cell class="bd-wrap" data-at="title">
               <LinkTo class="bd-mono" @route="migration" @model={{m.id}} data-test-migration-link>{{m.id}}</LinkTo>
               <span class="bd-muted" data-test-table>Table <span class="bd-mono">{{m.table}}</span></span>
             </t.Cell>
             <t.Cell>{{m.owner}}</t.Cell>
-            <t.Cell><Badge @variant="secondary" data-test-phase>{{phaseLabel m.phase}}</Badge></t.Cell>
-            <t.Cell><MigrationStatus @status={{m.status}} /></t.Cell>
+            <t.Cell data-at="meta"><Badge @variant="secondary" data-test-phase>{{phaseLabel m.phase}}</Badge></t.Cell>
+            <t.Cell data-at="end"><MigrationStatus @status={{m.status}} /></t.Cell>
             <t.Cell data-test-reads>{{m.readPercent}}%</t.Cell>
             <t.Cell class="bd-wrap" data-test-backfill>
               {{backfill m}}
@@ -58,7 +58,7 @@ const MigrationTable: TOC<{ Args: { migrations: MigrationSummary[] } }> = <templ
             <t.Cell class="bd-wrap" data-test-next>
               <NextPhase @migration={{m}} />
             </t.Cell>
-            <t.Cell class="bd-muted">{{if m.deadline m.deadline "–"}}</t.Cell>
+            <t.Cell class="bd-muted" data-at="sub">{{if m.deadline m.deadline "–"}}</t.Cell>
           </t.Row>
         {{/each}}
       </t.Body>

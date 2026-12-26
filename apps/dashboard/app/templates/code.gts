@@ -74,15 +74,15 @@ const LineGrid: TOC<{ Args: { lines: CodeLine[]; line: string; onSelect: (id: st
   <section class="bd-card bd-flush-grid">
     <DataGrid @label="Lines" @rows={{@lines}} @rowId={{lineId}} @maxRows={{15}} @onRowActivate={{@onSelect}} @rowTone={{toneOf lineId @line}} as |g|>
       {{! The line number: a link that selects the line (FR-1 of the console PRD). }}
-      <g.Column @id="line" @label="Line" @value={{lineOf}} @sortable={{true}} @align="end" @minSize={{72}}>
+      <g.Column @id="line" @at="title" @label="Line" @value={{lineOf}} @sortable={{true}} @align="end" @minSize={{72}}>
         <:cell as |c|><LinkTo @route="code" @query={{hash line=(lineId c.data)}} class="bd-mono" data-test-code-line={{c.data.line}}>{{c.data.line}}</LinkTo></:cell>
       </g.Column>
-      <g.Column @id="function" @label="Function" @value={{fnOf}} @sortable={{true}} @flex={{3}} @minSize={{180}} @cellKind="cheap">
+      <g.Column @id="function" @at="meta" @label="Function" @value={{fnOf}} @sortable={{true}} @flex={{3}} @minSize={{180}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{72}} />
-      <g.Column @id="p95" @label="p95" @value={{p95}} @format={{p95Text}} @sortable={{true}} @align="end" @minSize={{80}} />
-      <g.Column @id="errors" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" @minSize={{72}} />
+      <g.Column @id="spans" @at="fact" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{72}} />
+      <g.Column @id="p95" @at="end" @label="p95" @value={{p95}} @format={{p95Text}} @sortable={{true}} @align="end" @minSize={{80}} />
+      <g.Column @id="errors" @at="fact" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" @minSize={{72}} />
       <g.Column @id="logs" @label="Logs" @value={{logsText}} @minSize={{120}} />
     </DataGrid>
   </section>
@@ -101,13 +101,13 @@ const FileGrid: TOC<{ Args: { files: CodeFile[]; controller: CodeController } }>
   <section class="bd-card bd-flush-grid">
     <DataGrid @label="Files" @rows={{@files}} @rowId={{fileId}} @maxRows={{15}} @onRowActivate={{@controller.select}} @rowTone={{toneOf fileId @controller.sel}} as |g|>
       {{! The file: a link that selects the file (FR-1 of the console PRD). }}
-      <g.Column @id="file" @label="File" @value={{fileOf}} @sortable={{true}} @flex={{4}} @minSize={{240}}>
+      <g.Column @id="file" @at="title" @label="File" @value={{fileOf}} @sortable={{true}} @flex={{4}} @minSize={{240}}>
         <:cell as |c|><LinkTo @route="code" @query={{hash sel=(fileId c.data)}} class="bd-mono" data-test-code-file={{c.data.file}}>{{c.data.file}}</LinkTo></:cell>
       </g.Column>
-      <g.Column @id="service" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
-      <g.Column @id="errors" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" @minSize={{80}} />
-      <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{80}} />
-      <g.Column @id="logs" @label="Logs" @value={{logCount}} @sortable={{true}} @align="end" @minSize={{80}} />
+      <g.Column @id="service" @at="meta" @label="Service" @value={{serviceOf}} @sortable={{true}} @minSize={{120}} />
+      <g.Column @id="errors" @at="fact" @label="Errors" @value={{errors}} @sortable={{true}} @align="end" @minSize={{80}} />
+      <g.Column @id="spans" @at="fact" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{80}} />
+      <g.Column @id="logs" @at="fact" @label="Logs" @value={{logCount}} @sortable={{true}} @align="end" @minSize={{80}} />
     </DataGrid>
   </section>
 </template>

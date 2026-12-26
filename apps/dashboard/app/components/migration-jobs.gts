@@ -13,9 +13,9 @@ const variant = (job: MigrationJob) => (job.status === 'failed' ? 'destructive' 
 
 const JobRow: TOC<{ Args: { table: TableParts; job: MigrationJob } }> = <template>
   <@table.Row data-test-job={{@job.id}}>
-    <@table.Cell class="bd-muted">{{@job.id}}</@table.Cell>
-    <@table.Cell><Badge @variant={{variant @job}} data-test-job-status>{{@job.status}}</Badge></@table.Cell>
-    <@table.Cell>
+    <@table.Cell class="bd-muted" data-at="title">{{@job.id}}</@table.Cell>
+    <@table.Cell data-at="end"><Badge @variant={{variant @job}} data-test-job-status>{{@job.status}}</Badge></@table.Cell>
+    <@table.Cell data-at="meta">
       <span class="bd-progress-text" data-test-job-rows>{{rows @job}}</span>
       {{#if @job.rowsTotal}}
         <span
@@ -31,8 +31,8 @@ const JobRow: TOC<{ Args: { table: TableParts; job: MigrationJob } }> = <templat
     </@table.Cell>
     <@table.Cell>{{number @job.batchSize}}</@table.Cell>
     <@table.Cell>{{@job.attempts}}</@table.Cell>
-    <@table.Cell data-test-job-throttle>{{if @job.throttleReason @job.throttleReason "–"}}</@table.Cell>
-    <@table.Cell class="bd-wrap bd-mono" data-test-job-error>{{if @job.lastError @job.lastError "–"}}</@table.Cell>
+    <@table.Cell data-at="more" data-label="Slow because" data-test-job-throttle>{{if @job.throttleReason @job.throttleReason "–"}}</@table.Cell>
+    <@table.Cell class="bd-wrap bd-mono" data-at="more" data-label="Last error" data-test-job-error>{{if @job.lastError @job.lastError "–"}}</@table.Cell>
   </@table.Row>
 </template>
 

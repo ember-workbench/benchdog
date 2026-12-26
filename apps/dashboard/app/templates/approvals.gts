@@ -103,18 +103,18 @@ const ApprovalTable: TOC<{ Args: { page: ApprovalsPage; controller: ApprovalsCon
             data-test-approval={{row.approval.id}}
             {{selectRow row.approval.id @page.select}}
           >
-            <t.Cell><LinkTo @route="approvals" @query={{hash sel=row.approval.id}} class="bd-row-link">{{row.text}}</LinkTo></t.Cell>
-            <t.Cell><span class="bd-pill bd-dot-pill" data-tone={{if (eq row.kind "Flag") "partial" "off"}}>{{row.kind}}</span></t.Cell>
-            <t.Cell>{{row.approval.requestedBy}}</t.Cell>
+            <t.Cell data-at="title"><LinkTo @route="approvals" @query={{hash sel=row.approval.id}} class="bd-row-link">{{row.text}}</LinkTo></t.Cell>
+            <t.Cell data-at="end"><span class="bd-pill bd-dot-pill" data-tone={{if (eq row.kind "Flag") "partial" "off"}}>{{row.kind}}</span></t.Cell>
+            <t.Cell data-at="meta">{{row.approval.requestedBy}}</t.Cell>
             {{#if @page.decidedStates}}
               <t.Cell>{{row.approval.decidedBy}}</t.Cell>
               <t.Cell class="bd-muted bd-wrap">{{row.approval.decisionReason}}</t.Cell>
-              <t.Cell class="bd-muted">
+              <t.Cell class="bd-muted" data-at="sub">
                 <DecidedAt @at={{row.approval.decidedAt}} />
               </t.Cell>
             {{else}}
               <t.Cell class="bd-muted bd-wrap">{{row.approval.reason}}</t.Cell>
-              <t.Cell class="bd-muted"><RelativeTime @iso={{row.approval.requestedAt}} /></t.Cell>
+              <t.Cell class="bd-muted" data-at="sub"><RelativeTime @iso={{row.approval.requestedAt}} /></t.Cell>
             {{/if}}
           </t.Row>
         {{/each}}

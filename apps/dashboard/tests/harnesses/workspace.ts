@@ -39,7 +39,8 @@ export class WorkspaceHarness extends ComponentHarness {
   async toolbarActions(): Promise<string[]> {
     const actions = this.one('[data-test-page-toolbar-actions]')
     return [...(actions?.querySelectorAll<HTMLElement>('a, button') ?? [])].map(element =>
-      squash(element.getAttribute('aria-label') ?? element.textContent),
+      // `innerText`: a label can have a shorter form that only a phone shows.
+      squash(element.getAttribute('aria-label') ?? element.innerText),
     )
   }
 

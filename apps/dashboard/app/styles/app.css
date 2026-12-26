@@ -12,6 +12,8 @@
   /* The pressed button of a toggle. */
   --bd-pressed: #fff;
   --bd-canvas: #f6f8fa;
+  /* The count in a chart: grey, so that only the errors have a colour. */
+  --bd-bar: #c3cad3;
   --bd-live: #c2410c;
   --bd-live-soft: #fff4ed;
   --bd-shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 1px 3px rgb(16 24 40 / 6%);
@@ -52,6 +54,7 @@
   --bd-purple: #d2a8ff;
   --bd-pressed: #3a424e;
   --bd-canvas: #0d1117;
+  --bd-bar: #4b5563;
   --bd-live: #fb923c;
   --bd-live-soft: rgb(251 146 60 / 12%);
   --bd-shadow: 0 1px 2px rgb(0 0 0 / 40%);
@@ -6395,7 +6398,7 @@ h3.bd-sechead {
   justify-content: flex-end;
   min-height: 1px;
   border-radius: 2px 2px 0 0;
-  background: var(--bd-green);
+  background: var(--bd-bar);
 }
 
 .bd-hour-bar-error {
@@ -6704,4 +6707,582 @@ h3.bd-sechead {
 .bd-root-span a {
   color: var(--foreground);
   text-decoration: none;
+}
+
+/* A part of a page that only a phone shows, and a part that it does not show. */
+.bd-phone-only {
+  display: none;
+}
+
+/* The keys of a page are of no use with a finger. */
+@media (pointer: coarse) {
+  .bd-key-hints,
+  .bd-kbd {
+    display: none;
+  }
+}
+
+/* ---- The two-line row of a phone: `<TwoLineList>`, and a table whose cells have `data-at` ---- */
+
+.bd-two-line-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bd-two-line-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0.6875rem 1rem;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-two-line-row[data-active] {
+  cursor: pointer;
+}
+
+.bd-two-line-row[data-tone='selected'] {
+  background: color-mix(in srgb, var(--primary) 6%, var(--background));
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.bd-two-line-line {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  min-width: 0;
+  line-height: 1.375rem;
+}
+
+.bd-two-line-line[data-line='2'] {
+  column-gap: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+/* The numbers of a row, each with its label, can need one more line. */
+.bd-two-line-line:has([data-at='fact']) {
+  flex-wrap: wrap;
+}
+
+.bd-two-line-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bd-two-line-cell[data-at='title'] {
+  flex: 1;
+  font-weight: 500;
+}
+
+.bd-two-line-cell[data-at='title'] a {
+  color: var(--foreground);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* The link of the title covers the row: the target is as high as the row. */
+.bd-two-line-cell[data-at='title'] a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.bd-two-line-cell[data-at='end'] {
+  flex: none;
+  order: 1;
+  margin-inline-start: auto;
+  font-size: 0.9375rem;
+}
+
+.bd-two-line-cell[data-at='sub'] {
+  flex: none;
+  order: 1;
+  margin-inline-start: auto;
+}
+
+/* The other links of a row are over the link of the title. */
+.bd-two-line-cell:not([data-at='title']) a {
+  position: relative;
+  z-index: 1;
+}
+
+.bd-two-line-strong {
+  font-weight: 500;
+}
+
+.bd-two-line-strong[data-tone='error'] {
+  color: var(--destructive);
+}
+
+.bd-two-line-list .bd-level {
+  min-width: 0;
+}
+
+/* The median, the p95 and the count of the traces, over the chart by hour. */
+.bd-list-inspector-content > .bd-trace-stats {
+  gap: 0.375rem;
+  align-items: baseline;
+  margin: 0;
+  padding: 0.25rem 1rem 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-trace-stats strong {
+  color: var(--foreground);
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 2.125rem;
+}
+
+@media (max-width: 48rem) {
+  .bd-phone-only {
+    display: inline;
+  }
+
+  .bd-trace-stats.bd-phone-only {
+    display: flex;
+  }
+
+  .bd-phone-hidden {
+    display: none;
+  }
+
+  /* Each control is 44 px high or more, so a finger can hit it. */
+  .bd-shell :is(.jn-button, .jn-input, .bd-button-link, .bd-link-button, .bd-chip, .bd-select),
+  .bd-shell :is(.bd-query-input, .bd-segmented button, .bd-segmented a, .bd-icon-button),
+  .bd-shell :is(.fw-input, .fw-select, .fw-button, [role='tab']),
+  .bd-main summary {
+    min-height: 2.75rem;
+  }
+
+  .bd-icon-button {
+    min-width: 2.75rem;
+  }
+
+  /* 16 px: a smaller field makes the phone zoom in. */
+  .bd-shell :is(.jn-input, .bd-query-input, .fw-input, .fw-textarea, .bd-select, .fw-select) {
+    font-size: 1rem;
+  }
+
+  /*
+   * One bar at the top (56 px). The menu button of the shell is at its start. On a page with no
+   * toolbar, the bar of the shell has the brand and the button.
+   */
+  .bd-mobile-bar {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    box-sizing: border-box;
+    height: 3.5rem;
+    padding: 0 0.375rem;
+  }
+
+  .bd-menu-button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .bd-menu-button svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .bd-shell:has(.bd-page-toolbar) .bd-mobile-bar {
+    position: relative;
+    z-index: 30;
+    height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .bd-shell:has(.bd-page-toolbar) .bd-mobile-bar .bd-brand {
+    display: none;
+  }
+
+  .bd-shell:has(.bd-page-toolbar) .bd-menu-button {
+    position: absolute;
+    top: 0.375rem;
+    left: 0.375rem;
+  }
+
+  /* The line is under the first 56 px: a row of controls can follow in the toolbar. */
+  .bd-page-toolbar {
+    position: sticky;
+    z-index: 20;
+    top: 0;
+    flex: none;
+    gap: 0 0.5rem;
+    box-sizing: border-box;
+    min-height: 3.5rem;
+    padding: 0 1rem 0 3.375rem;
+    border-bottom: 0;
+    background:
+      linear-gradient(var(--border), var(--border)) 0 3.4375rem / 100% 1px no-repeat,
+      var(--background);
+  }
+
+  h1.bd-page-toolbar-title {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 1.0625rem;
+    line-height: 3.5rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bd-page-toolbar-sub {
+    display: none;
+  }
+
+  /* The sub text can have a choice, such as the lists of Audience. */
+  .bd-page-toolbar-actions,
+  .bd-page-toolbar-sub:has(.bd-segmented) {
+    display: contents;
+  }
+
+  .bd-page-toolbar-actions .bd-button-link:not([data-primary], .bd-button-primary) {
+    padding-inline: 0.625rem;
+    margin-inline-end: -0.625rem;
+    border: 0;
+    background: none;
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+
+  /* A row of its own for a choice in the toolbar, such as the time range of Traces. */
+  .bd-page-toolbar .bd-segmented {
+    order: 1;
+    flex: 0 0 calc(100% + 2.375rem);
+    margin: 0.75rem 0 0 -2.375rem;
+  }
+
+  .bd-segmented {
+    padding: 2px;
+    border: 0;
+    border-radius: 0.625rem;
+    background: var(--muted);
+  }
+
+  .bd-page-toolbar .bd-segmented button {
+    flex: 1;
+    justify-content: center;
+    font-size: 0.9375rem;
+  }
+
+  .bd-query-bar,
+  .bd-filter-bar,
+  .bd-replay-filters {
+    padding: 0.75rem 1rem;
+  }
+
+  .bd-query-input {
+    flex-basis: 100%;
+  }
+
+  /* The keyboard of the phone has the key that sends the search. */
+  .bd-filter-form button[type='submit']:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    min-height: 0;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+
+  .bd-filter-form {
+    flex: 1 1 0;
+  }
+
+  .bd-filter-bar {
+    align-items: flex-start;
+  }
+
+  .bd-filter-form .fw-input {
+    height: 2.75rem;
+  }
+
+  /* A choice that is wider than the phone uses two lines. */
+  .bd-replay-filters .bd-segmented {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .bd-replay-filters .bd-segmented button {
+    flex: 1 1 auto;
+  }
+
+  .bd-access-filters {
+    flex-wrap: wrap;
+    padding: 0 1rem 0.75rem;
+  }
+
+  .bd-access-filters .bd-query-bar {
+    flex-basis: 100%;
+    padding-inline: 0;
+    padding-bottom: 0.25rem;
+  }
+
+  .bd-access-filters .bd-access-tenant-input {
+    flex: 1;
+  }
+
+  .bd-page-toolbar-crumb a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .fw-option {
+    align-items: center;
+  }
+
+  .fw-option label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .bd-main label:has([type='radio'], [type='checkbox'], [role='checkbox']) {
+    min-height: 2.75rem;
+  }
+
+  .bd-part-aside {
+    align-items: center;
+  }
+
+  .bd-list-action {
+    align-self: flex-start;
+    margin: 0.75rem 1rem;
+  }
+
+  /* The form of Consent, then its preview. */
+  .bd-main > .bd-consent {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bd-consent-form {
+    padding-inline: 0;
+  }
+
+  .bd-consent-preview {
+    min-height: 0;
+    padding-inline: 0;
+    border-inline-start: 0;
+  }
+
+  /* A redaction rule: the name and the action, then the matcher and what it matches. */
+  .bd-redact-head {
+    display: none;
+  }
+
+  .bd-redact-summary {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    gap: 0 0.75rem;
+    position: relative;
+    padding-block: 0.6875rem;
+  }
+
+  .bd-redact-summary > .bd-rule-number {
+    grid-row: 1 / span 3;
+  }
+
+  .bd-redact-summary > a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .bd-redact-summary > :nth-child(3),
+  .bd-redact-summary > :nth-child(4) {
+    grid-column: 2 / -1;
+    color: var(--muted-foreground);
+    overflow-wrap: anywhere;
+  }
+
+  .bd-redact-summary > :last-child {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  /* The header of a flag: its name in the bar, then the state and the buttons. */
+  .bd-flag-header .bd-breadcrumb {
+    flex: 1 0 100%;
+    align-items: center;
+    min-width: 0;
+    height: 3.5rem;
+  }
+
+  .bd-flag-header h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bd-flag-header > :not(.bd-breadcrumb) {
+    margin-top: 0.75rem;
+  }
+
+  .bd-flag-header > .bd-pill {
+    margin-inline-start: -2.375rem;
+  }
+
+  .bd-filter-bar .bd-chip {
+    border-radius: 0.625rem;
+    font-size: 0.9375rem;
+  }
+
+  .bd-traces-filter {
+    border-bottom: 0;
+  }
+
+  .bd-facets-menu > summary::after {
+    display: none;
+  }
+
+  .bd-facet {
+    min-height: 2.75rem;
+  }
+
+  .bd-traces-hours {
+    padding: 0.625rem 1rem 0.875rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .bd-traces-hours .bd-hour-bars-plot {
+    height: 2.75rem;
+    border-bottom: 0;
+  }
+
+  /* The menu: each page and each choice is 44 px high. */
+  .bd-nav .jn-sidebar-menu-button,
+  .bd-nav-views .jn-sidebar-menu-sub-button,
+  .bd-nav-label,
+  .bd-command-field,
+  .bd-env-select select {
+    height: auto;
+    min-height: 2.75rem;
+  }
+
+  .bd-nav-count {
+    top: 0.75rem;
+  }
+
+  /* A table whose cells have a place: each row is a grid of two lines, with no heads. */
+  .bd-shell table:has([data-at]),
+  .bd-shell table:has([data-at]) tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .bd-shell table:has([data-at]) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .bd-shell tr:has(> [data-at]) {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    column-gap: 0.5rem;
+    padding: 0.6875rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .bd-shell tr:has(> [data-at]) > :is(td, th):is(td, th) {
+    display: none;
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    line-height: 1.375rem;
+    white-space: nowrap;
+  }
+
+  .bd-shell tr > [data-at][data-at][data-at] {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bd-shell tr > [data-at='title'] {
+    grid-row: 1;
+    grid-column: 1;
+    font-weight: 500;
+    text-align: start;
+  }
+
+  .bd-shell tr > [data-at='title'] > a,
+  .bd-shell tr > [data-at='sub'] > a {
+    color: inherit;
+    font-weight: inherit;
+    text-decoration: none;
+  }
+
+  /* The second line of the title is on the page of the row. */
+  .bd-shell .jn-table-cell[data-at='title'][data-at] > .bd-muted,
+  .bd-shell tr > [data-at='title'] > .bd-muted {
+    display: none;
+  }
+
+  .bd-shell tr > [data-at='title'] > :is(a, button):first-child::after,
+  .bd-shell tr > [data-cover] > a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .bd-shell tr > [data-at='end'] {
+    grid-row: 1;
+    grid-column: 2;
+    text-align: end;
+  }
+
+  .bd-shell tr > [data-at='meta'] {
+    grid-row: 2;
+    grid-column: 1;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+  }
+
+  .bd-shell tr > [data-at='sub'] {
+    grid-row: 2;
+    grid-column: 2;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+    text-align: end;
+  }
+
+  .bd-shell tr > [data-at='more'][data-at][data-at][data-at] {
+    grid-column: 1 / -1;
+    overflow: visible;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .bd-shell tr > [data-at='more']::before {
+    content: attr(data-label) ': ';
+    font-family: Inter, system-ui, sans-serif;
+  }
+
+  .bd-shell tr > [data-at='end'][data-label]::after {
+    content: ' ' attr(data-label);
+  }
 }

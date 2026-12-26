@@ -73,12 +73,12 @@ const TraceSpans: TOC<{ Args: { spans: SpanRecord[] } }> = <template>
   {{#if @spans.length}}
     {{! Small minimum widths: all four columns fit in the inspector (console WI-4). }}
     <DataGrid @label="Trace" @rows={{@spans}} as |g|>
-      <g.Column @id="span" @label="Span" @value={{spanName}} @sortable={{true}} @flex={{3}} @minSize={{112}} @cellKind="cheap">
+      <g.Column @id="span" @at="title" @label="Span" @value={{spanName}} @sortable={{true}} @flex={{3}} @minSize={{112}} @cellKind="cheap">
         <:cell as |c|><span class="bd-mono">{{c.text}}</span></:cell>
       </g.Column>
-      <g.Column @id="service" @label="Service" @value={{service}} @sortable={{true}} @flex={{2}} @minSize={{88}} />
-      <g.Column @id="duration" @label="Duration" @value={{duration}} @format={{nsText}} @sortable={{true}} @align="end" @minSize={{88}} />
-      <g.Column @id="status" @label="Status" @value={{status}} @sortable={{true}} @minSize={{72}} />
+      <g.Column @id="service" @at="meta" @label="Service" @value={{service}} @sortable={{true}} @flex={{2}} @minSize={{88}} />
+      <g.Column @id="duration" @at="end" @label="Duration" @value={{duration}} @format={{nsText}} @sortable={{true}} @align="end" @minSize={{88}} />
+      <g.Column @id="status" @at="sub" @label="Status" @value={{status}} @sortable={{true}} @minSize={{72}} />
     </DataGrid>
   {{else}}
     <p class="bd-muted" data-test-no-trace>The trace is not kept (sampling or retention).</p>
@@ -88,9 +88,9 @@ const TraceSpans: TOC<{ Args: { spans: SpanRecord[] } }> = <template>
 const TraceLogs: TOC<{ Args: { logs: LogRecord[] } }> = <template>
   {{#if @logs.length}}
     <DataGrid @label="Logs" @rows={{@logs}} as |g|>
-      <g.Column @id="time" @label="Time" @value={{timestamp}} @format={{time}} @sortable={{true}} @minSize={{136}} />
+      <g.Column @id="time" @at="sub" @label="Time" @value={{timestamp}} @format={{time}} @sortable={{true}} @minSize={{136}} />
       <LevelColumn @g={{g}} />
-      <g.Column @id="message" @label="Message" @value={{logText}} @sortable={{true}} @flex={{4}} @minSize={{240}} />
+      <g.Column @id="message" @at="title" @label="Message" @value={{logText}} @sortable={{true}} @flex={{4}} @minSize={{240}} />
     </DataGrid>
   {{else}}
     <p class="bd-muted">No logs in this trace.</p>
