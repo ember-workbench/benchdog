@@ -167,6 +167,13 @@ AUDIT: StoreAuditInput = {
 """The audit input of each grant change that the webhook makes."""
 
 
+def _grant(subject: str, role: str, tenant: object) -> Grant:
+    made: Grant = {"subject": subject, "role": role}
+    if isinstance(tenant, str) and tenant:
+        made["tenant"] = tenant
+    return made
+
+
 class DirectorySyncWebhook:
     """The handler of the WorkOS Directory Sync events. Make it with ``directory_sync_webhook``.
 
@@ -174,6 +181,7 @@ class DirectorySyncWebhook:
     ``WorkOS-Signature`` header. Send the status and the JSON body that it gives.
     """
 
+    # skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
     def __init__(
         self,
         *,
@@ -211,34 +219,41 @@ class DirectorySyncWebhook:
         if not isinstance(data, dict):
             data = {}
         tenant = data.get("organization_id")
-        group = data.get("group")
-        role = None
-        if isinstance(group, dict) and isinstance(group.get("name"), str):
-            role = self._group_roles.get(group["name"])
-        user = data.get("user")
-
-        def grant(subject: str, role: str) -> Grant:
-            made: Grant = {"subject": subject, "role": role}
-            if isinstance(tenant, str) and tenant:
-                made["tenant"] = tenant
-            return made
-
-        if isinstance(user, dict) and isinstance(user.get("id"), str) and role:
-            who: DirectorySyncUser = {"id": user["id"]}
-            if isinstance(user.get("email"), str):
-                who["email"] = user["email"]
-            if name == "dsync.group.user_added":
-                self._store.grant(grant(self._subject_of(who), role), AUDIT)
-            if name == "dsync.group.user_removed":
-                self._store.revoke(grant(self._subject_of(who), role), AUDIT)
+        self._on_membership(name, data, tenant)
         if name == "dsync.user.deleted" and isinstance(data.get("id"), str):
-            subject = self._subject_of({"id": data["id"]})
-            for held in self._store.grants_for(subject):
-                if held.get("tenant") == tenant:
-                    self._store.revoke(held, AUDIT)
+            self._on_user_deleted(data["id"], tenant)
         return 200, {"received": True}
 
+    def _role_of(self, data: dict[str, Any]) -> str | None:
+        """The Benchdog role of the group of the event, when the group has one."""
+        group = data.get("group")
+        if isinstance(group, dict) and isinstance(group.get("name"), str):
+            return self._group_roles.get(group["name"])
+        return None
 
+    def _on_membership(self, name: object, data: dict[str, Any], tenant: object) -> None:
+        """Grants or revokes the role of the group, when a user joins or leaves it."""
+        user = data.get("user")
+        role = self._role_of(data)
+        if not (isinstance(user, dict) and isinstance(user.get("id"), str) and role):
+            return
+        who: DirectorySyncUser = {"id": user["id"]}
+        if isinstance(user.get("email"), str):
+            who["email"] = user["email"]
+        if name == "dsync.group.user_added":
+            self._store.grant(_grant(self._subject_of(who), role, tenant), AUDIT)
+        if name == "dsync.group.user_removed":
+            self._store.revoke(_grant(self._subject_of(who), role, tenant), AUDIT)
+
+    def _on_user_deleted(self, user_id: str, tenant: object) -> None:
+        """Revokes each grant of the deleted user in the organization of the event."""
+        subject = self._subject_of({"id": user_id})
+        for held in self._store.grants_for(subject):
+            if held.get("tenant") == tenant:
+                self._store.revoke(held, AUDIT)
+
+
+# skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 def directory_sync_webhook(
     *,
     secret: str,

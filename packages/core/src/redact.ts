@@ -1,4 +1,5 @@
 import { canonicalJson } from './audit.js'
+import { asciiLower, encoder } from './text.js'
 import type { CaptureRules } from './capture.js'
 import type { Json } from './types.js'
 
@@ -51,8 +52,6 @@ function luhn(text: string): boolean {
   return sum % 10 === 0
 }
 
-const encoder = new TextEncoder()
-
 /** HMAC-SHA256 of the text with the salt as the key, in lowercase hex (OBSERVE.md 4.2). */
 async function hmac(salt: string, text: string): Promise<string> {
   const key = await globalThis.crypto.subtle.importKey(
@@ -65,8 +64,6 @@ async function hmac(salt: string, text: string): Promise<string> {
   const signature = await globalThis.crypto.subtle.sign('HMAC', key, encoder.encode(text))
   return Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2, '0')).join('')
 }
-
-const asciiLower = (text: string): string => text.replace(/[A-Z]/g, c => c.toLowerCase())
 
 const DROP = Symbol('drop')
 

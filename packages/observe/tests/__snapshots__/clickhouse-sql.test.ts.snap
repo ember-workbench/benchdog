@@ -1,0 +1,1694 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the SQL that the ClickHouse store sends > sends the AI, replay and alert queries 1`] = `
+[
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT if(SpanAttributes['gen_ai.provider.name'] != '', SpanAttributes['gen_ai.provider.name'], SpanAttributes['gen_ai.system']) AS provider,
+              if(SpanAttributes['gen_ai.response.model'] != '', SpanAttributes['gen_ai.response.model'], SpanAttributes['gen_ai.request.model']) AS model,
+              count() AS calls,
+              countIf(StatusCode = 'Error') AS errors,
+              sum(toUInt64OrZero(SpanAttributes['gen_ai.usage.input_tokens'])) AS input,
+              sum(toUInt64OrZero(SpanAttributes['gen_ai.usage.output_tokens'])) AS output,
+              sum(toFloat64OrZero(SpanAttributes['benchdog.gen_ai.cost_usd'])) AS cost,
+              avg(Duration) AS mean
+       FROM bench.otel_traces
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         AND (SpanAttributes['gen_ai.operation.name'] != '' OR SpanAttributes['gen_ai.request.model'] != '')
+       GROUP BY provider, model
+       ORDER BY calls DESC, model
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_min": "0",
+      "param_q": "",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT ReplayId,
+  toString(min(toUnixTimestamp64Nano(Timestamp))) AS start,
+  toString(max(toUnixTimestamp64Nano(Timestamp))) AS end,
+  count() AS chunks,
+  argMin(SessionId, Timestamp) AS session,
+  argMin(UserId, Timestamp) AS user,
+  argMin(AnonymousId, Timestamp) AS anonymous,
+  argMin(Release, Timestamp) AS release,
+  max(PageLoad) AS page,
+  argMinIf(EntryUrl, Timestamp, EntryUrl != '') AS entry,
+  argMinIf(UserAgent, Timestamp, UserAgent != '') AS agent,
+  sum(ActiveMs) AS active,
+  sum(Errors) AS errors,
+  sum(FailedRequests) AS failed,
+  sum(RageClicks) AS rage,
+  sum(DeadClicks) AS dead,
+  sum(ConsoleErrors) AS console
+       FROM bench.bd_replays
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+       GROUP BY ReplayId
+       
+       ORDER BY min(Timestamp) DESC
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_min": "0",
+      "param_q": "",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT uniqExact(ReplayId) AS n,
+              uniqExact(if(SessionId != '', SessionId, concat('replay:', ReplayId))) AS s
+       FROM bench.bd_replays
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_min": "2000",
+      "param_q": "abc",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT ReplayId,
+  toString(min(toUnixTimestamp64Nano(Timestamp))) AS start,
+  toString(max(toUnixTimestamp64Nano(Timestamp))) AS end,
+  count() AS chunks,
+  argMin(SessionId, Timestamp) AS session,
+  argMin(UserId, Timestamp) AS user,
+  argMin(AnonymousId, Timestamp) AS anonymous,
+  argMin(Release, Timestamp) AS release,
+  max(PageLoad) AS page,
+  argMinIf(EntryUrl, Timestamp, EntryUrl != '') AS entry,
+  argMinIf(UserAgent, Timestamp, UserAgent != '') AS agent,
+  sum(ActiveMs) AS active,
+  sum(Errors) AS errors,
+  sum(FailedRequests) AS failed,
+  sum(RageClicks) AS rage,
+  sum(DeadClicks) AS dead,
+  sum(ConsoleErrors) AS console
+       FROM bench.bd_replays
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+       GROUP BY ReplayId
+       HAVING (positionCaseInsensitiveUTF8(ReplayId, {q:String}) > 0 OR positionCaseInsensitiveUTF8(user, {q:String}) > 0
+            OR positionCaseInsensitiveUTF8(anonymous, {q:String}) > 0 OR positionCaseInsensitiveUTF8(entry, {q:String}) > 0) AND errors > 0 AND failed > 0 AND rage > 0 AND dead > 0 AND (max(Timestamp) - min(Timestamp)) * 1000 >= {min:UInt64}
+       ORDER BY min(Timestamp) DESC
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_min": "2000",
+      "param_q": "abc",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT uniqExact(ReplayId) AS n,
+              uniqExact(if(SessionId != '', SessionId, concat('replay:', ReplayId))) AS s
+       FROM bench.bd_replays
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_min": "0",
+      "param_q": "",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT ReplayId,
+  toString(min(toUnixTimestamp64Nano(Timestamp))) AS start,
+  toString(max(toUnixTimestamp64Nano(Timestamp))) AS end,
+  count() AS chunks,
+  argMin(SessionId, Timestamp) AS session,
+  argMin(UserId, Timestamp) AS user,
+  argMin(AnonymousId, Timestamp) AS anonymous,
+  argMin(Release, Timestamp) AS release,
+  max(PageLoad) AS page,
+  argMinIf(EntryUrl, Timestamp, EntryUrl != '') AS entry,
+  argMinIf(UserAgent, Timestamp, UserAgent != '') AS agent,
+  sum(ActiveMs) AS active,
+  sum(Errors) AS errors,
+  sum(FailedRequests) AS failed,
+  sum(RageClicks) AS rage,
+  sum(DeadClicks) AS dead,
+  sum(ConsoleErrors) AS console
+       FROM bench.bd_replays
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+       GROUP BY ReplayId
+       HAVING (max(Timestamp) - min(Timestamp)) * 1000 >= {min:UInt64}
+       ORDER BY min(Timestamp) DESC
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_min": "0",
+      "param_q": "",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT uniqExact(ReplayId) AS n,
+              uniqExact(if(SessionId != '', SessionId, concat('replay:', ReplayId))) AS s
+       FROM bench.bd_replays
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_replay": "r1",
+    },
+    "sql": "SELECT ReplayId,
+  toString(min(toUnixTimestamp64Nano(Timestamp))) AS start,
+  toString(max(toUnixTimestamp64Nano(Timestamp))) AS end,
+  count() AS chunks,
+  argMin(SessionId, Timestamp) AS session,
+  argMin(UserId, Timestamp) AS user,
+  argMin(AnonymousId, Timestamp) AS anonymous,
+  argMin(Release, Timestamp) AS release,
+  max(PageLoad) AS page,
+  argMinIf(EntryUrl, Timestamp, EntryUrl != '') AS entry,
+  argMinIf(UserAgent, Timestamp, UserAgent != '') AS agent,
+  sum(ActiveMs) AS active,
+  sum(Errors) AS errors,
+  sum(FailedRequests) AS failed,
+  sum(RageClicks) AS rage,
+  sum(DeadClicks) AS dead,
+  sum(ConsoleErrors) AS console FROM bench.bd_replays
+       WHERE Environment = {env:String} AND ReplayId = {replay:String}
+       GROUP BY ReplayId
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_replay": "r1",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT toString(toUnixTimestamp64Nano(Timestamp)) AS nanos, TraceId, SpanId, SeverityText,
+              SeverityNumber, ServiceName, Body, EventName, LogAttributes, ResourceAttributes
+       FROM bench.otel_logs
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND EventName = ''
+         AND LogAttributes['benchdog.replay.id'] = {replay:String}
+         AND LogAttributes['benchdog.fingerprint'] != ''
+       ORDER BY Timestamp
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_replay": "r1",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT DISTINCT TraceId FROM bench.otel_traces
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         AND SpanAttributes['benchdog.replay.id'] = {replay:String}
+       ORDER BY TraceId
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_replay": "r1",
+    },
+    "sql": "SELECT Seq, toString(toUnixTimestamp64Nano(Timestamp)) AS nanos, Body
+       FROM bench.bd_replays
+       WHERE Environment = {env:String} AND ReplayId = {replay:String}
+       ORDER BY Seq
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT count() AS n FROM bench.otel_logs
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND EventName = ''
+           AND LogAttributes['benchdog.fingerprint'] != ''
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_name": "LCP",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT if(count() = 0, NULL, arraySort(groupArray(toFloat64OrZero(LogAttributes['web_vital.value'])))[toUInt64(greatest(ceil(0.75 * count()), 1))]) AS v
+             FROM bench.otel_logs
+             WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND EventName = ''
+               AND LogAttributes['benchdog.kind'] = 'web_vital'
+               AND LogAttributes['web_vital.name'] = {name:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT if(count() = 0, NULL, arraySort(groupArray(Duration / 1e6))[toUInt64(greatest(ceil(0.95 * count()), 1))]) AS v
+             FROM bench.otel_traces
+             WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+               
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_span": "GET /",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT if(count() = 0, NULL, arraySort(groupArray(Duration / 1e6))[toUInt64(greatest(ceil(0.95 * count()), 1))]) AS v
+             FROM bench.otel_traces
+             WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+               AND SpanName = {span:String}
+FORMAT JSONEachRow",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > sends the code queries 1`] = `
+[
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT CodeFile AS file, ServiceName AS service, count() AS spans
+         FROM bench.otel_traces WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND CodeFile != ''    
+         GROUP BY file, service
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT CodeFile AS file, ServiceName AS service,
+                countIf(LogAttributes['benchdog.fingerprint'] != '') AS errors,
+                countIf(LogAttributes['benchdog.fingerprint'] = '') AS logs
+         FROM bench.otel_logs WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND CodeFile != ''    AND EventName = ''
+         GROUP BY file, service
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_file": "src/a.ts",
+      "param_from": "1767225600000000000",
+      "param_release": "1.0",
+      "param_service": "web",
+      "param_suffix": "/src/a.ts",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT CodeFile AS file, ServiceName AS service, count() AS spans
+         FROM bench.otel_traces WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND CodeFile != '' AND ResourceAttributes['service.version'] = {release:String} AND ServiceName = {service:String} AND (CodeFile = {file:String} OR endsWith(CodeFile, {suffix:String})) 
+         GROUP BY file, service
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_file": "src/a.ts",
+      "param_from": "1767225600000000000",
+      "param_release": "1.0",
+      "param_service": "web",
+      "param_suffix": "/src/a.ts",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT CodeFile AS file, ServiceName AS service,
+                countIf(LogAttributes['benchdog.fingerprint'] != '') AS errors,
+                countIf(LogAttributes['benchdog.fingerprint'] = '') AS logs
+         FROM bench.otel_logs WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND CodeFile != '' AND ResourceAttributes['service.version'] = {release:String} AND ServiceName = {service:String} AND (CodeFile = {file:String} OR endsWith(CodeFile, {suffix:String})) AND EventName = ''
+         GROUP BY file, service
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_file": "src/a.ts",
+      "param_from": "1767225600000000000",
+      "param_suffix": "/src/a.ts",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT CodeLine AS line, count() AS spans,
+                quantileExact(0.949999999)(Duration) / 1e6 AS p95, 
+      toString(max(toUnixTimestamp64Nano(Timestamp))) AS newest,
+      argMax(CodeFunction, Timestamp) AS fn,
+      argMax(ServiceName, Timestamp) AS service,
+      toString(maxIf(toUnixTimestamp64Nano(Timestamp), TraceId != '')) AS traceAt,
+      argMaxIf(TraceId, Timestamp, TraceId != '') AS trace,
+      toString(maxIf(toUnixTimestamp64Nano(Timestamp), SpanAttributes['benchdog.replay.id'] != '')) AS replayAt,
+      argMaxIf(SpanAttributes['benchdog.replay.id'], Timestamp, SpanAttributes['benchdog.replay.id'] != '') AS replay
+         FROM bench.otel_traces WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND CodeFile != ''   AND (CodeFile = {file:String} OR endsWith(CodeFile, {suffix:String}))  AND CodeLine > 0
+         GROUP BY line ORDER BY line LIMIT 500
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_file": "src/a.ts",
+      "param_from": "1767225600000000000",
+      "param_suffix": "/src/a.ts",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT CodeLine AS line, LogAttributes['benchdog.fingerprint'] AS print,
+                if(print = '', SeverityText, '') AS level, count() AS n,
+                argMax(LogAttributes['benchdog.frames'], Timestamp) AS frames,
+                argMax(CodeFile, Timestamp) AS file,
+                
+      toString(max(toUnixTimestamp64Nano(Timestamp))) AS newest,
+      argMax(CodeFunction, Timestamp) AS fn,
+      argMax(ServiceName, Timestamp) AS service,
+      toString(maxIf(toUnixTimestamp64Nano(Timestamp), TraceId != '')) AS traceAt,
+      argMaxIf(TraceId, Timestamp, TraceId != '') AS trace,
+      toString(maxIf(toUnixTimestamp64Nano(Timestamp), LogAttributes['benchdog.replay.id'] != '')) AS replayAt,
+      argMaxIf(LogAttributes['benchdog.replay.id'], Timestamp, LogAttributes['benchdog.replay.id'] != '') AS replay
+         FROM bench.otel_logs WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND CodeFile != ''   AND (CodeFile = {file:String} OR endsWith(CodeFile, {suffix:String})) AND EventName = '' AND CodeLine > 0
+         GROUP BY line, print, level
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_file": "a.ts",
+      "param_from": "1767225600000000000",
+      "param_release": "2",
+      "param_service": "api",
+      "param_suffix": "/a.ts",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT CodeLine AS line, count() AS spans,
+                quantileExact(0.949999999)(Duration) / 1e6 AS p95, 
+      toString(max(toUnixTimestamp64Nano(Timestamp))) AS newest,
+      argMax(CodeFunction, Timestamp) AS fn,
+      argMax(ServiceName, Timestamp) AS service,
+      toString(maxIf(toUnixTimestamp64Nano(Timestamp), TraceId != '')) AS traceAt,
+      argMaxIf(TraceId, Timestamp, TraceId != '') AS trace,
+      toString(maxIf(toUnixTimestamp64Nano(Timestamp), SpanAttributes['benchdog.replay.id'] != '')) AS replayAt,
+      argMaxIf(SpanAttributes['benchdog.replay.id'], Timestamp, SpanAttributes['benchdog.replay.id'] != '') AS replay
+         FROM bench.otel_traces WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND CodeFile != '' AND ResourceAttributes['service.version'] = {release:String} AND ServiceName = {service:String} AND (CodeFile = {file:String} OR endsWith(CodeFile, {suffix:String}))  AND CodeLine > 0
+         GROUP BY line ORDER BY line LIMIT 500
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_file": "a.ts",
+      "param_from": "1767225600000000000",
+      "param_release": "2",
+      "param_service": "api",
+      "param_suffix": "/a.ts",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT CodeLine AS line, LogAttributes['benchdog.fingerprint'] AS print,
+                if(print = '', SeverityText, '') AS level, count() AS n,
+                argMax(LogAttributes['benchdog.frames'], Timestamp) AS frames,
+                argMax(CodeFile, Timestamp) AS file,
+                
+      toString(max(toUnixTimestamp64Nano(Timestamp))) AS newest,
+      argMax(CodeFunction, Timestamp) AS fn,
+      argMax(ServiceName, Timestamp) AS service,
+      toString(maxIf(toUnixTimestamp64Nano(Timestamp), TraceId != '')) AS traceAt,
+      argMaxIf(TraceId, Timestamp, TraceId != '') AS trace,
+      toString(maxIf(toUnixTimestamp64Nano(Timestamp), LogAttributes['benchdog.replay.id'] != '')) AS replayAt,
+      argMaxIf(LogAttributes['benchdog.replay.id'], Timestamp, LogAttributes['benchdog.replay.id'] != '') AS replay
+         FROM bench.otel_logs WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND CodeFile != '' AND ResourceAttributes['service.version'] = {release:String} AND ServiceName = {service:String} AND (CodeFile = {file:String} OR endsWith(CodeFile, {suffix:String})) AND EventName = '' AND CodeLine > 0
+         GROUP BY line, print, level
+FORMAT JSONEachRow",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > sends the event, the exposure and the reject queries 1`] = `
+[
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT EventName AS name, toUnixTimestamp(toStartOfHour(Timestamp, 'UTC')) AS bucket, count() AS count
+       FROM bench.bd_events
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         
+       GROUP BY name, bucket
+       ORDER BY bucket, name
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_name": "checkout",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT EventName AS name, toUnixTimestamp(toStartOfDay(Timestamp, 'UTC')) AS bucket, count() AS count
+       FROM bench.bd_events
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         AND EventName = {name:String}
+       GROUP BY name, bucket
+       ORDER BY bucket, name
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT name, users FROM (
+         SELECT EventName AS name,
+                uniqExactIf(if(ActorId != '', ActorId, AnonymousId),
+                            ActorId != '' OR AnonymousId != '') AS users
+         FROM bench.bd_events
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         GROUP BY name
+         ORDER BY count() DESC, name
+         LIMIT 500)
+       ORDER BY name
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT LogAttributes['feature_flag.key'] AS flag,
+              toUnixTimestamp(toStartOfHour(Timestamp, 'UTC')) AS bucket, count() AS count
+       FROM bench.bd_events
+       WHERE Environment = {env:String} AND EventName = 'feature_flag.evaluation'
+         AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND LogAttributes['feature_flag.key'] != ''
+         AND flag IN (SELECT LogAttributes['feature_flag.key'] AS f FROM bench.bd_events
+                      WHERE Environment = {env:String} AND EventName = 'feature_flag.evaluation'
+         AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND LogAttributes['feature_flag.key'] != ''
+                      GROUP BY f ORDER BY count() DESC, f LIMIT 500)
+       GROUP BY flag, bucket
+       ORDER BY flag, bucket
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT EventName AS name, Reason AS reason, count() AS count
+       FROM bench.bd_event_rejects
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+       GROUP BY name, reason
+       ORDER BY name, reason
+FORMAT JSONEachRow",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > sends the experiment queries 1`] = `
+[
+  {
+    "params": {
+      "param_days": "7",
+      "param_env": "prod",
+      "param_event": "buy",
+      "param_flag": "new-ui",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH e AS (
+         SELECT if(ActorId != '', ActorId, AnonymousId) AS unit,
+                argMin(LogAttributes['feature_flag.result.variant'], Timestamp) AS variant,
+                min(Timestamp) AS t
+         FROM bench.bd_events
+         WHERE Environment = {env:String} AND EventName = 'feature_flag.evaluation'
+           AND LogAttributes['feature_flag.key'] = {flag:String} AND if(ActorId != '', ActorId, AnonymousId) != ''
+           AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         GROUP BY unit
+         HAVING t >= fromUnixTimestamp64Nano({from:Int64})
+       ),
+       m AS (
+         SELECT if(ActorId != '', ActorId, AnonymousId) AS unit, Timestamp, LogAttributes FROM bench.bd_events
+         WHERE Environment = {env:String} AND EventName = {event:String}
+       )
+       SELECT e.unit AS unit, any(e.variant) AS variant,
+              sumIf(1, m.Timestamp >= e.t AND m.Timestamp < e.t + toIntervalDay({days:UInt32})) AS value,
+              sumIf(1, m.Timestamp >= e.t - toIntervalDay({days:UInt32}) AND m.Timestamp < e.t) AS pre
+       FROM e LEFT JOIN m ON m.unit = e.unit
+       GROUP BY e.unit
+       ORDER BY e.unit
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_days": "3",
+      "param_env": "prod",
+      "param_event": "buy",
+      "param_flag": "new-ui",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH e AS (
+         SELECT if(ActorId != '', ActorId, AnonymousId) AS unit,
+                argMin(LogAttributes['feature_flag.result.variant'], Timestamp) AS variant,
+                min(Timestamp) AS t
+         FROM bench.bd_events
+         WHERE Environment = {env:String} AND EventName = 'feature_flag.evaluation'
+           AND LogAttributes['feature_flag.key'] = {flag:String} AND if(ActorId != '', ActorId, AnonymousId) != ''
+           AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         GROUP BY unit
+         HAVING t >= fromUnixTimestamp64Nano({from:Int64})
+       ),
+       m AS (
+         SELECT if(ActorId != '', ActorId, AnonymousId) AS unit, Timestamp, LogAttributes FROM bench.bd_events
+         WHERE Environment = {env:String} AND EventName = {event:String}
+       )
+       SELECT e.unit AS unit, any(e.variant) AS variant,
+              toFloat64(sumIf(1, m.Timestamp >= e.t AND m.Timestamp < e.t + toIntervalDay({days:UInt32})) > 0) AS value,
+              toFloat64(sumIf(1, m.Timestamp >= e.t - toIntervalDay({days:UInt32}) AND m.Timestamp < e.t) > 0) AS pre
+       FROM e LEFT JOIN m ON m.unit = e.unit
+       GROUP BY e.unit
+       ORDER BY e.unit
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_days": "14",
+      "param_env": "prod",
+      "param_event": "buy",
+      "param_flag": "new-ui",
+      "param_from": "1767225600000000000",
+      "param_property": "total",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH e AS (
+         SELECT if(ActorId != '', ActorId, AnonymousId) AS unit,
+                argMin(LogAttributes['feature_flag.result.variant'], Timestamp) AS variant,
+                min(Timestamp) AS t
+         FROM bench.bd_events
+         WHERE Environment = {env:String} AND EventName = 'feature_flag.evaluation'
+           AND LogAttributes['feature_flag.key'] = {flag:String} AND if(ActorId != '', ActorId, AnonymousId) != ''
+           AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         GROUP BY unit
+         HAVING t >= fromUnixTimestamp64Nano({from:Int64})
+       ),
+       m AS (
+         SELECT if(ActorId != '', ActorId, AnonymousId) AS unit, Timestamp, LogAttributes FROM bench.bd_events
+         WHERE Environment = {env:String} AND EventName = {event:String}
+       )
+       SELECT e.unit AS unit, any(e.variant) AS variant,
+              sumIf(toFloat64OrZero(m.LogAttributes[{property:String}]), m.Timestamp >= e.t AND m.Timestamp < e.t + toIntervalDay({days:UInt32})) AS value,
+              sumIf(toFloat64OrZero(m.LogAttributes[{property:String}]), m.Timestamp >= e.t - toIntervalDay({days:UInt32}) AND m.Timestamp < e.t) AS pre
+       FROM e LEFT JOIN m ON m.unit = e.unit
+       GROUP BY e.unit
+       ORDER BY e.unit
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_days": "1",
+      "param_env": "prod",
+      "param_event": "buy",
+      "param_flag": "new-ui",
+      "param_from": "1767225600000000000",
+      "param_property": "",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH e AS (
+         SELECT if(ActorId != '', ActorId, AnonymousId) AS unit,
+                argMin(LogAttributes['feature_flag.result.variant'], Timestamp) AS variant,
+                min(Timestamp) AS t
+         FROM bench.bd_events
+         WHERE Environment = {env:String} AND EventName = 'feature_flag.evaluation'
+           AND LogAttributes['feature_flag.key'] = {flag:String} AND if(ActorId != '', ActorId, AnonymousId) != ''
+           AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         GROUP BY unit
+         HAVING t >= fromUnixTimestamp64Nano({from:Int64})
+       ),
+       m AS (
+         SELECT if(ActorId != '', ActorId, AnonymousId) AS unit, Timestamp, LogAttributes FROM bench.bd_events
+         WHERE Environment = {env:String} AND EventName = {event:String}
+       )
+       SELECT e.unit AS unit, any(e.variant) AS variant,
+              sumIf(toFloat64OrZero(m.LogAttributes[{property:String}]), m.Timestamp >= e.t AND m.Timestamp < e.t + toIntervalDay({days:UInt32})) AS value,
+              sumIf(toFloat64OrZero(m.LogAttributes[{property:String}]), m.Timestamp >= e.t - toIntervalDay({days:UInt32}) AND m.Timestamp < e.t) AS pre
+       FROM e LEFT JOIN m ON m.unit = e.unit
+       GROUP BY e.unit
+       ORDER BY e.unit
+FORMAT JSONEachRow",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > sends the issue queries 1`] = `
+[
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT LogAttributes['benchdog.fingerprint'] AS fingerprint,
+                argMax(LogAttributes['exception.type'], Timestamp) AS type,
+                argMax(LogAttributes['exception.message'], Timestamp) AS message,
+                count() AS count,
+                uniqExactIf(if(LogAttributes['user.id'] != '', LogAttributes['user.id'], LogAttributes['benchdog.anonymous_id']), (LogAttributes['user.id'] != '' OR LogAttributes['benchdog.anonymous_id'] != '')) AS users,
+                toString(toUnixTimestamp64Nano(min(Timestamp))) AS first,
+                toString(toUnixTimestamp64Nano(max(Timestamp))) AS last
+         FROM bench.otel_logs
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND EventName = ''
+         AND LogAttributes['benchdog.fingerprint'] != ''
+         GROUP BY fingerprint
+         ORDER BY max(Timestamp) DESC
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT LogAttributes['benchdog.fingerprint'] AS fingerprint,
+                ResourceAttributes['service.version'] AS release,
+                toString(toUnixTimestamp64Nano(min(Timestamp))) AS first,
+                toString(toUnixTimestamp64Nano(max(Timestamp))) AS last
+         FROM bench.otel_logs
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND EventName = ''
+         AND LogAttributes['benchdog.fingerprint'] != '' AND release != ''
+         GROUP BY fingerprint, release
+         ORDER BY min(Timestamp)
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT LogAttributes['benchdog.fingerprint'] AS fingerprint,
+              toUnixTimestamp(toStartOfHour(Timestamp, 'UTC')) AS bucket, count() AS count
+       FROM bench.otel_logs
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND EventName = ''
+         AND LogAttributes['benchdog.fingerprint'] != ''
+         AND fingerprint IN (SELECT LogAttributes['benchdog.fingerprint'] AS f
+                             FROM bench.otel_logs WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND EventName = ''
+         AND LogAttributes['benchdog.fingerprint'] != ''
+                             GROUP BY f ORDER BY max(Timestamp) DESC, f
+                             LIMIT 500)
+       GROUP BY fingerprint, bucket
+       ORDER BY fingerprint, bucket
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_fingerprint": "fp",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT trim(concat(LogAttributes['user_agent.name'], ' ',
+                          LogAttributes['user_agent.version'])) AS browser,
+              count() AS count
+       FROM bench.otel_logs
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND EventName = ''
+         AND LogAttributes['benchdog.fingerprint'] = {fingerprint:String}
+         AND LogAttributes['user_agent.name'] != ''
+       GROUP BY browser
+       ORDER BY count DESC, browser
+       LIMIT 10
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_limit": "4",
+      "param_print": "fp",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT toString(toUnixTimestamp64Nano(Timestamp)) AS nanos, TraceId, SpanId, SeverityText,
+              SeverityNumber, ServiceName, Body, EventName, LogAttributes, ResourceAttributes
+       FROM bench.otel_logs
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND EventName = ''
+         AND LogAttributes['benchdog.fingerprint'] = {print:String}
+       ORDER BY Timestamp DESC
+       LIMIT {limit:UInt32}
+FORMAT JSONEachRow",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > sends the privacy queries 1`] = `
+[
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_consent_log FORMAT JSONEachRow
+{"Environment":"prod","At":"2026-01-01 10:00:00.000","Subject":"u1","Actor":"a1","AnonymousId":"z1","Choice":"{\\"analytics\\":true}","Gpc":true,"Version":"1"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_consent_log FORMAT JSONEachRow
+{"Environment":"prod","At":"2026-01-01 10:00:00.000","Subject":"u1","Actor":"","AnonymousId":"","Choice":"null","Gpc":true,"Version":"1"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_aliases FORMAT JSONEachRow
+{"Environment":"prod","At":"2026-01-01 10:00:00.000","AnonymousId":"z1","Actor":"a1"}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_id": "o'brien",
+    },
+    "sql": "SELECT AnonymousId, Actor FROM bench.bd_aliases FINAL
+       WHERE Environment = {env:String} AND (AnonymousId = {id:String} OR Actor = {id:String})
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['o\\'brien']",
+    },
+    "sql": "SELECT toString(At) AS At, Subject, Actor, AnonymousId, Choice, Gpc, Version
+         FROM bench.bd_consent_log
+         WHERE Environment = {env:String} AND Subject IN {ids:Array(String)} ORDER BY At
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['o\\'brien']",
+    },
+    "sql": "SELECT toString(At) AS At, AnonymousId, Actor FROM bench.bd_aliases FINAL
+         WHERE Environment = {env:String}
+           AND (AnonymousId IN {ids:Array(String)} OR Actor IN {ids:Array(String)}) ORDER BY At
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['o\\'brien']",
+    },
+    "sql": "SELECT toString(toUnixTimestamp64Nano(Timestamp)) AS nanos, TraceId, SpanId, SeverityText,
+                SeverityNumber, ServiceName, Body, EventName, LogAttributes, ResourceAttributes
+         FROM bench.bd_events
+         WHERE Environment = {env:String}
+           AND (ActorId IN {ids:Array(String)} OR AnonymousId IN {ids:Array(String)})
+         ORDER BY Timestamp
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_id": "u1",
+    },
+    "sql": "SELECT AnonymousId, Actor FROM bench.bd_aliases FINAL
+       WHERE Environment = {env:String} AND (AnonymousId = {id:String} OR Actor = {id:String})
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['u1']",
+    },
+    "sql": "DELETE FROM bench.bd_events WHERE Environment = {env:String} AND (LogAttributes['user.id'] IN {ids:Array(String)} OR LogAttributes['benchdog.anonymous_id'] IN {ids:Array(String)})",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['u1']",
+    },
+    "sql": "DELETE FROM bench.bd_event_rejects WHERE Environment = {env:String} AND (LogAttributes['user.id'] IN {ids:Array(String)} OR LogAttributes['benchdog.anonymous_id'] IN {ids:Array(String)})",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['u1']",
+    },
+    "sql": "DELETE FROM bench.bd_replays WHERE Environment = {env:String} AND (LogAttributes['user.id'] IN {ids:Array(String)} OR LogAttributes['benchdog.anonymous_id'] IN {ids:Array(String)})",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['u1']",
+    },
+    "sql": "DELETE FROM bench.otel_logs WHERE Environment = {env:String} AND (LogAttributes['user.id'] IN {ids:Array(String)} OR LogAttributes['benchdog.anonymous_id'] IN {ids:Array(String)})",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['u1']",
+    },
+    "sql": "DELETE FROM bench.otel_traces WHERE Environment = {env:String} AND (SpanAttributes['user.id'] IN {ids:Array(String)} OR SpanAttributes['benchdog.anonymous_id'] IN {ids:Array(String)})",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['u1']",
+    },
+    "sql": "DELETE FROM bench.bd_consent_log WHERE Environment = {env:String} AND Subject IN {ids:Array(String)}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_ids": "['u1']",
+    },
+    "sql": "DELETE FROM bench.bd_aliases WHERE Environment = {env:String}
+       AND (AnonymousId IN {ids:Array(String)} OR Actor IN {ids:Array(String)})",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > sends the source map queries 1`] = `
+[
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_sourcemaps FORMAT JSONEachRow
+{"Environment":"prod","Release":"1","File":"a.js","Map":"{}","UploadedAt":"2026-01-01 00:00:00.000"}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_release": "1",
+    },
+    "sql": "SELECT File, Map, toString(UploadedAt) AS at FROM bench.bd_sourcemaps FINAL
+       WHERE Environment = {env:String} AND Release = {release:String}
+       ORDER BY File
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Release, groupArray(File) AS files, toString(max(UploadedAt)) AS at
+       FROM bench.bd_sourcemaps FINAL
+       WHERE Environment = {env:String}
+       GROUP BY Release
+       ORDER BY max(UploadedAt) DESC
+FORMAT JSONEachRow",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > sends the trace and the log queries 1`] = `
+[
+  {
+    "params": {
+      "param_env": "prod",
+      "param_trace": "abc",
+    },
+    "sql": "WITH (SELECT (min(Start), max(End)) FROM bench.otel_traces_trace_id_ts WHERE TraceId = {trace:String}) AS bounds
+       SELECT toString(toUnixTimestamp64Nano(Timestamp)) AS nanos, TraceId, SpanId, ParentSpanId,
+              SpanName, SpanKind, ServiceName, Duration, StatusCode, StatusMessage,
+              SpanAttributes, ResourceAttributes
+       FROM bench.otel_traces
+       WHERE TraceId = {trace:String} AND Environment = {env:String}
+         AND toDateTime(Timestamp) >= bounds.1 AND toDateTime(Timestamp) <= bounds.2
+       ORDER BY Timestamp, SpanId
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_limit": "5",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "SELECT toString(toUnixTimestamp64Nano(Timestamp)) AS nanos, TraceId, SpanId, SeverityText,
+              SeverityNumber, ServiceName, Body, EventName, LogAttributes, ResourceAttributes
+       FROM bench.otel_logs
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         
+         
+         
+         
+         
+       ORDER BY Timestamp DESC
+       LIMIT {limit:UInt32}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_file": "src/a.ts",
+      "param_from": "1767225600000000000",
+      "param_limit": "7",
+      "param_line": "12",
+      "param_q": "boom",
+      "param_span": "s",
+      "param_suffix": "/src/a.ts",
+      "param_to": "1767312000000000000",
+      "param_trace": "t",
+      "param_word0": "%boom%",
+    },
+    "sql": "SELECT toString(toUnixTimestamp64Nano(Timestamp)) AS nanos, TraceId, SpanId, SeverityText,
+              SeverityNumber, ServiceName, Body, EventName, LogAttributes, ResourceAttributes
+       FROM bench.otel_logs
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+         AND position(lowerUTF8(Body), lowerUTF8({q:String})) > 0 AND lowerUTF8(Body) LIKE {word0:String}
+         AND TraceId = {trace:String}
+         AND SpanId = {span:String}
+         AND (CodeFile = {file:String} OR endsWith(CodeFile, {suffix:String}))
+         AND CodeLine = {line:UInt32}
+       ORDER BY Timestamp DESC
+       LIMIT {limit:UInt32}
+FORMAT JSONEachRow",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > sends the trace facet queries 1`] = `
+[
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})     )
+         GROUP BY TraceId
+         HAVING 1
+       )
+           SELECT toUnixTimestamp(toStartOfHour(start, 'UTC')) AS bucket,
+                  count() AS traces, countIf(failed) AS errors
+           FROM t
+           GROUP BY bucket
+           ORDER BY bucket
+           LIMIT 169
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})     )
+         GROUP BY TraceId
+         HAVING 1
+       )
+       SELECT count() AS n, countIf(failed) AS errors,
+              sumMap(services, arrayMap(x -> toUInt64(1), services)) AS services,
+              sumMap(releases, arrayMap(x -> toUInt64(1), releases)) AS releases,
+              arraySort(groupArraySample(1000, 1)(ms)) AS sample,
+              quantileExact(0.499999999)(ms) AS p50,
+              quantileExact(0.949999999)(ms) AS p95,
+              quantileExact(0.989999999)(ms) AS p99
+       FROM t
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_max": "99",
+      "param_min": "5",
+      "param_name": "GET",
+      "param_release": "1.0",
+      "param_service": "web",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND ServiceName = {service:String} AND positionCaseInsensitiveUTF8(SpanName, {name:String}) > 0 AND StatusCode = 'Error' AND Duration >= {min:UInt64} AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+                           AND ResourceAttributes['service.version'] = {release:String}))
+         GROUP BY TraceId
+         HAVING durationNs <= {max:UInt64}
+       )
+           SELECT toUnixTimestamp(toStartOfHour(start, 'UTC')) AS bucket,
+                  count() AS traces, countIf(failed) AS errors
+           FROM t
+           GROUP BY bucket
+           ORDER BY bucket
+           LIMIT 169
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_max": "99",
+      "param_min": "5",
+      "param_name": "GET",
+      "param_release": "1.0",
+      "param_service": "web",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND ServiceName = {service:String} AND positionCaseInsensitiveUTF8(SpanName, {name:String}) > 0 AND StatusCode = 'Error' AND Duration >= {min:UInt64} AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+                           AND ResourceAttributes['service.version'] = {release:String}))
+         GROUP BY TraceId
+         HAVING durationNs <= {max:UInt64}
+       )
+       SELECT count() AS n, countIf(failed) AS errors,
+              sumMap(services, arrayMap(x -> toUInt64(1), services)) AS services,
+              sumMap(releases, arrayMap(x -> toUInt64(1), releases)) AS releases,
+              arraySort(groupArraySample(1000, 1)(ms)) AS sample,
+              quantileExact(0.499999999)(ms) AS p50,
+              quantileExact(0.949999999)(ms) AS p95,
+              quantileExact(0.989999999)(ms) AS p99
+       FROM t
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_max": "1000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})     )
+         GROUP BY TraceId
+         HAVING durationNs <= {max:UInt64}
+       )
+           SELECT toUnixTimestamp(toStartOfHour(start, 'UTC')) AS bucket,
+                  count() AS traces, countIf(failed) AS errors
+           FROM t
+           GROUP BY bucket
+           ORDER BY bucket
+           LIMIT 169
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_max": "1000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})     )
+         GROUP BY TraceId
+         HAVING durationNs <= {max:UInt64}
+       )
+       SELECT count() AS n, countIf(failed) AS errors,
+              sumMap(services, arrayMap(x -> toUInt64(1), services)) AS services,
+              sumMap(releases, arrayMap(x -> toUInt64(1), releases)) AS releases,
+              arraySort(groupArraySample(1000, 1)(ms)) AS sample,
+              quantileExact(0.499999999)(ms) AS p50,
+              quantileExact(0.949999999)(ms) AS p95,
+              quantileExact(0.989999999)(ms) AS p99
+       FROM t
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_min": "0",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})    AND Duration >= {min:UInt64} )
+         GROUP BY TraceId
+         HAVING 1
+       )
+           SELECT toUnixTimestamp(toStartOfHour(start, 'UTC')) AS bucket,
+                  count() AS traces, countIf(failed) AS errors
+           FROM t
+           GROUP BY bucket
+           ORDER BY bucket
+           LIMIT 169
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_min": "0",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})    AND Duration >= {min:UInt64} )
+         GROUP BY TraceId
+         HAVING 1
+       )
+       SELECT count() AS n, countIf(failed) AS errors,
+              sumMap(services, arrayMap(x -> toUInt64(1), services)) AS services,
+              sumMap(releases, arrayMap(x -> toUInt64(1), releases)) AS releases,
+              arraySort(groupArraySample(1000, 1)(ms)) AS sample,
+              quantileExact(0.499999999)(ms) AS p50,
+              quantileExact(0.949999999)(ms) AS p95,
+              quantileExact(0.989999999)(ms) AS p99
+       FROM t
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767236400000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})     )
+         GROUP BY TraceId
+         HAVING 1
+       )
+           SELECT toUnixTimestamp(toStartOfHour(start, 'UTC')) AS bucket,
+                  count() AS traces, countIf(failed) AS errors
+           FROM t
+           GROUP BY bucket
+           ORDER BY bucket
+           LIMIT 169
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_to": "1767236400000000000",
+    },
+    "sql": "WITH t AS (
+         SELECT TraceId,
+                max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+                durationNs / 1e6 AS ms,
+                min(Timestamp) AS start,
+                countIf(StatusCode = 'Error') > 0 AS failed,
+                groupUniqArray(toString(ServiceName)) AS services,
+                groupUniqArrayIf(ResourceAttributes['service.version'], ResourceAttributes['service.version'] != '') AS releases
+         FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+           AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                           WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})     )
+         GROUP BY TraceId
+         HAVING 1
+       )
+       SELECT count() AS n, countIf(failed) AS errors,
+              sumMap(services, arrayMap(x -> toUInt64(1), services)) AS services,
+              sumMap(releases, arrayMap(x -> toUInt64(1), releases)) AS releases,
+              arraySort(groupArraySample(1000, 1)(ms)) AS sample,
+              quantileExact(0.499999999)(ms) AS p50,
+              quantileExact(0.949999999)(ms) AS p95,
+              quantileExact(0.989999999)(ms) AS p99
+       FROM t
+FORMAT JSONEachRow",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > sends the trace search queries 1`] = `
+[
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_limit": "10",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH matched AS (
+         SELECT TraceId, min(Timestamp) AS t FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})     
+         GROUP BY TraceId ORDER BY t DESC LIMIT {limit:UInt32}
+       )
+       SELECT TraceId,
+              toString(min(toUnixTimestamp64Nano(Timestamp))) AS start,
+              max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+              toString(durationNs) AS duration,
+              if(countIf(ParentSpanId = '') > 0, argMinIf(SpanName, Timestamp, ParentSpanId = ''), argMin(SpanName, Timestamp)) AS root,
+              if(countIf(ParentSpanId = '') > 0, argMinIf(ServiceName, Timestamp, ParentSpanId = ''), argMin(ServiceName, Timestamp)) AS service,
+              count() AS spans,
+              countIf(StatusCode = 'Error') AS errors,
+              sumMap([toString(ServiceName)], [toUInt64(Duration)]) AS services
+       FROM bench.otel_traces
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND TraceId IN (SELECT TraceId FROM matched)
+       GROUP BY TraceId
+       HAVING 1
+       ORDER BY min(Timestamp) DESC
+       LIMIT {limit:UInt32}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_limit": "20",
+      "param_max": "99",
+      "param_min": "5",
+      "param_name": "GET",
+      "param_release": "1.0",
+      "param_service": "web",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH matched AS (
+         SELECT TraceId, min(Timestamp) AS t FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND ServiceName = {service:String} AND positionCaseInsensitiveUTF8(SpanName, {name:String}) > 0 AND StatusCode = 'Error' AND Duration >= {min:UInt64} AND TraceId IN (SELECT TraceId FROM bench.otel_traces
+                         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})
+                           AND ResourceAttributes['service.version'] = {release:String})
+         GROUP BY TraceId 
+       )
+       SELECT TraceId,
+              toString(min(toUnixTimestamp64Nano(Timestamp))) AS start,
+              max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+              toString(durationNs) AS duration,
+              if(countIf(ParentSpanId = '') > 0, argMinIf(SpanName, Timestamp, ParentSpanId = ''), argMin(SpanName, Timestamp)) AS root,
+              if(countIf(ParentSpanId = '') > 0, argMinIf(ServiceName, Timestamp, ParentSpanId = ''), argMin(ServiceName, Timestamp)) AS service,
+              count() AS spans,
+              countIf(StatusCode = 'Error') AS errors,
+              sumMap([toString(ServiceName)], [toUInt64(Duration)]) AS services
+       FROM bench.otel_traces
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND TraceId IN (SELECT TraceId FROM matched)
+       GROUP BY TraceId
+       HAVING durationNs <= {max:UInt64}
+       ORDER BY min(Timestamp) DESC
+       LIMIT {limit:UInt32}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_limit": "3",
+      "param_max": "1000",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH matched AS (
+         SELECT TraceId, min(Timestamp) AS t FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})     
+         GROUP BY TraceId 
+       )
+       SELECT TraceId,
+              toString(min(toUnixTimestamp64Nano(Timestamp))) AS start,
+              max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+              toString(durationNs) AS duration,
+              if(countIf(ParentSpanId = '') > 0, argMinIf(SpanName, Timestamp, ParentSpanId = ''), argMin(SpanName, Timestamp)) AS root,
+              if(countIf(ParentSpanId = '') > 0, argMinIf(ServiceName, Timestamp, ParentSpanId = ''), argMin(ServiceName, Timestamp)) AS service,
+              count() AS spans,
+              countIf(StatusCode = 'Error') AS errors,
+              sumMap([toString(ServiceName)], [toUInt64(Duration)]) AS services
+       FROM bench.otel_traces
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND TraceId IN (SELECT TraceId FROM matched)
+       GROUP BY TraceId
+       HAVING durationNs <= {max:UInt64}
+       ORDER BY min(Timestamp) DESC
+       LIMIT {limit:UInt32}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+      "param_from": "1767225600000000000",
+      "param_limit": "3",
+      "param_min": "0",
+      "param_to": "1767312000000000000",
+    },
+    "sql": "WITH matched AS (
+         SELECT TraceId, min(Timestamp) AS t FROM bench.otel_traces
+         WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64})    AND Duration >= {min:UInt64} 
+         GROUP BY TraceId ORDER BY t DESC LIMIT {limit:UInt32}
+       )
+       SELECT TraceId,
+              toString(min(toUnixTimestamp64Nano(Timestamp))) AS start,
+              max(toUnixTimestamp64Nano(Timestamp) + Duration) - min(toUnixTimestamp64Nano(Timestamp)) AS durationNs,
+              toString(durationNs) AS duration,
+              if(countIf(ParentSpanId = '') > 0, argMinIf(SpanName, Timestamp, ParentSpanId = ''), argMin(SpanName, Timestamp)) AS root,
+              if(countIf(ParentSpanId = '') > 0, argMinIf(ServiceName, Timestamp, ParentSpanId = ''), argMin(ServiceName, Timestamp)) AS service,
+              count() AS spans,
+              countIf(StatusCode = 'Error') AS errors,
+              sumMap([toString(ServiceName)], [toUInt64(Duration)]) AS services
+       FROM bench.otel_traces
+       WHERE Environment = {env:String} AND Timestamp >= fromUnixTimestamp64Nano({from:Int64}) AND Timestamp < fromUnixTimestamp64Nano({to:Int64}) AND TraceId IN (SELECT TraceId FROM matched)
+       GROUP BY TraceId
+       HAVING 1
+       ORDER BY min(Timestamp) DESC
+       LIMIT {limit:UInt32}
+FORMAT JSONEachRow",
+  },
+]
+`;
+
+exports[`the SQL that the ClickHouse store sends > writes each change of the config, and the audit entry 1`] = `
+[
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.rules\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":{},\\"after\\":{\\"redact\\":[]}}"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config FORMAT JSONEachRow
+{"Environment":"prod","Kind":"rules","Value":"{\\"redact\\":[]}","Version":1}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.events\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":null,\\"after\\":{\\"events\\":{}}}"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config FORMAT JSONEachRow
+{"Environment":"prod","Kind":"events","Value":"{\\"events\\":{}}","Version":1}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.experiment\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":null,\\"after\\":{\\"key\\":\\"e1\\",\\"flag\\":\\"f\\",\\"control\\":\\"off\\",\\"treatments\\":[\\"on\\"],\\"primary\\":{\\"id\\":\\"m\\",\\"event\\":\\"buy\\",\\"aggregate\\":\\"count\\",\\"windowDays\\":7,\\"direction\\":\\"increase\\"},\\"guardrails\\":[],\\"minimumEffect\\":0.1,\\"status\\":\\"draft\\"}}"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config FORMAT JSONEachRow
+{"Environment":"prod","Kind":"experiments","Value":"[{\\"key\\":\\"e1\\",\\"flag\\":\\"f\\",\\"control\\":\\"off\\",\\"treatments\\":[\\"on\\"],\\"primary\\":{\\"id\\":\\"m\\",\\"event\\":\\"buy\\",\\"aggregate\\":\\"count\\",\\"windowDays\\":7,\\"direction\\":\\"increase\\"},\\"guardrails\\":[],\\"minimumEffect\\":0.1,\\"status\\":\\"draft\\"}]","Version":1}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.issue\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":null,\\"after\\":{\\"fingerprint\\":\\"fp\\",\\"state\\":\\"resolved\\",\\"at\\":\\"2026-01-01T00:00:00.000Z\\"}}"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config FORMAT JSONEachRow
+{"Environment":"prod","Kind":"issues","Value":"[{\\"fingerprint\\":\\"fp\\",\\"state\\":\\"resolved\\",\\"at\\":\\"2026-01-01T00:00:00.000Z\\"}]","Version":1}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.release\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":null,\\"after\\":{\\"release\\":\\"1\\",\\"service\\":\\"web\\",\\"pathMaps\\":[],\\"updatedAt\\":\\"2026-01-01T00:00:00.000Z\\"}}"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config FORMAT JSONEachRow
+{"Environment":"prod","Kind":"releases","Value":"[{\\"release\\":\\"1\\",\\"service\\":\\"web\\",\\"pathMaps\\":[],\\"updatedAt\\":\\"2026-01-01T00:00:00.000Z\\"}]","Version":1}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.alert.rule\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":null,\\"after\\":{\\"id\\":\\"r1\\",\\"name\\":\\"Errors\\",\\"conditions\\":[{\\"kind\\":\\"issue.new\\"}],\\"windowMinutes\\":5,\\"channels\\":[],\\"enabled\\":true}}"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config FORMAT JSONEachRow
+{"Environment":"prod","Kind":"alerts","Value":"{\\"rules\\":[{\\"id\\":\\"r1\\",\\"name\\":\\"Errors\\",\\"conditions\\":[{\\"kind\\":\\"issue.new\\"}],\\"windowMinutes\\":5,\\"channels\\":[],\\"enabled\\":true}],\\"channels\\":[],\\"active\\":{}}","Version":1}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.alert.channel\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":null,\\"after\\":{\\"id\\":\\"c1\\",\\"name\\":\\"Mail\\",\\"kind\\":\\"email\\",\\"target\\":\\"****@b.c\\"}}"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config FORMAT JSONEachRow
+{"Environment":"prod","Kind":"alerts","Value":"{\\"rules\\":[],\\"channels\\":[{\\"id\\":\\"c1\\",\\"name\\":\\"Mail\\",\\"kind\\":\\"email\\",\\"target\\":\\"a@b.c\\"}],\\"active\\":{}}","Version":1}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.alert.fired\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":[],\\"after\\":{\\"rule\\":\\"r1\\",\\"active\\":[\\"errors\\"],\\"fired\\":[\\"errors\\"]}}"}",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config FORMAT JSONEachRow
+{"Environment":"prod","Kind":"alerts","Value":"{\\"rules\\":[],\\"channels\\":[],\\"active\\":{\\"r1\\":[\\"errors\\"]}}","Version":1}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.sourcemap\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":null,\\"after\\":{\\"release\\":\\"1\\",\\"file\\":\\"a.js\\"}}"}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.subject.delete\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":null,\\"after\\":{\\"subject\\":\\"u1\\"}}"}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT max(Seq) AS seq FROM bench.bd_config_audit WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {},
+    "sql": "INSERT INTO bench.bd_config_audit FORMAT JSONEachRow
+{"Environment":"prod","Seq":1,"Entry":"{\\"seq\\":1,\\"at\\":\\"2026-03-04T05:06:07.000Z\\",\\"environment\\":\\"prod\\",\\"action\\":\\"observe.subject.export\\",\\"actor\\":{\\"id\\":\\"joe\\"},\\"source\\":\\"api\\",\\"before\\":null,\\"after\\":{\\"subject\\":\\"u1\\"}}"}",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Kind, Value FROM bench.bd_config FINAL WHERE Environment = {env:String}
+FORMAT JSONEachRow",
+  },
+  {
+    "params": {
+      "param_env": "prod",
+    },
+    "sql": "SELECT Entry FROM bench.bd_config_audit WHERE Environment = {env:String} ORDER BY Seq
+FORMAT JSONEachRow",
+  },
+]
+`;

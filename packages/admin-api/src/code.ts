@@ -34,36 +34,58 @@ export const MAX_TRACE_SPANS = 20_000
 const CODE_DAYS = [1, 7, 14]
 const DEFAULT_CODE_DAYS = 7
 
+/** The range of `GET /observe/code`: the one of the query, else the last days. */
+const codeRange = (
+  url: URL,
+  readRange: (url: URL) => { from: string; to: string },
+): { from: string; to: string } | { problem: string } => {
+  const p = url.searchParams
+  if (p.has('from') || p.has('to')) return readRange(url)
+  const days = Number(p.get('days') ?? DEFAULT_CODE_DAYS)
+  if (!CODE_DAYS.includes(days)) return { problem: '"days" must be 1, 7 or 14' }
+  const to = Date.now()
+  return {
+    from: new Date(to - days * 86_400_000).toISOString(),
+    to: new Date(to + 1).toISOString(),
+  }
+}
+
+/** The line of `GET /observe/code`, or the problem with it. `file` is the file of the query. */
+const codeLine = (p: URLSearchParams, file: string | undefined): number | { problem: string } => {
+  const line = Number(p.get('line'))
+  if (!/^\d+$/.test(p.get('line') ?? '') || !Number.isSafeInteger(line) || line < 1)
+    return { problem: '"line" must be a whole number of 1 or more' }
+  return file === undefined ? { problem: '"line" needs "file"' } : line
+}
+
 /** The query of `GET /observe/code`, or the problem with it. */
 export function readCodeQuery(
   url: URL,
   readRange: (url: URL) => { from: string; to: string },
 ): { query: CodeQuery; line?: number } | { problem: string } {
   const p = url.searchParams
-  let range: { from: string; to: string }
-  if (p.has('from') || p.has('to')) {
-    range = readRange(url)
-  } else {
-    const days = Number(p.get('days') ?? DEFAULT_CODE_DAYS)
-    if (!CODE_DAYS.includes(days)) return { problem: '"days" must be 1, 7 or 14' }
-    const to = Date.now()
-    range = {
-      from: new Date(to - days * 86_400_000).toISOString(),
-      to: new Date(to + 1).toISOString(),
-    }
-  }
+  const range = codeRange(url, readRange)
+  if ('problem' in range) return range
   const query: CodeQuery = { ...range }
   for (const name of ['file', 'release', 'service'] as const) {
     const value = p.get(name)?.trim()
     if (value) query[name] = value
   }
   if (!p.has('line')) return { query }
-  const line = Number(p.get('line'))
-  if (!/^\d+$/.test(p.get('line') ?? '') || !Number.isSafeInteger(line) || line < 1) {
-    return { problem: '"line" must be a whole number of 1 or more' }
-  }
-  if (query.file === undefined) return { problem: '"line" needs "file"' }
-  return { query, line }
+  const line = codeLine(p, query.file)
+  return typeof line === 'number' ? { query, line } : line
+}
+
+/** The repository URL that the resource of a span or record gives, or `undefined`. */
+const resourceUrl = (resource: Record<string, string>): string | undefined => {
+  const url = resource['vcs.repository.url.full']
+  return (url ? httpsRemote(url) : null) ?? undefined
+}
+
+/** The commit that the resource gives, in lower case, or `undefined`. */
+const resourceCommit = (resource: Record<string, string>): string | undefined => {
+  const commit = resource['vcs.ref.head.revision']
+  return commit && COMMIT.test(commit) ? commit.toLowerCase() : undefined
 }
 
 /**
@@ -75,12 +97,8 @@ export function releaseCodeInfo(
   stored: ReleaseCodeRecord | undefined,
   resource: Record<string, string>,
 ): ReleaseCodeInfo | null {
-  const url = resource['vcs.repository.url.full']
-  const commit = resource['vcs.ref.head.revision']
-  const fromUrl = url ? httpsRemote(url) : null
-  const fromCommit = commit && COMMIT.test(commit) ? commit.toLowerCase() : undefined
-  const repositoryUrl = stored?.repositoryUrl ?? fromUrl ?? undefined
-  const sha = stored?.commit ?? fromCommit
+  const repositoryUrl = stored?.repositoryUrl ?? resourceUrl(resource)
+  const sha = stored?.commit ?? resourceCommit(resource)
   if (!stored && !repositoryUrl && !sha) return null
   return {
     ...(repositoryUrl ? { repositoryUrl } : {}),

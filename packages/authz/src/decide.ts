@@ -73,6 +73,7 @@ const scopeOf = (principal: Principal, resource: Resource | undefined, context: 
   ({ principal, ...(resource ? { resource } : {}), context }) satisfies Scope
 
 /** The reference decision of SPEC 11.5. */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export function decide(
   policy: Policy,
   principal: Principal,
@@ -121,6 +122,7 @@ export const toPlan = (c: Condition): QueryPlan =>
   c === true ? 'always' : c === false ? 'never' : { condition: c }
 
 /** The reference plan of SPEC 11.7. */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export function plan(
   policy: Policy,
   principal: Principal,

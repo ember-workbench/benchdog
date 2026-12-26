@@ -36,7 +36,7 @@ export const story = {
     await view
       .rows()
       .should.eql([
-        'anthropic claude-sonnet-5-5 1280 4 2350000 410000 $13.2000 1150 ms',
+        'anthropic claude-sonnet-5-5 1280 4 2350000 410000 $13.2000 1.15 s',
         'openai text-embedding-3-small 5400 0 43000 0 $0.0009 48 ms',
       ])
     await view.grid('AI models').sortBy('Cost')

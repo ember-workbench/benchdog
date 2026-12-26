@@ -47,6 +47,21 @@ describe.each(ENGINES)('verify and throttle on $engine', ({ engine, skip }) => {
     await db?.close()
   })
 
+  it('refuses a mapping that is empty', async () => {
+    await expect(verify({ ...options, mapping: {} })).rejects.toThrow(
+      'The mapping of the check is empty.',
+    )
+  })
+
+  it('refuses a throttle with no limit name or with a floor that is not valid', async () => {
+    await expect(throttleState(client, { limit: [], floor: 0.5 })).rejects.toThrow(
+      'The throttle needs one limit name at least.',
+    )
+    await expect(throttleState(client, { limit: 'DailyApiRequests', floor: 2 })).rejects.toThrow(
+      'The throttle floor must be a number from 0 to 1.',
+    )
+  })
+
   it('finds no mismatch after a relay', async () => {
     expect(await verify(options)).toEqual({
       compared: 3,

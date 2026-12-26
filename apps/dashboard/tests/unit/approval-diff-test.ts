@@ -38,4 +38,13 @@ module('Unit | approval diff', function () {
       'Save the segment beta',
     )
   })
+
+  test('shows a new flag with the key constructor as added lines', assert => {
+    const flag = { key: 'constructor' }
+    const lines = changeDiff({ kind: 'putFlag', flag }, { flags: {} })
+    assert.deepEqual(
+      lines.map(l => `${l.sign}${l.text}`),
+      ['+{', '+  "key": "constructor"', '+}'],
+    )
+  })
 })

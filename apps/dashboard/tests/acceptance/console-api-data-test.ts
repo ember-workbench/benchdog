@@ -80,7 +80,7 @@ module('Acceptance | console API data: exposures on Flags', function (hooks) {
       exposure(30 * HOUR, 'new-checkout', 'user:4'),
     ])
     await visit('/')
-    await page().columns().should.contain('Exposures 24 h')
+    await page().columns().should.contain('Exposures, 24 h')
     await page().texts('exposures').should.eql(['3', '0'])
     await auditA11y(assert)
   })
@@ -100,7 +100,7 @@ module('Acceptance | console API data: exposures on Flags', function (hooks) {
   test('NFR-1: a host with no Observe store has no Exposures 24 h column', async function () {
     backend().noObserve = true
     await visit('/')
-    await page().columns().should.not.contain('Exposures 24 h')
+    await page().columns().should.not.contain('Exposures, 24 h')
     await page().texts('exposures').should.eql([])
   })
 

@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/migrate-mcp",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "description": "The MCP server of Benchdog Migrate for a coding agent: read the schema and the statistics, explain a migration, check a plan, compile it and apply it to a shadow database.",
   "keywords": [
     "migrations",
@@ -14,11 +14,11 @@
   "author": "Joe Gaudet joe@joegaudet.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joegaudet/benchdog.git",
+    "url": "git+https://github.com/ember-workbench/benchdog.git",
     "directory": "packages/migrate-mcp"
   },
   "homepage": "https://ember-workbench.dev/benchdog/",
-  "bugs": "https://github.com/joegaudet/benchdog/issues",
+  "bugs": "https://github.com/ember-workbench/benchdog/issues",
   "type": "module",
   "types": "./dist/index.d.ts",
   "exports": {

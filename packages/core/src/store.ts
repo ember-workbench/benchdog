@@ -1,5 +1,6 @@
 import { GENESIS_HASH, sealAuditEntry } from './audit.js'
 import type { AuditAction, AuditEntry, AuditSource } from './audit.js'
+import { own } from './own.js'
 import type { Expression, Flag, FlagSet, Json } from './types.js'
 
 /** What a backend can do. The dashboard hides the controls for a missing capability. */
@@ -85,45 +86,57 @@ const isoSeconds = (ms: number): string => new Date(ms).toISOString().replace(/\
 const asJson = (value: unknown): { [key: string]: Json } | null =>
   value === undefined ? null : (structuredClone(value) as { [key: string]: Json })
 
+type Described = {
+  action: AuditAction
+  flag?: string
+  segment?: string
+  before: unknown
+  after: unknown
+}
+
+function describePutFlag(set: FlagSet, flag: Flag): Described {
+  const before = own(set.flags, flag.key)
+  return { action: before ? 'flag.update' : 'flag.create', flag: flag.key, before, after: flag }
+}
+
+function describeDeleteFlag(set: FlagSet, key: string): Described {
+  const before = own(set.flags, key)
+  if (!before) throw new NotFoundError(`No flag "${key}"`)
+  return { action: 'flag.delete', flag: key, before, after: undefined }
+}
+
+function describePutSegment(set: FlagSet, name: string, expression: Expression): Described {
+  const before = own(set.segments ?? {}, name)
+  return {
+    action: before === undefined ? 'segment.create' : 'segment.update',
+    segment: name,
+    before: before === undefined ? undefined : { expression: before },
+    after: { expression },
+  }
+}
+
+function describeDeleteSegment(set: FlagSet, name: string): Described {
+  const before = own(set.segments ?? {}, name)
+  if (before === undefined) throw new NotFoundError(`No segment "${name}"`)
+  return {
+    action: 'segment.delete',
+    segment: name,
+    before: { expression: before },
+    after: undefined,
+  }
+}
+
 /** The audit entry for a change, before it is sealed. A store calls this inside its write. */
-export function describeChange(
-  set: FlagSet,
-  change: Change,
-): { action: AuditAction; flag?: string; segment?: string; before: unknown; after: unknown } {
+export function describeChange(set: FlagSet, change: Change): Described {
   switch (change.kind) {
-    case 'putFlag': {
-      const before = set.flags[change.flag.key]
-      return {
-        action: before ? 'flag.update' : 'flag.create',
-        flag: change.flag.key,
-        before,
-        after: change.flag,
-      }
-    }
-    case 'deleteFlag': {
-      const before = set.flags[change.key]
-      if (!before) throw new NotFoundError(`No flag "${change.key}"`)
-      return { action: 'flag.delete', flag: change.key, before, after: undefined }
-    }
-    case 'putSegment': {
-      const before = set.segments?.[change.name]
-      return {
-        action: before === undefined ? 'segment.create' : 'segment.update',
-        segment: change.name,
-        before: before === undefined ? undefined : { expression: before },
-        after: { expression: change.expression },
-      }
-    }
-    case 'deleteSegment': {
-      const before = set.segments?.[change.name]
-      if (before === undefined) throw new NotFoundError(`No segment "${change.name}"`)
-      return {
-        action: 'segment.delete',
-        segment: change.name,
-        before: { expression: before },
-        after: undefined,
-      }
-    }
+    case 'putFlag':
+      return describePutFlag(set, change.flag)
+    case 'deleteFlag':
+      return describeDeleteFlag(set, change.key)
+    case 'putSegment':
+      return describePutSegment(set, change.name, change.expression)
+    case 'deleteSegment':
+      return describeDeleteSegment(set, change.name)
   }
 }
 
@@ -148,6 +161,7 @@ export function applyChange(set: FlagSet, change: Change): FlagSet {
 }
 
 /** Builds and seals the next audit entry of a chain. */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export async function nextAuditEntry(
   environment: string,
   last: AuditEntry | undefined,

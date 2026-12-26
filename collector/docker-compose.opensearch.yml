@@ -1,0 +1,32 @@
+# Adds OpenSearch as an extra sink for the log records. Use it with the main file:
+#
+#   docker compose -f collector/docker-compose.yml -f collector/docker-compose.opensearch.yml up -d --wait
+#
+# The Collector then uses otelcol.opensearch.yaml. It sends the log records to ClickHouse and to
+# the daily index benchdog-logs-yyyy.MM.dd in OpenSearch. The dashboard still reads ClickHouse.
+# This OpenSearch has no security plugin, for a local machine only. For production, use a
+# cluster with TLS and auth, and `benchdog collector-config --opensearch <url> --opensearch-auth`.
+services:
+  opensearch:
+    image: opensearchproject/opensearch:3.10.1
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: 'true'
+      DISABLE_INSTALL_DEMO_CONFIG: 'true'
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ['9200:9200']
+    volumes: ['opensearch-data:/usr/share/opensearch/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://127.0.0.1:9200/_cluster/health']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  collector:
+    depends_on:
+      schema: { condition: service_completed_successfully }
+      opensearch: { condition: service_healthy }
+    volumes: !override ['./otelcol.opensearch.yaml:/etc/otelcol-contrib/benchdog.yaml:ro']
+
+volumes:
+  opensearch-data:

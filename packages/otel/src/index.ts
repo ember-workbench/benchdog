@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http'
 
-import { COMMIT, httpsRemote, redact, releaseCode } from '@benchdog-ts/core'
+import { COMMIT, httpsRemote, releaseCode } from '@benchdog-ts/core'
 import type { ObserveRules } from '@benchdog-ts/core'
 import {
   SpanKind,
@@ -15,7 +15,6 @@ import { logs } from '@opentelemetry/api-logs'
 import type { Logger } from '@opentelemetry/api-logs'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
 import { W3CTraceContextPropagator } from '@opentelemetry/core'
-import type { ExportResult } from '@opentelemetry/core'
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import { resourceFromAttributes } from '@opentelemetry/resources'
@@ -24,13 +23,13 @@ import {
   LoggerProvider,
   SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs'
-import type { LogRecordExporter, ReadableLogRecord } from '@opentelemetry/sdk-logs'
+import type { LogRecordExporter } from '@opentelemetry/sdk-logs'
 import {
   BasicTracerProvider,
   BatchSpanProcessor,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base'
-import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace-base'
+import type { SpanExporter } from '@opentelemetry/sdk-trace-base'
 
 import { CodeOriginProcessor, callerOrigin, entrySpan, resetSettings, settings } from './code.js'
 
@@ -82,6 +81,12 @@ export interface BenchdogOtel {
   shutdown(): Promise<void>
 }
 
+import { RedactingLogExporter, RedactingSpanExporter } from './redacting.js'
+
+export { RedactingLogExporter, RedactingSpanExporter }
+export { traceModelCall } from './model.js'
+export type { ModelCall, ModelCallOptions, ModelResult } from './model.js'
+
 /** The headers of the trace context, for the CORS allow-headers of the API. */
 export const TRACE_HEADERS = ['traceparent', 'tracestate', 'baggage'] as const
 
@@ -91,90 +96,6 @@ export function corsAllowHeaders(existing: string[]): string[] {
   return [...existing, ...TRACE_HEADERS.filter(h => !lower.includes(h))]
 }
 
-const copyWith = <T extends object>(item: T, changes: Partial<T>): T =>
-  Object.assign(Object.create(Object.getPrototypeOf(item) as object) as T, item, changes)
-
-/** A span exporter that redacts the attributes of each span and event before the export. */
-export class RedactingSpanExporter implements SpanExporter {
-  constructor(
-    private readonly inner: SpanExporter,
-    private readonly rules: ObserveRules,
-  ) {}
-
-  export(spans: ReadableSpan[], done: (result: ExportResult) => void): void {
-    Promise.all(
-      spans.map(async span =>
-        copyWith(span, {
-          attributes: (await redact(span.attributes, this.rules)) as Attributes,
-          events: await Promise.all(
-            span.events.map(async e =>
-              e.attributes
-                ? { ...e, attributes: (await redact(e.attributes, this.rules)) as Attributes }
-                : e,
-            ),
-          ),
-        }),
-      ),
-    ).then(
-      clean => this.inner.export(clean, done),
-      (error: unknown) => done({ code: 1, error: error as Error }),
-    )
-  }
-
-  shutdown(): Promise<void> {
-    return this.inner.shutdown()
-  }
-
-  forceFlush(): Promise<void> {
-    return this.inner.forceFlush?.() ?? Promise.resolve()
-  }
-}
-
-/** A log exporter that redacts the body and the attributes of each record before the export. */
-export class RedactingLogExporter implements LogRecordExporter {
-  constructor(
-    private readonly inner: LogRecordExporter,
-    private readonly rules: ObserveRules,
-  ) {}
-
-  export(records: ReadableLogRecord[], done: (result: ExportResult) => void): void {
-    Promise.all(
-      records.map(async record => {
-        const clean = await redact(
-          { body: record.body ?? null, attributes: record.attributes },
-          this.rules,
-        )
-        // A record is read-only after the emit, so the exporter gets a plain copy.
-        const copy: ReadableLogRecord = {
-          hrTime: record.hrTime,
-          hrTimeObserved: record.hrTimeObserved,
-          ...(record.spanContext ? { spanContext: record.spanContext } : {}),
-          ...(record.severityText === undefined ? {} : { severityText: record.severityText }),
-          ...(record.severityNumber === undefined ? {} : { severityNumber: record.severityNumber }),
-          ...(record.eventName === undefined ? {} : { eventName: record.eventName }),
-          body: clean.body as ReadableLogRecord['body'],
-          resource: record.resource,
-          instrumentationScope: record.instrumentationScope,
-          attributes: (clean.attributes ?? {}) as ReadableLogRecord['attributes'],
-          droppedAttributesCount: record.droppedAttributesCount,
-        }
-        return copy
-      }),
-    ).then(
-      clean => this.inner.export(clean, done),
-      (error: unknown) => done({ code: 1, error: error as Error }),
-    )
-  }
-
-  shutdown(): Promise<void> {
-    return this.inner.shutdown()
-  }
-
-  forceFlush(): Promise<void> {
-    return (this.inner as { forceFlush?: () => Promise<void> }).forceFlush?.() ?? Promise.resolve()
-  }
-}
-
 /**
  * Starts OpenTelemetry for a Node app, the Benchdog way: the global tracer and logger providers
  * with the Benchdog resource, OTLP/HTTP export with redaction, the W3C trace context and the
@@ -182,28 +103,8 @@ export class RedactingLogExporter implements LogRecordExporter {
  * with `registerInstrumentations` after this call.
  */
 export function startBenchdogOtel(options: BenchdogOtelOptions): BenchdogOtel {
-  const endpoint = (options.endpoint ?? 'http://localhost:4318').replace(/\/$/, '')
-  const fromEnv = releaseCode(process.env)
-  const repositoryUrl = options.repositoryUrl
-    ? httpsRemote(options.repositoryUrl)
-    : fromEnv.repositoryUrl
-  const commit = options.commit ?? fromEnv.commit
-  const resource = resourceFromAttributes({
-    'service.name': options.service,
-    'deployment.environment.name': options.environment,
-    ...(options.release ? { 'service.version': options.release } : {}),
-    ...(repositoryUrl ? { 'vcs.repository.url.full': repositoryUrl } : {}),
-    ...(commit && COMMIT.test(commit) ? { 'vcs.ref.head.revision': commit.toLowerCase() } : {}),
-  })
-  const rules = options.rules ?? {}
-  const spanExporter = new RedactingSpanExporter(
-    options.spanExporter ?? new OTLPTraceExporter({ url: `${endpoint}/v1/traces` }),
-    rules,
-  )
-  const logExporter = new RedactingLogExporter(
-    options.logExporter ?? new OTLPLogExporter({ url: `${endpoint}/v1/logs` }),
-    rules,
-  )
+  const resource = buildResource(options)
+  const { spanExporter, logExporter } = exportersOf(options)
   const batch = options.batch ?? true
   const loggerProvider = new LoggerProvider({
     resource,
@@ -212,14 +113,7 @@ export function startBenchdogOtel(options: BenchdogOtelOptions): BenchdogOtel {
     ],
   })
   const codeProcessor = new CodeOriginProcessor(loggerProvider.getLogger('benchdog'))
-  Object.assign(settings, {
-    codeOrigin: options.codeOrigin ?? true,
-    logCodeOrigin: options.logCodeOrigin ?? 'warn',
-    contextLines: options.contextLines ?? true,
-    projectRoot: options.projectRoot ?? process.cwd(),
-    rules,
-    processor: codeProcessor,
-  })
+  Object.assign(settings, settingsOf(options, codeProcessor))
   const tracerProvider = new BasicTracerProvider({
     resource,
     spanProcessors: [
@@ -231,10 +125,64 @@ export function startBenchdogOtel(options: BenchdogOtelOptions): BenchdogOtel {
   propagation.setGlobalPropagator(new W3CTraceContextPropagator())
   trace.setGlobalTracerProvider(tracerProvider)
   logs.setGlobalLoggerProvider(loggerProvider)
+  return handleOf(tracerProvider, loggerProvider)
+}
 
+/** The exporters of the options, else the OTLP exporters, with the redaction. */
+function exportersOf(options: BenchdogOtelOptions) {
+  const endpoint = (options.endpoint ?? 'http://localhost:4318').replace(/\/$/, '')
+  const rules = options.rules ?? {}
+  return {
+    spanExporter: new RedactingSpanExporter(
+      options.spanExporter ?? new OTLPTraceExporter({ url: `${endpoint}/v1/traces` }),
+      rules,
+    ),
+    logExporter: new RedactingLogExporter(
+      options.logExporter ?? new OTLPLogExporter({ url: `${endpoint}/v1/logs` }),
+      rules,
+    ),
+  }
+}
+
+/** The Benchdog resource: the service, the environment, the release and the code release. */
+function buildResource(options: BenchdogOtelOptions) {
+  const fromEnv = releaseCode(process.env)
+  const repositoryUrl = options.repositoryUrl
+    ? httpsRemote(options.repositoryUrl)
+    : fromEnv.repositoryUrl
+  const commit = options.commit ?? fromEnv.commit
+  return resourceFromAttributes({
+    'service.name': options.service,
+    'deployment.environment.name': options.environment,
+    ...(options.release ? { 'service.version': options.release } : {}),
+    ...(repositoryUrl ? { 'vcs.repository.url.full': repositoryUrl } : {}),
+    ...(commit && COMMIT.test(commit) ? { 'vcs.ref.head.revision': commit.toLowerCase() } : {}),
+  })
+}
+
+/** The settings of the code origin, with the defaults of the options. */
+function settingsOf(options: BenchdogOtelOptions, processor: CodeOriginProcessor) {
+  return {
+    codeOrigin: options.codeOrigin ?? true,
+    logCodeOrigin: options.logCodeOrigin ?? 'warn',
+    contextLines: options.contextLines ?? true,
+    projectRoot: options.projectRoot ?? process.cwd(),
+    rules: options.rules ?? {},
+    processor,
+  }
+}
+
+/** The result of {@link startBenchdogOtel}: the tracer, the logger, `flush` and `shutdown`. */
+function handleOf(
+  tracerProvider: BasicTracerProvider,
+  loggerProvider: LoggerProvider,
+): BenchdogOtel {
   const flush = async () => {
-    await tracerProvider.forceFlush()
-    await loggerProvider.forceFlush()
+    try {
+      await tracerProvider.forceFlush()
+    } finally {
+      await loggerProvider.forceFlush()
+    }
     // A redacting exporter exports after a microtask or two.
     await new Promise(resolve => setTimeout(resolve, 0))
   }
@@ -243,14 +191,18 @@ export function startBenchdogOtel(options: BenchdogOtelOptions): BenchdogOtel {
     logger: logs.getLogger('benchdog'),
     flush,
     async shutdown() {
-      await flush()
-      await tracerProvider.shutdown()
-      await loggerProvider.shutdown()
-      trace.disable()
-      logs.disable()
-      propagation.disable()
-      context.disable()
-      resetSettings()
+      // The globals go also when the Collector does not answer: a later start needs them.
+      try {
+        await flush()
+        await tracerProvider.shutdown()
+        await loggerProvider.shutdown()
+      } finally {
+        trace.disable()
+        logs.disable()
+        propagation.disable()
+        context.disable()
+        resetSettings()
+      }
     },
   }
 }
@@ -272,6 +224,12 @@ export function traceFields(): { trace_id?: string; span_id?: string } {
 /** The pino level of `warn`. */
 const PINO_WARN = 40
 
+/** `true` when a log line of this level gets the code origin. */
+const logsOrigin = (level: number): boolean => {
+  const mode = settings.logCodeOrigin
+  return !(mode === false || (mode === 'warn' && level < PINO_WARN))
+}
+
 /**
  * A pino `mixin`: the ids of the active span ({@link traceFields}), and the code origin of the
  * caller at warn and above (`logCodeOrigin` of {@link startBenchdogOtel}).
@@ -282,8 +240,7 @@ export function benchdogPinoMixin(): (
 ) => Record<string, string | number> {
   return (_mergeObject, level) => {
     const fields: Record<string, string | number> = traceFields()
-    const mode = settings.logCodeOrigin
-    if (mode === false || (mode === 'warn' && level < PINO_WARN)) return fields
+    if (!logsOrigin(level)) return fields
     const origin = callerOrigin() ?? {}
     for (const [key, value] of Object.entries(origin)) {
       if (typeof value === 'string' || typeof value === 'number') fields[key] = value
@@ -400,6 +357,19 @@ export function serverTiming(): (
   }
 }
 
+/**
+ * Adds the header. The headers of a `fetch()` response cannot change, so it gets a copy. The `res`
+ * setter of Hono puts the headers of the old response on the new one, so the header comes last.
+ */
+const appendServerTiming = (c: { res: Response }, value: string): void => {
+  try {
+    c.res.headers.append('Server-Timing', value)
+  } catch {
+    c.res = new Response(c.res.body, c.res)
+    c.res.headers.append('Server-Timing', value)
+  }
+}
+
 /** The Hono form of {@link serverTiming}: `app.use(honoServerTiming())`. */
 export function honoServerTiming(): (
   c: { res: Response },
@@ -409,7 +379,7 @@ export function honoServerTiming(): (
     const value = serverTimingValue()
     await next()
     if (value && isHtml(c.res.headers.get('content-type'))) {
-      c.res.headers.append('Server-Timing', value)
+      appendServerTiming(c, value)
     }
   }
 }
@@ -490,101 +460,4 @@ export async function runJob<R>(
       },
     ),
   )
-}
-
-/** A call to a model, as the OTel GenAI conventions name it. */
-export interface ModelCall {
-  /** `gen_ai.provider.name`: `openai`, `anthropic`, `aws.bedrock`, ... */
-  provider: string
-  /** `gen_ai.request.model`. */
-  model: string
-  /** `gen_ai.operation.name`. Default `chat`. */
-  operation?: string
-  /** The input messages. They go in the span only with `captureContent`. */
-  input?: unknown
-}
-
-/** What a model call gave. */
-export interface ModelResult {
-  responseModel?: string
-  inputTokens?: number
-  outputTokens?: number
-  finishReasons?: string[]
-  /** The output messages. They go in the span only with `captureContent`. */
-  output?: unknown
-}
-
-/** Options for {@link traceModelCall}. */
-export interface ModelCallOptions {
-  /**
-   * Keep the messages in `gen_ai.input.messages` and `gen_ai.output.messages` (JSON). The
-   * exporter redacts them with the Observe rules. Default `false`: prompts can hold personal data.
-   */
-  captureContent?: boolean
-  /** The USD price of 1M input and of 1M output tokens, by model. Gives `benchdog.gen_ai.cost_usd`. */
-  prices?: Record<string, { input: number; output: number }>
-}
-
-/**
- * Runs a model call in a client span with the OTel GenAI conventions: the provider, the model,
- * the tokens, the finish reasons and the cost. Marquetry and other model clients call this.
- * `describe` reads the result. An error ends the span with the error status, and is thrown again.
- */
-export async function traceModelCall<R>(
-  call: ModelCall,
-  fn: () => R | Promise<R>,
-  describe: (result: R) => ModelResult,
-  options: ModelCallOptions = {},
-): Promise<R> {
-  const operation = call.operation ?? 'chat'
-  const attributes: Attributes = {
-    'gen_ai.operation.name': operation,
-    'gen_ai.provider.name': call.provider,
-    'gen_ai.request.model': call.model,
-  }
-  return trace
-    .getTracer('benchdog')
-    .startActiveSpan(
-      `${operation} ${call.model}`,
-      { kind: SpanKind.CLIENT, attributes },
-      async span => {
-        try {
-          const result = await fn()
-          const r = describe(result)
-          const model = r.responseModel ?? call.model
-          const price = options.prices?.[model] ?? options.prices?.[call.model]
-          span.setAttributes({
-            ...(r.responseModel ? { 'gen_ai.response.model': r.responseModel } : {}),
-            ...(r.inputTokens === undefined ? {} : { 'gen_ai.usage.input_tokens': r.inputTokens }),
-            ...(r.outputTokens === undefined
-              ? {}
-              : { 'gen_ai.usage.output_tokens': r.outputTokens }),
-            ...(r.finishReasons ? { 'gen_ai.response.finish_reasons': r.finishReasons } : {}),
-            ...(price
-              ? {
-                  'benchdog.gen_ai.cost_usd':
-                    Math.round(
-                      ((r.inputTokens ?? 0) * price.input + (r.outputTokens ?? 0) * price.output) *
-                        1e3,
-                    ) / 1e9,
-                }
-              : {}),
-            ...(options.captureContent && call.input !== undefined
-              ? { 'gen_ai.input.messages': JSON.stringify(call.input) }
-              : {}),
-            ...(options.captureContent && r.output !== undefined
-              ? { 'gen_ai.output.messages': JSON.stringify(r.output) }
-              : {}),
-          })
-          return result
-        } catch (error) {
-          span.setAttribute('error.type', (error as Error).name ?? 'Error')
-          span.recordException(error as Error)
-          span.setStatus({ code: SpanStatusCode.ERROR })
-          throw error
-        } finally {
-          span.end()
-        }
-      },
-    )
 }

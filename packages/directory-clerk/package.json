@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/directory-clerk",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Clerk directory for Benchdog Authz: list, invite, ban and remove users, and set organization roles, through the Clerk Backend API.",
   "keywords": [
     "authorization",
@@ -12,11 +12,11 @@
   "author": "Joe Gaudet joe@joegaudet.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joegaudet/benchdog.git",
+    "url": "git+https://github.com/ember-workbench/benchdog.git",
     "directory": "packages/directory-clerk"
   },
   "homepage": "https://ember-workbench.dev/benchdog/",
-  "bugs": "https://github.com/joegaudet/benchdog/issues",
+  "bugs": "https://github.com/ember-workbench/benchdog/issues",
   "type": "module",
   "types": "./dist/index.d.ts",
   "exports": {

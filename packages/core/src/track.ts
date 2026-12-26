@@ -134,9 +134,12 @@ export function createExposureLogger(options: {
     if (!shouldExpose(seen, exposure)) return
     // A Set keeps the order of insertion, so the first key is the oldest.
     if (seen.size > max) seen.delete(seen.values().next().value!)
-    void options.tracker.track(EXPOSURE_EVENT, {
-      'feature_flag.key': flag,
-      'feature_flag.result.variant': variation,
-    })
+    // Nobody waits for the exposure: a failed send must not be an unhandled rejection.
+    options.tracker
+      .track(EXPOSURE_EVENT, {
+        'feature_flag.key': flag,
+        'feature_flag.result.variant': variation,
+      })
+      .catch(() => undefined)
   }
 }

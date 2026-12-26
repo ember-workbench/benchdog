@@ -1,0 +1,1777 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the compiled Collector config is pinned > compiles rules, events, sampling and receivers 1`] = `
+{
+  "connectors": {
+    "routing/events": {
+      "default_pipelines": [
+        "logs/otel",
+      ],
+      "table": [
+        {
+          "condition": "log.event_name == "benchdog.replay"",
+          "context": "log",
+          "pipelines": [
+            "logs/replays",
+          ],
+        },
+        {
+          "condition": "log.attributes["benchdog.reject"] != nil",
+          "context": "log",
+          "pipelines": [
+            "logs/rejects",
+          ],
+        },
+        {
+          "condition": "log.event_name != """,
+          "context": "log",
+          "pipelines": [
+            "logs/events",
+          ],
+        },
+      ],
+    },
+  },
+  "exporters": {
+    "clickhouse": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/events": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_events",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/rejects": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_event_rejects",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/replays": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_replays",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+  },
+  "processors": {
+    "memory_limiter": {
+      "check_interval": "1s",
+      "limit_percentage": 80,
+      "spike_limit_percentage": 20,
+    },
+    "redaction/benchdog_hash": {
+      "allow_all_keys": true,
+      "blocked_key_patterns": [
+        "(?i)^(?:.*\\.)?(?:token)(?:\\..*)?$",
+      ],
+      "blocked_values": [
+        "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}",
+        "[0-9](?:[ -]?[0-9]){12,18}",
+      ],
+      "hash_function": "hmac-sha256",
+      "hmac_key": "0123456789abcdef0123456789abcdef",
+      "summary": "silent",
+    },
+    "redaction/benchdog_mask": {
+      "allow_all_keys": true,
+      "blocked_key_patterns": [
+        "(?i)^(?:.*\\.)?(?:secret)(?:\\..*)?$",
+      ],
+      "blocked_values": [
+        "[0-9]{6}",
+        "x\\(y\\)",
+        "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}",
+      ],
+      "masking_string": "[REDACTED]",
+      "summary": "silent",
+    },
+    "tail_sampling": {
+      "decision_cache": {
+        "non_sampled_cache_size": 500000,
+        "sampled_cache_size": 500000,
+      },
+      "decision_wait": "10s",
+      "expected_new_traces_per_sec": 1000,
+      "num_traces": 100000,
+      "policies": [
+        {
+          "name": "errors",
+          "status_code": {
+            "status_codes": [
+              "ERROR",
+            ],
+          },
+          "type": "status_code",
+        },
+        {
+          "latency": {
+            "threshold_ms": 500,
+          },
+          "name": "slow",
+          "type": "latency",
+        },
+        {
+          "name": "replay",
+          "ottl_condition": {
+            "error_mode": "ignore",
+            "span": [
+              "span.attributes["benchdog.replay"] == true",
+            ],
+          },
+          "type": "ottl_condition",
+        },
+        {
+          "name": "rest",
+          "probabilistic": {
+            "sampling_percentage": 25,
+          },
+          "type": "probabilistic",
+        },
+      ],
+    },
+    "transform/benchdog": {
+      "error_mode": "ignore",
+      "log_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+            "delete_matching_keys(resource.attributes, "(?i)^(?:.*\\\\.)?(?:password|a\\\\.b)(?:\\\\..*)?$")",
+          ],
+        },
+        {
+          "context": "log",
+          "statements": [
+            "flatten(log.attributes)",
+            "delete_matching_keys(log.attributes, "(?i)^(?:.*\\\\.)?(?:password|a\\\\.b)(?:\\\\..*)?$")",
+          ],
+        },
+      ],
+      "metric_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+            "delete_matching_keys(resource.attributes, "(?i)^(?:.*\\\\.)?(?:password|a\\\\.b)(?:\\\\..*)?$")",
+          ],
+        },
+        {
+          "context": "datapoint",
+          "statements": [
+            "flatten(datapoint.attributes)",
+            "delete_matching_keys(datapoint.attributes, "(?i)^(?:.*\\\\.)?(?:password|a\\\\.b)(?:\\\\..*)?$")",
+          ],
+        },
+      ],
+      "trace_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+            "delete_matching_keys(resource.attributes, "(?i)^(?:.*\\\\.)?(?:password|a\\\\.b)(?:\\\\..*)?$")",
+          ],
+        },
+        {
+          "context": "span",
+          "statements": [
+            "flatten(span.attributes)",
+            "delete_matching_keys(span.attributes, "(?i)^(?:.*\\\\.)?(?:password|a\\\\.b)(?:\\\\..*)?$")",
+          ],
+        },
+      ],
+    },
+    "transform/benchdog_events": {
+      "error_mode": "ignore",
+      "log_statements": [
+        {
+          "context": "log",
+          "statements": [
+            "set(log.attributes["benchdog.reject"], "UNKNOWN_EVENT ") where log.event_name != "" and log.event_name != "benchdog.replay" and not (log.event_name == "checkout.completed" or log.event_name == "page.opened")",
+            "set(log.attributes["benchdog.reject"], "TYPE /a~1b~0c") where log.event_name == "checkout.completed" and log.attributes["benchdog.reject"] == nil and log.attributes["a/b~c"] != nil and not (IsString(log.attributes["a/b~c"]) or IsBool(log.attributes["a/b~c"]))",
+            "set(log.attributes["benchdog.reject"], "TYPE /count") where log.event_name == "checkout.completed" and log.attributes["benchdog.reject"] == nil and log.attributes["count"] != nil and not (IsInt(log.attributes["count"]))",
+            "set(log.attributes["benchdog.reject"], "TYPE /meta") where log.event_name == "checkout.completed" and log.attributes["benchdog.reject"] == nil and log.attributes["meta"] != nil and not (IsMap(log.attributes["meta"]))",
+            "set(log.attributes["benchdog.reject"], "TYPE /ok") where log.event_name == "checkout.completed" and log.attributes["benchdog.reject"] == nil and log.attributes["ok"] != nil and not (IsBool(log.attributes["ok"]))",
+            "set(log.attributes["benchdog.reject"], "REQUIRED /order_id") where log.event_name == "checkout.completed" and log.attributes["benchdog.reject"] == nil and log.attributes["order_id"] == nil",
+            "set(log.attributes["benchdog.reject"], "ENUM /plan") where log.event_name == "checkout.completed" and log.attributes["benchdog.reject"] == nil and log.attributes["plan"] != nil and not (log.attributes["plan"] == "free" or log.attributes["plan"] == "pro" or log.attributes["plan"] == nil or log.attributes["plan"] == 3 or log.attributes["plan"] == true)",
+            "set(log.attributes["benchdog.reject"], "TYPE /tags") where log.event_name == "checkout.completed" and log.attributes["benchdog.reject"] == nil and log.attributes["tags"] != nil and not (IsList(log.attributes["tags"]))",
+            "set(log.attributes["benchdog.reject"], "REQUIRED /total") where log.event_name == "checkout.completed" and log.attributes["benchdog.reject"] == nil and log.attributes["total"] == nil",
+            "set(log.attributes["benchdog.reject"], "TYPE /total") where log.event_name == "checkout.completed" and log.attributes["benchdog.reject"] == nil and log.attributes["total"] != nil and not (IsInt(log.attributes["total"]) or IsDouble(log.attributes["total"]))",
+          ],
+        },
+      ],
+    },
+  },
+  "receivers": {
+    "otlp": {
+      "protocols": {
+        "grpc": {
+          "endpoint": "127.0.0.1:1",
+        },
+        "http": {
+          "cors": {
+            "allowed_headers": [
+              "content-type",
+              "traceparent",
+              "tracestate",
+              "baggage",
+            ],
+            "allowed_origins": [
+              "https://a.example",
+              "https://b.example",
+            ],
+          },
+          "endpoint": "127.0.0.1:2",
+        },
+      },
+    },
+  },
+  "service": {
+    "pipelines": {
+      "logs": {
+        "exporters": [
+          "routing/events",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog_events",
+          "transform/benchdog",
+          "redaction/benchdog_hash",
+          "redaction/benchdog_mask",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "logs/events": {
+        "exporters": [
+          "clickhouse/events",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/otel": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/rejects": {
+        "exporters": [
+          "clickhouse/rejects",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/replays": {
+        "exporters": [
+          "clickhouse/replays",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "metrics": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "redaction/benchdog_hash",
+          "redaction/benchdog_mask",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "traces": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "redaction/benchdog_hash",
+          "redaction/benchdog_mask",
+          "tail_sampling",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+    },
+  },
+}
+`;
+
+exports[`the compiled Collector config is pinned > compiles rules, events, sampling and receivers 2`] = `"{"receivers":{"otlp":{"protocols":{"grpc":{"endpoint":"127.0.0.1:1"},"http":{"endpoint":"127.0.0.1:2","cors":{"allowed_origins":["https://a.example","https://b.example"],"allowed_headers":["content-type","traceparent","tracestate","baggage"]}}}}},"connectors":{"routing/events":{"default_pipelines":["logs/otel"],"table":[{"context":"log","condition":"log.event_name == \\"benchdog.replay\\"","pipelines":["logs/replays"]},{"context":"log","condition":"log.attributes[\\"benchdog.reject\\"] != nil","pipelines":["logs/rejects"]},{"context":"log","condition":"log.event_name != \\"\\"","pipelines":["logs/events"]}]}},"processors":{"memory_limiter":{"check_interval":"1s","limit_percentage":80,"spike_limit_percentage":20},"transform/benchdog_events":{"error_mode":"ignore","log_statements":[{"context":"log","statements":["set(log.attributes[\\"benchdog.reject\\"], \\"UNKNOWN_EVENT \\") where log.event_name != \\"\\" and log.event_name != \\"benchdog.replay\\" and not (log.event_name == \\"checkout.completed\\" or log.event_name == \\"page.opened\\")","set(log.attributes[\\"benchdog.reject\\"], \\"TYPE /a~1b~0c\\") where log.event_name == \\"checkout.completed\\" and log.attributes[\\"benchdog.reject\\"] == nil and log.attributes[\\"a/b~c\\"] != nil and not (IsString(log.attributes[\\"a/b~c\\"]) or IsBool(log.attributes[\\"a/b~c\\"]))","set(log.attributes[\\"benchdog.reject\\"], \\"TYPE /count\\") where log.event_name == \\"checkout.completed\\" and log.attributes[\\"benchdog.reject\\"] == nil and log.attributes[\\"count\\"] != nil and not (IsInt(log.attributes[\\"count\\"]))","set(log.attributes[\\"benchdog.reject\\"], \\"TYPE /meta\\") where log.event_name == \\"checkout.completed\\" and log.attributes[\\"benchdog.reject\\"] == nil and log.attributes[\\"meta\\"] != nil and not (IsMap(log.attributes[\\"meta\\"]))","set(log.attributes[\\"benchdog.reject\\"], \\"TYPE /ok\\") where log.event_name == \\"checkout.completed\\" and log.attributes[\\"benchdog.reject\\"] == nil and log.attributes[\\"ok\\"] != nil and not (IsBool(log.attributes[\\"ok\\"]))","set(log.attributes[\\"benchdog.reject\\"], \\"REQUIRED /order_id\\") where log.event_name == \\"checkout.completed\\" and log.attributes[\\"benchdog.reject\\"] == nil and log.attributes[\\"order_id\\"] == nil","set(log.attributes[\\"benchdog.reject\\"], \\"ENUM /plan\\") where log.event_name == \\"checkout.completed\\" and log.attributes[\\"benchdog.reject\\"] == nil and log.attributes[\\"plan\\"] != nil and not (log.attributes[\\"plan\\"] == \\"free\\" or log.attributes[\\"plan\\"] == \\"pro\\" or log.attributes[\\"plan\\"] == nil or log.attributes[\\"plan\\"] == 3 or log.attributes[\\"plan\\"] == true)","set(log.attributes[\\"benchdog.reject\\"], \\"TYPE /tags\\") where log.event_name == \\"checkout.completed\\" and log.attributes[\\"benchdog.reject\\"] == nil and log.attributes[\\"tags\\"] != nil and not (IsList(log.attributes[\\"tags\\"]))","set(log.attributes[\\"benchdog.reject\\"], \\"REQUIRED /total\\") where log.event_name == \\"checkout.completed\\" and log.attributes[\\"benchdog.reject\\"] == nil and log.attributes[\\"total\\"] == nil","set(log.attributes[\\"benchdog.reject\\"], \\"TYPE /total\\") where log.event_name == \\"checkout.completed\\" and log.attributes[\\"benchdog.reject\\"] == nil and log.attributes[\\"total\\"] != nil and not (IsInt(log.attributes[\\"total\\"]) or IsDouble(log.attributes[\\"total\\"]))"]}]},"transform/benchdog":{"error_mode":"ignore","trace_statements":[{"context":"resource","statements":["flatten(resource.attributes)","delete_matching_keys(resource.attributes, \\"(?i)^(?:.*\\\\\\\\.)?(?:password|a\\\\\\\\.b)(?:\\\\\\\\..*)?$\\")"]},{"context":"span","statements":["flatten(span.attributes)","delete_matching_keys(span.attributes, \\"(?i)^(?:.*\\\\\\\\.)?(?:password|a\\\\\\\\.b)(?:\\\\\\\\..*)?$\\")"]}],"log_statements":[{"context":"resource","statements":["flatten(resource.attributes)","delete_matching_keys(resource.attributes, \\"(?i)^(?:.*\\\\\\\\.)?(?:password|a\\\\\\\\.b)(?:\\\\\\\\..*)?$\\")"]},{"context":"log","statements":["flatten(log.attributes)","delete_matching_keys(log.attributes, \\"(?i)^(?:.*\\\\\\\\.)?(?:password|a\\\\\\\\.b)(?:\\\\\\\\..*)?$\\")"]}],"metric_statements":[{"context":"resource","statements":["flatten(resource.attributes)","delete_matching_keys(resource.attributes, \\"(?i)^(?:.*\\\\\\\\.)?(?:password|a\\\\\\\\.b)(?:\\\\\\\\..*)?$\\")"]},{"context":"datapoint","statements":["flatten(datapoint.attributes)","delete_matching_keys(datapoint.attributes, \\"(?i)^(?:.*\\\\\\\\.)?(?:password|a\\\\\\\\.b)(?:\\\\\\\\..*)?$\\")"]}]},"redaction/benchdog_hash":{"allow_all_keys":true,"blocked_key_patterns":["(?i)^(?:.*\\\\.)?(?:token)(?:\\\\..*)?$"],"blocked_values":["[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\\\.[A-Za-z0-9-]+)*\\\\.[A-Za-z]{2,}","[0-9](?:[ -]?[0-9]){12,18}"],"hash_function":"hmac-sha256","hmac_key":"0123456789abcdef0123456789abcdef","summary":"silent"},"redaction/benchdog_mask":{"allow_all_keys":true,"blocked_key_patterns":["(?i)^(?:.*\\\\.)?(?:secret)(?:\\\\..*)?$"],"blocked_values":["[0-9]{6}","x\\\\(y\\\\)","[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\\\.[A-Za-z0-9-]+)*\\\\.[A-Za-z]{2,}"],"masking_string":"[REDACTED]","summary":"silent"},"tail_sampling":{"decision_wait":"10s","num_traces":100000,"expected_new_traces_per_sec":1000,"decision_cache":{"sampled_cache_size":500000,"non_sampled_cache_size":500000},"policies":[{"name":"errors","type":"status_code","status_code":{"status_codes":["ERROR"]}},{"name":"slow","type":"latency","latency":{"threshold_ms":500}},{"name":"replay","type":"ottl_condition","ottl_condition":{"error_mode":"ignore","span":["span.attributes[\\"benchdog.replay\\"] == true"]}},{"name":"rest","type":"probabilistic","probabilistic":{"sampling_percentage":25}}]}},"exporters":{"clickhouse":{"endpoint":"tcp://clickhouse:9000","database":"bench","username":"u","password":"p","create_schema":false,"sending_queue":{"batch":{"flush_timeout":"5s","min_size":10000}}},"clickhouse/events":{"endpoint":"tcp://clickhouse:9000","database":"bench","username":"u","password":"p","create_schema":false,"logs_table_name":"bd_events","sending_queue":{"batch":{"flush_timeout":"5s","min_size":10000}}},"clickhouse/rejects":{"endpoint":"tcp://clickhouse:9000","database":"bench","username":"u","password":"p","create_schema":false,"logs_table_name":"bd_event_rejects","sending_queue":{"batch":{"flush_timeout":"5s","min_size":10000}}},"clickhouse/replays":{"endpoint":"tcp://clickhouse:9000","database":"bench","username":"u","password":"p","create_schema":false,"logs_table_name":"bd_replays","sending_queue":{"batch":{"flush_timeout":"5s","min_size":10000}}}},"service":{"pipelines":{"traces":{"receivers":["otlp"],"processors":["memory_limiter","transform/benchdog","redaction/benchdog_hash","redaction/benchdog_mask","tail_sampling"],"exporters":["clickhouse"]},"metrics":{"receivers":["otlp"],"processors":["memory_limiter","transform/benchdog","redaction/benchdog_hash","redaction/benchdog_mask"],"exporters":["clickhouse"]},"logs":{"receivers":["otlp"],"processors":["memory_limiter","transform/benchdog_events","transform/benchdog","redaction/benchdog_hash","redaction/benchdog_mask"],"exporters":["routing/events"]},"logs/otel":{"receivers":["routing/events"],"processors":[],"exporters":["clickhouse"]},"logs/rejects":{"receivers":["routing/events"],"processors":[],"exporters":["clickhouse/rejects"]},"logs/events":{"receivers":["routing/events"],"processors":[],"exporters":["clickhouse/events"]},"logs/replays":{"receivers":["routing/events"],"processors":[],"exporters":["clickhouse/replays"]}}}}"`;
+
+exports[`the compiled Collector config is pinned > compiles the plain options 1`] = `
+{
+  "connectors": {
+    "routing/events": {
+      "default_pipelines": [
+        "logs/otel",
+      ],
+      "table": [
+        {
+          "condition": "log.event_name == "benchdog.replay"",
+          "context": "log",
+          "pipelines": [
+            "logs/replays",
+          ],
+        },
+        {
+          "condition": "log.attributes["benchdog.reject"] != nil",
+          "context": "log",
+          "pipelines": [
+            "logs/rejects",
+          ],
+        },
+        {
+          "condition": "log.event_name != """,
+          "context": "log",
+          "pipelines": [
+            "logs/events",
+          ],
+        },
+      ],
+    },
+  },
+  "exporters": {
+    "clickhouse": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/events": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_events",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/rejects": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_event_rejects",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/replays": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_replays",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+  },
+  "processors": {
+    "memory_limiter": {
+      "check_interval": "1s",
+      "limit_percentage": 80,
+      "spike_limit_percentage": 20,
+    },
+    "tail_sampling": {
+      "decision_cache": {
+        "non_sampled_cache_size": 500000,
+        "sampled_cache_size": 500000,
+      },
+      "decision_wait": "10s",
+      "expected_new_traces_per_sec": 1000,
+      "num_traces": 100000,
+      "policies": [
+        {
+          "name": "errors",
+          "status_code": {
+            "status_codes": [
+              "ERROR",
+            ],
+          },
+          "type": "status_code",
+        },
+        {
+          "latency": {
+            "threshold_ms": 2000,
+          },
+          "name": "slow",
+          "type": "latency",
+        },
+        {
+          "name": "replay",
+          "ottl_condition": {
+            "error_mode": "ignore",
+            "span": [
+              "span.attributes["benchdog.replay"] == true",
+            ],
+          },
+          "type": "ottl_condition",
+        },
+        {
+          "name": "rest",
+          "probabilistic": {
+            "sampling_percentage": 10,
+          },
+          "type": "probabilistic",
+        },
+      ],
+    },
+    "transform/benchdog": {
+      "error_mode": "ignore",
+      "log_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "log",
+          "statements": [
+            "flatten(log.attributes)",
+          ],
+        },
+      ],
+      "metric_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "datapoint",
+          "statements": [
+            "flatten(datapoint.attributes)",
+          ],
+        },
+      ],
+      "trace_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "span",
+          "statements": [
+            "flatten(span.attributes)",
+          ],
+        },
+      ],
+    },
+  },
+  "receivers": {
+    "otlp": {
+      "protocols": {
+        "grpc": {
+          "endpoint": "0.0.0.0:4317",
+        },
+        "http": {
+          "endpoint": "0.0.0.0:4318",
+        },
+      },
+    },
+  },
+  "service": {
+    "pipelines": {
+      "logs": {
+        "exporters": [
+          "routing/events",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "logs/events": {
+        "exporters": [
+          "clickhouse/events",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/otel": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/rejects": {
+        "exporters": [
+          "clickhouse/rejects",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/replays": {
+        "exporters": [
+          "clickhouse/replays",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "metrics": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "traces": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "tail_sampling",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+    },
+  },
+}
+`;
+
+exports[`the compiled Collector config is pinned > compiles the rules that have one kind of action 1`] = `
+{
+  "connectors": {
+    "routing/events": {
+      "default_pipelines": [
+        "logs/otel",
+      ],
+      "table": [
+        {
+          "condition": "log.event_name == "benchdog.replay"",
+          "context": "log",
+          "pipelines": [
+            "logs/replays",
+          ],
+        },
+        {
+          "condition": "log.attributes["benchdog.reject"] != nil",
+          "context": "log",
+          "pipelines": [
+            "logs/rejects",
+          ],
+        },
+        {
+          "condition": "log.event_name != """,
+          "context": "log",
+          "pipelines": [
+            "logs/events",
+          ],
+        },
+      ],
+    },
+  },
+  "exporters": {
+    "clickhouse": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/events": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_events",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/rejects": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_event_rejects",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/replays": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_replays",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+  },
+  "processors": {
+    "memory_limiter": {
+      "check_interval": "1s",
+      "limit_percentage": 80,
+      "spike_limit_percentage": 20,
+    },
+    "tail_sampling": {
+      "decision_cache": {
+        "non_sampled_cache_size": 500000,
+        "sampled_cache_size": 500000,
+      },
+      "decision_wait": "10s",
+      "expected_new_traces_per_sec": 1000,
+      "num_traces": 100000,
+      "policies": [
+        {
+          "name": "errors",
+          "status_code": {
+            "status_codes": [
+              "ERROR",
+            ],
+          },
+          "type": "status_code",
+        },
+        {
+          "latency": {
+            "threshold_ms": 2000,
+          },
+          "name": "slow",
+          "type": "latency",
+        },
+        {
+          "name": "replay",
+          "ottl_condition": {
+            "error_mode": "ignore",
+            "span": [
+              "span.attributes["benchdog.replay"] == true",
+            ],
+          },
+          "type": "ottl_condition",
+        },
+        {
+          "name": "rest",
+          "probabilistic": {
+            "sampling_percentage": 10,
+          },
+          "type": "probabilistic",
+        },
+      ],
+    },
+    "transform/benchdog": {
+      "error_mode": "ignore",
+      "log_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+            "delete_matching_keys(resource.attributes, "(?i)^(?:.*\\\\.)?(?:x)(?:\\\\..*)?$")",
+          ],
+        },
+        {
+          "context": "log",
+          "statements": [
+            "flatten(log.attributes)",
+            "delete_matching_keys(log.attributes, "(?i)^(?:.*\\\\.)?(?:x)(?:\\\\..*)?$")",
+          ],
+        },
+      ],
+      "metric_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+            "delete_matching_keys(resource.attributes, "(?i)^(?:.*\\\\.)?(?:x)(?:\\\\..*)?$")",
+          ],
+        },
+        {
+          "context": "datapoint",
+          "statements": [
+            "flatten(datapoint.attributes)",
+            "delete_matching_keys(datapoint.attributes, "(?i)^(?:.*\\\\.)?(?:x)(?:\\\\..*)?$")",
+          ],
+        },
+      ],
+      "trace_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+            "delete_matching_keys(resource.attributes, "(?i)^(?:.*\\\\.)?(?:x)(?:\\\\..*)?$")",
+          ],
+        },
+        {
+          "context": "span",
+          "statements": [
+            "flatten(span.attributes)",
+            "delete_matching_keys(span.attributes, "(?i)^(?:.*\\\\.)?(?:x)(?:\\\\..*)?$")",
+          ],
+        },
+      ],
+    },
+  },
+  "receivers": {
+    "otlp": {
+      "protocols": {
+        "grpc": {
+          "endpoint": "0.0.0.0:4317",
+        },
+        "http": {
+          "endpoint": "0.0.0.0:4318",
+        },
+      },
+    },
+  },
+  "service": {
+    "pipelines": {
+      "logs": {
+        "exporters": [
+          "routing/events",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "logs/events": {
+        "exporters": [
+          "clickhouse/events",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/otel": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/rejects": {
+        "exporters": [
+          "clickhouse/rejects",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/replays": {
+        "exporters": [
+          "clickhouse/replays",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "metrics": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "traces": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "tail_sampling",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+    },
+  },
+}
+`;
+
+exports[`the compiled Collector config is pinned > compiles the rules that have one kind of action 2`] = `
+{
+  "connectors": {
+    "routing/events": {
+      "default_pipelines": [
+        "logs/otel",
+      ],
+      "table": [
+        {
+          "condition": "log.event_name == "benchdog.replay"",
+          "context": "log",
+          "pipelines": [
+            "logs/replays",
+          ],
+        },
+        {
+          "condition": "log.attributes["benchdog.reject"] != nil",
+          "context": "log",
+          "pipelines": [
+            "logs/rejects",
+          ],
+        },
+        {
+          "condition": "log.event_name != """,
+          "context": "log",
+          "pipelines": [
+            "logs/events",
+          ],
+        },
+      ],
+    },
+  },
+  "exporters": {
+    "clickhouse": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/events": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_events",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/rejects": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_event_rejects",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/replays": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_replays",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+  },
+  "processors": {
+    "memory_limiter": {
+      "check_interval": "1s",
+      "limit_percentage": 80,
+      "spike_limit_percentage": 20,
+    },
+    "redaction/benchdog_mask": {
+      "allow_all_keys": true,
+      "blocked_key_patterns": [
+        "(?i)^(?:.*\\.)?(?:x)(?:\\..*)?$",
+      ],
+      "masking_string": "[REDACTED]",
+      "summary": "silent",
+    },
+    "tail_sampling": {
+      "decision_cache": {
+        "non_sampled_cache_size": 500000,
+        "sampled_cache_size": 500000,
+      },
+      "decision_wait": "10s",
+      "expected_new_traces_per_sec": 1000,
+      "num_traces": 100000,
+      "policies": [
+        {
+          "name": "errors",
+          "status_code": {
+            "status_codes": [
+              "ERROR",
+            ],
+          },
+          "type": "status_code",
+        },
+        {
+          "latency": {
+            "threshold_ms": 2000,
+          },
+          "name": "slow",
+          "type": "latency",
+        },
+        {
+          "name": "replay",
+          "ottl_condition": {
+            "error_mode": "ignore",
+            "span": [
+              "span.attributes["benchdog.replay"] == true",
+            ],
+          },
+          "type": "ottl_condition",
+        },
+        {
+          "name": "rest",
+          "probabilistic": {
+            "sampling_percentage": 10,
+          },
+          "type": "probabilistic",
+        },
+      ],
+    },
+    "transform/benchdog": {
+      "error_mode": "ignore",
+      "log_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "log",
+          "statements": [
+            "flatten(log.attributes)",
+          ],
+        },
+      ],
+      "metric_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "datapoint",
+          "statements": [
+            "flatten(datapoint.attributes)",
+          ],
+        },
+      ],
+      "trace_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "span",
+          "statements": [
+            "flatten(span.attributes)",
+          ],
+        },
+      ],
+    },
+  },
+  "receivers": {
+    "otlp": {
+      "protocols": {
+        "grpc": {
+          "endpoint": "0.0.0.0:4317",
+        },
+        "http": {
+          "endpoint": "0.0.0.0:4318",
+        },
+      },
+    },
+  },
+  "service": {
+    "pipelines": {
+      "logs": {
+        "exporters": [
+          "routing/events",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "redaction/benchdog_mask",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "logs/events": {
+        "exporters": [
+          "clickhouse/events",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/otel": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/rejects": {
+        "exporters": [
+          "clickhouse/rejects",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/replays": {
+        "exporters": [
+          "clickhouse/replays",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "metrics": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "redaction/benchdog_mask",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "traces": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "redaction/benchdog_mask",
+          "tail_sampling",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+    },
+  },
+}
+`;
+
+exports[`the compiled Collector config is pinned > compiles the rules that have one kind of action 3`] = `
+{
+  "connectors": {
+    "routing/events": {
+      "default_pipelines": [
+        "logs/otel",
+      ],
+      "table": [
+        {
+          "condition": "log.event_name == "benchdog.replay"",
+          "context": "log",
+          "pipelines": [
+            "logs/replays",
+          ],
+        },
+        {
+          "condition": "log.attributes["benchdog.reject"] != nil",
+          "context": "log",
+          "pipelines": [
+            "logs/rejects",
+          ],
+        },
+        {
+          "condition": "log.event_name != """,
+          "context": "log",
+          "pipelines": [
+            "logs/events",
+          ],
+        },
+      ],
+    },
+  },
+  "exporters": {
+    "clickhouse": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/events": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_events",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/rejects": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_event_rejects",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/replays": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_replays",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+  },
+  "processors": {
+    "memory_limiter": {
+      "check_interval": "1s",
+      "limit_percentage": 80,
+      "spike_limit_percentage": 20,
+    },
+    "redaction/benchdog_hash": {
+      "allow_all_keys": true,
+      "blocked_key_patterns": [
+        "(?i)^(?:.*\\.)?(?:x)(?:\\..*)?$",
+      ],
+      "hash_function": "hmac-sha256",
+      "hmac_key": "0123456789abcdef0123456789abcdef",
+      "summary": "silent",
+    },
+    "tail_sampling": {
+      "decision_cache": {
+        "non_sampled_cache_size": 500000,
+        "sampled_cache_size": 500000,
+      },
+      "decision_wait": "10s",
+      "expected_new_traces_per_sec": 1000,
+      "num_traces": 100000,
+      "policies": [
+        {
+          "name": "errors",
+          "status_code": {
+            "status_codes": [
+              "ERROR",
+            ],
+          },
+          "type": "status_code",
+        },
+        {
+          "latency": {
+            "threshold_ms": 2000,
+          },
+          "name": "slow",
+          "type": "latency",
+        },
+        {
+          "name": "replay",
+          "ottl_condition": {
+            "error_mode": "ignore",
+            "span": [
+              "span.attributes["benchdog.replay"] == true",
+            ],
+          },
+          "type": "ottl_condition",
+        },
+        {
+          "name": "rest",
+          "probabilistic": {
+            "sampling_percentage": 10,
+          },
+          "type": "probabilistic",
+        },
+      ],
+    },
+    "transform/benchdog": {
+      "error_mode": "ignore",
+      "log_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "log",
+          "statements": [
+            "flatten(log.attributes)",
+          ],
+        },
+      ],
+      "metric_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "datapoint",
+          "statements": [
+            "flatten(datapoint.attributes)",
+          ],
+        },
+      ],
+      "trace_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "span",
+          "statements": [
+            "flatten(span.attributes)",
+          ],
+        },
+      ],
+    },
+  },
+  "receivers": {
+    "otlp": {
+      "protocols": {
+        "grpc": {
+          "endpoint": "0.0.0.0:4317",
+        },
+        "http": {
+          "endpoint": "0.0.0.0:4318",
+        },
+      },
+    },
+  },
+  "service": {
+    "pipelines": {
+      "logs": {
+        "exporters": [
+          "routing/events",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "redaction/benchdog_hash",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "logs/events": {
+        "exporters": [
+          "clickhouse/events",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/otel": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/rejects": {
+        "exporters": [
+          "clickhouse/rejects",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/replays": {
+        "exporters": [
+          "clickhouse/replays",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "metrics": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "redaction/benchdog_hash",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "traces": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "redaction/benchdog_hash",
+          "tail_sampling",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+    },
+  },
+}
+`;
+
+exports[`the compiled Collector config is pinned > compiles the rules that have one kind of action 4`] = `
+{
+  "connectors": {
+    "routing/events": {
+      "default_pipelines": [
+        "logs/otel",
+      ],
+      "table": [
+        {
+          "condition": "log.event_name == "benchdog.replay"",
+          "context": "log",
+          "pipelines": [
+            "logs/replays",
+          ],
+        },
+        {
+          "condition": "log.attributes["benchdog.reject"] != nil",
+          "context": "log",
+          "pipelines": [
+            "logs/rejects",
+          ],
+        },
+        {
+          "condition": "log.event_name != """,
+          "context": "log",
+          "pipelines": [
+            "logs/events",
+          ],
+        },
+      ],
+    },
+  },
+  "exporters": {
+    "clickhouse": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/events": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_events",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/rejects": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_event_rejects",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+    "clickhouse/replays": {
+      "create_schema": false,
+      "database": "bench",
+      "endpoint": "tcp://clickhouse:9000",
+      "logs_table_name": "bd_replays",
+      "password": "p",
+      "sending_queue": {
+        "batch": {
+          "flush_timeout": "5s",
+          "min_size": 10000,
+        },
+      },
+      "username": "u",
+    },
+  },
+  "processors": {
+    "memory_limiter": {
+      "check_interval": "1s",
+      "limit_percentage": 80,
+      "spike_limit_percentage": 20,
+    },
+    "tail_sampling": {
+      "decision_cache": {
+        "non_sampled_cache_size": 500000,
+        "sampled_cache_size": 500000,
+      },
+      "decision_wait": "10s",
+      "expected_new_traces_per_sec": 1000,
+      "num_traces": 100000,
+      "policies": [
+        {
+          "name": "errors",
+          "status_code": {
+            "status_codes": [
+              "ERROR",
+            ],
+          },
+          "type": "status_code",
+        },
+        {
+          "latency": {
+            "threshold_ms": 2000,
+          },
+          "name": "slow",
+          "type": "latency",
+        },
+        {
+          "name": "replay",
+          "ottl_condition": {
+            "error_mode": "ignore",
+            "span": [
+              "span.attributes["benchdog.replay"] == true",
+            ],
+          },
+          "type": "ottl_condition",
+        },
+        {
+          "name": "rest",
+          "probabilistic": {
+            "sampling_percentage": 10,
+          },
+          "type": "probabilistic",
+        },
+      ],
+    },
+    "transform/benchdog": {
+      "error_mode": "ignore",
+      "log_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "log",
+          "statements": [
+            "flatten(log.attributes)",
+          ],
+        },
+      ],
+      "metric_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "datapoint",
+          "statements": [
+            "flatten(datapoint.attributes)",
+          ],
+        },
+      ],
+      "trace_statements": [
+        {
+          "context": "resource",
+          "statements": [
+            "flatten(resource.attributes)",
+          ],
+        },
+        {
+          "context": "span",
+          "statements": [
+            "flatten(span.attributes)",
+          ],
+        },
+      ],
+    },
+    "transform/benchdog_events": {
+      "error_mode": "ignore",
+      "log_statements": [
+        {
+          "context": "log",
+          "statements": [
+            "set(log.attributes["benchdog.reject"], "UNKNOWN_EVENT ") where log.event_name != "" and log.event_name != "benchdog.replay"",
+          ],
+        },
+      ],
+    },
+  },
+  "receivers": {
+    "otlp": {
+      "protocols": {
+        "grpc": {
+          "endpoint": "0.0.0.0:4317",
+        },
+        "http": {
+          "endpoint": "0.0.0.0:4318",
+        },
+      },
+    },
+  },
+  "service": {
+    "pipelines": {
+      "logs": {
+        "exporters": [
+          "routing/events",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog_events",
+          "transform/benchdog",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "logs/events": {
+        "exporters": [
+          "clickhouse/events",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/otel": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/rejects": {
+        "exporters": [
+          "clickhouse/rejects",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "logs/replays": {
+        "exporters": [
+          "clickhouse/replays",
+        ],
+        "processors": [],
+        "receivers": [
+          "routing/events",
+        ],
+      },
+      "metrics": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+      "traces": {
+        "exporters": [
+          "clickhouse",
+        ],
+        "processors": [
+          "memory_limiter",
+          "transform/benchdog",
+          "tail_sampling",
+        ],
+        "receivers": [
+          "otlp",
+        ],
+      },
+    },
+  },
+}
+`;

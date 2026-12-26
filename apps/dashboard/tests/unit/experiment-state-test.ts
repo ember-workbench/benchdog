@@ -1,7 +1,14 @@
 import { module, test } from 'qunit'
 import type { Experiment } from '@benchdog-ts/core'
 
-import { experimentState, liftOf, primaryOf } from 'benchdog-dashboard/experiment-state'
+import {
+  experimentState,
+  liftOf,
+  meanText,
+  minimumText,
+  primaryOf,
+  signed,
+} from 'benchdog-dashboard/experiment-state'
 import type { ExperimentResults, ResultComparison } from 'benchdog-dashboard/services/api'
 
 const NOW = Date.parse('2026-12-07T14:00:00Z')
@@ -101,9 +108,28 @@ module('Unit | experiment state', function () {
   })
 
   test('the lift is the effect of the primary metric with its sign, or a dash', function (assert) {
-    assert.strictEqual(liftOf(results(comparison('blue', 5.1, false))), '+5.10')
-    assert.strictEqual(liftOf(results(comparison('blue', -0.25, false))), '-0.25')
-    assert.strictEqual(liftOf(results(comparison('blue', 0, false, false))), '—')
-    assert.strictEqual(liftOf(undefined), '—')
+    const { primary } = experiment('running')
+    assert.strictEqual(liftOf(results(comparison('blue', 5.1, false)), primary), '+5.10 per actor')
+    assert.strictEqual(
+      liftOf(results(comparison('blue', -0.25, false)), primary),
+      '-0.25 per actor',
+    )
+    assert.strictEqual(liftOf(results(comparison('blue', 0, false, false)), primary), '—')
+    assert.strictEqual(liftOf(undefined, primary), '—')
+  })
+
+  test('each number of an experiment has the unit of its metric', function (assert) {
+    const conversion = { aggregate: 'conversion' } as const
+    assert.strictEqual(signed(0.025, conversion), '+2.50 points')
+    assert.strictEqual(signed(-0.004, conversion), '-0.40 points')
+    assert.strictEqual(signed(3, { aggregate: 'sum' }), '+3.00 per actor')
+    assert.strictEqual(meanText(0.1234, conversion), '12.34%')
+    assert.strictEqual(meanText(1.5, { aggregate: 'count' }), '1.50')
+    const e = experiment('running')
+    assert.strictEqual(minimumText(e), '0.02 per actor')
+    assert.strictEqual(
+      minimumText({ minimumEffect: 0.0005, primary: { ...e.primary, ...conversion } }),
+      '0.05 points',
+    )
   })
 })

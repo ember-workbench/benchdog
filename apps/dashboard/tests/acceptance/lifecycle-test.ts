@@ -4,7 +4,7 @@ import { click, currentURL, fillIn, findAll, select, visit } from '@ember/test-h
 
 import type SessionService from 'benchdog-dashboard/services/session'
 
-import { auditA11y, field, setupBackend } from '../helpers.ts'
+import { auditA11y, field, setupBackend, chooseServing } from '../helpers.ts'
 
 const DAY = 86_400_000
 
@@ -18,7 +18,7 @@ module('Acceptance | lifecycle', function (hooks) {
     await visit('/')
     await select('[data-test-environment]', 'regulated')
     await click('[data-test-flag="a"] a')
-    await click(field('everyone', '[role="switch"]'))
+    await chooseServing('everyone')
     await fillIn(field('reason'), 'Open it up')
     await click('[data-test-fw-submit]')
     assert.dom('[data-test-notice]').includesText('approval')
@@ -77,11 +77,8 @@ module('Acceptance | lifecycle', function (hooks) {
       .dom('[data-test-flag="old"] [data-test-stale]')
       .hasAttribute('title', 'Not evaluated for 30 days')
     assert.dom('[data-test-flag="fresh"] [data-test-stale]').doesNotExist()
-    assert.ok(
-      findAll('[data-test-flag="fresh"] [data-test-last-used]')[0]!.textContent!.includes(
-        '1 day ago',
-      ),
-    )
     assert.strictEqual(currentURL(), '/')
+    await visit('/?sel=fresh')
+    assert.dom('[data-test-flag-last-used]').hasText('1 day ago')
   })
 })

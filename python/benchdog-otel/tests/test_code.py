@@ -217,6 +217,38 @@ def test_log_code_origin_all_and_false(tmp_path: Path) -> None:
     assert [code_of(r) for r in logged(none, benchdog_otel.TraceFilter())] == [{}, {}]
 
 
+def test_the_log_filter_arguments_win_over_the_options_of_the_wheel(tmp_path: Path) -> None:
+    quiet = Telemetry(tmp_path, log_code_origin=False)
+    everything = benchdog_otel.TraceFilter(
+        log_code_origin="all", project_root=str(tmp_path / "recs")
+    )
+    info, _ = logged(quiet, everything)
+    assert code_of(info) == {
+        "code.function.name": "checkout",
+        "code.file.path": "views.py",
+        "code.line.number": 41,
+    }
+    warn = Telemetry(tmp_path, log_code_origin="all")
+    info, warning = logged(warn, benchdog_otel.TraceFilter(log_code_origin="warn"))
+    assert code_of(info) == {}
+    assert code_of(warning)["code.line.number"] == 44
+
+
+def test_the_log_filter_without_a_wheel_uses_warn_and_the_current_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = Telemetry(tmp_path)
+    monkeypatch.setattr(benchdog_otel, "_active", None)
+    monkeypatch.chdir(tmp_path)
+    info, warning = logged(started, benchdog_otel.TraceFilter())
+    assert code_of(info) == {}
+    assert code_of(warning) == {
+        "code.function.name": "checkout",
+        "code.file.path": "recs/views.py",
+        "code.line.number": 44,
+    }
+
+
 def test_the_log_handler_exports_the_caller(telemetry: Telemetry) -> None:
     handler = telemetry.otel.log_handler()
     with telemetry.otel.tracer.start_as_current_span("GET /checkout") as span:
@@ -351,6 +383,45 @@ def test_context_lines_false_turns_them_off(tmp_path: Path) -> None:
     frames = json.loads(record["benchdog.frames"])
     assert [f.get("context") for f in frames[:2]] == [None, None]
     assert frames[0]["line"] == 27
+
+
+CHAIN = lines(
+    (1, "import benchdog_otel"),
+    (3, "def step(otel, depth):"),
+    (4, "    if depth == 0:"),
+    (5, "        raise ValueError('bottom')"),
+    (6, "    return step(otel, depth - 1)"),
+    (8, "def run(otel):"),
+    (9, "    with otel.traced('chain'):"),
+    (10, "        return step(otel, 6)"),
+)
+
+
+def test_only_five_app_frames_keep_their_context(telemetry: Telemetry) -> None:
+    chain = telemetry.load("deep/chain.py", CHAIN)
+    with pytest.raises(ValueError, match="bottom"):
+        chain.run(telemetry.otel)
+    frames = json.loads(telemetry.error()["benchdog.frames"])
+    assert len(frames) == 8
+    assert all(f["inApp"] for f in frames)
+    assert ["context" in f for f in frames] == [True] * 5 + [False] * 3
+    assert frames[0]["context"]["hit"] == 5
+
+
+def test_a_frame_with_no_source_line_has_no_context(telemetry: Telemetry) -> None:
+    missing = str(telemetry.root / "gone" / "generated.py")
+    namespace: dict[str, Any] = {}
+    exec(compile("def fail():\n    raise ValueError('generated')\n", missing, "exec"), namespace)
+    with pytest.raises(ValueError, match="generated"), telemetry.otel.traced("generated"):
+        namespace["fail"]()
+    frames = json.loads(telemetry.error()["benchdog.frames"])
+    assert (frames[0]["function"], frames[0]["file"], frames[0]["inApp"]) == (
+        "fail",
+        "gone/generated.py",
+        True,
+    )
+    assert "context" not in frames[0]
+    assert "context" in frames[1]
 
 
 def test_a_failed_job_writes_an_error_record(telemetry: Telemetry) -> None:

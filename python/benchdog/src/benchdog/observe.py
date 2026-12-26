@@ -5,12 +5,13 @@ functions."""
 import hashlib
 import hmac
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Any, Final
 from urllib.parse import quote, urlsplit
 
 from .audit import canonical_json
+from .values import to_utf8
 
 OBSERVE_VERSION: Final = "0.7"
 """The version of spec/OBSERVE_VERSION that this package follows."""
@@ -55,37 +56,68 @@ def _pointer(path: str, name: str | int) -> str:
     return f"{path}/{str(name).replace('~', '~0').replace('/', '~1')}"
 
 
+_Errors = list[dict[str, str]]
+
+
+def _type_ok(schema: dict[str, Any], value: Any) -> bool:
+    if "type" not in schema:
+        return True
+    types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
+    return any(_TYPES[t](value) for t in types)
+
+
+def _enum_ok(schema: dict[str, Any], value: Any) -> bool:
+    return "enum" not in schema or any(_json_equal(item, value) for item in schema["enum"])
+
+
+_Child = tuple[dict[str, Any], Any, str]
+
+
+def _object_children(
+    schema: dict[str, Any], value: dict[str, Any], path: str, errors: _Errors
+) -> Iterator[_Child]:
+    for key in schema.get("required", []):
+        if key not in value:
+            errors.append({"path": _pointer(path, key), "code": "REQUIRED"})
+    properties = schema.get("properties", {})
+    for key, v in value.items():
+        if key in properties:
+            yield properties[key], v, _pointer(path, key)
+        elif schema.get("additionalProperties") is False:
+            errors.append({"path": _pointer(path, key), "code": "ADDITIONAL"})
+
+
+def _children(schema: dict[str, Any], value: Any, path: str, errors: _Errors) -> Iterator[_Child]:
+    """The schema, the value and the path of each part of ``value`` that is checked next.
+
+    It adds the errors of an object (``REQUIRED``, ``ADDITIONAL``) as it goes. It does not
+    call ``_check_value``: a level of the value costs one stack frame.
+    """
+    if isinstance(value, dict):
+        yield from _object_children(schema, value, path, errors)
+    if isinstance(value, list) and "items" in schema:
+        for i, v in enumerate(value):
+            yield schema["items"], v, _pointer(path, i)
+
+
+def _check_value(schema: dict[str, Any], value: Any, path: str, errors: _Errors) -> None:
+    if not _type_ok(schema, value):
+        errors.append({"path": path, "code": "TYPE"})
+        return
+    if not _enum_ok(schema, value):
+        errors.append({"path": path, "code": "ENUM"})
+        return
+    for child, v, child_path in _children(schema, value, path, errors):
+        _check_value(child, v, child_path, errors)
+
+
 def validate_event(file: dict[str, Any], name: str, properties: Any) -> dict[str, Any]:
     """Checks one event against the events file (OBSERVE.md section 1.2)."""
     schema = file["events"].get(name)
     if schema is None:
         return {"valid": False, "errors": [{"path": "", "code": "UNKNOWN_EVENT"}]}
-    errors: list[dict[str, str]] = []
-
-    def check(s: dict[str, Any], value: Any, path: str) -> None:
-        if "type" in s:
-            types = s["type"] if isinstance(s["type"], list) else [s["type"]]
-            if not any(_TYPES[t](value) for t in types):
-                errors.append({"path": path, "code": "TYPE"})
-                return
-        if "enum" in s and not any(_json_equal(item, value) for item in s["enum"]):
-            errors.append({"path": path, "code": "ENUM"})
-            return
-        if isinstance(value, dict):
-            for key in s.get("required", []):
-                if key not in value:
-                    errors.append({"path": _pointer(path, key), "code": "REQUIRED"})
-            properties = s.get("properties", {})
-            for key, v in value.items():
-                if key in properties:
-                    check(properties[key], v, _pointer(path, key))
-                elif s.get("additionalProperties") is False:
-                    errors.append({"path": _pointer(path, key), "code": "ADDITIONAL"})
-        if isinstance(value, list) and "items" in s:
-            for i, v in enumerate(value):
-                check(s["items"], v, _pointer(path, i))
-
-    check({"type": "object", **schema}, properties, "")
+    errors: _Errors = []
+    _check_value({"type": "object", **schema}, properties, "", errors)
     if not errors:
         return {"valid": True}
     errors.sort(key=lambda e: (_utf16(e["path"]), _utf16(e["code"])))
@@ -172,77 +204,102 @@ def _luhn(text: str) -> bool:
     return total % 10 == 0
 
 
-def redact(attributes: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any]:
-    """Redacts a dict of attributes (OBSERVE.md section 4.5). Returns a new dict."""
-    rule_list: list[dict[str, Any]] = rules.get("redact", [])
-    salt = rules.get("salt") or ""
+def _replace(rule: dict[str, Any], salt: str, text: str) -> str:
+    if rule["action"] == "mask":
+        return MASK
+    return hmac.new(salt.encode("utf-8"), to_utf8(text), hashlib.sha256).hexdigest()
+
+
+def _value_patterns(rule: dict[str, Any]) -> list[tuple[re.Pattern[str], bool]]:
+    """The patterns of a value rule, each with a flag for a card check."""
+    if "pattern" in rule:
+        return [(re.compile(rule["pattern"]), False)]
+    return [(p, n == "card") for n, p in _DETECTORS.items() if n in rule["detect"]]
+
+
+def _key_matches(lower: str, entries: list[str]) -> bool:
+    """``lower`` is a key in lower case."""
+    for k in entries:
+        entry = _ascii_lower(k)
+        if lower == entry or lower.endswith(f".{entry}"):
+            return True
+    return False
+
+
+def _check_salt(rule_list: list[dict[str, Any]], salt: str) -> None:
     if any(r["action"] == "hash" for r in rule_list) and not salt:
         raise ValueError("A redaction rule set with a hash rule needs a salt")
-    key_rules = [r for r in rule_list if "keys" in r]
-    value_rules = [
-        (
-            r,
-            [(re.compile(r["pattern"]), False)]
-            if "pattern" in r
-            else [(p, n == "card") for n, p in _DETECTORS.items() if n in r["detect"]],
-        )
-        for r in rule_list
-        if "keys" not in r
-    ]
 
-    def replace(rule: dict[str, Any], text: str) -> str:
-        if rule["action"] == "mask":
-            return MASK
-        return hmac.new(salt.encode("utf-8"), text.encode("utf-8"), hashlib.sha256).hexdigest()
 
-    def key_rule(key: str) -> dict[str, Any] | None:
-        lower = _ascii_lower(key)
-        for r in key_rules:
-            for k in r["keys"]:
-                entry = _ascii_lower(k)
-                if lower == entry or lower.endswith(f".{entry}"):
-                    return r
+class _Redactor:
+    def __init__(self, rules: dict[str, Any]):
+        rule_list: list[dict[str, Any]] = rules.get("redact", [])
+        self.salt = rules.get("salt") or ""
+        _check_salt(rule_list, self.salt)
+        self.key_rules = [r for r in rule_list if "keys" in r]
+        self.value_rules = [(r, _value_patterns(r)) for r in rule_list if "keys" not in r]
+
+    def replace(self, rule: dict[str, Any], text: str) -> str:
+        return _replace(rule, self.salt, text)
+
+    def key_rule(self, key: str) -> dict[str, Any] | None:
+        lower = _ascii_lower(key)  # Read for each key, also when there is no key rule.
+        for r in self.key_rules:
+            if _key_matches(lower, r["keys"]):
+                return r
         return None
 
-    def text(value: str) -> Any:
+    def apply_rule(self, rule: dict[str, Any], patterns: list[Any], value: str) -> Any:
         current = value
-        for rule, patterns in value_rules:
-            for pattern, card in patterns:
-                matches = [m for m in pattern.finditer(current) if not card or _luhn(m.group(0))]
-                if not matches:
-                    continue
-                if rule["action"] == "drop":
-                    return _DROP
-                out, at = "", 0
-                for m in matches:
-                    out += current[at : m.start()] + replace(rule, m.group(0))
-                    at = m.end()
-                current = out + current[at:]
+        for pattern, card in patterns:
+            matches = [m for m in pattern.finditer(current) if not card or _luhn(m.group(0))]
+            if not matches:
+                continue
+            if rule["action"] == "drop":
+                return _DROP
+            current = self.replace_matches(rule, matches, current)
         return current
 
-    def walk(value: Any) -> Any:
+    def replace_matches(self, rule: dict[str, Any], matches: list[re.Match[str]], text: str) -> str:
+        out, at = "", 0
+        for m in matches:
+            out += text[at : m.start()] + self.replace(rule, m.group(0))
+            at = m.end()
+        return out + text[at:]
+
+    def text(self, value: str) -> Any:
+        current = value
+        for rule, patterns in self.value_rules:
+            current = self.apply_rule(rule, patterns, current)
+            if current is _DROP:
+                return _DROP
+        return current
+
+    def walk(self, value: Any) -> Any:
         if isinstance(value, str):
-            return text(value)
+            return self.text(value)
         if isinstance(value, list):
-            return [v for v in (walk(item) for item in value) if v is not _DROP]
+            return [v for v in (self.walk(item) for item in value) if v is not _DROP]
         if isinstance(value, dict):
-            return obj(value)
+            return self.obj(value)
         return value
 
-    def obj(value: dict[str, Any]) -> dict[str, Any]:
+    def obj(self, value: dict[str, Any]) -> dict[str, Any]:
         out: dict[str, Any] = {}
         for key, v in value.items():
-            rule = key_rule(key)
-            if rule is not None:
-                if rule["action"] != "drop":
-                    out[key] = replace(rule, v if isinstance(v, str) else canonical_json(v))
-                continue
-            result = walk(v)
-            if result is not _DROP:
-                out[key] = result
+            rule = self.key_rule(key)
+            if rule is None:
+                result = self.walk(v)
+                if result is not _DROP:
+                    out[key] = result
+            elif rule["action"] != "drop":
+                out[key] = self.replace(rule, v if isinstance(v, str) else canonical_json(v))
         return out
 
-    return obj(attributes)
+
+def redact(attributes: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any]:
+    """Redacts a dict of attributes (OBSERVE.md section 4.5). Returns a new dict."""
+    return _Redactor(rules).obj(attributes)
 
 
 # ---- Replay masks (section 5) ----
@@ -254,6 +311,15 @@ _SELECTOR = re.compile(
 _PART = re.compile(r'#([A-Za-z0-9_-]+)|\.([A-Za-z0-9_-]+)|\[([A-Za-z0-9_:.-]+)(?:="([^"]*)")?\]')
 
 
+def _part_matches(attrs: dict[str, str], groups: tuple[Any, ...]) -> bool:
+    id_, cls, attr, value = groups
+    if id_ is not None:
+        return bool(attrs.get("id") == id_)
+    if cls is not None:
+        return cls in re.split(r"[ \t\n\f\r]+", attrs.get("class", ""))
+    return bool(attr in attrs and (value is None or attrs[attr] == value))
+
+
 def _matches(selector: str, element: dict[str, Any]) -> bool:
     m = _SELECTOR.fullmatch(selector)
     if m is None or selector == "":
@@ -262,31 +328,25 @@ def _matches(selector: str, element: dict[str, Any]) -> bool:
     if tag is not None and _ascii_lower(tag) != _ascii_lower(element["tag"]):
         return False
     attrs: dict[str, str] = element["attrs"]
-    for p in _PART.finditer(parts):
-        id_, cls, attr, value = p.groups()
-        if id_ is not None:
-            ok = attrs.get("id") == id_
-        elif cls is not None:
-            ok = cls in re.split(r"[ \t\n\f\r]+", attrs.get("class", ""))
-        else:
-            ok = attr in attrs and (value is None or attrs[attr] == value)
-        if not ok:
-            return False
-    return True
+    return all(_part_matches(attrs, p.groups()) for p in _PART.finditer(parts))
 
 
-def replay_masked(unmask: list[str], path: list[dict[str, Any]]) -> bool:
-    """Must replay mask the text and value of the last element of ``path``?"""
-    if not path:
-        return True
-    element = path[-1]
+def _secret_field(element: dict[str, Any]) -> bool:
+    """A password or card field: no rule unmasks it."""
     attrs = element["attrs"]
     if (
         _ascii_lower(element["tag"]) == "input"
         and _ascii_lower(attrs.get("type", "")) == "password"
     ):
         return True
-    if attrs.get("autocomplete", "").startswith("cc-"):
+    return bool(attrs.get("autocomplete", "").startswith("cc-"))
+
+
+def replay_masked(unmask: list[str], path: list[dict[str, Any]]) -> bool:
+    """Must replay mask the text and value of the last element of ``path``?"""
+    if not path:
+        return True
+    if _secret_field(path[-1]):
         return True
     for e in reversed(path):
         if "data-benchdog-mask" in e["attrs"]:
@@ -313,27 +373,36 @@ def _normal_message(message: str) -> str:
     return re.sub(r"[0-9]+", "<n>", message)
 
 
-def fingerprint_text(error: dict[str, Any]) -> str:
-    """The text that the fingerprint hashes (OBSERVE.md section 6)."""
+def _frame_where(frame: dict[str, Any]) -> str:
+    if frame.get("module") is not None:
+        return str(frame["module"])
+    return _normal_file(frame["file"]) if frame.get("file") is not None else "?"
+
+
+def _frame_line(frame: dict[str, Any]) -> str:
+    function = frame["function"] if frame.get("function") is not None else "?"
+    return f"{_frame_where(frame)}|{function}"
+
+
+def _fingerprint_frames(error: dict[str, Any]) -> list[dict[str, Any]]:
+    """The first 5 in-app frames, or the first 5 frames when no frame is in the app."""
     every: list[dict[str, Any]] = error.get("frames") or []
     in_app = [f for f in every if f.get("inApp") is True]
-    frames = (in_app or every)[:5]
+    return (in_app or every)[:5]
+
+
+def fingerprint_text(error: dict[str, Any]) -> str:
+    """The text that the fingerprint hashes (OBSERVE.md section 6)."""
+    frames = _fingerprint_frames(error)
     lines = [error["type"] if error.get("type") is not None else "Error"]
     if not frames:
         lines.append(_normal_message(error.get("message") or ""))
-    for f in frames:
-        if f.get("module") is not None:
-            where = f["module"]
-        else:
-            where = _normal_file(f["file"]) if f.get("file") is not None else "?"
-        function = f["function"] if f.get("function") is not None else "?"
-        lines.append(f"{where}|{function}")
-    return "\n".join(lines)
+    return "\n".join([*lines, *map(_frame_line, frames)])
 
 
 def fingerprint(error: dict[str, Any]) -> str:
     """The lowercase hex SHA-256 of :func:`fingerprint_text`."""
-    return hashlib.sha256(fingerprint_text(error).encode("utf-8")).hexdigest()
+    return hashlib.sha256(to_utf8(fingerprint_text(error))).hexdigest()
 
 
 # ---- Code origin and code links (section 11) ----
@@ -365,7 +434,7 @@ def _text(value: Any) -> str | None:
 def _whole(value: Any) -> int | None:
     if isinstance(value, bool):
         return None
-    if isinstance(value, str) and re.fullmatch(r"\d+", value):
+    if isinstance(value, str) and re.fullmatch(r"[0-9]+", value):
         value = int(value)
     if isinstance(value, float) and value.is_integer():
         value = int(value)
@@ -460,7 +529,7 @@ def code_host(repository_url: str, hosts: dict[str, str] | None = None) -> dict[
         return None
     if url.scheme != "https" or not url.netloc:
         return None
-    host = url.netloc.lower()
+    host = url.netloc.lower().removesuffix(":443")
     kind = _HOSTS.get(host) or (hosts or {}).get(host)
     if kind is None:
         return None
@@ -478,13 +547,16 @@ def host_link(
     if path == "" or ".." in parts:
         return None
     encoded = "/".join(quote(part, safe="-_.!~*'()") for part in parts)
-    sha = commit.lower()
+    return _line_url(host, commit.lower(), encoded, line)
+
+
+def _line_url(host: dict[str, str], sha: str, path: str, line: int) -> str:
     base = host["base"]
     if host["kind"] == "gitlab":
-        return f"{base}/-/blob/{sha}/{encoded}#L{line}"
+        return f"{base}/-/blob/{sha}/{path}#L{line}"
     if host["kind"] == "bitbucket":
-        return f"{base}/src/{sha}/{encoded}#lines-{line}"
-    return f"{base}/blob/{sha}/{encoded}#L{line}"
+        return f"{base}/src/{sha}/{path}#lines-{line}"
+    return f"{base}/blob/{sha}/{path}#L{line}"
 
 
 def https_remote(remote: str) -> str | None:
@@ -500,24 +572,36 @@ def https_remote(remote: str) -> str | None:
     return None
 
 
-def release_code(env: dict[str, str]) -> dict[str, str]:
-    """The repository and the commit of a release, from the environment variables (section 11.5)."""
-    out: dict[str, str] = {}
-    repository = (
-        https_remote(env["BENCHDOG_REPOSITORY_URL"]) if env.get("BENCHDOG_REPOSITORY_URL") else None
-    )
-    if repository is None and env.get("GITHUB_REPOSITORY"):
+def _release_repository(env: dict[str, str]) -> str | None:
+    if env.get("BENCHDOG_REPOSITORY_URL"):
+        remote = https_remote(env["BENCHDOG_REPOSITORY_URL"])
+        if remote is not None:
+            return remote
+    if env.get("GITHUB_REPOSITORY"):
         server = (env.get("GITHUB_SERVER_URL") or "https://github.com").rstrip("/")
-        repository = f"{server}/{env['GITHUB_REPOSITORY']}"
-    if repository is None and (env.get("CI_PROJECT_URL") or "").startswith("https://"):
-        repository = env["CI_PROJECT_URL"]
-    if repository:
-        out["repositoryUrl"] = repository
+        return f"{server}/{env['GITHUB_REPOSITORY']}"
+    if (env.get("CI_PROJECT_URL") or "").startswith("https://"):
+        return env["CI_PROJECT_URL"]
+    return None
+
+
+def _release_commit(env: dict[str, str]) -> str | None:
     for name in ("BENCHDOG_COMMIT", "GITHUB_SHA", "CI_COMMIT_SHA", "SOURCE_VERSION"):
         value = env.get(name)
         if value is not None and _COMMIT.match(value):
-            out["commit"] = value.lower()
-            break
+            return value.lower()
+    return None
+
+
+def release_code(env: dict[str, str]) -> dict[str, str]:
+    """The repository and the commit of a release, from the environment variables (section 11.5)."""
+    out: dict[str, str] = {}
+    repository = _release_repository(env)
+    if repository:
+        out["repositoryUrl"] = repository
+    commit = _release_commit(env)
+    if commit is not None:
+        out["commit"] = commit
     return out
 
 
@@ -553,6 +637,12 @@ _IDENTITY: Final = (
 )
 
 
+def _otlp_number(value: int | float) -> dict[str, Any]:
+    if float(value).is_integer() and abs(value) <= _SAFE_INTEGER:
+        return {"intValue": str(int(value))}
+    return {"doubleValue": float(value)}
+
+
 def otlp_value(value: Any) -> dict[str, Any]:
     """A JSON value as an OTLP ``AnyValue`` (OBSERVE.md section 8, step 4)."""
     if isinstance(value, str):
@@ -560,9 +650,7 @@ def otlp_value(value: Any) -> dict[str, Any]:
     if isinstance(value, bool):
         return {"boolValue": value}
     if isinstance(value, int | float):
-        if float(value).is_integer() and abs(value) <= _SAFE_INTEGER:
-            return {"intValue": str(int(value))}
-        return {"doubleValue": float(value)}
+        return _otlp_number(value)
     if isinstance(value, list):
         return {"arrayValue": {"values": [otlp_value(v) for v in value]}}
     if isinstance(value, dict):
@@ -613,13 +701,8 @@ class Tracker:
     def track(self, name: str, properties: dict[str, Any] | None = None) -> str:
         """Returns ``sent``, or ``rejected`` when the event does not match the schema."""
         props = properties or {}
-        if self._schema is not None:
-            result = validate_event(self._schema, name, props)
-            if not result["valid"]:
-                first = result["errors"][0]
-                key = f"{name} {first['code']} {first['path']}"
-                self._rejects[key] = self._rejects.get(key, 0) + 1
-                return "rejected"
+        if self._reject(name, props):
+            return "rejected"
         clean = redact(props, self._rules) if self._rules else props
         now = self._clock() if self._clock else datetime.now(UTC)
         identity = self._identity() if self._identity else {}
@@ -636,6 +719,18 @@ class Tracker:
             )
         )
         return "sent"
+
+    def _reject(self, name: str, properties: dict[str, Any]) -> bool:
+        """Checks the event, and counts it when it does not match the schema."""
+        if self._schema is None:
+            return False
+        result = validate_event(self._schema, name, properties)
+        if result["valid"]:
+            return False
+        first = result["errors"][0]
+        key = f"{name} {first['code']} {first['path']}"
+        self._rejects[key] = self._rejects.get(key, 0) + 1
+        return True
 
     def track_event(self, event: Any) -> str:
         """Sends an event of a class that ``benchdog events codegen`` wrote."""

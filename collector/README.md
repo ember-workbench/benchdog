@@ -31,3 +31,18 @@ less. A hash rule needs a salt of 32 bytes or more, because the Collector `hmac-
 Retention: traces and logs 14 days, analytics events 13 months, rejected events 30 days. To change it, call
 `migrate(client, { tracesDays, logsDays, eventsDays, rejectsDays })` from `@benchdog-ts/observe`.
 Back up the `clickhouse-data` volume.
+
+## OpenSearch log sink
+
+To also send the log records to OpenSearch, add the override file:
+
+```bash
+docker compose -f collector/docker-compose.yml -f collector/docker-compose.opensearch.yml up -d --wait
+```
+
+- `opensearch`: OpenSearch 3.10 on 9200, with no security plugin. Use it on a local machine only.
+- `collector` then uses `otelcol.opensearch.yaml`. It sends each log record to ClickHouse and to
+  the daily index `benchdog-logs-yyyy.MM.dd`. Events, replays and spans go to ClickHouse only.
+
+For a real cluster, add `--opensearch <url> --opensearch-auth` to `benchdog collector-config`.
+The Collector then signs in with `OPENSEARCH_USER` and `OPENSEARCH_PASSWORD`.

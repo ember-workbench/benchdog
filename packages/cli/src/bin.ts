@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util'
 
 import { ClickHouseClient, collectorYaml, migrate } from '@benchdog-ts/observe'
 import type { EventsFile, ObserveRules } from '@benchdog-ts/core'
+import type { OpenSearchSink } from '@benchdog-ts/observe'
 
 import {
   eventsCodegen,
@@ -23,104 +24,36 @@ import {
   uploadSourceMaps,
 } from './index.js'
 import type { CodegenLanguage } from './index.js'
-
-const HELP = `benchdog: the Benchdog command line
-
-  benchdog refs --flags <flagset.json> [--dir <path>] [--path <dir>]... [--json] [--check]
-      Finds each flag key in the code. --check fails when a flag is not used in code.
-      --path limits the search to a directory under --dir (repeat it for more directories).
-      --json prints { root, generatedAt, references } for the admin API \`references\` option.
-      Get a flag set from the API: GET /benchdog/api/environments/<env>/flags
-
-  benchdog audit-verify --api <url> --env <name> [--token <token>]
-      Checks the audit hash chain of an environment through the API.
-
-  benchdog events codegen --schema <benchdog.events.json> --lang <ts|ruby|python>
-      Prints types for the events: a TypeScript interface, Ruby classes or Python dataclasses.
-      Send a Ruby or Python event with tracker.track_event(event).
-
-  benchdog sourcemaps upload --api <url> --env <name> --release <release> --dir <build dir>
-      [--prefix <url path>] [--token <token>] [--reason <text>]
-      Uploads each .js.map file under --dir for the release (the release of the RUM). The file
-      of a map is --prefix and its path under --dir, with no .map (--prefix assets/ gives
-      assets/app-3f9a2c1d.js). The server applies the maps to the stack traces of the issues.
-
-  benchdog releases set <release> --api <url> --env <name> --service <name> --reason <text>
-      [--repo <url>] [--commit <sha>] [--path-map <from>=<to>]... [--token <token>]
-      Sets the repository, the commit and the path maps of a service in a release, for the code
-      links of the dashboard. With no --repo or --commit, it reads git remote get-url origin and
-      git rev-parse HEAD. An SSH remote becomes its https URL. --path-map /app/=api/ changes the
-      path /app/x.rb of a stack frame into api/x.rb in the repository.
-
-  benchdog code <file>[:<line>] --api <url> [--env <name>] [--days 1|7|14] [--json] [--token <token>]
-      Prints the spans, errors and logs of a file or a line of code, and the link of the Code page.
-      An absolute path becomes relative to the git root of the current folder.
-
-  benchdog collector-config [--config <config.json>] [--rules <rules.json>]
-      [--clickhouse <tcp://host:9000>]
-      [--database <name>] [--keep-percent <n>] [--slow-ms <n>] [--cors <origin>]...
-      Prints the OTel Collector config (YAML) with the Observe redaction rules. The rules file is
-      the rules object, or a client payload (GET /benchdog/api/client) that has a rules field.
-      --config is GET /benchdog/api/observe/config: the rules and the events file. The Collector
-      then sends the events that fail the events file to the rejects table.
-      ClickHouse user and password come from $CLICKHOUSE_USER and $CLICKHOUSE_PASSWORD.
-
-  benchdog deploy railway --project <id> --environment <id> [--domain <host>]
-      [--repo <owner/name>] [--public-clickhouse] [--config <config.json>] [--rules <rules.json>]
-      [--cors <origin>]... [--keep-percent <n>] [--slow-ms <n>]
-      Prints a Railyard spec (JSON) for ClickHouse and the Collector on Railway. Deploy it with
-      railyard deploy <spec.json>. The ClickHouse password is $CLICKHOUSE_PASSWORD, or a new
-      random one. The spec has the password: do not commit it. --domain is a custom domain for
-      the Collector. Railway builds the Collector from the default branch of --repo (default
-      joegaudet/benchdog). ClickHouse is private, on clickhouse.railway.internal; with
-      --public-clickhouse its HTTP interface also gets a public domain. The other flags are the
-      flags of collector-config.
-
-  benchdog migrate (--url <http(s)://user:password@host:8123> | --sql) [--database <name>]
-      [--traces-days <n>] [--logs-days <n>] [--events-days <n>] [--rejects-days <n>]
-      [--replays-days <n>]
-      Applies the Benchdog schema and the retention over the ClickHouse HTTP interface. Each
-      statement is idempotent. --sql prints the statements for clickhouse-client and sends
-      nothing, for a ClickHouse in a private network:
-      benchdog migrate --sql | railway ssh --service clickhouse -- sh -c 'clickhouse-client
-        --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery'
-
-  benchdog migrate init|compile|lint|check: the commands of Benchdog Migrate, for the data
-      migrations of your app. They are not the ClickHouse command above.
-
-  benchdog migrate init [--dir <app>] [--migrator <name>] [--rails-version <7.1>]
-      [--store postgres|mysql|sqlite] [--migrations-dir <path>] [--head <revision>]
-      Rails: writes the migration that makes the ledger tables of Benchdog Migrate.
-      Django: shows how to add the ledger app.
-      The migrators sql, prisma, drizzle, kysely and alembic: writes the ledger migration as
-      SQL for the store. --head is the head revision of Alembic.
-
-  benchdog migrate compile <plan.yaml> [--dir <app>] [--contract] [--model <Model>]
-      [--rails-version <7.1>] [--app <label>] [--app-dir <path>]
-      [--migrations-dir <path>] [--head <revision>]
-      Checks a plan, then writes its files into the app: the expand migration, the manifest
-      (benchdog/migrate/<id>.lock.json) and the cleanup checklist. --contract also writes the
-      post-deploy migration that removes the old columns. Use it only for the cleanup PR.
-      --app and --app-dir are for a Django app that the table name does not show.
-      --migrations-dir is the folder of a SQL, Prisma, Drizzle, Kysely or Alembic app.
-      --head is the head revision of Alembic: the new migration comes after it.
-
-  benchdog migrate lint [--dir <app>] [--migrator rails|django] [--base <git ref>] [--strict]
-      [--run-linters]
-      Checks the migration chain of the app. A data change in a migration is an error. A
-      schema change and a data change in one migration is an error. A removal or a rename
-      that is not a post-deploy migration is an error. The comment "benchdog:allow <code>"
-      permits a finding. --base checks only the migrations that are new after the git ref.
-      It also checks that strong_migrations (Rails) or django-migration-linter (Django) is in
-      the app. --strict makes that an error. --run-linters runs the linter that has a command.
-
-  benchdog migrate check <plan.yaml>
-      Checks a plan against the schema, the plan rules and the expression grammar.
-`
+import { HELP } from './help.js'
 
 const fail = (message: string): never => {
   process.stderr.write(`${message}\n`)
   process.exit(2)
+}
+
+/** The `--path` flags as paths under the root. Stops with a message for a bad path. */
+function searchPaths(root: string, flags: string[] | undefined): string[] {
+  return (flags ?? ['.']).map(path => {
+    const rel = relative(root, resolve(root, path))
+    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+      fail(`--path ${path} is not under ${root}`)
+    if (!statSync(resolve(root, path), { throwIfNoEntry: false })?.isDirectory())
+      fail(`--path ${path} is not a directory`)
+    return rel || '.'
+  })
+}
+
+/** Prints the references of each key as text. */
+function printReferences(keys: string[], found: Awaited<ReturnType<typeof findReferences>>) {
+  for (const key of keys) {
+    const list = found[key]!
+    if (list.length === 0) {
+      process.stdout.write(`${key}  not used in code\n`)
+      continue
+    }
+    process.stdout.write(`${key}  ${list.length} reference${list.length === 1 ? '' : 's'}\n`)
+    for (const r of list) process.stdout.write(`    ${r.file}:${r.line}  ${r.text}\n`)
+  }
 }
 
 async function refs(argv: string[]) {
@@ -136,31 +69,14 @@ async function refs(argv: string[]) {
   })
   if (!values.flags) fail('refs needs --flags <flagset.json>')
   const root = resolve(values.dir!)
-  const paths = (values.path ?? ['.']).map(path => {
-    const rel = relative(root, resolve(root, path))
-    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
-      fail(`--path ${path} is not under ${root}`)
-    if (!statSync(resolve(root, path), { throwIfNoEntry: false })?.isDirectory())
-      fail(`--path ${path} is not a directory`)
-    return rel || '.'
-  })
+  const paths = searchPaths(root, values.path)
   const keys = await flagKeys(values.flags!)
   const found = await findReferences(root, keys, paths)
   const unused = keys.filter(key => found[key]!.length === 0).length
   if (values.json) {
     const report = { root, generatedAt: new Date().toISOString(), references: found }
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
-  } else {
-    for (const key of keys) {
-      const list = found[key]!
-      if (list.length === 0) {
-        process.stdout.write(`${key}  not used in code\n`)
-      } else {
-        process.stdout.write(`${key}  ${list.length} reference${list.length === 1 ? '' : 's'}\n`)
-        for (const r of list) process.stdout.write(`    ${r.file}:${r.line}  ${r.text}\n`)
-      }
-    }
-  }
+  } else printReferences(keys, found)
   if (values.check && unused > 0) process.exit(1)
 }
 
@@ -171,7 +87,7 @@ async function auditVerify(argv: string[]) {
   })
   if (!values.api || !values.env) fail('audit-verify needs --api <url> and --env <name>')
   const response = await fetch(
-    `${values.api!.replace(/\/$/, '')}/environments/${values.env}/audit/verify`,
+    `${values.api!.replace(/\/$/, '')}/environments/${encodeURIComponent(values.env!)}/audit/verify`,
     {
       headers: values.token ? { authorization: `Bearer ${values.token}` } : {},
     },
@@ -204,16 +120,45 @@ type CollectorFlags = {
   'keep-percent'?: string
   'slow-ms'?: string
   cors?: string[]
+  opensearch?: string
+  'opensearch-index'?: string
+  'opensearch-auth'?: boolean
 }
 
-/** The Collector config (YAML) of the flags of `collector-config`, for a ClickHouse endpoint. */
-function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
-  const number = (name: string, text: string | undefined): number | undefined => {
-    if (text === undefined) return undefined
-    const n = Number(text)
-    if (!Number.isFinite(n) || n < 0) fail(`--${name} must be a number of 0 or more`)
-    return n
+/** The OpenSearch log sink of the `--opensearch` flags, or nothing with no `--opensearch`. */
+function openSearchOf(values: CollectorFlags): { opensearch?: OpenSearchSink } {
+  if (!values.opensearch) {
+    if (values['opensearch-index'] || values['opensearch-auth']) {
+      fail('--opensearch-index and --opensearch-auth need --opensearch <url>')
+    }
+    return {}
   }
+  const auth = values['opensearch-auth']
+    ? { username: '${env:OPENSEARCH_USER}', password: '${env:OPENSEARCH_PASSWORD}' }
+    : {}
+  return {
+    opensearch: {
+      endpoint: values.opensearch,
+      ...optional('index', values['opensearch-index']),
+      ...auth,
+    },
+  }
+}
+
+/** `{ [key]: value }` when the flag has a value, else nothing. */
+const optional = <K extends string>(key: K, value: string | undefined) =>
+  (value ? { [key]: value } : {}) as { [P in K]?: string }
+
+/** A number flag of 0 or more, or `undefined` when the flag is not set. */
+function numberFlag(name: string, text: string | undefined): number | undefined {
+  if (text === undefined) return undefined
+  const n = Number(text)
+  if (!Number.isFinite(n) || n < 0) fail(`--${name} must be a number of 0 or more`)
+  return n
+}
+
+/** The rules and the events file of the `--config` and `--rules` flags. */
+function readRules(values: CollectorFlags): { rules?: ObserveRules; events: EventsFile | null } {
   let rules: ObserveRules | undefined
   let events: EventsFile | null = null
   if (values.config) {
@@ -230,8 +175,24 @@ function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
     }
     rules = doc.rules ?? doc
   }
-  const keepPercent = number('keep-percent', values['keep-percent'])
-  const slowMs = number('slow-ms', values['slow-ms'])
+  return { ...(rules ? { rules } : {}), events }
+}
+
+/** The sampling of the `--keep-percent` and `--slow-ms` flags. */
+function samplingOf(values: CollectorFlags) {
+  const keepPercent = numberFlag('keep-percent', values['keep-percent'])
+  const slowMs = numberFlag('slow-ms', values['slow-ms'])
+  return {
+    ...(keepPercent === undefined ? {} : { keepPercent }),
+    ...(slowMs === undefined ? {} : { slowMs }),
+  }
+}
+
+/** The Collector config (YAML) of the flags of `collector-config`, for a ClickHouse endpoint. */
+function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
+  const { rules, events } = readRules(values)
+  const sampling = samplingOf(values)
+  const sink = openSearchOf(values)
   try {
     return collectorYaml({
       clickhouse: {
@@ -242,11 +203,9 @@ function collectorYamlOf(values: CollectorFlags, endpoint: string): string {
       },
       ...(rules ? { rules } : {}),
       ...(events ? { events } : {}),
-      sampling: {
-        ...(keepPercent === undefined ? {} : { keepPercent }),
-        ...(slowMs === undefined ? {} : { slowMs }),
-      },
+      sampling,
       ...(values.cors ? { otlp: { corsOrigins: values.cors } } : {}),
+      ...sink,
     })
   } catch (e) {
     return fail((e as Error).message)
@@ -259,6 +218,9 @@ function collectorConfigCommand(argv: string[]) {
     options: {
       ...COLLECTOR_FLAGS,
       clickhouse: { type: 'string', default: 'tcp://clickhouse:9000' },
+      opensearch: { type: 'string' },
+      'opensearch-index': { type: 'string' },
+      'opensearch-auth': { type: 'boolean' },
     },
   })
   process.stdout.write(collectorYamlOf(values, values.clickhouse))
@@ -296,31 +258,29 @@ function deploy(argv: string[]) {
   )
 }
 
+const SCHEMA_FLAGS = {
+  url: { type: 'string' },
+  sql: { type: 'boolean' },
+  database: { type: 'string', default: 'benchdog' },
+  'traces-days': { type: 'string' },
+  'logs-days': { type: 'string' },
+  'events-days': { type: 'string' },
+  'rejects-days': { type: 'string' },
+  'replays-days': { type: 'string' },
+} as const
+
+const RETENTION_KINDS = ['traces', 'logs', 'events', 'rejects', 'replays'] as const
+
+/** The retention of the `--<kind>-days` flags that are set. */
+function retentionOf(values: { [K in `${(typeof RETENTION_KINDS)[number]}-days`]?: string }) {
+  const set = RETENTION_KINDS.filter(kind => values[`${kind}-days`] !== undefined)
+  return Object.fromEntries(set.map(kind => [`${kind}Days`, Number(values[`${kind}-days`])]))
+}
+
 async function migrateCommand(argv: string[]) {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      url: { type: 'string' },
-      sql: { type: 'boolean' },
-      database: { type: 'string', default: 'benchdog' },
-      'traces-days': { type: 'string' },
-      'logs-days': { type: 'string' },
-      'events-days': { type: 'string' },
-      'rejects-days': { type: 'string' },
-      'replays-days': { type: 'string' },
-    },
-  })
+  const { values } = parseArgs({ args: argv, options: SCHEMA_FLAGS })
   if (!values.url && !values.sql) fail('migrate needs --url <url> or --sql')
-  const days = (text: string | undefined) => (text === undefined ? undefined : Number(text))
-  const retention = Object.fromEntries(
-    Object.entries({
-      tracesDays: days(values['traces-days']),
-      logsDays: days(values['logs-days']),
-      eventsDays: days(values['events-days']),
-      rejectsDays: days(values['rejects-days']),
-      replaysDays: days(values['replays-days']),
-    }).filter(([, n]) => n !== undefined),
-  )
+  const retention = retentionOf(values)
   // --sql prints each statement, for clickhouse-client in a private network, and sends nothing.
   const print: typeof fetch = async (_url, init) => {
     process.stdout.write(`${String(init?.body)};\n`)
@@ -383,9 +343,9 @@ async function sourcemaps(argv: string[]) {
       environment: values.env!,
       release: values.release!,
       dir: values.dir!,
-      ...(values.prefix ? { prefix: values.prefix } : {}),
-      ...(values.token ? { token: values.token } : {}),
-      ...(values.reason ? { reason: values.reason } : {}),
+      ...optional('prefix', values.prefix),
+      ...optional('token', values.token),
+      ...optional('reason', values.reason),
     })
     process.stdout.write(`Uploaded ${files.length} source maps for ${values.release}.\n`)
   } catch (e) {
@@ -393,7 +353,16 @@ async function sourcemaps(argv: string[]) {
   }
 }
 
-async function releases(argv: string[]) {
+/** The `--path-map` flags as path maps. */
+function pathMapsOf(texts: string[] | undefined) {
+  return (texts ?? []).map(text => {
+    const map = parsePathMap(text)
+    return map ?? fail(`--path-map ${text} must be <from>=<to>`)
+  })
+}
+
+/** The release and the flags of `releases set`. Stops with a message when one is missing. */
+function releaseArgs(argv: string[]) {
   const [sub, release, ...args] = argv
   if (sub !== 'set' || !release || release.startsWith('--')) fail('releases needs: set <release>')
   const { values } = parseArgs({
@@ -412,26 +381,35 @@ async function releases(argv: string[]) {
   if (!values.api || !values.env || !values.service || !values.reason) {
     fail('releases set needs --api <url>, --env <name>, --service <name> and --reason <text>')
   }
-  const pathMaps = (values['path-map'] ?? []).map(text => {
-    const map = parsePathMap(text)
-    return map ?? fail(`--path-map ${text} must be <from>=<to>`)
-  })
+  return { release: release!, values }
+}
+
+async function releases(argv: string[]) {
+  const { release, values } = releaseArgs(argv)
+  const pathMaps = pathMapsOf(values['path-map'])
   try {
     const line = await setReleaseCode({
       api: values.api!,
       environment: values.env!,
-      release: release!,
+      release,
       service: values.service!,
       pathMaps,
       reason: values.reason!,
-      ...(values.repo ? { repositoryUrl: values.repo } : {}),
-      ...(values.commit ? { commit: values.commit } : {}),
-      ...(values.token ? { token: values.token } : {}),
+      ...optional('repositoryUrl', values.repo),
+      ...optional('commit', values.commit),
+      ...optional('token', values.token),
     })
     process.stdout.write(`${line}\n`)
   } catch (e) {
     fail((e as Error).message)
   }
+}
+
+/** The `--days` flag of `code`. */
+function codeDays(text: string): number {
+  const days = Number(text)
+  if (![1, 7, 14].includes(days)) fail('--days must be 1, 7 or 14')
+  return days
 }
 
 async function code(argv: string[]) {
@@ -448,13 +426,11 @@ async function code(argv: string[]) {
     },
   })
   if (!values.api) fail('code needs --api <url>')
-  const days = Number(values.days)
-  if (![1, 7, 14].includes(days)) fail('--days must be 1, 7 or 14')
   const result = await codeTelemetry({
     api: values.api!,
     environment: values.env!,
     target: target!,
-    days,
+    days: codeDays(values.days),
     json: Boolean(values.json),
     ...(values.token ? { token: values.token } : {}),
   })
@@ -463,66 +439,103 @@ async function code(argv: string[]) {
   if (result.code) process.exit(result.code)
 }
 
+type MigratePlanFlags = {
+  dir?: string
+  migrator?: string
+  'rails-version'?: string
+  model?: string
+  contract?: boolean
+  app?: string
+  'app-dir'?: string
+  base?: string
+  strict?: boolean
+  'run-linters'?: boolean
+  store?: string
+  'migrations-dir'?: string
+  head?: string
+}
+
+function migrateInitOf(values: MigratePlanFlags, dir: string) {
+  return migrateInit({
+    dir,
+    ...optional('migrator', values.migrator),
+    ...optional('railsVersion', values['rails-version']),
+    ...optional('store', values.store),
+    ...optional('migrationsDir', values['migrations-dir']),
+    ...optional('head', values.head),
+  })
+}
+
+async function migrateLintOf(values: MigratePlanFlags, dir: string) {
+  const result = await migrateLint({
+    dir,
+    ...optional('migrator', values.migrator),
+    ...optional('base', values.base),
+    ...(values.strict ? { strict: true } : {}),
+    ...(values['run-linters'] ? { runLinters: true } : {}),
+  })
+  if (result.code === 2) fail(result.output.trim())
+  return result
+}
+
+function migrateCompileOf({ sub, values, dir, plan }: PlanRun) {
+  if (!plan) fail(`migrate ${sub} needs a plan file`)
+  return migrateCompile({
+    dir,
+    plan: resolve(plan!),
+    check: sub === 'check',
+    ...(values.contract ? { contract: true } : {}),
+    ...optional('model', values.model),
+    ...optional('railsVersion', values['rails-version']),
+    ...optional('app', values.app),
+    ...optional('appDir', values['app-dir']),
+    ...optional('migrationsDir', values['migrations-dir']),
+    ...optional('head', values.head),
+  })
+}
+
+const MIGRATE_PLAN_OPTIONS = {
+  dir: { type: 'string', default: '.' },
+  migrator: { type: 'string' },
+  'rails-version': { type: 'string' },
+  model: { type: 'string' },
+  contract: { type: 'boolean' },
+  app: { type: 'string' },
+  'app-dir': { type: 'string' },
+  base: { type: 'string' },
+  strict: { type: 'boolean' },
+  'run-linters': { type: 'boolean' },
+  store: { type: 'string' },
+  'migrations-dir': { type: 'string' },
+  head: { type: 'string' },
+} as const
+
+interface PlanRun {
+  sub: string
+  values: MigratePlanFlags
+  dir: string
+  plan: string | undefined
+}
+
+type PlanCommand = (run: PlanRun) => Promise<{ code: number; output: string }>
+
+const MIGRATE_PLAN_RUNNERS = new Map<string, PlanCommand>([
+  ['init', ({ values, dir }) => migrateInitOf(values, dir)],
+  ['lint', ({ values, dir }) => migrateLintOf(values, dir)],
+  ['compile', migrateCompileOf],
+  ['check', migrateCompileOf],
+])
+
 async function migratePlans(argv: string[]) {
-  const [sub, ...args] = argv
+  const [sub = '', ...args] = argv
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: {
-      dir: { type: 'string', default: '.' },
-      migrator: { type: 'string' },
-      'rails-version': { type: 'string' },
-      model: { type: 'string' },
-      contract: { type: 'boolean' },
-      app: { type: 'string' },
-      'app-dir': { type: 'string' },
-      base: { type: 'string' },
-      strict: { type: 'boolean' },
-      'run-linters': { type: 'boolean' },
-      store: { type: 'string' },
-      'migrations-dir': { type: 'string' },
-      head: { type: 'string' },
-    },
+    options: MIGRATE_PLAN_OPTIONS,
   })
-  const dir = resolve(values.dir!)
-  const railsVersion = values['rails-version']
-  let result
-  if (sub === 'init') {
-    result = await migrateInit({
-      dir,
-      ...(values.migrator ? { migrator: values.migrator } : {}),
-      ...(railsVersion ? { railsVersion } : {}),
-      ...(values.store ? { store: values.store } : {}),
-      ...(values['migrations-dir'] ? { migrationsDir: values['migrations-dir'] } : {}),
-      ...(values.head ? { head: values.head } : {}),
-    })
-  } else if (sub === 'lint') {
-    result = await migrateLint({
-      dir,
-      ...(values.migrator ? { migrator: values.migrator } : {}),
-      ...(values.base ? { base: values.base } : {}),
-      ...(values.strict ? { strict: true } : {}),
-      ...(values['run-linters'] ? { runLinters: true } : {}),
-    })
-    if (result.code === 2) fail(result.output.trim())
-  } else if (sub === 'compile' || sub === 'check') {
-    const plan = positionals[0]
-    if (!plan) fail(`migrate ${sub} needs a plan file`)
-    result = await migrateCompile({
-      dir,
-      plan: resolve(plan!),
-      check: sub === 'check',
-      ...(values.contract ? { contract: true } : {}),
-      ...(values.model ? { model: values.model } : {}),
-      ...(railsVersion ? { railsVersion } : {}),
-      ...(values.app ? { app: values.app } : {}),
-      ...(values['app-dir'] ? { appDir: values['app-dir'] } : {}),
-      ...(values['migrations-dir'] ? { migrationsDir: values['migrations-dir'] } : {}),
-      ...(values.head ? { head: values.head } : {}),
-    })
-  } else {
-    return fail('migrate needs a command: init, compile, check or lint')
-  }
+  const run = MIGRATE_PLAN_RUNNERS.get(sub)
+  if (!run) return fail('migrate needs a command: init, compile, check or lint')
+  const result = await run({ sub, values, dir: resolve(values.dir!), plan: positionals[0] })
   process.stdout.write(result.output)
   if (result.code) process.exit(result.code)
 }
@@ -531,15 +544,38 @@ async function migratePlans(argv: string[]) {
 // ClickHouse schema of Benchdog Observe.
 const MIGRATE_PLAN_COMMANDS = new Set(['init', 'compile', 'lint', 'check'])
 
-const [command, ...rest] = process.argv.slice(2)
-if (command === 'refs') await refs(rest)
-else if (command === 'audit-verify') await auditVerify(rest)
-else if (command === 'collector-config') collectorConfigCommand(rest)
-else if (command === 'deploy') deploy(rest)
-else if (command === 'migrate' && MIGRATE_PLAN_COMMANDS.has(rest[0] ?? '')) await migratePlans(rest)
-else if (command === 'migrate') await migrateCommand(rest)
-else if (command === 'events') events(rest)
-else if (command === 'sourcemaps') await sourcemaps(rest)
-else if (command === 'releases') await releases(rest)
-else if (command === 'code') await code(rest)
-else process.stdout.write(HELP)
+const COMMANDS = new Map<string, (argv: string[]) => void | Promise<void>>([
+  ['refs', refs],
+  ['audit-verify', auditVerify],
+  ['collector-config', collectorConfigCommand],
+  ['deploy', deploy],
+  [
+    'migrate',
+    argv => (MIGRATE_PLAN_COMMANDS.has(argv[0] ?? '') ? migratePlans : migrateCommand)(argv),
+  ],
+  ['events', events],
+  ['sourcemaps', sourcemaps],
+  ['releases', releases],
+  ['code', code],
+])
+const HELP_COMMANDS = new Set(['help', '--help', '-h'])
+
+/** The message of an error, with its cause: `fetch` tells the reason only there. */
+function messageOf(error: unknown): string {
+  const { message, cause } = error as Error
+  return cause instanceof Error && cause.message ? `${message}: ${cause.message}` : message
+}
+
+async function main([command, ...rest]: string[]) {
+  if (command === undefined || HELP_COMMANDS.has(command)) return void process.stdout.write(HELP)
+  const run = COMMANDS.get(command)
+  if (!run) return fail(`benchdog has no command ${command}. For the commands, run: benchdog help`)
+  try {
+    await run(rest)
+  } catch (e) {
+    // The exit code 1 is the answer of a check, for example a broken audit chain.
+    fail(messageOf(e))
+  }
+}
+
+await main(process.argv.slice(2))

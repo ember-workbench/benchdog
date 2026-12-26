@@ -7,6 +7,7 @@ import type { SpanRecord } from '@benchdog-ts/core'
 import { commitUrl } from '../code-links.ts'
 import { durationText, serviceColor } from '../trace-model.ts'
 import type { TraceModel } from '../trace-model.ts'
+import PageToolbar from './page-toolbar.gts'
 
 const time = (epochMs: number) => {
   const iso = new Date(epochMs).toISOString()
@@ -16,7 +17,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const dotStyle = (service: string) => htmlSafe(`--c:${serviceColor(service)}`)
 
 interface Signature {
-  Element: HTMLElement
+  Element: HTMLDivElement
+  /** The controls at the end of the toolbar: the switch of the views. */
+  Blocks: { default: [] }
   Args: {
     trace: TraceModel
     traceId: string
@@ -60,12 +63,15 @@ export default class TraceHeader extends Component<Signature> {
   }
 
   <template>
-    <header class="bd-trace-head" ...attributes>
-      <div class="bd-trace-title">
-        <h1 class="bd-mono">{{@trace.title}}</h1>
-        <span class="bd-svc" style={{dotStyle @trace.titleService}} data-test-trace-service><i aria-hidden="true"></i>{{@trace.titleService}}</span>
-        <span class="bd-pill" data-tone={{if @trace.errors.length "error" "on"}} data-test-trace-status>{{this.status}}</span>
-      </div>
+    <div class="bd-trace-head" ...attributes>
+      <PageToolbar @title={{@trace.title}} @keepSub={{true}} class="bd-mono-title">
+        <:crumb><LinkTo @route="traces">Traces</LinkTo></:crumb>
+        <:sub>
+          <span class="bd-svc" style={{dotStyle @trace.titleService}} data-test-trace-service><i aria-hidden="true"></i>{{@trace.titleService}}</span>
+          <span class="bd-pill bd-dot-pill" data-tone={{if @trace.errors.length "error" "on"}} data-test-trace-status>{{this.status}}</span>
+        </:sub>
+        <:default>{{yield}}</:default>
+      </PageToolbar>
       <ul class="bd-trace-facts">
         <li data-test-trace-fact><b>{{durationText @trace.totalMs}}</b> total</li>
         <li data-test-trace-fact><b>{{@trace.spanCount}}</b> spans</li>
@@ -82,7 +88,7 @@ export default class TraceHeader extends Component<Signature> {
           <li class="bd-mono" data-test-trace-fact>{{this.person}}</li>
         {{/if}}
       </ul>
-    </header>
+    </div>
   </template>
 }
 

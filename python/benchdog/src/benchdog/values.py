@@ -5,8 +5,11 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import TypeGuard
 
-DECIMAL = re.compile(r"-?\d+(\.\d+)?")
+# An int with more digits can be too large for a float. The largest float is about 1.8e308.
+MAX_DIGITS = 308
+DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
 
 
 @dataclass(frozen=True)
@@ -16,7 +19,12 @@ class TimeValue:
     seconds: float
 
 
-def is_number(value: object) -> bool:
+def to_utf8(text: str) -> bytes:
+    """The text as UTF-8. A lone surrogate becomes U+FFFD, as ``TextEncoder`` does it."""
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").encode()
+
+
+def is_number(value: object) -> TypeGuard[int | float]:
     """A JSON number. ``True`` and ``False`` are not numbers here, as in JSON."""
     return isinstance(value, int | float) and not isinstance(value, bool)
 
@@ -32,21 +40,36 @@ def parse_time(text: str) -> float | None:
     return moment.timestamp()
 
 
+def to_float(value: float) -> float:
+    """The number as a float. An int that is too large for a float is infinity."""
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
 def to_number(value: object) -> float | int | None:
-    if isinstance(value, int | float) and not isinstance(value, bool):
+    if is_number(value):
         return value
     if isinstance(value, str) and DECIMAL.fullmatch(value):
-        return float(value) if "." in value else int(value)
+        # float() gives infinity for a number that is too large. It does not raise.
+        return float(value) if "." in value or len(value) > MAX_DIGITS else int(value)
     return None
 
 
 def to_time(value: object) -> TimeValue | None:
-    if isinstance(value, int | float) and not isinstance(value, bool):
-        return TimeValue(float(value))
+    if is_number(value):
+        return TimeValue(to_float(value))
     if isinstance(value, str):
         seconds = parse_time(value)
         return None if seconds is None else TimeValue(seconds)
     return None
+
+
+def _float_text(value: float) -> str:
+    """A float with no fraction part is a whole number in the text."""
+    whole = math.isfinite(value) and value == math.floor(value)
+    return str(int(value)) if whole else repr(value)
 
 
 def string_of(value: object) -> str:
@@ -55,10 +78,10 @@ def string_of(value: object) -> str:
         return ""
     if isinstance(value, bool):
         return "true" if value else "false"
-    if isinstance(value, float) and math.isfinite(value) and value == math.floor(value):
-        return str(int(value))
+    if isinstance(value, float):
+        return _float_text(value)
     if isinstance(value, TimeValue):
         return datetime.fromtimestamp(value.seconds, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     if isinstance(value, dict | list):
         return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
-    return str(value) if not isinstance(value, float) else repr(value)
+    return str(value)

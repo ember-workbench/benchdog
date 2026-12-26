@@ -1,7 +1,16 @@
 import { module, test } from 'qunit'
 
 import { fromExpression } from 'benchdog-dashboard/expression-model'
-import { inFlagChip, inWords, servingNow, shortRules, whoGetsIt } from 'benchdog-dashboard/summary'
+import type { Flag } from '@benchdog-ts/core'
+
+import {
+  inFlagChip,
+  inWords,
+  servingNow,
+  servingOf,
+  shortRules,
+  whoGetsIt,
+} from 'benchdog-dashboard/summary'
 
 module('Unit | summary', function () {
   test('says who gets a flag, one line for each gate', function (assert) {
@@ -79,9 +88,9 @@ module('Unit | summary', function () {
     )
   })
 
-  test('puts a flag in the chips of the Flags page', function (assert) {
+  test('puts each flag in one filter of the Flags page, and a stale flag in one more', function (assert) {
     const chips = (flag: Parameters<typeof inFlagChip>[1], stale = false) =>
-      (['rolling', 'on', 'off', 'stale'] as const).filter(chip =>
+      (['rolling', 'targeted', 'on', 'off', 'stale'] as const).filter(chip =>
         inFlagChip(chip, flag, { lastEvaluatedAt: null, lastVariation: null, count: 0, stale }),
       )
     assert.deepEqual(chips({ key: 'a', gates: { percentageOfActors: 50 } }), ['rolling'])
@@ -89,7 +98,53 @@ module('Unit | summary', function () {
     assert.deepEqual(chips({ key: 'a', gates: { boolean: true } }), ['on'])
     assert.deepEqual(chips({ key: 'a', enabled: false, gates: { percentageOfTime: 5 } }), ['off'])
     assert.deepEqual(chips({ key: 'a' }, true), ['off', 'stale'])
-    assert.deepEqual(chips({ key: 'a', gates: { actors: ['user:1'] } }), [])
+    assert.deepEqual(chips({ key: 'a', gates: { actors: ['user:1'] } }), ['targeted'])
+    assert.deepEqual(chips({ key: 'a', fallthrough: { variation: 'on' } }), ['on'])
+    assert.deepEqual(chips({ key: 'a', fallthrough: { variation: 'off' } }), ['off'])
+    assert.deepEqual(chips({ key: 'a', gates: { percentageOfTime: 5 } }), ['rolling'])
+    assert.deepEqual(
+      chips({ key: 'a', gates: { groups: ['staff'], percentageOfActors: 5 } }),
+      ['rolling'],
+      'a flag with a share and a name is in one filter',
+    )
+  })
+
+  test('says what a flag serves, in the words beside the peg', function (assert) {
+    const RULE = { id: 'r', expression: { Segment: 'beta' }, serve: { variation: 'on' } }
+    const split = (...weights: number[]) => ({
+      rollout: weights.map((weight, i) => ({ variation: ['off', 'on', 'bold'][i]!, weight })),
+    })
+    const cases: [Omit<Flag, 'key'>, string, string][] = [
+      [{ enabled: false, gates: { boolean: true } }, 'off 0', 'Nobody, killed'],
+      [{}, 'off 0', 'Nobody, nothing is set'],
+      [{ gates: { boolean: true } }, 'everyone 100', 'Everyone'],
+      [{ gates: { percentageOfActors: 25 } }, 'share 25', '25% of actors'],
+      [
+        { gates: { percentageOfActors: 25, actors: ['user:1'] } },
+        'share 25',
+        '25% of actors, plus 1 actor',
+      ],
+      [{ gates: { percentageOfTime: 5 } }, 'share 5', '5% of checks'],
+      [{ fallthrough: split(50, 50), rules: [RULE, RULE] }, 'share 50', '50% split, after 2 rules'],
+      [{ fallthrough: split(34, 33, 33) }, 'share 66', '3-way split'],
+      [{ gates: { expression: { Segment: 'beta' } } }, 'named 0', '1 expression'],
+      [
+        {
+          gates: {
+            actors: ['user:1', 'user:7'],
+            groups: ['staff'],
+            expression: { Segment: 'beta' },
+          },
+        },
+        'named 0',
+        '2 actors, staff, 1 expression',
+      ],
+    ]
+    for (const [flag, peg, text] of cases) {
+      const serving = servingOf({ key: 'a', ...flag })
+      assert.strictEqual(`${serving.kind} ${serving.share}`, peg, text)
+      assert.strictEqual(serving.text, text)
+    }
   })
 
   // WI-10 of the console workspace PRD: the rollout bar and "Serving now" come from the flag only.

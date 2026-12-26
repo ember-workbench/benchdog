@@ -2,7 +2,7 @@ import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
 import { click, currentRouteName, fillIn, find, findAll, select, visit } from '@ember/test-helpers'
 
-import { addActor, auditA11y, field, setupBackend } from '../helpers.ts'
+import { addActor, auditA11y, field, setupBackend, chooseServing } from '../helpers.ts'
 
 module('Acceptance | dashboard', function (hooks) {
   setupApplicationTest(hooks)
@@ -24,9 +24,9 @@ module('Acceptance | dashboard', function (hooks) {
         row.querySelector('[data-test-state]')!.textContent!.trim(),
       ]),
       [
-        ['dark-mode', 'On for everyone'],
+        ['dark-mode', 'Everyone'],
         ['new-checkout', '25% of actors'],
-        ['old-search', 'Killed'],
+        ['old-search', 'Nobody, killed'],
       ],
     )
     assert.dom('[data-test-user]').includesText('alice')
@@ -55,7 +55,7 @@ module('Acceptance | dashboard', function (hooks) {
       [
         ['dark-mode', 'ana@example.com'],
         ['new-checkout', 'Payments Team'],
-        ['old-search', ''],
+        ['old-search', 'No owner'],
       ],
     )
     await fillIn('[data-test-search]', 'payments')
@@ -172,7 +172,7 @@ module('Acceptance | dashboard', function (hooks) {
     await click('[data-test-fw-submit]')
 
     assert.dom('[data-test-notice]').hasText('Saved.')
-    assert.dom('[data-test-state]').hasText('2 actors · 25% of actors')
+    assert.dom('[data-test-state]').hasText('25% of actors, plus 2 actors')
     const saved = (await backend().store.load('development')).flags.theme!
     assert.deepEqual(saved.gates, { actors: ['user:1', 'user:2'], percentageOfActors: 25 })
     assert.strictEqual(saved.variations?.length, 2)
@@ -182,7 +182,7 @@ module('Acceptance | dashboard', function (hooks) {
   test('needs a reason to save', async function (assert) {
     await backend().seed('development', { key: 'a' })
     await visit('/flags/a')
-    await click(field('everyone', '[role="switch"]'))
+    await chooseServing('everyone')
     await click('[data-test-fw-submit]')
     assert.dom('[data-test-fw-field="reason"] [data-test-fw-error]').exists()
     assert.strictEqual((await backend().store.auditLog('development')).length, 1)
@@ -201,14 +201,36 @@ module('Acceptance | dashboard', function (hooks) {
   test('kills a flag, with a reason', async function (assert) {
     await backend().seed('development', { key: 'a', gates: { boolean: true } })
     await visit('/flags/a')
-    await click('[data-test-kill]')
-    assert.dom('[data-test-error]').includesText('Say why')
+    await chooseServing('off')
+    await click('[data-test-turn-off-now]')
+    assert.dom('[data-test-off-error]').includesText('Say why')
 
-    await fillIn('[data-test-action-reason]', 'Incident 42')
-    await click('[data-test-kill]')
-    assert.dom('[data-test-state]').hasText('Killed')
+    await fillIn('[data-test-off-reason]', 'Incident 42')
+    await click('[data-test-turn-off-now]')
+    assert.dom('[data-test-state]').hasText('Nobody, killed')
     const log = await backend().store.auditLog('development')
     assert.strictEqual(log.at(-1)!.action, 'flag.kill')
+  })
+
+  test('the reason for an action does not go to another flag', async function (assert) {
+    await backend().seed('development', { key: 'a', gates: { boolean: true } })
+    await backend().seed('development', { key: 'b', gates: { boolean: true } })
+    await visit('/flags/a')
+    await fillIn('[data-test-action-reason]', 'Incident 42')
+    await visit('/flags/b')
+    assert.dom('[data-test-flag-key]').hasText('b')
+    assert.dom('[data-test-action-reason]').hasValue('')
+  })
+
+  test('a notice does not stay on the flag of another environment', async function (assert) {
+    await backend().seed('development', { key: 'a', gates: { boolean: true } })
+    await visit('/flags/a')
+    await fillIn('[data-test-action-reason]', 'Ship it')
+    await click('[data-test-promote]')
+    assert.dom('[data-test-notice]').hasText('Copied to production.')
+    await select('[data-test-environment]', 'production')
+    assert.dom('[data-test-flag-key]').hasText('a')
+    assert.dom('[data-test-notice]').doesNotExist()
   })
 
   test('promotes a flag to the next environment', async function (assert) {
@@ -230,7 +252,8 @@ module('Acceptance | dashboard', function (hooks) {
     assert.dom('[data-test-new-flag]').doesNotExist()
     await click('[data-test-flag="a"] a')
     assert.dom('[data-test-fw-submit]').doesNotExist()
-    assert.dom('[data-test-kill]').doesNotExist()
+    await chooseServing('off')
+    assert.dom('[data-test-serving-off]').doesNotExist()
     assert.dom(field('actors')).isDisabled()
   })
 
@@ -238,7 +261,8 @@ module('Acceptance | dashboard', function (hooks) {
     backend().user = { id: 'eve' }
     await backend().seed('development', { key: 'a' })
     await visit('/flags/a')
-    assert.dom('[data-test-kill]').exists()
+    await chooseServing('off')
+    assert.dom('[data-test-turn-off-now]').exists()
     assert.dom('[data-test-promote]').doesNotExist()
   })
 

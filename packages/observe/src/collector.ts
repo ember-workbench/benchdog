@@ -17,8 +17,23 @@ export interface CollectorOptions {
     /** A trace with a span this slow (or slower) is kept. Default 2000. */
     slowMs?: number
   }
+  /**
+   * An extra sink for the log records (not the events, rejects or replays). ClickHouse stays the
+   * store that the dashboard reads. With a `username`, the exporter signs in with basic auth.
+   */
+  opensearch?: OpenSearchSink
   /** The OTLP receiver addresses. Default `0.0.0.0:4317` (gRPC) and `0.0.0.0:4318` (HTTP). */
   otlp?: { grpc?: string; http?: string; corsOrigins?: string[] }
+}
+
+/** The OpenSearch log sink of {@link CollectorOptions}. */
+export interface OpenSearchSink {
+  /** The OpenSearch HTTP endpoint, for example `http://opensearch:9200`. */
+  endpoint: string
+  /** The prefix of the daily log index (`<index>-yyyy.MM.dd`). Default `benchdog-logs`. */
+  index?: string
+  username?: string
+  password?: string
 }
 
 /** A pipeline of the Collector service. */
@@ -34,7 +49,8 @@ export interface CollectorConfig {
   connectors: Record<string, unknown>
   processors: Record<string, unknown>
   exporters: Record<string, unknown>
-  service: { pipelines: Record<string, CollectorPipeline> }
+  extensions?: Record<string, unknown>
+  service: { extensions?: string[]; pipelines: Record<string, CollectorPipeline> }
 }
 
 /** The config of `collector/otelcol.yaml`, which docker compose uses. */
@@ -45,6 +61,43 @@ export const COMPOSE_COLLECTOR: CollectorOptions = {
     username: '${env:CLICKHOUSE_USER}',
     password: '${env:CLICKHOUSE_PASSWORD}',
   },
+}
+
+/** The config of `collector/otelcol.opensearch.yaml`: docker compose with the OpenSearch sink. */
+export const COMPOSE_COLLECTOR_OPENSEARCH: CollectorOptions = {
+  ...COMPOSE_COLLECTOR,
+  opensearch: { endpoint: 'http://opensearch:9200' },
+}
+
+/** The extension that signs the OpenSearch exporter in with basic auth. */
+const OPENSEARCH_AUTH = 'basicauth/opensearch'
+
+/** The exporter and the extensions of the OpenSearch log sink, or nothing with no sink. */
+function openSearchSink(sink: OpenSearchSink | undefined): {
+  exporters: Record<string, unknown>
+  extensions: Record<string, unknown>
+} {
+  if (!sink) return { exporters: {}, extensions: {} }
+  const auth = sink.username !== undefined
+  return {
+    exporters: {
+      opensearch: {
+        http: {
+          endpoint: sink.endpoint,
+          ...(auth ? { auth: { authenticator: OPENSEARCH_AUTH } } : {}),
+        },
+        logs_index: sink.index ?? 'benchdog-logs',
+        logs_index_time_format: 'yyyy.MM.dd',
+      },
+    },
+    extensions: auth
+      ? {
+          [OPENSEARCH_AUTH]: {
+            client_auth: { username: sink.username, password: sink.password ?? '' },
+          },
+        }
+      : {},
+  }
 }
 
 /** The smallest key of the `hmac-sha256` hash of the Collector `redaction` processor. */
@@ -88,27 +141,28 @@ export function re2Pattern(pattern: string): string {
   return out
 }
 
+const PARENTHESIS = new Map([
+  ['(', 1],
+  [')', -1],
+])
+
 /** The index after the `)` that closes the group that starts at `start`. */
 function groupEnd(pattern: string, start: number): number {
   let depth = 0
   let inClass = false
   for (let i = start; i < pattern.length; i++) {
-    const c = pattern[i]
-    if (c === '\\') {
-      i += 1
-    } else if (inClass) {
-      if (c === ']') inClass = false
-    } else if (c === '[') {
-      inClass = true
-    } else if (c === '(') {
-      depth += 1
-    } else if (c === ')') {
-      depth -= 1
-      if (depth === 0) return i + 1
-    }
+    const c = pattern[i]!
+    if (c === '\\') i += 1
+    else if (inClass) inClass = c !== ']'
+    else if (c === '[') inClass = true
+    else depth += PARENTHESIS.get(c) ?? 0
+    if (depth === 0) return i + 1
   }
   return pattern.length
 }
+
+/** A text as an OTTL string. */
+const ottlString = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 
 const escapeRe2 = (text: string): string => text.replace(/[\\.*+?()[\]{}|^$]/g, '\\$&')
 
@@ -145,67 +199,19 @@ interface Redaction {
  * line, for data from apps with no Benchdog SDK.
  */
 function compileRedaction(rules: ObserveRules | undefined): Redaction {
-  const list = rules?.redact ?? []
-  const dropKeys = list.filter(r => r.keys && r.action === 'drop').flatMap(r => r.keys!)
-  const keyPatterns = { hash: [] as string[], mask: [] as string[] }
-  const values = { hash: [] as string[], mask: [] as string[] }
-  for (const rule of list) {
-    const target = rule.action === 'hash' ? 'hash' : 'mask'
-    if (rule.keys) {
-      if (rule.action !== 'drop') keyPatterns[target].push(keyPattern(rule.keys))
-    } else if (rule.pattern !== undefined) {
-      values[target].push(re2Pattern(rule.pattern))
-    } else {
-      for (const name of DETECTOR_ORDER.filter(d => rule.detect!.includes(d))) {
-        values[target].push(re2Pattern(DETECTORS[name]))
-      }
-    }
-  }
-
-  const processors: Record<string, unknown> = {}
-  const names: string[] = []
-  // `flatten` first: the redaction processor and `delete_matching_keys` see only the top level.
-  // After it, `{ "user": { "password": "x" } }` is `user.password`, which a key rule finds.
-  const statements = (target: string) => [
-    `flatten(${target})`,
-    ...(dropKeys.length > 0
-      ? [`delete_matching_keys(${target}, "${keyPattern(dropKeys).replace(/\\/g, '\\\\')}")`]
-      : []),
-  ]
-  const group = (context: string) => [
-    { context: 'resource', statements: statements('resource.attributes') },
-    { context, statements: statements(`${context}.attributes`) },
-  ]
-  processors['transform/benchdog'] = {
-    error_mode: 'ignore',
-    trace_statements: group('span'),
-    log_statements: group('log'),
-    metric_statements: group('datapoint'),
-  }
-  names.push('transform/benchdog')
+  const { dropKeys, keyPatterns, values } = redactionTargets(rules?.redact ?? [])
+  const processors: Record<string, unknown> = { 'transform/benchdog': transformProcessor(dropKeys) }
+  const names = ['transform/benchdog']
   if (keyPatterns.hash.length + values.hash.length > 0) {
-    const salt = rules?.salt ?? ''
-    const bytes = new TextEncoder().encode(salt).length
-    if (bytes < MIN_HMAC_KEY_BYTES) {
-      throw new Error(
-        `The Collector hash (hmac-sha256) needs a salt of ${MIN_HMAC_KEY_BYTES} bytes or more. The salt has ${bytes} bytes.`,
-      )
-    }
-    processors['redaction/benchdog_hash'] = {
-      allow_all_keys: true,
-      ...(keyPatterns.hash.length ? { blocked_key_patterns: keyPatterns.hash } : {}),
-      ...(values.hash.length ? { blocked_values: values.hash } : {}),
-      hash_function: 'hmac-sha256',
-      hmac_key: salt,
-      summary: 'silent',
-    }
+    processors['redaction/benchdog_hash'] = hashProcessor(
+      blockedPatterns(keyPatterns.hash, values.hash),
+      rules?.salt ?? '',
+    )
     names.push('redaction/benchdog_hash')
   }
   if (keyPatterns.mask.length + values.mask.length > 0) {
     processors['redaction/benchdog_mask'] = {
-      allow_all_keys: true,
-      ...(keyPatterns.mask.length ? { blocked_key_patterns: keyPatterns.mask } : {}),
-      ...(values.mask.length ? { blocked_values: values.mask } : {}),
+      ...blockedPatterns(keyPatterns.mask, values.mask),
       masking_string: MASK,
       summary: 'silent',
     }
@@ -214,7 +220,72 @@ function compileRedaction(rules: ObserveRules | undefined): Redaction {
   return { processors, names }
 }
 
-const ottlString = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+type RedactAction = 'hash' | 'mask'
+type RedactRule = NonNullable<ObserveRules['redact']>[number]
+
+/** The key patterns and the value patterns of each action, and the keys that a rule drops. */
+function redactionTargets(list: RedactRule[]) {
+  const dropKeys = list.filter(r => r.keys && r.action === 'drop').flatMap(r => r.keys!)
+  const keyPatterns: Record<RedactAction, string[]> = { hash: [], mask: [] }
+  const values: Record<RedactAction, string[]> = { hash: [], mask: [] }
+  for (const rule of list) {
+    const target = rule.action === 'hash' ? 'hash' : 'mask'
+    if (!rule.keys) values[target].push(...valuePatterns(rule))
+    else if (rule.action !== 'drop') keyPatterns[target].push(keyPattern(rule.keys))
+  }
+  return { dropKeys, keyPatterns, values }
+}
+
+/** The RE2 patterns of a value rule: its pattern, or the patterns of its detectors. */
+function valuePatterns(rule: RedactRule): string[] {
+  if (rule.pattern !== undefined) return [re2Pattern(rule.pattern)]
+  return DETECTOR_ORDER.filter(d => rule.detect!.includes(d)).map(name =>
+    re2Pattern(DETECTORS[name]),
+  )
+}
+
+/**
+ * The `transform` processor. It runs `flatten` first: the redaction processor and
+ * `delete_matching_keys` see only the top level. After it, `{ "user": { "password": "x" } }`
+ * is `user.password`, which a key rule finds.
+ */
+function transformProcessor(dropKeys: string[]) {
+  const statements = (target: string) => [
+    `flatten(${target})`,
+    ...(dropKeys.length > 0
+      ? [`delete_matching_keys(${target}, ${ottlString(keyPattern(dropKeys))})`]
+      : []),
+  ]
+  const group = (context: string) => [
+    { context: 'resource', statements: statements('resource.attributes') },
+    { context, statements: statements(`${context}.attributes`) },
+  ]
+  return {
+    error_mode: 'ignore',
+    trace_statements: group('span'),
+    log_statements: group('log'),
+    metric_statements: group('datapoint'),
+  }
+}
+
+/** The part of a `redaction` processor that names its key patterns and its value patterns. */
+const blockedPatterns = (keys: string[], values: string[]) => ({
+  allow_all_keys: true,
+  ...(keys.length ? { blocked_key_patterns: keys } : {}),
+  ...(values.length ? { blocked_values: values } : {}),
+})
+
+/** The hash `redaction` processor. The hash needs a salt of 32 bytes or more. */
+function hashProcessor(blocked: Record<string, unknown>, salt: string) {
+  const bytes = new TextEncoder().encode(salt).length
+  if (bytes < MIN_HMAC_KEY_BYTES) {
+    throw new Error(
+      `The Collector hash (hmac-sha256) needs a salt of ${MIN_HMAC_KEY_BYTES} bytes or more. The salt has ${bytes} bytes.`,
+    )
+  }
+  return { ...blocked, hash_function: 'hmac-sha256', hmac_key: salt, summary: 'silent' }
+}
+
 const pointer = (name: string) => `/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -231,57 +302,70 @@ const IS: Record<EventType, string[]> = {
 const ottlLiteral = (value: string | number | boolean | null) =>
   value === null ? 'nil' : typeof value === 'string' ? ottlString(value) : String(value)
 
+const setReject = (reason: string, condition: string) =>
+  `set(log.attributes["${REJECT_ATTRIBUTE}"], ${ottlString(reason)}) where ${condition}`
+
+/** The statement for an event name that the events file does not have. */
+function unknownEventCheck(names: string[]): string {
+  const known = names.map(n => `log.event_name == ${ottlString(n)}`).join(' or ')
+  return setReject(
+    'UNKNOWN_EVENT ',
+    `log.event_name != "" and log.event_name != "${REPLAY_EVENT}"${names.length ? ` and not (${known})` : ''}`,
+  )
+}
+
+/** The statements for one property of an event: it is required, has a type, or has an enum. */
+function propertyChecks(
+  is: string,
+  prop: string,
+  schema: EventSchema,
+  required: Set<string>,
+): string[] {
+  const a = `log.attributes[${ottlString(prop)}]`
+  const sub = schema.properties?.[prop]
+  const statements: string[] = []
+  if (required.has(prop)) {
+    statements.push(setReject(`REQUIRED ${pointer(prop)}`, `${is} and ${a} == nil`))
+  }
+  const checks = (sub?.type === undefined ? [] : [sub.type].flat()).flatMap(t => IS[t])
+  // A null value is no attribute, so the `!= nil` guard lets it through.
+  if (checks.length > 0) {
+    const any = checks.map(f => `${f}(${a})`).join(' or ')
+    statements.push(setReject(`TYPE ${pointer(prop)}`, `${is} and ${a} != nil and not (${any})`))
+  }
+  if (sub?.enum) {
+    const any = sub.enum.map(v => `${a} == ${ottlLiteral(v)}`).join(' or ')
+    statements.push(setReject(`ENUM ${pointer(prop)}`, `${is} and ${a} != nil and not (${any})`))
+  }
+  return statements
+}
+
+/** The statements for one event name of the events file, for its properties in order. */
+function eventNameChecks(name: string, schema: EventSchema): string[] {
+  const is = `log.event_name == ${ottlString(name)} and log.attributes["${REJECT_ATTRIBUTE}"] == nil`
+  // A Set, as before: a `required` that is a text gives its characters.
+  const required = new Set(schema.required ?? [])
+  const props = [...new Set([...Object.keys(schema.properties ?? {}), ...required])]
+  return props.sort(byCodeUnit).flatMap(prop => propertyChecks(is, prop, schema, required))
+}
+
 /**
  * The statements that mark a rejected event (OBSERVE.md section 8.1): each one sets the log
  * attribute `benchdog.reject` to `<code> <path>`, if no statement before it set it. Only the top
  * level: OTTL cannot walk a map.
  */
 function eventChecks(events: EventsFile): string[] {
-  const set = (reason: string, condition: string) =>
-    `set(log.attributes["${REJECT_ATTRIBUTE}"], ${ottlString(reason)}) where ${condition}`
   const names = Object.keys(events.events).sort(byCodeUnit)
-  const known = names.map(n => `log.event_name == ${ottlString(n)}`).join(' or ')
-  const statements = [
-    set(
-      'UNKNOWN_EVENT ',
-      `log.event_name != "" and log.event_name != "${REPLAY_EVENT}"${names.length ? ` and not (${known})` : ''}`,
-    ),
+  return [
+    unknownEventCheck(names),
+    ...names.flatMap(name => eventNameChecks(name, events.events[name]!)),
   ]
-  for (const name of names) {
-    const schema: EventSchema = events.events[name]!
-    const is = `log.event_name == ${ottlString(name)} and log.attributes["${REJECT_ATTRIBUTE}"] == nil`
-    const properties = schema.properties ?? {}
-    const required = new Set(schema.required ?? [])
-    for (const prop of [...new Set([...Object.keys(properties), ...required])].sort(byCodeUnit)) {
-      const a = `log.attributes[${ottlString(prop)}]`
-      const sub = properties[prop]
-      if (required.has(prop))
-        statements.push(set(`REQUIRED ${pointer(prop)}`, `${is} and ${a} == nil`))
-      const types = sub?.type === undefined ? [] : [sub.type].flat()
-      const checks = types.flatMap(t => IS[t])
-      // A null value is no attribute, so the `!= nil` guard lets it through.
-      if (checks.length > 0) {
-        const any = checks.map(f => `${f}(${a})`).join(' or ')
-        statements.push(set(`TYPE ${pointer(prop)}`, `${is} and ${a} != nil and not (${any})`))
-      }
-      if (sub?.enum) {
-        const any = sub.enum.map(v => `${a} == ${ottlLiteral(v)}`).join(' or ')
-        statements.push(set(`ENUM ${pointer(prop)}`, `${is} and ${a} != nil and not (${any})`))
-      }
-    }
-  }
-  return statements
 }
 
-/**
- * The OTel Collector (contrib) config for Benchdog: OTLP in, the redaction rules, tail sampling,
- * and the ClickHouse exporter with `create_schema: false` on the Benchdog schema. Log records
- * with an event name go to `bd_events`, and the replay chunks go to `bd_replays`.
- */
-export function collectorConfig(options: CollectorOptions): CollectorConfig {
-  const redaction = compileRedaction(options.rules)
-  const { database = 'benchdog', endpoint, username, password } = options.clickhouse
-  const exporter = (extra: Record<string, unknown> = {}) => ({
+/** The `exporter` section of the ClickHouse exporters: the same options, and the `extra` ones. */
+function clickhouseExporter(options: CollectorOptions['clickhouse']) {
+  const { database = 'benchdog', endpoint, username, password } = options
+  return (extra: Record<string, unknown> = {}) => ({
     endpoint,
     database,
     ...(username ? { username } : {}),
@@ -291,14 +375,134 @@ export function collectorConfig(options: CollectorOptions): CollectorConfig {
     // ClickHouse wants fewer, larger inserts.
     sending_queue: { batch: { flush_timeout: '5s', min_size: 10000 } },
   })
-  const http: Record<string, unknown> = { endpoint: options.otlp?.http ?? '0.0.0.0:4318' }
-  if (options.otlp?.corsOrigins?.length) {
+}
+
+/** The OTLP receiver, with the CORS options of the HTTP endpoint when there are origins. */
+function otlpReceiver(otlp: CollectorOptions['otlp']) {
+  const http: Record<string, unknown> = { endpoint: otlp?.http ?? '0.0.0.0:4318' }
+  if (otlp?.corsOrigins?.length) {
     http.cors = {
-      allowed_origins: options.otlp.corsOrigins,
-      allowed_headers: ['traceparent', 'tracestate', 'baggage'],
+      allowed_origins: otlp.corsOrigins,
+      // The RUM SDK sends OTLP JSON: a browser asks for `content-type` in the preflight.
+      allowed_headers: ['content-type', 'traceparent', 'tracestate', 'baggage'],
     }
   }
+  return { otlp: { protocols: { grpc: { endpoint: otlp?.grpc ?? '0.0.0.0:4317' }, http } } }
+}
 
+/** The routing connector: replay chunks, rejected events and events go to their own pipelines. */
+const routingConnector = () => ({
+  'routing/events': {
+    default_pipelines: ['logs/otel'],
+    table: [
+      {
+        context: 'log',
+        condition: `log.event_name == "${REPLAY_EVENT}"`,
+        pipelines: ['logs/replays'],
+      },
+      {
+        context: 'log',
+        condition: `log.attributes["${REJECT_ATTRIBUTE}"] != nil`,
+        pipelines: ['logs/rejects'],
+      },
+      { context: 'log', condition: 'log.event_name != ""', pipelines: ['logs/events'] },
+    ],
+  },
+})
+
+/** The tail sampling processor: keep errors, slow traces and replay traces, and a share of the rest. */
+function tailSampling(sampling: CollectorOptions['sampling']) {
+  return {
+    decision_wait: '10s',
+    num_traces: 100000,
+    expected_new_traces_per_sec: 1000,
+    decision_cache: { sampled_cache_size: 500000, non_sampled_cache_size: 500000 },
+    policies: [
+      { name: 'errors', type: 'status_code', status_code: { status_codes: ['ERROR'] } },
+      {
+        name: 'slow',
+        type: 'latency',
+        latency: { threshold_ms: sampling?.slowMs ?? 2000 },
+      },
+      {
+        name: 'replay',
+        type: 'ottl_condition',
+        ottl_condition: {
+          error_mode: 'ignore',
+          span: ['span.attributes["benchdog.replay"] == true'],
+        },
+      },
+      {
+        name: 'rest',
+        type: 'probabilistic',
+        probabilistic: { sampling_percentage: sampling?.keepPercent ?? 10 },
+      },
+    ],
+  }
+}
+
+/**
+ * The value with each `$` doubled in a text that the Collector would expand: it reads `$$` as one
+ * `$`, and `${x}` as a variable. A salt that changes gives another hash than the SDKs.
+ */
+function escapeDollars<T>(value: T): T {
+  if (typeof value === 'string')
+    return (/\$[${]/.test(value) ? value.replaceAll('$', () => '$$') : value) as T
+  if (Array.isArray(value)) return value.map(escapeDollars) as T
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, escapeDollars(v)])) as T
+}
+
+/** A pipeline that reads the routing connector and has no processor. */
+const routedPipeline = (...exporters: string[]): CollectorPipeline => ({
+  receivers: ['routing/events'],
+  processors: [],
+  exporters,
+})
+
+/**
+ * The pipelines of the service: traces, metrics, logs, and the pipelines of the routing. The
+ * `logSinks` get the log records of `logs/otel` too.
+ */
+function pipelines(
+  redaction: string[],
+  checkNames: string[],
+  logSinks: string[],
+): Record<string, CollectorPipeline> {
+  return {
+    traces: {
+      receivers: ['otlp'],
+      processors: ['memory_limiter', ...redaction, 'tail_sampling'],
+      exporters: ['clickhouse'],
+    },
+    metrics: {
+      receivers: ['otlp'],
+      processors: ['memory_limiter', ...redaction],
+      exporters: ['clickhouse'],
+    },
+    logs: {
+      receivers: ['otlp'],
+      processors: ['memory_limiter', ...checkNames, ...redaction],
+      exporters: ['routing/events'],
+    },
+    'logs/otel': routedPipeline('clickhouse', ...logSinks),
+    'logs/rejects': routedPipeline('clickhouse/rejects'),
+    'logs/events': routedPipeline('clickhouse/events'),
+    'logs/replays': routedPipeline('clickhouse/replays'),
+  }
+}
+
+/**
+ * The OTel Collector (contrib) config for Benchdog: OTLP in, the redaction rules, tail sampling,
+ * and the ClickHouse exporter with `create_schema: false` on the Benchdog schema. Log records
+ * with an event name go to `bd_events`, and the replay chunks go to `bd_replays`. With the
+ * `opensearch` option, the other log records also go to OpenSearch.
+ */
+export function collectorConfig(options: CollectorOptions): CollectorConfig {
+  const redaction = compileRedaction(options.rules)
+  const exporter = clickhouseExporter(options.clickhouse)
+  const sink = openSearchSink(options.opensearch)
+  const extensionNames = Object.keys(sink.extensions)
   const checks: Record<string, unknown> = {}
   const checkNames: string[] = []
   if (options.events) {
@@ -308,101 +512,26 @@ export function collectorConfig(options: CollectorOptions): CollectorConfig {
     }
     checkNames.push('transform/benchdog_events')
   }
-
   return {
-    receivers: {
-      otlp: { protocols: { grpc: { endpoint: options.otlp?.grpc ?? '0.0.0.0:4317' }, http } },
-    },
-    connectors: {
-      'routing/events': {
-        default_pipelines: ['logs/otel'],
-        table: [
-          {
-            context: 'log',
-            condition: `log.event_name == "${REPLAY_EVENT}"`,
-            pipelines: ['logs/replays'],
-          },
-          {
-            context: 'log',
-            condition: `log.attributes["${REJECT_ATTRIBUTE}"] != nil`,
-            pipelines: ['logs/rejects'],
-          },
-          { context: 'log', condition: 'log.event_name != ""', pipelines: ['logs/events'] },
-        ],
-      },
-    },
+    receivers: otlpReceiver(options.otlp),
+    connectors: routingConnector(),
     processors: {
       memory_limiter: { check_interval: '1s', limit_percentage: 80, spike_limit_percentage: 20 },
-      ...checks,
-      ...redaction.processors,
-      tail_sampling: {
-        decision_wait: '10s',
-        num_traces: 100000,
-        expected_new_traces_per_sec: 1000,
-        decision_cache: { sampled_cache_size: 500000, non_sampled_cache_size: 500000 },
-        policies: [
-          { name: 'errors', type: 'status_code', status_code: { status_codes: ['ERROR'] } },
-          {
-            name: 'slow',
-            type: 'latency',
-            latency: { threshold_ms: options.sampling?.slowMs ?? 2000 },
-          },
-          {
-            name: 'replay',
-            type: 'ottl_condition',
-            ottl_condition: {
-              error_mode: 'ignore',
-              span: ['span.attributes["benchdog.replay"] == true'],
-            },
-          },
-          {
-            name: 'rest',
-            type: 'probabilistic',
-            probabilistic: { sampling_percentage: options.sampling?.keepPercent ?? 10 },
-          },
-        ],
-      },
+      ...escapeDollars(checks),
+      ...escapeDollars(redaction.processors),
+      tail_sampling: tailSampling(options.sampling),
     },
     exporters: {
       clickhouse: exporter(),
       'clickhouse/events': exporter({ logs_table_name: 'bd_events' }),
       'clickhouse/rejects': exporter({ logs_table_name: 'bd_event_rejects' }),
       'clickhouse/replays': exporter({ logs_table_name: 'bd_replays' }),
+      ...sink.exporters,
     },
+    ...(extensionNames.length ? { extensions: sink.extensions } : {}),
     service: {
-      pipelines: {
-        traces: {
-          receivers: ['otlp'],
-          processors: ['memory_limiter', ...redaction.names, 'tail_sampling'],
-          exporters: ['clickhouse'],
-        },
-        metrics: {
-          receivers: ['otlp'],
-          processors: ['memory_limiter', ...redaction.names],
-          exporters: ['clickhouse'],
-        },
-        logs: {
-          receivers: ['otlp'],
-          processors: ['memory_limiter', ...checkNames, ...redaction.names],
-          exporters: ['routing/events'],
-        },
-        'logs/otel': { receivers: ['routing/events'], processors: [], exporters: ['clickhouse'] },
-        'logs/rejects': {
-          receivers: ['routing/events'],
-          processors: [],
-          exporters: ['clickhouse/rejects'],
-        },
-        'logs/events': {
-          receivers: ['routing/events'],
-          processors: [],
-          exporters: ['clickhouse/events'],
-        },
-        'logs/replays': {
-          receivers: ['routing/events'],
-          processors: [],
-          exporters: ['clickhouse/replays'],
-        },
-      },
+      ...(extensionNames.length ? { extensions: extensionNames } : {}),
+      pipelines: pipelines(redaction.names, checkNames, Object.keys(sink.exporters)),
     },
   }
 }

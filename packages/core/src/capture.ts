@@ -1,4 +1,5 @@
 import { bucket } from './bucket.js'
+import { asciiLower, byCodeUnit } from './text.js'
 
 // ---- Capture rules (OBSERVE.md section 5.3) ----
 
@@ -53,8 +54,6 @@ export const CAPTURE_LIMITS = {
 
 /** The text that {@link cutText} adds after a cut. */
 export const CUT_MARK = '… (cut)'
-
-const asciiLower = (text: string): string => text.replace(/[A-Z]/g, c => c.toLowerCase())
 
 /** The capture rules with the defaults, the headers in lowercase and no denied header. */
 export function captureRules(capture: CaptureRules | undefined): ResolvedCaptureRules {
@@ -120,7 +119,7 @@ export function captureHeaders(
     const lower = asciiLower(name)
     if (allowed.includes(lower)) out[lower] = headers[name]!
   }
-  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => byCodeUnit(a, b)))
 }
 
 /** Cuts a text after `max` code points, and adds {@link CUT_MARK}. A shorter text stays. */
@@ -134,21 +133,20 @@ export function cutText(text: string, max: number): string {
  * are valid. The JSON Schema checks the types; this checks the rules that it cannot.
  */
 export function captureErrors(capture: CaptureRules | undefined): string[] {
-  const errors: string[] = []
-  for (const name of capture?.headers ?? []) {
-    if (DENIED_HEADERS.includes(asciiLower(name))) errors.push(`${name} is never recorded`)
-  }
-  for (const pattern of capture?.networkAllow ?? []) {
-    if (!urlPatternValid(pattern)) {
-      errors.push(
-        `${pattern} is not a URL pattern. Use an http or https URL with no query, and * only as a whole path segment.`,
-      )
-    }
-  }
-  for (const level of capture?.console ?? []) {
-    if (!CONSOLE_LEVELS.includes(level)) errors.push(`${level} is not a console level`)
-  }
-  return errors
+  return [
+    ...[...(capture?.headers ?? [])]
+      .filter(name => DENIED_HEADERS.includes(asciiLower(name)))
+      .map(name => `${name} is never recorded`),
+    ...[...(capture?.networkAllow ?? [])]
+      .filter(pattern => !urlPatternValid(pattern))
+      .map(
+        pattern =>
+          `${pattern} is not a URL pattern. Use an http or https URL with no query, and * only as a whole path segment.`,
+      ),
+    ...[...(capture?.console ?? [])]
+      .filter(level => !CONSOLE_LEVELS.includes(level))
+      .map(level => `${level} is not a console level`),
+  ]
 }
 
 /**

@@ -1,6 +1,16 @@
 import type { AuditEntry } from './audit.js'
+import { own } from './own.js'
 import type { AuditInput, FlagStore } from './store.js'
-import type { Flag, Json } from './types.js'
+import type { Flag, Json, Serve } from './types.js'
+
+/** The share of the fallthrough that is not the off variation, from 0 to 1. */
+function fallthroughShare(serve: Serve | undefined, off: string): number {
+  if (!serve) return 0
+  if ('variation' in serve) return serve.variation === off ? 0 : 1
+  const total = serve.rollout.reduce((sum, part) => sum + part.weight, 0)
+  const on = serve.rollout.reduce((sum, p) => sum + (p.variation === off ? 0 : p.weight), 0)
+  return total > 0 ? on / total : 0
+}
 
 /**
  * The share of the actors that get a flag, from 0 to 1. A flag that is off gives 0, and an open
@@ -13,15 +23,7 @@ export function exposure(state: Flag | { [key: string]: Json } | null | undefine
   if (!flag || flag.enabled === false) return 0
   if (flag.gates?.boolean === true) return 1
   const gate = (flag.gates?.percentageOfActors ?? 0) / 100
-  const off = flag.offVariation ?? 'off'
-  const serve = flag.fallthrough
-  let share = 0
-  if (serve && 'variation' in serve) share = serve.variation === off ? 0 : 1
-  else if (serve) {
-    const total = serve.rollout.reduce((sum, part) => sum + part.weight, 0)
-    const on = serve.rollout.reduce((sum, p) => sum + (p.variation === off ? 0 : p.weight), 0)
-    share = total > 0 ? on / total : 0
-  }
+  const share = fallthroughShare(flag.fallthrough, flag.offVariation ?? 'off')
   return Math.min(1, Math.max(0, gate, share))
 }
 
@@ -37,7 +39,7 @@ export async function writeRolloutStep(
   flag: Flag,
   audit: AuditInput,
 ): Promise<AuditEntry> {
-  const before = (await store.load(environment)).flags[flag.key]
+  const before = own((await store.load(environment)).flags, flag.key)
   const step = before !== undefined && exposure(before) !== exposure(flag)
   const input: AuditInput = step ? { action: 'rollout.step', ...audit } : audit
   return store.write(environment, { kind: 'putFlag', flag }, input)

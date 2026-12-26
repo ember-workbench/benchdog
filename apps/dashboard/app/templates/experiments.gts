@@ -18,7 +18,7 @@ import ListInspector from '../components/list-inspector.gts'
 import PageToolbar from '../components/page-toolbar.gts'
 import QueryBar from '../components/query-bar.gts'
 import type ExperimentsController from '../controllers/experiments.ts'
-import { experimentState, primaryOf } from '../experiment-state.ts'
+import { experimentState, minimumText, primaryOf } from '../experiment-state.ts'
 import type ApiService from '../services/api.ts'
 import type { ExperimentResults as Results } from '../services/api.ts'
 import type SessionService from '../services/session.ts'
@@ -116,6 +116,106 @@ class StopExperiment extends Component<{ Args: { experiment: Experiment } }> {
   </template>
 }
 
+const Setup: TOC<{ Args: { experiment: Experiment } }> = <template>
+  <dl class="bd-kv" data-test-experiment-facts>
+    <dt>Flag</dt><dd class="bd-mono">{{@experiment.flag}}</dd>
+    <dt>Control</dt><dd class="bd-mono">{{@experiment.control}}</dd>
+    <dt>Treatments</dt><dd class="bd-mono">{{list @experiment.treatments}}</dd>
+    <dt>Primary metric</dt><dd class="bd-mono">{{@experiment.primary.id}}</dd>
+    {{#each @experiment.guardrails as |g|}}
+      <dt>Guardrail</dt><dd class="bd-mono">{{g.id}}</dd>
+    {{/each}}
+    <dt>Minimum effect</dt><dd>{{minimumText @experiment}}</dd>
+  </dl>
+  {{#if @experiment.stoppedReason}}
+    <p data-test-stopped>{{@experiment.stoppedReason}}</p>
+  {{/if}}
+</template>
+
+/** Ship only opens the flag: the rollout goes through the flag page (and Approvals). */
+const ShipLink: TOC<{ Args: { experiment: Experiment; results: Record<string, Results> } }> = <template>
+  {{#let (shipVariant @experiment @results) as |variant|}}
+    {{#if variant}}
+      {{! Ship only opens the flag: the rollout goes through the flag page (and Approvals). }}
+      <LinkTo @route="flag" @model={{@experiment.flag}} class={{shipClass}} title="Open the flag {{@experiment.flag}} to serve {{variant}}" data-test-ship>Ship on the flag page</LinkTo>
+    {{/if}}
+  {{/let}}
+</template>
+
+const ResultsBox: TOC<{ Args: { experiment: Experiment; results: Record<string, Results> } }> = <template>
+  {{#let (resultsOf @results @experiment.key) as |results|}}
+    {{#if results}}
+      <ExperimentSummary @experiment={{@experiment}} @results={{results}} />
+    {{else}}
+      {{#each (one @experiment.key) key="@identity"}}
+        <SelectedResults @experiment={{@experiment}} />
+      {{/each}}
+    {{/if}}
+  {{/let}}
+</template>
+
+const ExperimentActions: TOC<{ Args: { experiment: Experiment; results: Record<string, Results> } }> = <template>
+  <div class="bd-inspector-buttons">
+    <ShipLink @experiment={{@experiment}} @results={{@results}} />
+    {{#if (eq @experiment.status "running")}}
+      {{! A new form for each experiment, so a reason does not go to another experiment. }}
+      {{#each (one @experiment.key) key="@identity"}}
+        <StopExperiment @experiment={{@experiment}} />
+      {{/each}}
+    {{/if}}
+    <LinkTo @route="experiment" @model={{@experiment.key}} class="bd-open-link">Open as page ↵</LinkTo>
+  </div>
+</template>
+
+const ResultsTab: TOC<{ Args: { experiment: Experiment; results: Record<string, Results> } }> = <template>
+  <ResultsBox @experiment={{@experiment}} @results={{@results}} />
+  {{#if @experiment.stoppedReason}}
+    <p data-test-stopped>{{@experiment.stoppedReason}}</p>
+  {{/if}}
+  <ExperimentActions @experiment={{@experiment}} @results={{@results}} />
+</template>
+
+const ExperimentTab: TOC<{ Args: { experiment: Experiment; results: Record<string, Results>; tab: string } }> = <template>
+  {{#if (eq @tab "setup")}}
+    <Setup @experiment={{@experiment}} />
+  {{else if (eq @tab "history")}}
+    {{#each (one @experiment.key) key="@identity" as |key|}}
+      <ExperimentHistory @experimentKey={{key}} />
+    {{/each}}
+  {{else}}
+    <ResultsTab @experiment={{@experiment}} @results={{@results}} />
+  {{/if}}
+</template>
+
+const Experiments: TOC<{ Args: { results: Record<string, Results>; controller: ExperimentsController } }> = <template>
+  <QueryBar
+    @label="Filter experiments"
+    @placeholder="Key, flag or metric"
+    @query={{@controller.q}}
+    @onQuery={{@controller.setQuery}}
+    @chips={{@controller.chips}}
+    @active={{@controller.chip}}
+    @onChip={{@controller.setChip}}
+  />
+  {{#if @controller.experiments.length}}
+    <ExperimentList
+      @experiments={{@controller.experiments}}
+      @results={{@results}}
+      @selected={{@controller.sel}}
+      @onSelect={{@controller.select}}
+    />
+  {{else}}
+    <p class="bd-muted bd-list-empty" data-test-no-experiments>No experiments yet.</p>
+  {{/if}}
+</template>
+
+const NoConfig: TOC<{ Args: object }> = <template>
+  <Alert data-test-no-config as |a|>
+    <a.Title>This backend does not keep the Observe config</a.Title>
+    <a.Description>Give createAdminApi an observeConfig store (see the guide, Observe).</a.Description>
+  </Alert>
+</template>
+
 /**
  * The experiments, with the selected experiment in the inspector (the console workspace PRD,
  * FR-1 to FR-3, WI-13): its status badge, and the Results, Setup and History tabs. The chips and
@@ -142,30 +242,9 @@ const ExperimentsPage: TOC<{
         {{/if}}
       </PageToolbar>
       {{#if @model.experiments}}
-        <QueryBar
-          @label="Filter experiments"
-          @placeholder="Key, flag or metric"
-          @query={{@controller.q}}
-          @onQuery={{@controller.setQuery}}
-          @chips={{@controller.chips}}
-          @active={{@controller.chip}}
-          @onChip={{@controller.setChip}}
-        />
-        {{#if @controller.experiments.length}}
-          <ExperimentList
-            @experiments={{@controller.experiments}}
-            @results={{@model.results}}
-            @selected={{@controller.sel}}
-            @onSelect={{@controller.select}}
-          />
-        {{else}}
-          <p class="bd-muted bd-list-empty" data-test-no-experiments>No experiments yet.</p>
-        {{/if}}
+        <Experiments @results={{@model.results}} @controller={{@controller}} />
       {{else}}
-        <Alert data-test-no-config as |a|>
-          <a.Title>This backend does not keep the Observe config</a.Title>
-          <a.Description>Give createAdminApi an observeConfig store (see the guide, Observe).</a.Description>
-        </Alert>
+        <NoConfig />
       {{/if}}
       <KeyHints @keys={{LIST_KEYS}} />
     </:list>
@@ -187,50 +266,7 @@ const ExperimentsPage: TOC<{
                 </p>
               </:actions>
               <:tab as |tab|>
-                {{#if (eq tab "setup")}}
-                  <dl class="bd-kv" data-test-experiment-facts>
-                    <dt>Flag</dt><dd class="bd-mono">{{experiment.flag}}</dd>
-                    <dt>Control</dt><dd class="bd-mono">{{experiment.control}}</dd>
-                    <dt>Treatments</dt><dd class="bd-mono">{{list experiment.treatments}}</dd>
-                    <dt>Primary metric</dt><dd class="bd-mono">{{experiment.primary.id}}</dd>
-                    {{#each experiment.guardrails as |g|}}
-                      <dt>Guardrail</dt><dd class="bd-mono">{{g.id}}</dd>
-                    {{/each}}
-                    <dt>Minimum effect</dt><dd>{{experiment.minimumEffect}}</dd>
-                  </dl>
-                  {{#if experiment.stoppedReason}}
-                    <p data-test-stopped>{{experiment.stoppedReason}}</p>
-                  {{/if}}
-                {{else if (eq tab "history")}}
-                  {{#each (one experiment.key) key="@identity" as |key|}}
-                    <ExperimentHistory @experimentKey={{key}} />
-                  {{/each}}
-                {{else}}
-                  {{#let (resultsOf @model.results experiment.key) as |results|}}
-                    {{#if results}}
-                      <ExperimentSummary @experiment={{experiment}} @results={{results}} />
-                    {{else}}
-                      {{#each (one experiment.key) key="@identity"}}
-                        <SelectedResults @experiment={{experiment}} />
-                      {{/each}}
-                    {{/if}}
-                  {{/let}}
-                  {{#if experiment.stoppedReason}}
-                    <p data-test-stopped>{{experiment.stoppedReason}}</p>
-                  {{/if}}
-                  <div class="bd-inspector-buttons">
-                    {{#let (shipVariant experiment @model.results) as |variant|}}
-                      {{#if variant}}
-                        {{! Ship only opens the flag: the rollout goes through the flag page (and Approvals). }}
-                        <LinkTo @route="flag" @model={{experiment.flag}} class={{shipClass}} title="Open the flag {{experiment.flag}} to serve {{variant}}" data-test-ship>Ship on the flag page</LinkTo>
-                      {{/if}}
-                    {{/let}}
-                    {{#if (eq experiment.status "running")}}
-                      <StopExperiment @experiment={{experiment}} />
-                    {{/if}}
-                    <LinkTo @route="experiment" @model={{experiment.key}} class="bd-open-link">Open as page ↵</LinkTo>
-                  </div>
-                {{/if}}
+                <ExperimentTab @experiment={{experiment}} @results={{@model.results}} @tab={{tab}} />
               </:tab>
             </Header>
           {{/let}}

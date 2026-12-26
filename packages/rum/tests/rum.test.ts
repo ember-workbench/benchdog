@@ -4,7 +4,7 @@ import { ComponentHarness, Harness, testId } from '@harnessed-ts/core'
 import type { EnvConfig, Selector } from '@harnessed-ts/core'
 import { createConsent } from '@benchdog-ts/client'
 import type { Consent } from '@benchdog-ts/client'
-import { afterEach, describe, it } from 'vitest'
+import { afterEach, describe, it, vi } from 'vitest'
 
 import { createRum } from '../src/index.js'
 import type { Rum, RumOptions } from '../src/index.js'
@@ -36,7 +36,9 @@ class RumHarness extends ComponentHarness {
   static start(options: Partial<RumOptions> = {}, consent?: Consent): RumHarness {
     const harness = new RumHarness({ driver: 'none' })
     let id = 0
-    globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).startsWith('http://collector.test')) harness.posts.push(String(url))
+      if (new Headers(init?.headers).get('x-fail')) throw new TypeError('network down')
       harness.fetched.push(new Headers(init?.headers).get('traceparent') ?? '-')
       return new Response('{}', {
         status: Number(new Headers(init?.headers).get('x-status') ?? 200),
@@ -203,6 +205,38 @@ class RumHarness extends ComponentHarness {
     await this.flush()
   }
 
+  /** The types of the listeners that `createRum` adds to the global when it has no document. */
+  async listenersWithoutDocument(): Promise<string[]> {
+    const added: string[] = []
+    const real = Object.getOwnPropertyDescriptor(globalThis, 'document')!
+    const add = vi.spyOn(globalThis, 'addEventListener').mockImplementation(type => {
+      added.push(type)
+    })
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: undefined })
+    try {
+      RumHarness.start().rum.stop()
+    } finally {
+      Object.defineProperty(globalThis, 'document', real)
+      add.mockRestore()
+    }
+    return added
+  }
+
+  /** Clicks a button with this handler, and keeps only `limit` frames of each stack. */
+  async clickWith(handler: () => void, limit: number): Promise<void> {
+    document.body.innerHTML = '<button data-test-pay data-click>Pay</button>'
+    const target = document.body.querySelector<HTMLElement>('[data-click]')!
+    target.addEventListener('click', handler)
+    const before = Error.stackTraceLimit
+    Error.stackTraceLimit = limit
+    try {
+      target.click()
+    } finally {
+      Error.stackTraceLimit = before
+    }
+    await this.flush()
+  }
+
   /** The attributes of the span with this name. */
   async spanAttributes(name: string): Promise<Record<string, unknown>> {
     await this.flush()
@@ -221,6 +255,83 @@ class RumHarness extends ComponentHarness {
 
   async pagehide(): Promise<void> {
     window.dispatchEvent(new Event('pagehide'))
+  }
+
+  /** A fetch that the network refuses. */
+  async fetchFails(url: string): Promise<void> {
+    await globalThis.fetch(url, { headers: { 'x-fail': '1' } }).catch(() => undefined)
+  }
+
+  /** The browser goes back: a `popstate` event. */
+  async popState(): Promise<void> {
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+
+  /** Dispatches `submit` on the form of the page. */
+  async submit(): Promise<void> {
+    document.body.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true }))
+  }
+
+  /** Sends one XHR through the fake class. */
+  async xhr(url: string, status: number, headers: Record<string, string> = {}): Promise<void> {
+    const request = new XMLHttpRequest()
+    request.open('post', url)
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value)
+    request.send('body')
+    FakeXhr.last = request
+    ;(request as unknown as FakeXhr).finish(status)
+  }
+
+  /** The request headers that the fake XHR got, with the traceparent as `traceparent`. */
+  async xhrHeaders(): Promise<string[]> {
+    return Object.keys((FakeXhr.last as unknown as FakeXhr).headers)
+  }
+
+  /** What the listener of `listenForRequests` got: one line for each request or navigation. */
+  async signalList(): Promise<string[]> {
+    return this.signals
+  }
+
+  /** The URLs that the default transport sent with `fetch`, then with `sendBeacon`. */
+  async transports(): Promise<string[]> {
+    return [...this.posts.map(u => `fetch ${u}`), ...this.beacons.map(u => `beacon ${u}`)]
+  }
+
+  signals: string[] = []
+  posts: string[] = []
+  beacons: string[] = []
+  listenForRequests(): void {
+    this.rum.listen(
+      signal => {
+        if (signal.kind === 'request') {
+          this.signals.push(
+            `${signal.method} ${signal.initiator} ${signal.status} size=${signal.requestSize}/${signal.responseSize} headers=${JSON.stringify(signal.requestHeaders ?? null)}/${JSON.stringify(signal.responseHeaders ?? null)}`,
+          )
+        } else if (signal.kind === 'navigation') this.signals.push(`navigation ${signal.url}`)
+      },
+      () => true,
+    )
+  }
+}
+
+/** An XMLHttpRequest that does not use the network. */
+class FakeXhr extends EventTarget {
+  static last: XMLHttpRequest | undefined
+  headers: Record<string, string> = {}
+  status = 0
+  responseType = ''
+  responseText = 'hello'
+  open(_method: string, _url: string | URL): void {}
+  setRequestHeader(name: string, value: string): void {
+    this.headers[name.toLowerCase()] = value
+  }
+  send(_body?: unknown): void {}
+  getAllResponseHeaders(): string {
+    return 'Content-Type: text/plain\r\nX-Id: 7\r\n'
+  }
+  finish(status: number): void {
+    this.status = status
+    this.dispatchEvent(new Event('loadend'))
   }
 }
 Harness({ host: testId('benchdog-rum') as Selector })(
@@ -261,7 +372,10 @@ let rum: RumHarness | undefined
 const useUserAgent = (userAgent: string) =>
   Object.defineProperty(window.navigator, 'userAgent', { configurable: true, value: userAgent })
 
+const realXhr = globalThis.XMLHttpRequest
 afterEach(() => {
+  globalThis.XMLHttpRequest = realXhr
+  Reflect.deleteProperty(window.navigator, 'sendBeacon')
   Reflect.deleteProperty(window.navigator, 'userAgent')
   rum?.rum.stop()
   rum = undefined
@@ -473,5 +587,124 @@ describe('the code origin of an interaction (FR-12)', () => {
     rum = RumHarness.start({ codeOrigin: false })
     await rum.clickPay()
     await rum.codeOrigin('click [data-test-pay]').should.equal('none')
+  })
+})
+
+describe('the stack of the code origin', () => {
+  // The code origin comes from the first 10 frames of the stack. Each frame that the RUM core
+  // adds between the handler and the capture can hide the handler: keep the same frame count.
+  const origin = (name: string) => rum!.codeOrigin(name)
+
+  it('keeps the handler in the stack of a fetch, an XHR and a route', async () => {
+    globalThis.XMLHttpRequest = FakeXhr as unknown as typeof XMLHttpRequest
+    rum = RumHarness.start()
+    await rum.clickWith(payHandler, 4)
+    await origin('click [data-test-pay]').should.match(/payHandler /)
+    rum.rum.stop()
+    rum = RumHarness.start()
+    await rum.clickWith(function payXhr() {
+      const request = new XMLHttpRequest()
+      request.open('get', '/api/x')
+      request.send()
+    }, 4)
+    await origin('click [data-test-pay]').should.match(/payXhr /)
+    rum.rum.stop()
+    rum = RumHarness.start()
+    const routing = rum
+    await rum.clickWith(function goRoute() {
+      routing.rum.route('/next')
+    }, 3)
+    await origin('click [data-test-pay]').should.match(/goRoute /)
+  })
+})
+
+describe('createRum with no document', () => {
+  it('adds no visibilitychange listener to the global', async () => {
+    await new RumHarness({ driver: 'none' })
+      .listenersWithoutDocument()
+      .should.eql(['click', 'submit', 'error', 'unhandledrejection', 'popstate', 'pagehide'])
+  })
+})
+
+describe('XHR, navigation, submit and the default transport', () => {
+  const fakeXhr = () => {
+    globalThis.XMLHttpRequest = FakeXhr as unknown as typeof XMLHttpRequest
+  }
+
+  it('makes a span for each XHR, with traceparent for the allowed origins only', async () => {
+    fakeXhr()
+    rum = RumHarness.start()
+    await rum.xhr('/api/cart', 200)
+    await rum.xhr('https://cdn.other.test/x', 500)
+    await rum.xhr('http://collector.test/v1/logs', 200)
+    await rum
+      .spanList()
+      .should.eql(['POST /api/cart 3 root 0 200', 'POST cdn.other.test 3 root 2 500'])
+  })
+
+  it('sends traceparent on an XHR to the same origin', async () => {
+    fakeXhr()
+    rum = RumHarness.start()
+    await rum.xhr('/api/cart', 200)
+    await rum.xhrHeaders().should.eql(['traceparent'])
+  })
+
+  it('tells a listener the sizes, the headers and the answer of an XHR', async () => {
+    fakeXhr()
+    rum = RumHarness.start()
+    rum.listenForRequests()
+    await rum.xhr('/api/cart', 201, { 'X-Test': 'a' })
+    await rum
+      .signalList()
+      .should.eql([
+        'POST xhr 201 size=4/5 headers={"x-test":"a","traceparent":"00-00000000000000000000000000000001-0000000000000002-01"}/{"content-type":"text/plain","x-id":"7"}',
+      ])
+  })
+
+  it('ends a fetch span as an error when the network refuses it', async () => {
+    rum = RumHarness.start()
+    await rum.fetchFails('/api/down')
+    await rum.spanList().should.eql(['GET /api/down 3 root 2 -'])
+  })
+
+  it('sends a page view and a breadcrumb on popstate', async () => {
+    rum = RumHarness.start()
+    rum.listenForRequests()
+    await rum.popState()
+    await rum.throwError('boom')
+    await rum.breadcrumbs().should.eql(['navigate /'])
+    await rum
+      .logList(['url.path'], 'page_view')
+      .should.eql(['page_view url.path=/', 'page_view url.path=/'])
+    await rum.signalList().should.eql(['navigation http://localhost:3000/'])
+  })
+
+  it('does not start a second interaction for the submit that follows a click', async () => {
+    rum = RumHarness.start()
+    await rum.click('<form><button data-test-save data-click>Save</button></form>')
+    await rum.submit()
+    await rum.spanList().should.eql(['click [data-test-save] 1 root 0 -'])
+  })
+
+  it('starts an interaction for a submit with no click before it', async () => {
+    rum = RumHarness.start()
+    document.body.innerHTML = '<form data-test-form></form>'
+    await rum.submit()
+    await rum.spanList().should.eql(['submit [data-test-form] 1 root 0 -'])
+  })
+
+  it('sends with fetch, and with sendBeacon when the page hides', async () => {
+    rum = RumHarness.start({ transport: undefined as never })
+    const harness = rum
+    Object.defineProperty(window.navigator, 'sendBeacon', {
+      configurable: true,
+      value: (url: string) => harness.beacons.push(url),
+    })
+    harness.rum.flush()
+    await harness.popState()
+    await harness.pagehide()
+    await harness
+      .transports()
+      .should.eql(['fetch http://collector.test/v1/logs', 'beacon http://collector.test/v1/logs'])
   })
 })

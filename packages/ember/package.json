@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/ember",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Benchdog feature flags in Ember: a tracked service, helpers, a <Flag> component, route guards, test helpers and a dev toolbar.",
   "keywords": [
     "ember-addon",
@@ -12,11 +12,11 @@
   "author": "Joe Gaudet joe@joegaudet.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joegaudet/benchdog.git",
+    "url": "git+https://github.com/ember-workbench/benchdog.git",
     "directory": "packages/ember"
   },
   "homepage": "https://ember-workbench.dev/benchdog/",
-  "bugs": "https://github.com/joegaudet/benchdog/issues",
+  "bugs": "https://github.com/ember-workbench/benchdog/issues",
   "exports": {
     ".": {
       "types": "./declarations/index.d.ts",

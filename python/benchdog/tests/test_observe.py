@@ -1,4 +1,5 @@
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -119,3 +120,57 @@ CODE_FUNCTIONS: dict[str, Any] = {
 @pytest.mark.parametrize("case", cases("code.json"))
 def test_code_links(case: dict[str, Any]) -> None:
     assert CODE_FUNCTIONS[case["fn"]](*case["args"]) == case["expect"]
+
+
+def test_release_code_falls_back_when_the_repository_url_is_not_https() -> None:
+    env = {
+        "BENCHDOG_REPOSITORY_URL": "ftp://example.com/a/b",
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_SHA": "ABCDEF1",
+    }
+    assert observe.release_code(env) == {
+        "repositoryUrl": "https://github.com/o/r",
+        "commit": "abcdef1",
+    }
+    assert observe.release_code({"CI_PROJECT_URL": "https://gitlab.com/o/r"}) == {
+        "repositoryUrl": "https://gitlab.com/o/r"
+    }
+    assert observe.release_code({"GITHUB_SHA": "zz"}) == {}
+
+
+@pytest.mark.parametrize("key", [2.5, None, True, 1])
+@pytest.mark.parametrize("rules", [{"redact": [{"action": "mask", "pattern": "x"}]}, {}])
+def test_redact_raises_for_a_key_that_is_not_a_string_when_no_key_rule_is_there(
+    key: Any, rules: dict[str, Any]
+) -> None:
+    with pytest.raises(TypeError, match="expected string or bytes-like object"):
+        observe.redact({key: "x"}, rules)
+
+
+def _stack_depth() -> int:
+    frame: Any = sys._getframe()
+    depth = 0
+    while frame is not None:
+        depth += 1
+        frame = frame.f_back
+    return depth
+
+
+def test_validate_event_costs_one_stack_frame_for_each_level_of_objects() -> None:
+    levels = 300
+    schema: dict[str, Any] = {"type": "string"}
+    properties: Any = "x"
+    for _ in range(levels):
+        schema = {"type": "object", "properties": {"a": schema}}
+        properties = {"a": properties}
+    file = {"events": {"deep": schema}}
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(_stack_depth() + levels + 30)
+    try:
+        assert observe.validate_event(file, "deep", properties) == {"valid": True}
+        assert observe.validate_event(file, "deep", {"a": 1}) == {
+            "valid": False,
+            "errors": [{"path": "/a", "code": "TYPE"}],
+        }
+    finally:
+        sys.setrecursionlimit(limit)

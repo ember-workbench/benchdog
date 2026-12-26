@@ -197,16 +197,27 @@ const readRole = (body: Record<string, unknown>): RoleDefinition => {
 
 const text = (x: unknown) => typeof x === 'string' && x !== ''
 
-const readGrant = (value: unknown): Grant => {
-  if (!value || typeof value !== 'object') throw invalid('"grant" is required')
-  const g = value as Record<string, unknown>
+/** Checks the subject, the role and the effect of a grant body. */
+const checkGrantWho = (g: Record<string, unknown>) => {
   if (!text(g.subject) || !text(g.role)) throw invalid('A grant has a "subject" and a "role"')
   if (g.effect !== undefined && g.effect !== 'allow' && g.effect !== 'deny')
     throw invalid('"effect" is "allow" or "deny"')
+}
+
+/** Checks the tenant and the resource of a grant body. Gives the resource. */
+const checkGrantScope = (g: Record<string, unknown>) => {
   if (g.tenant !== undefined && !text(g.tenant)) throw invalid('"tenant" must be a string')
   const r = g.resource as Record<string, unknown> | undefined
   if (r !== undefined && (!r || !text(r.kind) || !text(r.id)))
     throw invalid('"resource" has a "kind" and an "id"')
+  return r
+}
+
+const readGrant = (value: unknown): Grant => {
+  if (!value || typeof value !== 'object') throw invalid('"grant" is required')
+  const g = value as Record<string, unknown>
+  checkGrantWho(g)
+  const r = checkGrantScope(g)
   return {
     subject: g.subject as string,
     role: g.role as string,
@@ -230,11 +241,393 @@ const readResource = (value: unknown): Resource => {
   }
 }
 
-/** The authz admin routes for `createAdminApi({ authz })` (A6). */
-export function authzAdmin(options: AuthzAdminOptions): AuthzAdminHandler {
-  const { store } = options
-  const approvals = options.approvals ?? new MemoryAuthzApprovalStore()
+/** What each route needs: the options, the stores and the checks of one `authzAdmin` call. */
+interface Deps {
+  options: AuthzAdminOptions
+  store: AuthzStore
+  approvals: AuthzApprovalStore
+  allows: NonNullable<AuthzAdminHandler['allows']>
+  can: NonNullable<AuthzAdminOptions['can']>
+  policy: () => Promise<Policy>
+  principalOf: (subject: string) => Promise<Principal>
+  apply: (change: AuthzChange, audit: StoreAuditInput) => Promise<unknown>
+}
 
+/** One request, as a route reads it. */
+interface Call {
+  d: Deps
+  request: Request
+  method: string
+  path: string
+  url: URL
+  context: AuthzAdminContext
+}
+
+/** A route gives a response, or `undefined` to let the next route try the request. */
+type Route = (call: Call) => Promise<Response | undefined>
+
+const unauthenticated = () => new Problem(401, 'UNAUTHENTICATED', 'Sign in first')
+
+const need = async (call: Call, permission: AuthzAdminPermission): Promise<User> => {
+  const user = call.context.user
+  if (!user) throw unauthenticated()
+  if (!(await call.d.can(user, permission, call.context)))
+    throw new Problem(403, 'FORBIDDEN', `This needs ${permission}`)
+  return user
+}
+
+const auditOf = (call: Call, u: User, reason: string): StoreAuditInput => {
+  const source = call.request.headers.get('x-benchdog-source')
+  return {
+    actor: { id: u.id, ...(u.name ? { name: u.name } : {}) },
+    source: source === 'dashboard' || source === 'cli' ? source : 'api',
+    reason,
+  }
+}
+
+/** Applies a change, or keeps it as an approval request (202) when the store is protected. */
+const change = async (
+  call: Call,
+  pending: { user: User; next: AuthzChange; reason: string },
+  done: () => Response,
+) => {
+  const { user: u, next, reason } = pending
+  if (call.d.options.protected) {
+    const approval: AuthzApproval = {
+      id: globalThis.crypto.randomUUID(),
+      state: 'pending',
+      requestedBy: u.id,
+      requestedAt: new Date().toISOString(),
+      reason,
+      decidedBy: null,
+      change: next,
+    }
+    await call.d.approvals.create(approval)
+    return json(approval, 202)
+  }
+  await call.d.apply(next, auditOf(call, u, reason))
+  return done()
+}
+
+const meRoute: Route = async call => {
+  if (call.method !== 'GET' || call.path !== '/me') return undefined
+  const user = call.context.user
+  if (!user) throw unauthenticated()
+  const permissions: Record<string, string[]> = {}
+  for (const e of call.context.environments) {
+    const list: string[] = []
+    for (const p of DASHBOARD_PERMISSIONS)
+      if (await call.d.allows(user, p, e.name, call.context)) list.push(p)
+    permissions[e.name] = list.sort()
+  }
+  return json({ permissions })
+}
+
+const directoryListRoute: Route = async call => {
+  const { directory } = call.d.options
+  if (call.method !== 'GET' || call.path !== '/users' || !directory) return undefined
+  await need(call, 'authz.read')
+  const query = call.url.searchParams.get('q') ?? undefined
+  const cursor = call.url.searchParams.get('cursor') ?? undefined
+  return json(
+    await directory.list({
+      ...(query ? { query } : {}),
+      ...(cursor ? { cursor } : {}),
+    }),
+  )
+}
+
+const inviteUser = async (directory: DirectoryAdapter, body: Record<string, unknown>) => {
+  if (!text(body.email)) throw invalid('"email" is required')
+  const roles = Array.isArray(body.roles) ? body.roles.filter(text) : undefined
+  return json(
+    await directory.invite({
+      email: body.email as string,
+      ...(text(body.name) ? { name: body.name as string } : {}),
+      ...(text(body.tenant) ? { tenant: body.tenant as string } : {}),
+      ...(roles ? { roles: roles as string[] } : {}),
+    }),
+    201,
+  )
+}
+
+const setIdpRoles = async (
+  directory: DirectoryAdapter,
+  id: string,
+  body: Record<string, unknown>,
+) => {
+  if (!Array.isArray(body.roles) || !body.roles.every(text))
+    throw invalid('"roles" must be a list of role names')
+  await directory.setIdpRoles(
+    id,
+    body.roles as string[],
+    text(body.tenant) ? (body.tenant as string) : undefined,
+  )
+  return json({ id, roles: body.roles })
+}
+
+type UserAction = (
+  directory: DirectoryAdapter,
+  id: string,
+  body: Record<string, unknown>,
+) => Promise<Response>
+
+/** The change routes of one user, by method and sub-path (`block`, `unblock`, `idp-roles`). */
+const USER_ACTIONS: Record<string, UserAction> = {
+  'POST block': async (directory, id) => (await directory.block(id), json({ id })),
+  'POST unblock': async (directory, id) => (await directory.unblock(id), json({ id })),
+  'PUT idp-roles': setIdpRoles,
+  'DELETE ': async (directory, id) => (await directory.remove(id), json(null, 204)),
+}
+
+const changeUser = async (
+  directory: DirectoryAdapter,
+  target: { method: string; id: string; sub: string | undefined },
+  body: Record<string, unknown>,
+): Promise<Response | undefined> => {
+  const { method, id, sub } = target
+  if (method === 'POST' && id === 'invite' && !sub) return inviteUser(directory, body)
+  return USER_ACTIONS[`${method} ${sub ?? ''}`]?.(directory, id, body)
+}
+
+const userRoute: Route = async call => {
+  const m = /^\/users\/(invite|[^/]+)(?:\/(block|unblock|idp-roles))?$/.exec(call.path)
+  if (!m) return undefined
+  const { directory } = call.d.options
+  if (!directory) throw new Problem(404, 'NOT_FOUND', 'The host has no directory adapter')
+  const id = decodeURIComponent(m[1]!)
+  if (call.method === 'GET' && !m[2] && id !== 'invite') {
+    await need(call, 'authz.read')
+    const found = await directory.get(id)
+    if (!found) throw new Problem(404, 'NOT_FOUND', `No user "${id}"`)
+    return json(found)
+  }
+  await need(call, 'authz.user.manage')
+  const body = await readBody(call.request)
+  readReason(body.reason)
+  return changeUser(directory, { method: call.method, id, sub: m[2] }, body)
+}
+
+const usersRoute: Route = async call => {
+  if (call.method !== 'GET' || call.path !== '/users') return undefined
+  await need(call, 'authz.read')
+  const { options, store } = call.d
+  const users = options.listUsers
+    ? await options.listUsers()
+    : [...new Set((await store.list()).map(g => g.subject))].sort().map(id => ({ id }))
+  return json({ users })
+}
+
+const rolesRoute: Route = async call => {
+  if (call.method !== 'GET' || call.path !== '/roles') return undefined
+  await need(call, 'authz.read')
+  const roles = await call.d.store.roles()
+  return json({
+    code: call.d.options.policy.roles,
+    store: roles,
+    roles: (await call.d.policy()).roles,
+  })
+}
+
+const putRole = async (call: Call, name: string) => {
+  const u = await need(call, 'authz.role.write')
+  const body = await readBody(call.request)
+  const reason = readReason(body.reason)
+  const role = readRole(body)
+  return change(call, { user: u, next: { kind: 'putRole', name, role }, reason }, () =>
+    json({ name, ...role }),
+  )
+}
+
+const deleteRole = async (call: Call, name: string) => {
+  const u = await need(call, 'authz.role.write')
+  const reason = readReason((await readBody(call.request)).reason)
+  if (!Object.hasOwn(await call.d.store.roles(), name))
+    throw new Problem(404, 'NOT_FOUND', `No store role "${name}"`)
+  return change(call, { user: u, next: { kind: 'deleteRole', name }, reason }, () =>
+    json(null, 204),
+  )
+}
+
+const roleRoute: Route = async call => {
+  const m = /^\/roles\/([^/]+)$/.exec(call.path)
+  if (!m) return undefined
+  const name = decodeURIComponent(m[1]!)
+  if (call.method === 'PUT') return putRole(call, name)
+  if (call.method === 'DELETE') return deleteRole(call, name)
+  return undefined
+}
+
+const grantsRoute: Route = async call => {
+  if (call.method !== 'GET' || call.path !== '/grants') return undefined
+  await need(call, 'authz.read')
+  const subject = call.url.searchParams.get('subject')
+  const { store } = call.d
+  return json({ grants: subject ? await store.grantsFor(subject) : await store.list() })
+}
+
+const hasGrant = async (store: AuthzStore, grant: Grant) =>
+  (await store.grantsFor(grant.subject)).some(g => sameGrant(g, grant))
+
+const grantRoute: Route = async call => {
+  if (call.method !== 'POST' || call.path !== '/grants') return undefined
+  const u = await need(call, 'authz.grant.write')
+  const body = await readBody(call.request)
+  const reason = readReason(body.reason)
+  const grant = readGrant(body.grant)
+  const had = await hasGrant(call.d.store, grant)
+  return change(call, { user: u, next: { kind: 'grant', grant }, reason }, () =>
+    json({ grant }, had ? 200 : 201),
+  )
+}
+
+const revokeRoute: Route = async call => {
+  if (call.method !== 'POST' || call.path !== '/grants/revoke') return undefined
+  const u = await need(call, 'authz.grant.write')
+  const body = await readBody(call.request)
+  const reason = readReason(body.reason)
+  const grant = readGrant(body.grant)
+  if (!(await hasGrant(call.d.store, grant))) throw new Problem(404, 'NOT_FOUND', 'No such grant')
+  return change(call, { user: u, next: { kind: 'revoke', grant }, reason }, () => json({ grant }))
+}
+
+/** The tenant and the resource of the query of an effective-permissions request. */
+const effectiveScope = (params: URLSearchParams) => {
+  const tenant = params.get('tenant') ?? undefined
+  const kind = params.get('kind')
+  const id = params.get('id')
+  return {
+    ...(tenant ? { tenant } : {}),
+    ...(kind ? { resource: { kind, ...(id ? { id } : {}) } } : {}),
+  }
+}
+
+const effectiveRoute: Route = async call => {
+  const m = /^\/subjects\/([^/]+)\/effective$/.exec(call.path)
+  if (call.method !== 'GET' || !m) return undefined
+  await need(call, 'authz.read')
+  const subject = decodeURIComponent(m[1]!)
+  const scope = effectiveScope(call.url.searchParams)
+  const current = await call.d.policy()
+  const principal = await createAuthz({
+    engine: memoryEngine(current),
+    grants: call.d.store,
+  }).principalFor(await call.d.principalOf(subject), scope)
+  const permissions = new Set(principal.permissions ?? [])
+  for (const r of principal.roles)
+    for (const p of current.roles[r]?.permissions ?? []) permissions.add(p)
+  return json({
+    subject,
+    ...(scope.tenant ? { tenant: scope.tenant } : {}),
+    roles: principal.roles,
+    permissions: [...permissions].sort(),
+  })
+}
+
+const explainRoute: Route = async call => {
+  if (call.method !== 'POST' || call.path !== '/explain') return undefined
+  await need(call, 'authz.read')
+  const body = await readBody(call.request)
+  if (!text(body.subject) || !text(body.action))
+    throw invalid('"subject" and "action" are required')
+  const ctx = (body.context ?? {}) as Record<string, unknown>
+  const authz = createAuthz({
+    engine: memoryEngine(await call.d.policy(), { explain: true }),
+    grants: call.d.store,
+  })
+  return json(
+    await authz.can(
+      await call.d.principalOf(body.subject as string),
+      body.action as string,
+      readResource(body.resource),
+      ctx,
+    ),
+  )
+}
+
+const auditRoute: Route = async call => {
+  if (call.method !== 'GET' || call.path !== '/audit') return undefined
+  await need(call, 'authz.read')
+  const entries = await call.d.store.auditLog()
+  return json({ entries, chain: await verifyAuthzAuditChain(entries) })
+}
+
+const approvalsRoute: Route = async call => {
+  if (call.method !== 'GET' || call.path !== '/approvals') return undefined
+  await need(call, 'authz.read')
+  const state = call.url.searchParams.get('state')
+  return json({
+    approvals: await call.d.approvals.list((state as AuthzApprovalState | null) ?? undefined),
+  })
+}
+
+const decideRoute: Route = async call => {
+  const m = /^\/approvals\/([^/]+)\/(approve|reject)$/.exec(call.path)
+  if (call.method !== 'POST' || !m) return undefined
+  const u = await need(call, 'authz.approve')
+  const reason = readReason((await readBody(call.request)).reason)
+  const { approvals } = call.d
+  const approval = await approvals.get(decodeURIComponent(m[1]!))
+  if (!approval) throw new Problem(404, 'NOT_FOUND', 'No such approval request')
+  if (approval.requestedBy === u.id)
+    throw new Problem(403, 'FORBIDDEN', 'A second person must decide')
+  const decided = await approvals.decide(approval.id, {
+    state: m[2] === 'approve' ? 'applied' : 'rejected',
+    decidedBy: u.id,
+    decisionReason: reason,
+  })
+  if (!decided) throw new Problem(409, 'CONFLICT', 'The request is not pending')
+  if (decided.state === 'applied')
+    await call.d.apply(decided.change, {
+      actor: { id: decided.requestedBy },
+      source: 'api',
+      reason: `${decided.reason} (approved by ${u.id}: ${reason})`,
+    })
+  return json(decided)
+}
+
+/** The routes, in the order that they try a request. */
+const ROUTES: Route[] = [
+  meRoute,
+  directoryListRoute,
+  userRoute,
+  usersRoute,
+  rolesRoute,
+  roleRoute,
+  grantsRoute,
+  grantRoute,
+  revokeRoute,
+  effectiveRoute,
+  explainRoute,
+  auditRoute,
+  approvalsRoute,
+  decideRoute,
+]
+
+const problemResponse = (e: Problem) =>
+  new Response(
+    JSON.stringify({ type: 'about:blank', title: e.message, status: e.status, code: e.code }),
+    {
+      status: e.status,
+      headers: { 'content-type': 'application/problem+json' },
+    },
+  )
+
+const route = async (call: Call): Promise<Response> => {
+  try {
+    for (const candidate of ROUTES) {
+      const response = await candidate(call)
+      if (response) return response
+    }
+    throw new Problem(404, 'NOT_FOUND', `No route for ${call.method} /authz${call.path}`)
+  } catch (e) {
+    if (!(e instanceof Problem)) throw e
+    return problemResponse(e)
+  }
+}
+
+/** The dashboard check: does the user have the permission in the environment? */
+const dashboardCheck = (options: AuthzAdminOptions): NonNullable<AuthzAdminHandler['allows']> => {
   // The dogfood (ADR 0105): the roleFor shim gives a grant for the environment, and the
   // dashboard grants join it.
   const dashboard = createAuthz({
@@ -246,12 +639,7 @@ export function authzAdmin(options: AuthzAdminOptions): AuthzAdminHandler {
       list: async () => [],
     },
   })
-  const allows = async (
-    user: User,
-    permission: DashboardPermission,
-    environment: string,
-    context: AuthzAdminContext,
-  ): Promise<boolean> => {
+  return async (user, permission, environment, context) => {
     const role = await context.roleFor(user, environment)
     const grants: Grant[] = [
       ...(role ? [{ subject: user.id, role, tenant: environment }] : []),
@@ -277,278 +665,50 @@ export function authzAdmin(options: AuthzAdminOptions): AuthzAdminHandler {
     })
     return decision.allow
   }
-  const can =
-    options.can ??
-    (async (user: User, permission: AuthzAdminPermission, context: AuthzAdminContext) => {
-      for (const e of context.environments)
-        if (await allows(user, ADMIN_PERMISSION[permission], e.name, context)) return true
-      return false
-    })
+}
 
-  const policy = async (): Promise<Policy> =>
-    policyWithStoreRoles(options.policy, await store.roles())
-  const principalOf = async (subject: string): Promise<Principal> =>
-    (await options.principalFor?.(subject)) ?? {
-      id: subject,
-      kind: 'user',
-      roles: [],
-      attributes: {},
-    }
-
-  const apply = async (change: AuthzChange, audit: StoreAuditInput) => {
-    switch (change.kind) {
-      case 'putRole':
-        return store.putRole(change.name, change.role, audit)
-      case 'deleteRole':
-        return store.deleteRole(change.name, audit)
-      case 'grant':
-        return store.grant(change.grant, audit)
-      case 'revoke':
-        return store.revoke(change.grant, audit)
-    }
+/** The authz admin routes for `createAdminApi({ authz })` (A6). */
+export function authzAdmin(options: AuthzAdminOptions): AuthzAdminHandler {
+  const { store } = options
+  const allows = dashboardCheck(options)
+  const deps: Deps = {
+    options,
+    store,
+    approvals: options.approvals ?? new MemoryAuthzApprovalStore(),
+    allows,
+    can:
+      options.can ??
+      (async (user, permission, context) => {
+        for (const e of context.environments)
+          if (await allows(user, ADMIN_PERMISSION[permission], e.name, context)) return true
+        return false
+      }),
+    policy: async () => policyWithStoreRoles(options.policy, await store.roles()),
+    principalOf: async subject =>
+      (await options.principalFor?.(subject)) ?? {
+        id: subject,
+        kind: 'user',
+        roles: [],
+        attributes: {},
+      },
+    apply: (next, audit) => applyChange(store, next, audit),
   }
-
   return {
     allows,
-    async handle(request, path, url, context) {
-      const user = context.user
-      const need = async (permission: AuthzAdminPermission): Promise<User> => {
-        if (!user) throw new Problem(401, 'UNAUTHENTICATED', 'Sign in first')
-        if (!(await can(user, permission, context)))
-          throw new Problem(403, 'FORBIDDEN', `This needs ${permission}`)
-        return user
-      }
-      const auditOf = (u: User, reason: string): StoreAuditInput => {
-        const source = request.headers.get('x-benchdog-source')
-        return {
-          actor: { id: u.id, ...(u.name ? { name: u.name } : {}) },
-          source: source === 'dashboard' || source === 'cli' ? source : 'api',
-          reason,
-        }
-      }
-      /** Applies a change, or keeps it as an approval request (202) when the store is protected. */
-      const change = async (u: User, next: AuthzChange, reason: string, done: () => Response) => {
-        if (options.protected) {
-          const approval: AuthzApproval = {
-            id: globalThis.crypto.randomUUID(),
-            state: 'pending',
-            requestedBy: u.id,
-            requestedAt: new Date().toISOString(),
-            reason,
-            decidedBy: null,
-            change: next,
-          }
-          await approvals.create(approval)
-          return json(approval, 202)
-        }
-        await apply(next, auditOf(u, reason))
-        return done()
-      }
-      const method = request.method
-      let m: RegExpExecArray | null
-      try {
-        if (method === 'GET' && path === '/me') {
-          if (!user) throw new Problem(401, 'UNAUTHENTICATED', 'Sign in first')
-          const permissions: Record<string, string[]> = {}
-          for (const e of context.environments) {
-            const list: string[] = []
-            for (const p of DASHBOARD_PERMISSIONS)
-              if (await allows(user, p, e.name, context)) list.push(p)
-            permissions[e.name] = list.sort()
-          }
-          return json({ permissions })
-        }
-        if (method === 'GET' && path === '/users' && options.directory) {
-          await need('authz.read')
-          const query = url.searchParams.get('q') ?? undefined
-          const cursor = url.searchParams.get('cursor') ?? undefined
-          return json(
-            await options.directory.list({
-              ...(query ? { query } : {}),
-              ...(cursor ? { cursor } : {}),
-            }),
-          )
-        }
-        if ((m = /^\/users\/(invite|[^/]+)(?:\/(block|unblock|idp-roles))?$/.exec(path))) {
-          const directory = options.directory
-          if (!directory) throw new Problem(404, 'NOT_FOUND', 'The host has no directory adapter')
-          const id = decodeURIComponent(m[1]!)
-          if (method === 'GET' && !m[2] && id !== 'invite') {
-            await need('authz.read')
-            const found = await directory.get(id)
-            if (!found) throw new Problem(404, 'NOT_FOUND', `No user "${id}"`)
-            return json(found)
-          }
-          await need('authz.user.manage')
-          const body = await readBody(request)
-          readReason(body.reason)
-          if (method === 'POST' && id === 'invite' && !m[2]) {
-            if (!text(body.email)) throw invalid('"email" is required')
-            const roles = Array.isArray(body.roles) ? body.roles.filter(text) : undefined
-            return json(
-              await directory.invite({
-                email: body.email as string,
-                ...(text(body.name) ? { name: body.name as string } : {}),
-                ...(text(body.tenant) ? { tenant: body.tenant as string } : {}),
-                ...(roles ? { roles: roles as string[] } : {}),
-              }),
-              201,
-            )
-          }
-          if (method === 'POST' && m[2] === 'block')
-            return (await directory.block(id), json({ id }))
-          if (method === 'POST' && m[2] === 'unblock')
-            return (await directory.unblock(id), json({ id }))
-          if (method === 'PUT' && m[2] === 'idp-roles') {
-            if (!Array.isArray(body.roles) || !body.roles.every(text))
-              throw invalid('"roles" must be a list of role names')
-            await directory.setIdpRoles(
-              id,
-              body.roles as string[],
-              text(body.tenant) ? (body.tenant as string) : undefined,
-            )
-            return json({ id, roles: body.roles })
-          }
-          if (method === 'DELETE' && !m[2]) return (await directory.remove(id), json(null, 204))
-        }
-        if (method === 'GET' && path === '/users') {
-          await need('authz.read')
-          const users = options.listUsers
-            ? await options.listUsers()
-            : [...new Set((await store.list()).map(g => g.subject))].sort().map(id => ({ id }))
-          return json({ users })
-        }
-        if (method === 'GET' && path === '/roles') {
-          await need('authz.read')
-          const roles = await store.roles()
-          return json({ code: options.policy.roles, store: roles, roles: (await policy()).roles })
-        }
-        if ((m = /^\/roles\/([^/]+)$/.exec(path))) {
-          const name = decodeURIComponent(m[1]!)
-          if (method === 'PUT') {
-            const u = await need('authz.role.write')
-            const body = await readBody(request)
-            const reason = readReason(body.reason)
-            const role = readRole(body)
-            return change(u, { kind: 'putRole', name, role }, reason, () => json({ name, ...role }))
-          }
-          if (method === 'DELETE') {
-            const u = await need('authz.role.write')
-            const reason = readReason((await readBody(request)).reason)
-            if (!Object.hasOwn(await store.roles(), name))
-              throw new Problem(404, 'NOT_FOUND', `No store role "${name}"`)
-            return change(u, { kind: 'deleteRole', name }, reason, () => json(null, 204))
-          }
-        }
-        if (method === 'GET' && path === '/grants') {
-          await need('authz.read')
-          const subject = url.searchParams.get('subject')
-          return json({ grants: subject ? await store.grantsFor(subject) : await store.list() })
-        }
-        if (method === 'POST' && path === '/grants') {
-          const u = await need('authz.grant.write')
-          const body = await readBody(request)
-          const reason = readReason(body.reason)
-          const grant = readGrant(body.grant)
-          const had = (await store.grantsFor(grant.subject)).some(g => sameGrant(g, grant))
-          return change(u, { kind: 'grant', grant }, reason, () => json({ grant }, had ? 200 : 201))
-        }
-        if (method === 'POST' && path === '/grants/revoke') {
-          const u = await need('authz.grant.write')
-          const body = await readBody(request)
-          const reason = readReason(body.reason)
-          const grant = readGrant(body.grant)
-          if (!(await store.grantsFor(grant.subject)).some(g => sameGrant(g, grant)))
-            throw new Problem(404, 'NOT_FOUND', 'No such grant')
-          return change(u, { kind: 'revoke', grant }, reason, () => json({ grant }))
-        }
-        if (method === 'GET' && (m = /^\/subjects\/([^/]+)\/effective$/.exec(path))) {
-          await need('authz.read')
-          const subject = decodeURIComponent(m[1]!)
-          const tenant = url.searchParams.get('tenant') ?? undefined
-          const kind = url.searchParams.get('kind')
-          const id = url.searchParams.get('id')
-          const current = await policy()
-          const principal = await createAuthz({
-            engine: memoryEngine(current),
-            grants: store,
-          }).principalFor(await principalOf(subject), {
-            ...(tenant ? { tenant } : {}),
-            ...(kind ? { resource: { kind, ...(id ? { id } : {}) } } : {}),
-          })
-          const permissions = new Set(principal.permissions ?? [])
-          for (const r of principal.roles)
-            for (const p of current.roles[r]?.permissions ?? []) permissions.add(p)
-          return json({
-            subject,
-            ...(tenant ? { tenant } : {}),
-            roles: principal.roles,
-            permissions: [...permissions].sort(),
-          })
-        }
-        if (method === 'POST' && path === '/explain') {
-          await need('authz.read')
-          const body = await readBody(request)
-          if (!text(body.subject) || !text(body.action))
-            throw invalid('"subject" and "action" are required')
-          const ctx = (body.context ?? {}) as Record<string, unknown>
-          const authz = createAuthz({
-            engine: memoryEngine(await policy(), { explain: true }),
-            grants: store,
-          })
-          return json(
-            await authz.can(
-              await principalOf(body.subject as string),
-              body.action as string,
-              readResource(body.resource),
-              ctx,
-            ),
-          )
-        }
-        if (method === 'GET' && path === '/audit') {
-          await need('authz.read')
-          const entries = await store.auditLog()
-          return json({ entries, chain: await verifyAuthzAuditChain(entries) })
-        }
-        if (method === 'GET' && path === '/approvals') {
-          await need('authz.read')
-          const state = url.searchParams.get('state')
-          return json({
-            approvals: await approvals.list((state as AuthzApprovalState | null) ?? undefined),
-          })
-        }
-        if (method === 'POST' && (m = /^\/approvals\/([^/]+)\/(approve|reject)$/.exec(path))) {
-          const u = await need('authz.approve')
-          const reason = readReason((await readBody(request)).reason)
-          const approval = await approvals.get(decodeURIComponent(m[1]!))
-          if (!approval) throw new Problem(404, 'NOT_FOUND', 'No such approval request')
-          if (approval.requestedBy === u.id)
-            throw new Problem(403, 'FORBIDDEN', 'A second person must decide')
-          const decided = await approvals.decide(approval.id, {
-            state: m[2] === 'approve' ? 'applied' : 'rejected',
-            decidedBy: u.id,
-            decisionReason: reason,
-          })
-          if (!decided) throw new Problem(409, 'CONFLICT', 'The request is not pending')
-          if (decided.state === 'applied')
-            await apply(decided.change, {
-              actor: { id: decided.requestedBy },
-              source: 'api',
-              reason: `${decided.reason} (approved by ${u.id}: ${reason})`,
-            })
-          return json(decided)
-        }
-        throw new Problem(404, 'NOT_FOUND', `No route for ${method} /authz${path}`)
-      } catch (e) {
-        if (!(e instanceof Problem)) throw e
-        return new Response(
-          JSON.stringify({ type: 'about:blank', title: e.message, status: e.status, code: e.code }),
-          {
-            status: e.status,
-            headers: { 'content-type': 'application/problem+json' },
-          },
-        )
-      }
-    },
+    handle: (request, path, url, context) =>
+      route({ d: deps, request, method: request.method, path, url, context }),
+  }
+}
+
+const applyChange = async (store: AuthzStore, change: AuthzChange, audit: StoreAuditInput) => {
+  switch (change.kind) {
+    case 'putRole':
+      return store.putRole(change.name, change.role, audit)
+    case 'deleteRole':
+      return store.deleteRole(change.name, audit)
+    case 'grant':
+      return store.grant(change.grant, audit)
+    case 'revoke':
+      return store.revoke(change.grant, audit)
   }
 }

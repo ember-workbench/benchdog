@@ -1,11 +1,12 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { service } from '@ember/service'
 import { on } from '@ember/modifier'
 import { fn, hash } from '@ember/helper'
 import { LinkTo } from '@ember/routing'
 import type RouterService from '@ember/routing/router-service'
-import { Alert, Badge, Button } from '@ember-joinery/ember'
+import { Badge, Button } from '@ember-joinery/ember'
 
 import AccessToolbar from '../../components/access-toolbar.gts'
 import KeyHints from '../../components/key-hints.gts'
@@ -16,6 +17,7 @@ import type { AuthzRoles } from '../../services/api.ts'
 import type SessionService from '../../services/session.ts'
 import { messageOf, valueOf } from '../../components/access-form.ts'
 import { SELECT_KEYS } from '../../trust.ts'
+import ErrorAlert from '../../components/error-alert.gts'
 
 /** The `sel` of the form for a new role (the console workspace PRD, FR-6). */
 const NEW = 'new'
@@ -40,6 +42,49 @@ class RoleDraft {
 
 const ids = (rows: Row[]) => rows.map(r => r.name)
 const eq = (a: unknown, b: unknown) => a === b
+
+const RoleTable: TOC<{ Args: { rows: Row[]; sel: string } }> = <template>
+  <table class="bd-table">
+    <caption class="bd-sr-only">Roles</caption>
+    <thead><tr><th scope="col">Role</th><th scope="col">Permissions</th><th scope="col">From</th></tr></thead>
+    <tbody>
+      {{#each @rows as |row|}}
+        <tr data-test-role={{row.name}} data-selected={{if (eq row.name @sel) "true"}}>
+          <th scope="row" data-at="title"><LinkTo @route="access.roles" @query={{hash sel=row.name}}><span data-test-role-name>{{row.name}}</span></LinkTo></th>
+          <td data-at="meta"><code>{{row.permissions}}</code></td>
+          <td data-at="end"><Badge @variant="secondary">{{row.source}}</Badge></td>
+        </tr>
+      {{/each}}
+    </tbody>
+  </table>
+</template>
+
+const RoleForm: TOC<{ Args: { page: AccessRoles } }> = <template>
+  <form class="bd-access-form" aria-label="Edit the role" {{on "submit" @page.save}}>
+    {{#if @page.isNew}}
+      <label>Name <input data-test-role-name-field value={{@page.draft.name}} {{on "input" (@page.set "name")}} /></label>
+    {{/if}}
+    <label>Permissions (comma-separated, for example invoice.read, invoice.*) <input data-test-role-permissions-field value={{@page.draft.permissions}} {{on "input" (@page.set "permissions")}} /></label>
+    <label>Reason <input data-test-access-reason value={{@page.draft.reason}} {{on "input" (@page.set "reason")}} /></label>
+    <Button type="submit" data-test-role-save>Save the role</Button>
+    {{#if @page.selected.stored}}
+      <Button type="button" @variant="outline" data-test-role-delete={{@page.selected.name}} aria-label="Delete {{@page.selected.name}}" {{on "click" (fn @page.remove @page.selected.name)}}>Delete</Button>
+    {{/if}}
+  </form>
+</template>
+
+const RoleFacts: TOC<{ Args: { role: Row | undefined; isNew: boolean } }> = <template>
+  {{#if @role}}
+    <dl class="bd-kv">
+      <dt>Permissions</dt><dd><code>{{@role.permissions}}</code></dd>
+      <dt>From</dt><dd><Badge @variant="secondary">{{@role.source}}</Badge></dd>
+    </dl>
+  {{else if @isNew}}
+    <p class="bd-muted">Give the role a name and its permissions.</p>
+  {{else}}
+    <p class="bd-muted" data-test-no-selection>This role is not in the list.</p>
+  {{/if}}
+</template>
 
 /** The roles, with the selected role and its edit form in the inspector. */
 export default class AccessRoles extends Component<{
@@ -129,25 +174,11 @@ export default class AccessRoles extends Component<{
     >
       <:list>
         <AccessToolbar />
-        {{#if this.error}}
-          <Alert @variant="destructive" data-test-access-error as |a|><a.Description>{{this.error}}</a.Description></Alert>
-        {{/if}}
+        <ErrorAlert @error={{this.error}} data-test-access-error />
         {{#if this.canWrite}}
-          <Button @variant="outline" data-test-role-new {{on "click" (fn @controller.select NEW)}}>New role</Button>
+          <Button @variant="outline" class="bd-list-action" data-test-role-new {{on "click" (fn @controller.select NEW)}}>New role</Button>
         {{/if}}
-        <table class="bd-table">
-          <caption class="bd-sr-only">Roles</caption>
-          <thead><tr><th scope="col">Role</th><th scope="col">Permissions</th><th scope="col">From</th></tr></thead>
-          <tbody>
-            {{#each this.rows as |row|}}
-              <tr data-test-role={{row.name}} data-selected={{if (eq row.name @controller.sel) "true"}}>
-                <th scope="row"><LinkTo @route="access.roles" @query={{hash sel=row.name}}><span data-test-role-name>{{row.name}}</span></LinkTo></th>
-                <td><code>{{row.permissions}}</code></td>
-                <td><Badge @variant="secondary">{{row.source}}</Badge></td>
-              </tr>
-            {{/each}}
-          </tbody>
-        </table>
+        <RoleTable @rows={{this.rows}} @sel={{@controller.sel}} />
         <KeyHints @keys={{SELECT_KEYS}} />
       </:list>
       <:pane as |pane|>
@@ -157,28 +188,9 @@ export default class AccessRoles extends Component<{
           <pane.Header><pane.Title class="bd-mono">{{@controller.sel}}</pane.Title></pane.Header>
         {{/if}}
         <pane.Body class="bd-inspector-body">
-          {{#if this.selected}}
-            <dl class="bd-kv">
-              <dt>Permissions</dt><dd><code>{{this.selected.permissions}}</code></dd>
-              <dt>From</dt><dd><Badge @variant="secondary">{{this.selected.source}}</Badge></dd>
-            </dl>
-          {{else if (eq @controller.sel NEW)}}
-            <p class="bd-muted">Give the role a name and its permissions.</p>
-          {{else}}
-            <p class="bd-muted" data-test-no-selection>This role is not in the list.</p>
-          {{/if}}
+          <RoleFacts @role={{this.selected}} @isNew={{this.isNew}} />
           {{#if this.canEdit}}
-            <form class="bd-access-form" aria-label="Edit the role" {{on "submit" this.save}}>
-              {{#if this.isNew}}
-                <label>Name <input data-test-role-name-field value={{this.draft.name}} {{on "input" (this.set "name")}} /></label>
-              {{/if}}
-              <label>Permissions (comma-separated, for example invoice.read, invoice.*) <input data-test-role-permissions-field value={{this.draft.permissions}} {{on "input" (this.set "permissions")}} /></label>
-              <label>Reason <input data-test-access-reason value={{this.draft.reason}} {{on "input" (this.set "reason")}} /></label>
-              <Button type="submit" data-test-role-save>Save the role</Button>
-              {{#if this.selected.stored}}
-                <Button type="button" @variant="outline" data-test-role-delete={{this.selected.name}} aria-label="Delete {{this.selected.name}}" {{on "click" (fn this.remove this.selected.name)}}>Delete</Button>
-              {{/if}}
-            </form>
+            <RoleForm @page={{this}} />
           {{/if}}
         </pane.Body>
       </:pane>

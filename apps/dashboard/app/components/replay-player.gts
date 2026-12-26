@@ -201,10 +201,8 @@ export default class ReplayPlayer extends Component<{
   openKeys = () =>
     this.section?.querySelector<HTMLDialogElement>('[data-test-keys-dialog]')?.showModal()
 
-  /** The keys of the player (FR-4). */
-  keydown = (event: KeyboardEvent) => {
-    if ((event.target as HTMLElement).closest(TEXT_FIELD)) return
-    if (event.ctrlKey || event.metaKey || event.altKey || !this.ready) return
+  /** The action of a key of the player (FR-4), or `undefined`. */
+  #actionOf(key: string): (() => void) | undefined {
     const clock = this.clock
     const actions: Record<string, () => void> = {
       ' ': () => clock.toggle(),
@@ -221,8 +219,13 @@ export default class ReplayPlayer extends Component<{
       f: () => this.fullScreen(),
       '?': () => this.openKeys(),
     }
-    const action = actions[event.key.length === 1 ? event.key.toLowerCase() : event.key] ??
-      actions[event.key]
+    return actions[key.length === 1 ? key.toLowerCase() : key] ?? actions[key]
+  }
+
+  keydown = (event: KeyboardEvent) => {
+    if ((event.target as HTMLElement).closest(TEXT_FIELD)) return
+    if (event.ctrlKey || event.metaKey || event.altKey || !this.ready) return
+    const action = this.#actionOf(event.key)
     if (!action) return
     // A button gets Space and Enter itself.
     if (event.key === ' ' && (event.target as HTMLElement).closest('button')) return

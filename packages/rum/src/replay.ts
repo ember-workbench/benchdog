@@ -25,6 +25,7 @@ import type {
 
 import { elementName } from './element.js'
 import { serverTrace } from './index.js'
+import { on, randomHex } from './page.js'
 import type { Rum, RumRequest, RumSignal } from './index.js'
 
 /** The options of rrweb's `record` that the replay sets. */
@@ -126,11 +127,6 @@ export function maskOptions(unmask: string[]): Omit<RecordOptions, 'emit' | 'plu
   }
 }
 
-const randomId = () =>
-  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), b =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
-
 /** The elements that a dead click can be on (OBSERVE.md section 8.3). */
 const CONTROL = 'a, button, input[type=submit], input[type=button], [role=button]'
 
@@ -206,6 +202,498 @@ async function bodyText(body: unknown): Promise<string | undefined> {
   return `[${type} ${size ?? '?'} bytes]`
 }
 
+type Capture = ReturnType<typeof captureRules>
+type RequestEvent = Extract<BenchdogEvent, { kind: 'request' }>
+type PageWindow = typeof globalThis & Window
+
+/** A Benchdog event in the rrweb stream. */
+const customEvent = (timestamp: number, payload: BenchdogEvent) => ({
+  type: 5,
+  timestamp,
+  data: { tag: BENCHDOG_EVENT_TAG, payload },
+})
+
+/**
+ * The events in order. A console record or a request waits for the async redaction: it is a
+ * promise until then, and `take` gives only the events before the first promise.
+ */
+interface EventBuffer {
+  push(event: unknown): void
+  take(): unknown[]
+  /** The events and the promises that wait. */
+  readonly events: unknown[]
+  clear(): void
+}
+
+function createBuffer(): EventBuffer {
+  const events: unknown[] = []
+  const settle = (event: unknown, value?: unknown) => {
+    const at = events.indexOf(event)
+    if (at < 0) return
+    if (value === undefined) events.splice(at, 1)
+    else events[at] = value
+  }
+  return {
+    push(event) {
+      events.push(event)
+      if (event instanceof Promise)
+        void event.then(
+          value => settle(event, value),
+          () => settle(event),
+        )
+    },
+    take() {
+      let n = events.findIndex(e => e instanceof Promise)
+      if (n < 0) n = events.length
+      return events.splice(0, n)
+    },
+    events,
+    clear() {
+      events.length = 0
+    },
+  }
+}
+
+/** Redacts the text and the URLs of the replay with the rules. */
+interface Cleaner {
+  clean(text: string, max: number): Promise<string>
+  cleanUrl(href: string): Promise<string>
+}
+
+/** The JSON value of a text, or the text itself. */
+function parseJson(text: string): { value: unknown; json: boolean } {
+  try {
+    return { value: JSON.parse(text), json: true }
+  } catch {
+    return { value: text, json: false }
+  }
+}
+
+function createCleaner(rules: ObserveRules, win: PageWindow): Cleaner {
+  return {
+    /** Redacts a text with the rules: as JSON when it is JSON, so the key rules apply too. */
+    async clean(text, max) {
+      const { value, json } = parseJson(text)
+      const out = (await redact({ v: value }, rules)).v
+      return cutText(json ? JSON.stringify(out ?? null) : typeof out === 'string' ? out : '', max)
+    },
+    /** The URL with each query value redacted, as the rules say. */
+    async cleanUrl(href) {
+      const url = new URL(href, win.location?.origin ?? 'http://localhost')
+      if (!url.search) return url.href
+      const query = Object.fromEntries(url.searchParams)
+      const out = await redact(query, rules)
+      url.search = new URLSearchParams(
+        Object.entries(out).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]),
+      ).toString()
+      return url.href
+    },
+  }
+}
+
+interface Redaction {
+  capture: Capture
+  cleaner: Cleaner
+}
+
+/** The allowed headers of a request or response, redacted. */
+async function cleanHeaders({ capture, cleaner }: Redaction, headers: Record<string, string>) {
+  return Object.fromEntries(
+    await Promise.all(
+      Object.entries(captureHeaders(capture, headers)).map(
+        async ([k, v]) => [k, await cleaner.clean(v, CAPTURE_LIMITS.body)] as const,
+      ),
+    ),
+  )
+}
+
+/** The longest wait for the body of a response, in ms. */
+const BODY_WAIT = 5000
+
+/** Adds the redacted bodies of a request to its event. */
+async function cleanBodies(cleaner: Cleaner, r: RumRequest, event: RequestEvent) {
+  const req = await bodyText(r.requestBody)
+  // A stream can have no end: the events after this one wait for it.
+  const late = new Promise<undefined>(resolve => setTimeout(resolve, BODY_WAIT))
+  const res = await Promise.race([r.responseBody?.(), late]).catch(() => undefined)
+  if (req !== undefined) event.requestBody = await cleaner.clean(req, CAPTURE_LIMITS.body)
+  if (res !== undefined) event.responseBody = await cleaner.clean(res, CAPTURE_LIMITS.body)
+}
+
+/** The event of a request. Headers and bodies only for the URLs of the allow list. */
+async function buildRequest(redaction: Redaction, r: RumRequest): Promise<BenchdogEvent> {
+  const { capture, cleaner } = redaction
+  const url = await cleaner.cleanUrl(r.url)
+  const allowed = networkAllowed(capture.networkAllow, r.url)
+  const event: RequestEvent = {
+    kind: 'request',
+    method: r.method,
+    url,
+    status: r.status,
+    start: r.start,
+    duration: r.duration,
+    requestSize: r.requestSize,
+    responseSize: r.responseSize,
+    initiator: r.initiator,
+    ...(r.traceId ? { traceId: r.traceId, spanId: r.spanId } : {}),
+    detail: allowed ? 'recorded' : 'not-allowed',
+  }
+  if (!allowed) return event
+  event.requestHeaders = await cleanHeaders(redaction, r.requestHeaders ?? {})
+  event.responseHeaders = await cleanHeaders(redaction, r.responseHeaders ?? {})
+  if (capture.bodies) await cleanBodies(cleaner, r, event)
+  return event
+}
+
+/** A record of the rrweb console plugin. */
+interface ConsoleEvent {
+  type: number
+  timestamp: number
+  data: { plugin: string; payload: { level: string; payload: string[]; trace: string[] } }
+}
+
+/** The console records that came in, and the records that the limit dropped. */
+interface ConsoleStats {
+  count: number
+  dropped: number
+}
+
+/** Redacts a console record, and keeps it in order. Counts and drops the records over the limit. */
+function consoleHandler(buffer: EventBuffer, cleaner: Cleaner, stats: ConsoleStats) {
+  return (event: ConsoleEvent) => {
+    stats.count++
+    if (stats.count > CAPTURE_LIMITS.consoleRecords) {
+      stats.dropped++
+      return
+    }
+    const { payload } = event.data
+    buffer.push(
+      Promise.all(
+        payload.payload.map(arg => cleaner.clean(arg, CAPTURE_LIMITS.consoleArgument)),
+      ).then(args => ({
+        ...event,
+        data: { ...event.data, payload: { ...payload, payload: args } },
+      })),
+    )
+  }
+}
+
+/** The state of one running replay. */
+interface ReplayRun {
+  readonly rum: Rum
+  readonly id: string
+  readonly pageLoad: number
+  readonly now: () => number
+  readonly win: PageWindow
+  seq: number
+  stopRecord?: (() => void) | undefined
+  timer?: ReturnType<typeof setInterval> | undefined
+  detector?: SignalDetector | null
+  readonly cleanups: (() => void)[]
+  readonly buffer: EventBuffer
+  readonly consoleStats: ConsoleStats
+}
+
+function createRun(rum: Rum, options: ReplayOptions, session: string): ReplayRun {
+  return {
+    rum,
+    id: options.id ?? randomHex(16),
+    pageLoad: session ? nextPageLoad(session) : 1,
+    now: options.now ?? Date.now,
+    win: globalThis as PageWindow,
+    seq: 0,
+    cleanups: [],
+    buffer: createBuffer(),
+    consoleStats: { count: 0, dropped: 0 },
+  }
+}
+
+/** Writes a Benchdog event into the stream. */
+function write(run: ReplayRun, payload: BenchdogEvent, time = run.now()) {
+  run.buffer.push(customEvent(time, payload))
+}
+
+/** Sends one chunk of events, with its summary attributes. */
+function sendChunk(run: ReplayRun, list: unknown[]) {
+  const { rum, win, seq } = run
+  const summary = replayChunkSummary(list as ReplayEvent[])
+  rum.replayChunk(run.id, seq, list, {
+    'benchdog.replay.page': run.pageLoad,
+    ...(seq === 0
+      ? {
+          'benchdog.replay.url': rum.pageUrl(),
+          'user_agent.original': win.navigator?.userAgent ?? '',
+        }
+      : {}),
+    'benchdog.replay.errors': summary.errors,
+    'benchdog.replay.failed_requests': summary.failedRequests,
+    'benchdog.replay.rage_clicks': summary.rageClicks,
+    'benchdog.replay.dead_clicks': summary.deadClicks,
+    'benchdog.replay.console_errors': summary.consoleErrors,
+    'benchdog.replay.active_ms': summary.activeMs,
+    'benchdog.replay.bytes': new TextEncoder().encode(JSON.stringify(list)).length,
+    'benchdog.replay.console_dropped': run.consoleStats.dropped,
+  })
+  run.seq++
+}
+
+/**
+ * A user can take back replay consent. Then the events that are not sent go away, and one
+ * last chunk says why the recording stopped.
+ */
+function stopForConsent(run: ReplayRun) {
+  run.buffer.clear()
+  const payload: BenchdogEvent = { kind: 'stop', reason: 'consent' }
+  run.rum.replayStop(run.id, run.seq, customEvent(run.now(), payload))
+  run.seq++
+  stopRun(run)
+}
+
+/** Sends the events that are not sent yet. With `final`, it adds the last events first. */
+function flushRun(run: ReplayRun, final = false) {
+  if (run.rum.decision('replay') !== 'full') return stopForConsent(run)
+  run.detector?.check(run.now())
+  if (final) {
+    const { dropped } = run.consoleStats
+    if (dropped) write(run, { kind: 'console-dropped', count: dropped })
+    write(run, { kind: 'stop', reason: 'stop' })
+  }
+  sendRest(run)
+}
+
+/** Sends the events that are ready, when the user still consents. */
+function sendRest(run: ReplayRun) {
+  const list = run.buffer.take()
+  if (run.rum.decision('replay') === 'full' && list.length) sendChunk(run, list)
+}
+
+function stopRun(run: ReplayRun) {
+  clearInterval(run.timer)
+  for (const cleanup of run.cleanups.splice(0)) cleanup()
+  run.stopRecord?.()
+  run.stopRecord = undefined
+  run.rum.setReplay(null)
+}
+
+/** Writes a signal of the RUM core into the stream. */
+function handleSignal(run: ReplayRun, redaction: Redaction, signal: RumSignal) {
+  const { cleaner } = redaction
+  const time = run.now()
+  const { buffer, detector } = run
+  switch (signal.kind) {
+    case 'request':
+      buffer.push(
+        buildRequest(redaction, signal).then(payload =>
+          customEvent(signal.start + signal.duration, payload),
+        ),
+      )
+      return
+    case 'error':
+      detector?.error(time)
+      buffer.push(
+        cleaner
+          .clean(signal.message, CAPTURE_LIMITS.consoleArgument)
+          .then(message => customEvent(time, { ...signal, message })),
+      )
+      return
+    case 'navigation':
+      detector?.change(time)
+      buffer.push(cleaner.cleanUrl(signal.url).then(url => customEvent(time, { ...signal, url })))
+      return
+    default:
+      write(run, signal, time)
+  }
+}
+
+/** Clicks, changes and the tab, for the signals and the visibility events. */
+function listenPage(run: ReplayRun) {
+  const { detector, win, now } = run
+  on(run, 'click', (event: Event) => detector?.click(now(), event.target as Element | null), true)
+  on(run, 'scroll', () => detector?.change(now()), true)
+  on(run, 'visibilitychange', () =>
+    write(run, { kind: 'visibility', hidden: win.document?.visibilityState === 'hidden' }),
+  )
+  if (detector && typeof MutationObserver !== 'undefined' && win.document) {
+    const mutations = new MutationObserver(() => detector.change(now()))
+    mutations.observe(win.document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    })
+    run.cleanups.push(() => mutations.disconnect())
+  }
+}
+
+const INITIATORS: Record<string, RequestInitiator> = {
+  navigation: 'document',
+  script: 'script',
+  link: 'css',
+  css: 'css',
+  img: 'img',
+  image: 'img',
+}
+
+/** The request event of a resource of Resource Timing. */
+function resourceEvent(e: PerformanceResourceTiming, url: string) {
+  const start = performance.timeOrigin + e.startTime
+  // The document has the trace of its Server-Timing traceparent, or the reason (FR-8).
+  const isDocument = e.initiatorType === 'navigation'
+  const trace = isDocument ? serverTrace(e) : undefined
+  return customEvent(Math.round(start + e.duration), {
+    kind: 'request',
+    method: 'GET',
+    url,
+    status: (e as { responseStatus?: number }).responseStatus || 200,
+    start: Math.round(start),
+    duration: Math.round(e.duration),
+    requestSize: 0,
+    responseSize: e.encodedBodySize ?? 0,
+    initiator: INITIATORS[e.initiatorType] ?? 'other',
+    detail: 'not-allowed',
+    ...(trace ?? (isDocument ? { noTrace: 'the server sent no Server-Timing' } : {})),
+  })
+}
+
+type ObserveResources = NonNullable<ReplayOptions['observeResources']>
+
+/** The default `observeResources`: a `PerformanceObserver` of resources and navigation. */
+const observeResourceTiming: ObserveResources = report => {
+  try {
+    const observer = new PerformanceObserver(list =>
+      report(list.getEntries() as PerformanceResourceTiming[]),
+    )
+    observer.observe({ type: 'resource', buffered: true })
+    observer.observe({ type: 'navigation', buffered: true })
+    return () => observer.disconnect()
+  } catch {
+    return () => undefined
+  }
+}
+
+/**
+ * Writes the document (its navigation entry) and other resources (scripts, CSS, images) from
+ * Resource Timing. The page requests of `fetch` and XHR come from the RUM core instead.
+ */
+function watchResources(run: ReplayRun, cleaner: Cleaner, observe: ObserveResources) {
+  return observe(entries => {
+    for (const e of entries) {
+      if (e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest') continue
+      if (run.rum.isCollector(e.name)) continue
+      run.buffer.push(cleaner.cleanUrl(e.name).then(url => resourceEvent(e, url)))
+    }
+  })
+}
+
+/** The options of the rrweb console plugin for the console levels of the capture rules. */
+const consolePluginOptions = (capture: Capture): ConsolePluginOptions => ({
+  level: capture.console,
+  // The replay counts the records itself, to send the count of the others.
+  lengthThreshold: Number.MAX_SAFE_INTEGER,
+  stringifyOptions: {
+    stringLengthLimit: CAPTURE_LIMITS.consoleArgument,
+    numOfKeysLimit: CAPTURE_LIMITS.consoleKeys,
+    depthOfLimit: CAPTURE_LIMITS.consoleDepth,
+  },
+})
+
+/** `true` when the replay is not in the sample: the sample of the session, or of the page load. */
+function outOfSample(options: ReplayOptions, session: string): boolean {
+  const rate = options.sampleRate ?? 0.1
+  const byPage = (options.sampleBy ?? 'session') === 'page' || !session
+  return byPage ? (options.random ?? Math.random)() >= rate : !replaySampled(session, rate)
+}
+
+/** Loads rrweb, and the console plugin when the capture rules record a console level. */
+async function loadRecorder(options: ReplayOptions, capture: Capture) {
+  const record: RecordFn =
+    options.record ?? ((await import('@rrweb/record')).record as unknown as RecordFn)
+  const consolePlugin =
+    capture.console.length === 0
+      ? undefined
+      : (options.consolePlugin ??
+        ((await import('@rrweb/rrweb-plugin-console-record')).getRecordConsolePlugin as (
+          o: ConsolePluginOptions,
+        ) => unknown))
+  return { record, consolePlugin }
+}
+
+/** The client hints of the platform. The user agent freezes the OS version (macOS 10.15). */
+async function platformHints() {
+  return await (
+    globalThis.navigator as {
+      userAgentData?: { getHighEntropyValues?(h: string[]): Promise<{ platformVersion?: string }> }
+    }
+  )?.userAgentData
+    ?.getHighEntropyValues?.(['platformVersion'])
+    .catch(() => undefined)
+}
+
+/** The detector of the signals, or `null` with `signals: false`. It writes each signal. */
+function createDetector(run: ReplayRun, options: ReplayOptions) {
+  if (options.signals === false) return null
+  return new SignalDetector(s =>
+    write(
+      run,
+      { kind: 'signal', signal: s.signal, selector: s.selector, count: s.count, time: s.time },
+      s.time,
+    ),
+  )
+}
+
+/** The first event of the stream: the page, the browser and the session. */
+function metaEvent(run: ReplayRun, session: string, platformVersion: string | undefined) {
+  const { win, rum } = run
+  return {
+    kind: 'meta',
+    sessionId: session,
+    pageLoad: run.pageLoad,
+    userAgent: win.navigator?.userAgent ?? '',
+    ...(rum.release ? { release: rum.release } : {}),
+    ...(win.innerWidth ? { viewport: { width: win.innerWidth, height: win.innerHeight } } : {}),
+    ...(platformVersion ? { platformVersion } : {}),
+  } satisfies BenchdogEvent
+}
+
+/** The options of rrweb: the events go into the buffer, and the console plugin runs. */
+function recordOptions(
+  run: ReplayRun,
+  options: ReplayOptions,
+  { capture, cleaner }: Redaction,
+  consolePlugin: ((o: ConsolePluginOptions) => unknown) | undefined,
+): RecordOptions {
+  const onConsole = consoleHandler(run.buffer, cleaner, run.consoleStats)
+  return {
+    emit: event => {
+      const e = event as { type: number; data?: { plugin?: string } }
+      if (e.type === 6 && e.data?.plugin === CONSOLE_PLUGIN) onConsole(event as ConsoleEvent)
+      else run.buffer.push(event)
+    },
+    ...maskOptions(options.unmask ?? []),
+    ...(consolePlugin ? { plugins: [consolePlugin(consolePluginOptions(capture))] } : {}),
+  }
+}
+
+/** Connects the replay to the RUM core, the page, Resource Timing, the timer and the page hide. */
+function connect(run: ReplayRun, options: ReplayOptions, redaction: Redaction) {
+  const { capture, cleaner } = redaction
+  const { rum } = run
+  run.cleanups.push(
+    rum.listen(
+      signal => handleSignal(run, redaction, signal),
+      url =>
+        networkAllowed(capture.networkAllow, url) && (capture.bodies || capture.headers.length > 0),
+    ),
+  )
+  listenPage(run)
+  run.cleanups.push(watchResources(run, cleaner, options.observeResources ?? observeResourceTiming))
+  run.timer = setInterval(() => flushRun(run), options.chunkMs ?? 5000)
+  on(run, 'pagehide', () => {
+    flushRun(run)
+    rum.flush()
+  })
+}
+
 /**
  * Starts a session replay of the page with rrweb, when the user consents to replay and the
  * session (or the page load) is in the sample. Else it gives `null` and loads nothing. The chunks
@@ -217,397 +705,28 @@ async function bodyText(body: unknown): Promise<string | undefined> {
  */
 export async function startReplay(rum: Rum, options: ReplayOptions = {}): Promise<Replay | null> {
   if (rum.decision('replay') !== 'full') return null
-  const rate = options.sampleRate ?? 0.1
   const session = rum.session()
-  const byPage = (options.sampleBy ?? 'session') === 'page' || !session
-  if (byPage ? (options.random ?? Math.random)() >= rate : !replaySampled(session, rate)) {
-    return null
-  }
+  if (outOfSample(options, session)) return null
   const capture = captureRules(options.capture)
-  const rules = options.rules ?? rum.rules
-  const now = options.now ?? Date.now
-  const record: RecordFn =
-    options.record ?? ((await import('@rrweb/record')).record as unknown as RecordFn)
-  const consolePlugin =
-    capture.console.length === 0
-      ? undefined
-      : (options.consolePlugin ??
-        ((await import('@rrweb/rrweb-plugin-console-record')).getRecordConsolePlugin as (
-          o: ConsolePluginOptions,
-        ) => unknown))
-  // The user agent freezes the OS version (macOS 10.15), so the meta event has the client hint.
-  const hints = await (
-    globalThis.navigator as {
-      userAgentData?: { getHighEntropyValues?(h: string[]): Promise<{ platformVersion?: string }> }
-    }
-  )?.userAgentData
-    ?.getHighEntropyValues?.(['platformVersion'])
-    .catch(() => undefined)
-  const id = options.id ?? randomId()
-  const pageLoad = session ? nextPageLoad(session) : 1
-  const win = globalThis as typeof globalThis & Window
+  const { record, consolePlugin } = await loadRecorder(options, capture)
+  const hints = await platformHints()
+  const run = createRun(rum, options, session)
+  const redaction = { capture, cleaner: createCleaner(options.rules ?? rum.rules, run.win) }
+  run.detector = createDetector(run, options)
 
-  // The events in order. A console record or a request waits for the async redaction: it is a
-  // promise until then, and a flush sends only the events before the first promise.
-  const events: unknown[] = []
-  let seq = 0
-  let consoleCount = 0
-  let consoleDropped = 0
-  let stopRecord: (() => void) | undefined
-  const cleanups: (() => void)[] = []
-
-  const push = (event: unknown) => {
-    events.push(event)
-    if (!(event instanceof Promise)) return
-    const settle = (value?: unknown) => {
-      const at = events.indexOf(event)
-      if (at < 0) return
-      if (value === undefined) events.splice(at, 1)
-      else events[at] = value
-    }
-    void (event as Promise<unknown>).then(settle, () => settle())
-  }
-
-  const write = (payload: BenchdogEvent, time = now()) =>
-    push({ type: 5, timestamp: time, data: { tag: BENCHDOG_EVENT_TAG, payload } })
-
-  /** Redacts a text with the rules: as JSON when it is JSON, so the key rules apply too. */
-  const clean = async (text: string, max: number): Promise<string> => {
-    let value: unknown = text
-    let json = false
-    try {
-      value = JSON.parse(text)
-      json = true
-    } catch {
-      // Not JSON: redact it as text.
-    }
-    const out = (await redact({ v: value }, rules)).v
-    return cutText(json ? JSON.stringify(out ?? null) : typeof out === 'string' ? out : '', max)
-  }
-
-  /** The URL with each query value redacted, as the rules say. */
-  const cleanUrl = async (href: string): Promise<string> => {
-    const url = new URL(href, win.location?.origin ?? 'http://localhost')
-    if (!url.search) return url.href
-    const query = Object.fromEntries(url.searchParams)
-    const out = await redact(query, rules)
-    url.search = new URLSearchParams(
-      Object.entries(out).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]),
-    ).toString()
-    return url.href
-  }
-
-  const onConsole = (event: {
-    type: number
-    timestamp: number
-    data: { plugin: string; payload: { level: string; payload: string[]; trace: string[] } }
-  }) => {
-    consoleCount++
-    if (consoleCount > CAPTURE_LIMITS.consoleRecords) {
-      consoleDropped++
-      return
-    }
-    const { payload } = event.data
-    push(
-      Promise.all(payload.payload.map(arg => clean(arg, CAPTURE_LIMITS.consoleArgument))).then(
-        args => ({ ...event, data: { ...event.data, payload: { ...payload, payload: args } } }),
-      ),
-    )
-  }
-
-  const request = async (r: RumRequest): Promise<BenchdogEvent> => {
-    const url = await cleanUrl(r.url)
-    const allowed = networkAllowed(capture.networkAllow, r.url)
-    const event: BenchdogEvent = {
-      kind: 'request',
-      method: r.method,
-      url,
-      status: r.status,
-      start: r.start,
-      duration: r.duration,
-      requestSize: r.requestSize,
-      responseSize: r.responseSize,
-      initiator: r.initiator,
-      ...(r.traceId ? { traceId: r.traceId, spanId: r.spanId } : {}),
-      detail: allowed ? 'recorded' : 'not-allowed',
-    }
-    if (!allowed || event.kind !== 'request') return event
-    const headers = async (h: Record<string, string>) =>
-      Object.fromEntries(
-        await Promise.all(
-          Object.entries(captureHeaders(capture, h)).map(
-            async ([k, v]) => [k, await clean(v, CAPTURE_LIMITS.body)] as const,
-          ),
-        ),
-      )
-    event.requestHeaders = await headers(r.requestHeaders ?? {})
-    event.responseHeaders = await headers(r.responseHeaders ?? {})
-    if (capture.bodies) {
-      const req = await bodyText(r.requestBody)
-      const res = r.responseBody ? await r.responseBody().catch(() => undefined) : undefined
-      if (req !== undefined) event.requestBody = await clean(req, CAPTURE_LIMITS.body)
-      if (res !== undefined) event.responseBody = await clean(res, CAPTURE_LIMITS.body)
-    }
-    return event
-  }
-
-  const detector =
-    options.signals === false
-      ? null
-      : new SignalDetector(s =>
-          write(
-            {
-              kind: 'signal',
-              signal: s.signal,
-              selector: s.selector,
-              count: s.count,
-              time: s.time,
-            },
-            s.time,
-          ),
-        )
-
-  const onSignal = (signal: RumSignal) => {
-    const time = now()
-    switch (signal.kind) {
-      case 'request':
-        push(
-          request(signal).then(payload => ({
-            type: 5,
-            timestamp: signal.start + signal.duration,
-            data: { tag: BENCHDOG_EVENT_TAG, payload },
-          })),
-        )
-        return
-      case 'error':
-        detector?.error(time)
-        push(
-          clean(signal.message, CAPTURE_LIMITS.consoleArgument).then(message => ({
-            type: 5,
-            timestamp: time,
-            data: {
-              tag: BENCHDOG_EVENT_TAG,
-              payload: { ...signal, message } satisfies BenchdogEvent,
-            },
-          })),
-        )
-        return
-      case 'navigation':
-        detector?.change(time)
-        push(
-          cleanUrl(signal.url).then(url => ({
-            type: 5,
-            timestamp: time,
-            data: { tag: BENCHDOG_EVENT_TAG, payload: { ...signal, url } satisfies BenchdogEvent },
-          })),
-        )
-        return
-      default:
-        write(signal, time)
-    }
-  }
-
-  const stop = () => {
-    clearInterval(timer)
-    for (const cleanup of cleanups.splice(0)) cleanup()
-    stopRecord?.()
-    stopRecord = undefined
-    rum.setReplay(null)
-  }
-
-  /** The events before the first promise, and the summary attributes of their chunk. */
-  const take = (): unknown[] => {
-    let n = events.findIndex(e => e instanceof Promise)
-    if (n < 0) n = events.length
-    return events.splice(0, n)
-  }
-
-  const send = (list: unknown[]) => {
-    const body = JSON.stringify(list)
-    const summary = replayChunkSummary(list as ReplayEvent[])
-    rum.replayChunk(id, seq, list, {
-      'benchdog.replay.page': pageLoad,
-      ...(seq === 0
-        ? {
-            'benchdog.replay.url': rum.pageUrl(),
-            'user_agent.original': win.navigator?.userAgent ?? '',
-          }
-        : {}),
-      'benchdog.replay.errors': summary.errors,
-      'benchdog.replay.failed_requests': summary.failedRequests,
-      'benchdog.replay.rage_clicks': summary.rageClicks,
-      'benchdog.replay.dead_clicks': summary.deadClicks,
-      'benchdog.replay.console_errors': summary.consoleErrors,
-      'benchdog.replay.active_ms': summary.activeMs,
-      'benchdog.replay.bytes': new TextEncoder().encode(body).length,
-      'benchdog.replay.console_dropped': consoleDropped,
-    })
-    seq++
-  }
-
-  const flush = (final = false) => {
-    // A user can take back replay consent. Then the events that are not sent go away, and one
-    // last chunk says why the recording stopped.
-    if (rum.decision('replay') !== 'full') {
-      events.length = 0
-      rum.replayStop(id, seq, {
-        type: 5,
-        timestamp: now(),
-        data: { tag: BENCHDOG_EVENT_TAG, payload: { kind: 'stop', reason: 'consent' } },
-      })
-      seq++
-      stop()
-      return
-    }
-    detector?.check(now())
-    if (final) {
-      if (consoleDropped) write({ kind: 'console-dropped', count: consoleDropped })
-      write({ kind: 'stop', reason: 'stop' })
-    }
-    const list = take()
-    if (list.length) send(list)
-  }
-  const onHide = () => {
-    flush()
-    rum.flush()
-  }
-
-  rum.setReplay(id)
-  stopRecord = record({
-    emit: event => {
-      const e = event as { type: number; data?: { plugin?: string } }
-      if (e.type === 6 && e.data?.plugin === CONSOLE_PLUGIN)
-        onConsole(event as Parameters<typeof onConsole>[0])
-      else push(event)
-    },
-    ...maskOptions(options.unmask ?? []),
-    ...(consolePlugin
-      ? {
-          plugins: [
-            consolePlugin({
-              level: capture.console,
-              // The replay counts the records itself, to send the count of the others.
-              lengthThreshold: Number.MAX_SAFE_INTEGER,
-              stringifyOptions: {
-                stringLengthLimit: CAPTURE_LIMITS.consoleArgument,
-                numOfKeysLimit: CAPTURE_LIMITS.consoleKeys,
-                depthOfLimit: CAPTURE_LIMITS.consoleDepth,
-              },
-            }),
-          ],
-        }
-      : {}),
-  })
-  write({
-    kind: 'meta',
-    sessionId: session,
-    pageLoad,
-    userAgent: win.navigator?.userAgent ?? '',
-    ...(rum.release ? { release: rum.release } : {}),
-    ...(win.innerWidth ? { viewport: { width: win.innerWidth, height: win.innerHeight } } : {}),
-    ...(hints?.platformVersion ? { platformVersion: hints.platformVersion } : {}),
-  })
-  cleanups.push(
-    rum.listen(
-      onSignal,
-      url =>
-        networkAllowed(capture.networkAllow, url) && (capture.bodies || capture.headers.length > 0),
-    ),
-  )
-
-  // Clicks, changes and the tab, for the signals and the visibility events.
-  const onClick = (event: Event) => detector?.click(now(), event.target as Element | null)
-  const onScroll = () => detector?.change(now())
-  const onVisibility = () =>
-    write({ kind: 'visibility', hidden: win.document?.visibilityState === 'hidden' })
-  win.addEventListener?.('click', onClick, true)
-  win.addEventListener?.('scroll', onScroll, true)
-  win.document?.addEventListener?.('visibilitychange', onVisibility)
-  cleanups.push(() => {
-    win.removeEventListener?.('click', onClick, true)
-    win.removeEventListener?.('scroll', onScroll, true)
-    win.document?.removeEventListener?.('visibilitychange', onVisibility)
-  })
-  if (detector && typeof MutationObserver !== 'undefined' && win.document) {
-    const mutations = new MutationObserver(() => detector.change(now()))
-    mutations.observe(win.document, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      characterData: true,
-    })
-    cleanups.push(() => mutations.disconnect())
-  }
-
-  // The document (its navigation entry) and other resources (scripts, CSS, images), from
-  // Resource Timing.
-  const observeResources =
-    options.observeResources ??
-    ((report: (entries: PerformanceResourceTiming[]) => void) => {
-      try {
-        const observer = new PerformanceObserver(list =>
-          report(list.getEntries() as PerformanceResourceTiming[]),
-        )
-        observer.observe({ type: 'resource', buffered: true })
-        observer.observe({ type: 'navigation', buffered: true })
-        return () => observer.disconnect()
-      } catch {
-        return () => undefined
-      }
-    })
-  const INITIATORS: Record<string, RequestInitiator> = {
-    navigation: 'document',
-    script: 'script',
-    link: 'css',
-    css: 'css',
-    img: 'img',
-    image: 'img',
-  }
-  cleanups.push(
-    observeResources(entries => {
-      for (const e of entries) {
-        if (e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest') continue
-        if (rum.isCollector(e.name)) continue
-        const start = performance.timeOrigin + e.startTime
-        // The document has the trace of its Server-Timing traceparent, or the reason (FR-8).
-        const isDocument = e.initiatorType === 'navigation'
-        const trace = isDocument ? serverTrace(e) : undefined
-        push(
-          cleanUrl(e.name).then(url => ({
-            type: 5,
-            timestamp: Math.round(start + e.duration),
-            data: {
-              tag: BENCHDOG_EVENT_TAG,
-              payload: {
-                kind: 'request',
-                method: 'GET',
-                url,
-                status: (e as { responseStatus?: number }).responseStatus || 200,
-                start: Math.round(start),
-                duration: Math.round(e.duration),
-                requestSize: 0,
-                responseSize: e.encodedBodySize ?? 0,
-                initiator: INITIATORS[e.initiatorType] ?? 'other',
-                detail: 'not-allowed',
-                ...(trace ?? (isDocument ? { noTrace: 'the server sent no Server-Timing' } : {})),
-              } satisfies BenchdogEvent,
-            },
-          })),
-        )
-      }
-    }),
-  )
-
-  const timer = setInterval(() => flush(), options.chunkMs ?? 5000)
-  globalThis.addEventListener?.('pagehide', onHide)
-  cleanups.push(() => globalThis.removeEventListener?.('pagehide', onHide))
+  rum.setReplay(run.id)
+  run.stopRecord = record(recordOptions(run, options, redaction, consolePlugin))
+  write(run, metaEvent(run, session, hints?.platformVersion))
+  connect(run, options, redaction)
   return {
-    id,
-    pageLoad,
-    flush: () => flush(),
+    id: run.id,
+    pageLoad: run.pageLoad,
+    flush: () => flushRun(run),
     stop() {
-      flush(true)
-      stop()
+      flushRun(run, true)
+      stopRun(run)
+      // The events that still wait for the redaction, with the stop event, go out after it.
+      void Promise.allSettled(run.buffer.events).then(() => sendRest(run))
     },
   }
 }

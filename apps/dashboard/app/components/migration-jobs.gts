@@ -1,6 +1,7 @@
 import type { TOC } from '@ember/component/template-only'
 import { htmlSafe } from '@ember/template'
 import { Badge, Table } from '@ember-joinery/ember'
+import type { TableParts } from '@ember-joinery/ember'
 import type { MigrationJob } from '@benchdog-ts/migrate'
 
 import { number, percentOf, rowsText } from '../migrate.ts'
@@ -9,6 +10,31 @@ const rows = (job: MigrationJob) => rowsText(job.rowsDone, job.rowsTotal)
 const percent = (job: MigrationJob) => percentOf(job.rowsDone, job.rowsTotal)
 const bar = (job: MigrationJob) => htmlSafe(`width: ${percent(job)}%`)
 const variant = (job: MigrationJob) => (job.status === 'failed' ? 'destructive' : 'secondary')
+
+const JobRow: TOC<{ Args: { table: TableParts; job: MigrationJob } }> = <template>
+  <@table.Row data-test-job={{@job.id}}>
+    <@table.Cell class="bd-muted" data-at="title">{{@job.id}}</@table.Cell>
+    <@table.Cell data-at="end"><Badge @variant={{variant @job}} data-test-job-status>{{@job.status}}</Badge></@table.Cell>
+    <@table.Cell data-at="meta">
+      <span class="bd-progress-text" data-test-job-rows>{{rows @job}}</span>
+      {{#if @job.rowsTotal}}
+        <span
+          class="bd-progress"
+          role="progressbar"
+          aria-label="Rows of job {{@job.id}}"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow={{percent @job}}
+          data-failed={{if (isFailed @job) "true"}}
+        ><b style={{bar @job}}></b></span>
+      {{/if}}
+    </@table.Cell>
+    <@table.Cell>{{number @job.batchSize}}</@table.Cell>
+    <@table.Cell>{{@job.attempts}}</@table.Cell>
+    <@table.Cell data-at="more" data-label="Slow because" data-test-job-throttle>{{if @job.throttleReason @job.throttleReason "–"}}</@table.Cell>
+    <@table.Cell class="bd-wrap bd-mono" data-at="more" data-label="Last error" data-test-job-error>{{if @job.lastError @job.lastError "–"}}</@table.Cell>
+  </@table.Row>
+</template>
 
 /** The backfill jobs of a migration, with the progress of each. */
 const MigrationJobs: TOC<{ Args: { jobs: MigrationJob[] } }> = <template>
@@ -28,28 +54,7 @@ const MigrationJobs: TOC<{ Args: { jobs: MigrationJob[] } }> = <template>
         </t.Header>
         <t.Body>
           {{#each @jobs as |job|}}
-            <t.Row data-test-job={{job.id}}>
-              <t.Cell class="bd-muted">{{job.id}}</t.Cell>
-              <t.Cell><Badge @variant={{variant job}} data-test-job-status>{{job.status}}</Badge></t.Cell>
-              <t.Cell>
-                <span class="bd-progress-text" data-test-job-rows>{{rows job}}</span>
-                {{#if job.rowsTotal}}
-                  <span
-                    class="bd-progress"
-                    role="progressbar"
-                    aria-label="Rows of job {{job.id}}"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    aria-valuenow={{percent job}}
-                    data-failed={{if (isFailed job) "true"}}
-                  ><b style={{bar job}}></b></span>
-                {{/if}}
-              </t.Cell>
-              <t.Cell>{{number job.batchSize}}</t.Cell>
-              <t.Cell>{{job.attempts}}</t.Cell>
-              <t.Cell data-test-job-throttle>{{if job.throttleReason job.throttleReason "–"}}</t.Cell>
-              <t.Cell class="bd-wrap bd-mono" data-test-job-error>{{if job.lastError job.lastError "–"}}</t.Cell>
-            </t.Row>
+            <JobRow @table={{t}} @job={{job}} />
           {{/each}}
         </t.Body>
       </Table>

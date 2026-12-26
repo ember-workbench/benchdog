@@ -89,7 +89,8 @@ module Benchdog
 
     def cron(request)
       secret = @options[:cron_secret]
-      unless secret && request.header("Authorization") == "Bearer #{secret}"
+      # The time of the compare does not tell how much of the secret is correct.
+      unless secret && OpenSSL.secure_compare(request.header("Authorization").to_s, "Bearer #{secret}")
         raise Problem.new(401, "UNAUTHENTICATED", "The cron secret is wrong or not set")
       end
 

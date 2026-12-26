@@ -91,17 +91,10 @@ async function respond(fn: () => Promise<unknown>): Promise<ToolContent> {
   }
 }
 
-/**
- * The MCP server of Benchdog Migrate. It holds no API key. It reads the database of the app,
- * and it writes only to the shadow database and to the files of the app.
- */
-export function createServer(config: Config): McpServer {
-  const server = new McpServer(
-    { name: 'benchdog-migrate', version: '0.7.0' },
-    { instructions: SERVER_INSTRUCTIONS },
-  )
-  const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+const WRITES_FILES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 
+function registerInspectSchema(server: McpServer, config: Config): void {
   server.registerTool(
     'inspect_schema',
     {
@@ -114,11 +107,13 @@ export function createServer(config: Config): McpServer {
           .optional()
           .describe('Only these tables. The default is each table.'),
       },
-      annotations: readOnly,
+      annotations: READ_ONLY,
     },
     args => respond(() => inspectSchemaTool(config, args)),
   )
+}
 
+function registerStatistics(server: McpServer, config: Config): void {
   server.registerTool(
     'statistics',
     {
@@ -126,11 +121,13 @@ export function createServer(config: Config): McpServer {
       description:
         'Reads the planner statistics of one table of the database of the app: the row estimate, the size, and for each column the NULL fraction and the distinct estimate. The numbers are estimates. The result has no value of a row.',
       inputSchema: { table: z.string().describe('The name of the table.') },
-      annotations: readOnly,
+      annotations: READ_ONLY,
     },
     args => respond(() => statisticsTool(config, args)),
   )
+}
 
+function registerLint(server: McpServer): void {
   server.registerTool(
     'lint',
     {
@@ -148,11 +145,13 @@ export function createServer(config: Config): McpServer {
           .optional()
           .describe('The default comes from the files of the app.'),
       },
-      annotations: readOnly,
+      annotations: READ_ONLY,
     },
     args => respond(() => lintTool(args)),
   )
+}
 
+function registerExplain(server: McpServer, config: Config): void {
   server.registerTool(
     'explain',
     {
@@ -175,22 +174,26 @@ export function createServer(config: Config): McpServer {
           .optional()
           .describe('For file. The default comes from the text of the file.'),
       },
-      annotations: readOnly,
+      annotations: READ_ONLY,
     },
     args => respond(() => explainTool(config, args)),
   )
+}
 
+function registerProposePlan(server: McpServer, config: Config): void {
   server.registerTool(
     'propose_plan',
     {
       title: 'Check a proposed plan',
       description: `Checks the plan that you wrote. It does not write a file. The steps: the JSON Schema, the plan rules and the expressions; the schema of the database of the app when BENCHDOG_MIGRATE_DATABASE_URL is set (the source table, its columns and its key are there, and the target is not there yet); then a compile. The result is the problems with their codes, or the hash of the plan and the files that compile writes.\n\n${PLAN_GUIDE}`,
       inputSchema: { plan: z.string().describe('The text of the plan (YAML or JSON).') },
-      annotations: readOnly,
+      annotations: READ_ONLY,
     },
     args => respond(() => proposePlanTool(config, args)),
   )
+}
 
+function registerCompile(server: McpServer): void {
   server.registerTool(
     'compile',
     {
@@ -203,11 +206,13 @@ export function createServer(config: Config): McpServer {
         dir: z.string().describe('The root directory of the app.'),
         contract: z.boolean().optional().describe('Also write the contract migration.'),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      annotations: WRITES_FILES,
     },
     args => respond(() => compileTool(args)),
   )
+}
 
+function registerShadowApply(server: McpServer, config: Config): void {
   server.registerTool(
     'shadow_apply',
     {
@@ -230,10 +235,27 @@ export function createServer(config: Config): McpServer {
           .optional()
           .describe('The number of synthetic rows. The default is 25.'),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      annotations: WRITES_FILES,
     },
     args => respond(() => shadowApplyTool(config, args)),
   )
+}
 
+/**
+ * The MCP server of Benchdog Migrate. It holds no API key. It reads the database of the app,
+ * and it writes only to the shadow database and to the files of the app.
+ */
+export function createServer(config: Config): McpServer {
+  const server = new McpServer(
+    { name: 'benchdog-migrate', version: '0.7.0' },
+    { instructions: SERVER_INSTRUCTIONS },
+  )
+  registerInspectSchema(server, config)
+  registerStatistics(server, config)
+  registerLint(server)
+  registerExplain(server, config)
+  registerProposePlan(server, config)
+  registerCompile(server)
+  registerShadowApply(server, config)
   return server
 }

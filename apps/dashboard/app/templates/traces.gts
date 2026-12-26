@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { service } from '@ember/service'
 import { waitForPromise } from '@ember/test-waiters'
@@ -13,6 +14,8 @@ import type { AiModelUsage, TraceFacets, TraceSummary } from '@benchdog-ts/core'
 
 import AiUsage from '../components/ai-usage.gts'
 import DataGrid from '../components/data-grid.gts'
+import type { DataCellSignature } from '../components/data-grid.gts'
+import { Dotted } from '../components/two-line-list.gts'
 import HourBars from '../components/hour-bars.gts'
 import KeyHints, { LIST_KEYS } from '../components/key-hints.gts'
 import ListInspector from '../components/list-inspector.gts'
@@ -24,9 +27,8 @@ import type TracesController from '../controllers/traces.ts'
 import { TraceSearch, durationToken, parseTraceSearch, validateTraceSearch, withTraceField } from '../observe.ts'
 import type ApiService from '../services/api.ts'
 import type SessionService from '../services/session.ts'
-import { serviceColor } from '../trace-model.ts'
+import { durationText, nsText, serviceColor } from '../trace-model.ts'
 
-const ms = (ns: unknown) => `${(Number(ns) / 1e6).toFixed(1)} ms`
 const rootName = (t: TraceSummary) => t.rootName
 const rootService = (t: TraceSummary) => t.rootService
 const spans = (t: TraceSummary) => t.spanCount
@@ -61,13 +63,13 @@ function timeBar(t: TraceSummary) {
   }
 }
 
-/** The time of each service of a trace in ms, the most first, as a bar of the longest one. */
+/** The time of each service of a trace, the most first, as a bar of the longest one. */
 function serviceMeters(t: TraceSummary) {
   const entries = Object.entries(t.services ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   const most = entries[0]?.[1] || 1
   return entries.map(([service, v]) => ({
     service,
-    ms: Math.round(v),
+    time: durationText(v),
     style: htmlSafe(`width: ${(v / most) * 100}%; background: ${serviceColor(service)}`),
   }))
 }
@@ -104,6 +106,121 @@ const hoursLabel = (facets: TraceFacets) => {
 }
 
 const byCount = (a: [string, number], b: [string, number]) => b[1] - a[1] || a[0].localeCompare(b[0])
+
+const FacetRow: TOC<{ Args: { facet: Facet; onToggle: (facet: Facet) => void } }> = <template>
+  {{#if @facet.fixed}}
+    <div class="bd-facet" data-test-facet data-group={{@facet.group}} data-value={{@facet.value}}><span>{{@facet.value}}</span> <span class="bd-facet-count">{{@facet.count}}</span></div>
+  {{else}}
+    <label class="bd-facet" data-test-facet data-group={{@facet.group}} data-value={{@facet.value}}><input type="checkbox" checked={{@facet.checked}} {{on "change" (fn @onToggle @facet)}} /> <span>{{@facet.value}}</span> <span class="bd-facet-count">{{@facet.count}}</span></label>
+  {{/if}}
+</template>
+
+const Facets: TOC<{ Args: { page: TracesPage } }> = <template>
+  <details class="bd-facets-menu" data-test-facets-menu>
+    <summary class="bd-chip" data-test-facets-toggle><span class="bd-phone-hidden">Facets</span><span class="bd-phone-only">Filter</span></summary>
+    <div class="bd-facets" aria-label="Facets" role="group">
+      {{#each @page.facetGroups as |g|}}
+        <fieldset class="bd-facet-group">
+          <legend>{{g.name}}</legend>
+          {{#each g.facets as |facet|}}
+            <FacetRow @facet={{facet}} @onToggle={{@page.toggle}} />
+          {{/each}}
+        </fieldset>
+      {{else}}
+        <p class="bd-muted">No facets.</p>
+      {{/each}}
+    </div>
+  </details>
+</template>
+
+/** The chart by hour. A host with no hours has no chart. */
+const Hours: TOC<{ Args: { facets: TraceFacets; chart: Model['chart'] } }> = <template>
+  {{#if @chart}}
+    {{#if (hasHours @facets)}}
+      <div class="bd-traces-hours">
+        <HourBars
+          @name="traces"
+          @label={{hoursLabel @facets}}
+          @hours={{hourBarsOf @facets}}
+          @from={{@chart.start}}
+          @count={{@chart.hours}}
+        />
+      </div>
+    {{/if}}
+  {{/if}}
+</template>
+
+const RootSpan: TOC<{ Args: { trace: TraceSummary } }> = <template><span class="bd-root-span"><LinkTo @route="traces" @query={{hash sel=@trace.traceId}} class="bd-mono" data-test-root-name>{{@trace.rootName}}</LinkTo>{{#if @trace.errorCount}} <span class="bd-pill bd-pill-small" data-tone="error">error</span>{{/if}}</span></template>
+
+// The cells of the two-line row of a phone: the name, the time (red after a failure), and the
+// service with the number of spans.
+const TraceName: TOC<DataCellSignature<TraceSummary>> = <template><LinkTo @route="traces" @query={{hash sel=@row.traceId}} class="bd-mono" data-test-root-name>{{@row.rootName}}</LinkTo></template>
+
+const TraceDuration: TOC<DataCellSignature<TraceSummary>> = <template><span class="bd-two-line-strong" data-tone={{if @row.errorCount "error"}}>{{nsText @row.durationNs}}</span></template>
+
+const TraceMeta: TOC<DataCellSignature<TraceSummary>> = <template><Dotted style={{dot @row.rootService}}>{{if @row.errorCount "Failed" @row.rootService}}, {{plural @row.spanCount "span"}}</Dotted></template>
+
+const TimeBar: TOC<{ Args: { trace: TraceSummary } }> = <template>
+  {{#let (timeBar @trace) as |bar|}}
+    <span class="bd-time-bar" role="img" aria-label={{bar.label}} data-test-time-bar>{{#each bar.parts as |p|}}<span style={{p.style}}></span>{{/each}}</span>
+  {{/let}}
+</template>
+
+const TraceGrid: TOC<{ Args: { traces: TraceSummary[]; controller: TracesController } }> = <template>
+  <section class="bd-card bd-flush-grid">
+    <DataGrid @label="Traces" @rows={{@traces}} @rowId={{traceId}} @maxRows={{15}} @onRowActivate={{@controller.select}} @rowTone={{toneOf @controller.sel}} as |g|>
+      <g.Column @id="start" @at="sub" @label="Start" @value={{start}} @sortable={{true}} @minSize={{72}}>
+        <:cell as |c|><RelativeTime @iso={{c.data.start}} /></:cell>
+      </g.Column>
+      <g.Column @id="service" @at="meta" @phoneCell={{TraceMeta}} @label="Root service" @value={{rootService}} @sortable={{true}} @minSize={{128}}>
+        <:cell as |c|><span class="bd-svc-cell" data-test-service><i class="bd-svc-dot" style={{dot c.data.rootService}} aria-hidden="true"></i>{{c.data.rootService}}</span></:cell>
+      </g.Column>
+      {{! The name of the root span: a link that selects the trace (FR-1 of the console PRD). }}
+      <g.Column @id="trace" @at="title" @phoneCell={{TraceName}} @label="Root span" @value={{rootName}} @sortable={{true}} @flex={{3}} @minSize={{140}}>
+        <:cell as |c|><RootSpan @trace={{c.data}} /></:cell>
+      </g.Column>
+      <g.Column @id="duration" @at="end" @phoneCell={{TraceDuration}} @label="Duration" @value={{duration}} @format={{nsText}} @sortable={{true}} @align="end" @minSize={{100}} />
+      <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{76}} />
+      <g.Column @id="services" @label="Services" @value={{serviceCount}} @sortable={{true}} @align="end" @minSize={{92}} />
+      <g.Column @id="time" @label="Time by service" @value={{serviceCount}} @minSize={{148}}>
+        <:cell as |c|>
+          <TimeBar @trace={{c.data}} />
+        </:cell>
+      </g.Column>
+    </DataGrid>
+  </section>
+</template>
+
+const Models: TOC<{ Args: { models: AiModelUsage[] } }> = <template>
+  {{#if @models.length}}
+    <section class="bd-traces-models">
+      <h2>AI models</h2>
+      <AiUsage @models={{@models}} />
+    </section>
+  {{/if}}
+</template>
+
+const TraceDetail: TOC<{ Args: { trace: TraceSummary } }> = <template>
+  <p class="bd-muted bd-inspector-sub" data-test-trace-sub>{{nsText @trace.durationNs}} · {{@trace.spanCount}} spans · {{@trace.serviceCount}} services</p>
+  <h3 class="bd-sechead">Time by service</h3>
+  <ul class="bd-service-meters" data-test-trace-services>
+    {{#each (serviceMeters @trace) as |m|}}
+      <li><span class="bd-service-meter-name">{{m.service}}</span> <span class="bd-meter" aria-hidden="true"><span style={{m.style}}></span></span> <span class="bd-num">{{m.time}}</span></li>
+    {{/each}}
+  </ul>
+  <dl class="bd-kv">
+    <dt>Start</dt><dd><RelativeTime @iso={{@trace.start}} /></dd>
+    <dt>Root service</dt><dd data-test-trace-root-service>{{@trace.rootService}}</dd>
+    <dt>Errors</dt><dd data-test-trace-errors>{{@trace.errorCount}}</dd>
+  </dl>
+</template>
+
+const TraceLinks: TOC<{ Args: { traceId: string; replay: string } }> = <template>
+  <LinkTo @route="trace" @model={{@traceId}} class="bd-button-link" data-primary>Open the trace page</LinkTo>
+  {{#if @replay}}
+    <LinkTo @route="replay" @model={{@replay}} @query={{hash t=null tab=null row=null at=null}} class="bd-button-link">Replay</LinkTo>
+  {{/if}}
+</template>
 
 /**
  * The traces list (FR-10): one search field, range buttons, facets with counts, a duration
@@ -202,85 +319,33 @@ export default class TracesPage extends Component<{ Args: { model: Model; contro
       <:list>
         <PageToolbar @title="Traces" @sub="the traces that the sampler kept">
           <Segmented aria-label="Range" data-test-trace-range @value={{@controller.range}} @options={{RANGES}} @onChange={{this.setRange}} />
-          <LinkTo @route="logs" class="bd-button-link">Search the logs</LinkTo>
+          <LinkTo @route="logs" class="bd-button-link"><span class="bd-phone-hidden">Search the logs</span><span class="bd-phone-only">Logs</span></LinkTo>
         </PageToolbar>
-        <div class="bd-filter-bar">
+        <div class="bd-filter-bar bd-traces-filter">
           <Form @model={{this.form}} @name="trace-search" @validator={{validateTraceSearch}} @onSubmit={{this.search}} class="bd-filter-form" as |f|>
             <f.Field @for="q" @label="Search" @placeholder="service:shop-api status:error duration:>500ms" @hint="The fields service:, status:error, duration:, release: and name:, and text in a span name." />
             <f.Submit>Search</f.Submit>
           </Form>
-          <button type="button" class="bd-chip" aria-pressed={{if this.query.errors "true" "false"}} {{on "click" this.toggleErrors}}>Errors only</button>
+          <button type="button" class="bd-chip bd-phone-hidden" aria-pressed={{if this.query.errors "true" "false"}} {{on "click" this.toggleErrors}}>Errors only</button>
           {{! The facets of the Keep list, in a menu as on the board. }}
-          <details class="bd-facets-menu" data-test-facets-menu>
-            <summary class="bd-chip" data-test-facets-toggle>Facets</summary>
-            <div class="bd-facets" aria-label="Facets" role="group">
-              {{#each this.facetGroups as |g|}}
-                <fieldset class="bd-facet-group">
-                  <legend>{{g.name}}</legend>
-                  {{#each g.facets as |facet|}}
-                    {{#if facet.fixed}}
-                      <div class="bd-facet" data-test-facet data-group={{facet.group}} data-value={{facet.value}}><span>{{facet.value}}</span> <span class="bd-facet-count">{{facet.count}}</span></div>
-                    {{else}}
-                      <label class="bd-facet" data-test-facet data-group={{facet.group}} data-value={{facet.value}}><input type="checkbox" checked={{facet.checked}} {{on "change" (fn this.toggle facet)}} /> <span>{{facet.value}}</span> <span class="bd-facet-count">{{facet.count}}</span></label>
-                    {{/if}}
-                  {{/each}}
-                </fieldset>
-              {{else}}
-                <p class="bd-muted">No facets.</p>
-              {{/each}}
-            </div>
-          </details>
+          <Facets @page={{this}} />
         </div>
-        {{#if @model.chart}}
-          {{#if (hasHours @model.facets)}}
-            <div class="bd-traces-hours">
-              <HourBars
-                @name="traces"
-                @label={{hoursLabel @model.facets}}
-                @hours={{hourBarsOf @model.facets}}
-                @from={{@model.chart.start}}
-                @count={{@model.chart.hours}}
-              />
-            </div>
-          {{/if}}
-        {{/if}}
-        <div class="bd-traces-histogram">
+        {{! A phone shows the median and the p95 in place of the histogram, which needs a drag. }}
+        <p class="bd-trace-stats bd-phone-only" data-test-trace-stats>
+          <strong>{{durationText @model.facets.p50Ms}}</strong>
+          <span>median, {{plural this.traceCount "trace"}}</span>
+          <span class="bd-push-end">p95 {{durationText @model.facets.p95Ms}}</span>
+        </p>
+        <Hours @facets={{@model.facets}} @chart={{@model.chart}} />
+        <div class="bd-traces-histogram bd-phone-hidden">
           <TraceHistogram @durations={{@model.facets.durationsMs}} @count={{this.traceCount}} @p50={{@model.facets.p50Ms}} @p95={{@model.facets.p95Ms}} @p99={{@model.facets.p99Ms}} @onSelect={{this.pickDuration}} />
         </div>
         {{#if @model.traces.length}}
-          <section class="bd-card bd-flush-grid">
-            <DataGrid @label="Traces" @rows={{@model.traces}} @rowId={{traceId}} @maxRows={{15}} @onRowActivate={{@controller.select}} @rowTone={{toneOf @controller.sel}} as |g|>
-              <g.Column @id="start" @label="Start" @value={{start}} @sortable={{true}} @minSize={{72}}>
-                <:cell as |c|><RelativeTime @iso={{c.data.start}} /></:cell>
-              </g.Column>
-              <g.Column @id="service" @label="Root service" @value={{rootService}} @sortable={{true}} @minSize={{128}}>
-                <:cell as |c|><span class="bd-svc-dot" style={{dot c.data.rootService}}></span> {{c.data.rootService}}</:cell>
-              </g.Column>
-              {{! The name of the root span: a link that selects the trace (FR-1 of the console PRD). }}
-              <g.Column @id="trace" @label="Root span" @value={{rootName}} @sortable={{true}} @flex={{3}} @minSize={{140}}>
-                <:cell as |c|><span class="bd-root-span"><LinkTo @route="traces" @query={{hash sel=c.data.traceId}} class="bd-mono" data-test-root-name>{{c.data.rootName}}</LinkTo>{{#if c.data.errorCount}} <span class="bd-pill bd-pill-small" data-tone="error">error</span>{{/if}}</span></:cell>
-              </g.Column>
-              <g.Column @id="duration" @label="Duration" @value={{duration}} @format={{ms}} @sortable={{true}} @align="end" @minSize={{100}} />
-              <g.Column @id="spans" @label="Spans" @value={{spans}} @sortable={{true}} @align="end" @minSize={{76}} />
-              <g.Column @id="services" @label="Services" @value={{serviceCount}} @sortable={{true}} @align="end" @minSize={{92}} />
-              <g.Column @id="time" @label="Time by service" @value={{serviceCount}} @minSize={{148}}>
-                <:cell as |c|>
-                  {{#let (timeBar c.data) as |bar|}}
-                    <span class="bd-time-bar" role="img" aria-label={{bar.label}} data-test-time-bar>{{#each bar.parts as |p|}}<span style={{p.style}}></span>{{/each}}</span>
-                  {{/let}}
-                </:cell>
-              </g.Column>
-            </DataGrid>
-          </section>
+          <TraceGrid @traces={{@model.traces}} @controller={{@controller}} />
         {{else}}
           <p class="bd-muted bd-list-empty" data-test-no-traces>No traces match.</p>
         {{/if}}
-        {{#if @model.models.length}}
-          <section class="bd-traces-models">
-            <h2>AI models</h2>
-            <AiUsage @models={{@model.models}} />
-          </section>
-        {{/if}}
+        <Models @models={{@model.models}} />
         <KeyHints @keys={{LIST_KEYS}} />
       </:list>
       <:pane as |pane Header|>
@@ -289,25 +354,11 @@ export default class TracesPage extends Component<{ Args: { model: Model; contro
             <Header @badge={{if trace.errorCount "error" "ok"}} @tone={{if trace.errorCount "error" "on"}}>
               <:title><span class="bd-mono">{{trace.rootName}}</span></:title>
               <:actions>
-                <LinkTo @route="trace" @model={{trace.traceId}} class="bd-button-link" data-primary>Open the trace page</LinkTo>
-                {{#if this.replay}}
-                  <LinkTo @route="replay" @model={{this.replay}} @query={{hash t=null tab=null row=null at=null}} class="bd-button-link">Replay</LinkTo>
-                {{/if}}
+                <TraceLinks @traceId={{trace.traceId}} @replay={{this.replay}} />
               </:actions>
             </Header>
             <pane.Body class="bd-inspector-body" {{this.loadReplay trace.traceId}}>
-              <p class="bd-muted bd-inspector-sub" data-test-trace-sub>{{ms trace.durationNs}} · {{trace.spanCount}} spans · {{trace.serviceCount}} services</p>
-              <h3 class="bd-sechead">Time by service</h3>
-              <ul class="bd-service-meters" data-test-trace-services>
-                {{#each (serviceMeters trace) as |m|}}
-                  <li><span class="bd-service-meter-name">{{m.service}}</span> <span class="bd-meter" aria-hidden="true"><span style={{m.style}}></span></span> <span class="bd-num">{{m.ms}} ms</span></li>
-                {{/each}}
-              </ul>
-              <dl class="bd-kv">
-                <dt>Start</dt><dd><RelativeTime @iso={{trace.start}} /></dd>
-                <dt>Root service</dt><dd data-test-trace-root-service>{{trace.rootService}}</dd>
-                <dt>Errors</dt><dd data-test-trace-errors>{{trace.errorCount}}</dd>
-              </dl>
+              <TraceDetail @trace={{trace}} />
             </pane.Body>
           {{else}}
             <Header @title="Trace" />

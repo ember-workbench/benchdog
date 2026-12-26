@@ -112,11 +112,7 @@ export async function throttleState(
   throttle: ThrottleOptions | undefined,
 ): Promise<ThrottleState> {
   if (throttle === undefined) return { paused: false, reason: null }
-  const names = typeof throttle.limit === 'string' ? [throttle.limit] : [...throttle.limit]
-  if (names.length === 0) throw new OptionError('The throttle needs one limit name at least.')
-  if (typeof throttle.floor !== 'number' || !(throttle.floor >= 0 && throttle.floor <= 1)) {
-    throw new OptionError('The throttle floor must be a number from 0 to 1.')
-  }
+  const names = throttleNames(throttle)
   const current = await allocations(client)
   for (const name of names) {
     const allocation = current[name]
@@ -131,4 +127,14 @@ export async function throttleState(
     }
   }
   return { paused: false, reason: null }
+}
+
+/** The names of the watched limits. It checks the limit names and the floor. */
+function throttleNames(throttle: ThrottleOptions): string[] {
+  const names = typeof throttle.limit === 'string' ? [throttle.limit] : [...throttle.limit]
+  if (names.length === 0) throw new OptionError('The throttle needs one limit name at least.')
+  if (typeof throttle.floor !== 'number' || !(throttle.floor >= 0 && throttle.floor <= 1)) {
+    throw new OptionError('The throttle floor must be a number from 0 to 1.')
+  }
+  return names
 }

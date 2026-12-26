@@ -357,8 +357,8 @@ module('Acceptance | Observe', function (hooks) {
       .results()
       .rows()
       .should.eql([
-        'Primary checkout blue 0.00 0.00 0.00 0.00 to 0.00 1.000 No clear effect',
-        'Guardrail errors blue 0.00 0.00 0.00 0.00 to 0.00 1.000 No clear effect',
+        'Primary checkout blue 0.00% 0.00% 0.00 points 0.00 to 0.00 points 1.000 No clear effect',
+        'Guardrail errors blue 0.00 0.00 0.00 per actor 0.00 to 0.00 per actor 1.000 No clear effect',
       ])
   })
 
@@ -454,13 +454,13 @@ module('Acceptance | Observe', function (hooks) {
     })
 
     await visit('/issues')
-    await page().issues().rows().should.eql(['open TypeError No user 1 — None found <time> 1.1'])
+    await page().issues().rows().should.eql(['Open TypeError No user 1 — None found <time> 1.1'])
     await page().issues().open('TypeError')
     await page().heading().should.equal('TypeError No user')
     const event = page().issueEvent()
     await event.stack().should.eql(['TypeError: No user', '    at renderCart (src/cart.ts:10:3)'])
     await event.breadcrumbs().should.eql(['click [data-test-pay]'])
-    await event.spans().should.eql(['POST /checkout shop-api 250.0 ms Error'])
+    await event.spans().should.eql(['POST /checkout shop-api 250 ms Error'])
     await event.logs().should.eql(['ERROR TypeError: No user', 'WARN Slow payment'])
 
     await page().select('State', 'ignored')
@@ -481,7 +481,7 @@ module('Acceptance | Observe', function (hooks) {
     await page()
       .issues()
       .rows()
-      .should.eql(['resolved TypeError No user 1 — None found <time> 1.1'])
+      .should.eql(['Resolved TypeError No user 1 — None found <time> 1.1'])
   })
 
   test('uploads a source map for a release, and checks it first', async function () {
@@ -614,7 +614,7 @@ module('Acceptance | Observe', function (hooks) {
     })
 
     await visit('/traces')
-    await traces().rows().should.eql(['<time> shop-api POST /answer 500.0 ms 2 1'])
+    await traces().rows().should.eql(['<time> shop-api POST /answer 500 ms 2 1'])
     await page().aiUsage().rows().should.eql(['openai gpt-4o 1 0 120 30 $0.0006 300 ms'])
     await page().fill('Search', 'duration:fast')
     await page().submit('Search')
@@ -626,15 +626,15 @@ module('Acceptance | Observe', function (hooks) {
     await page().textOf('no-traces').should.equal('No traces match.')
     await page().fill('Search', 'chat')
     await page().submit('Search')
-    await traces().rows().should.eql(['<time> shop-api POST /answer 500.0 ms 2 1'])
+    await traces().rows().should.eql(['<time> shop-api POST /answer 500 ms 2 1'])
 
     await page().follow('POST /answer')
     await page()
       .waterfall()
       .rows()
       .should.eql([
-        'POST /answer shop-api 500.0 ms',
-        '.chat gpt-4o shop-api gpt-4o · 120 in / 30 out · $0.000600 300.0 ms',
+        'POST /answer shop-api 500 ms',
+        '.chat gpt-4o shop-api gpt-4o · 120 in / 30 out · $0.000600 300 ms',
       ])
     await page().tableRows('Logs').should.eql(['<time> INFO shop-api Answer sent'])
 

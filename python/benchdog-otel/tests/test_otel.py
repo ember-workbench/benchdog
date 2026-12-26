@@ -3,9 +3,12 @@ from typing import Any
 
 import pytest
 from benchdog import Client, MemoryStore
+from opentelemetry import _logs, trace
+from opentelemetry._logs import SeverityNumber
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind
+from telemetry import KeepLogs
 
 import benchdog_otel
 from benchdog_otel import BenchdogOtel
@@ -130,3 +133,59 @@ def test_the_log_filter_adds_the_trace_ids(
         benchdog_otel.TraceFilter().filter(record)
         ids = format(span.get_span_context().trace_id, "032x")
     assert getattr(record, "trace_id", None) == ids
+
+
+def test_configure_without_release_or_install_keeps_the_global_providers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    installed: list[object] = []
+    monkeypatch.setattr(trace, "set_tracer_provider", installed.append)
+    monkeypatch.setattr(_logs, "set_logger_provider", installed.append)
+    exporter = InMemorySpanExporter()
+    kept = benchdog_otel.configure(
+        service="shop-api", environment="staging", exporter=exporter, install=False, batch=False
+    )
+    assert installed == []
+    assert "service.version" not in kept.provider.resource.attributes
+    kept.shutdown()
+
+    started = benchdog_otel.configure(
+        service="shop-api", environment="staging", exporter=exporter, batch=False
+    )
+    assert installed == [started.provider, started.logger_provider]
+    started.shutdown()
+
+
+def test_configure_exports_to_the_endpoint_and_waits_for_the_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    endpoints: list[str] = []
+    kept: list[Any] = []
+
+    class Spans(InMemorySpanExporter):
+        def __init__(self, endpoint: str) -> None:
+            super().__init__()
+            endpoints.append(endpoint)
+            kept.append(self)
+
+    class Logs(KeepLogs):
+        def __init__(self, endpoint: str) -> None:
+            super().__init__()
+            endpoints.append(endpoint)
+            kept.append(self)
+
+    monkeypatch.setattr(benchdog_otel, "OTLPSpanExporter", Spans)
+    monkeypatch.setattr(benchdog_otel, "OTLPLogExporter", Logs)
+    started = benchdog_otel.configure(
+        service="shop-api", environment="staging", endpoint="http://collector:4318/", install=False
+    )
+    assert endpoints == ["http://collector:4318/v1/traces", "http://collector:4318/v1/logs"]
+    spans, logs = kept
+    with started.tracer.start_as_current_span("work"):
+        started.emit(SeverityNumber.INFO, "INFO", "hello", {})
+    assert spans.get_finished_spans() == ()
+    assert logs.get_finished_logs() == []
+    started.flush()
+    assert [s.name for s in spans.get_finished_spans()] == ["work"]
+    assert [r.log_record.body for r in logs.get_finished_logs()] == ["hello"]
+    started.shutdown()

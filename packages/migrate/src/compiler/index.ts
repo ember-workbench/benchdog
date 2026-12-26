@@ -208,7 +208,13 @@ function railsFiles(
   const files: OutputFile[] = [{ path: expand.ref.file, content: expand.content }]
   let contractRef = sameRef(previous?.migrations.contract)
   if (options.contract) {
-    const contract = railsContractMigration(plan, hash, rails, contractRef, triggers)
+    const contract = railsContractMigration(
+      plan,
+      hash,
+      { ...rails, taken: [...rails.taken, expand.ref.version] },
+      contractRef,
+      triggers,
+    )
     contractRef = contract.ref
     files.push({ path: contract.ref.file, content: contract.content })
   }
@@ -319,7 +325,7 @@ function sqlFiles(
       plan,
       hash,
       dialect,
-      { ...sql, latest: after },
+      { ...sql, latest: after, taken: [...sql.taken, expand.ref.version] },
       contractRef,
       triggers,
     )

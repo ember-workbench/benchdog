@@ -7,7 +7,13 @@ import type { EnvConfig, Selector } from '@harnessed-ts/core'
 import type { ObserveRules } from '@benchdog-ts/core'
 import { describe, it } from 'vitest'
 
-import { COMPOSE_COLLECTOR, collectorConfig, collectorYaml, re2Pattern } from '../src/index.js'
+import {
+  COMPOSE_COLLECTOR,
+  COMPOSE_COLLECTOR_OPENSEARCH,
+  collectorConfig,
+  collectorYaml,
+  re2Pattern,
+} from '../src/index.js'
 import type { CollectorOptions } from '../src/index.js'
 
 const SALT = '0123456789abcdef0123456789abcdef'
@@ -31,12 +37,36 @@ class CollectorConfigHarness extends ComponentHarness {
     return collectorConfig(options).processors[name] ?? null
   }
 
+  /** True when the statements of the event checks hold the text. */
+  async statementsHave(options: CollectorOptions, text: string): Promise<boolean> {
+    const processor = collectorConfig(options).processors['transform/benchdog_events'] as {
+      log_statements: { statements: string[] }[]
+    }
+    return processor.log_statements.some(group => group.statements.join('\n').includes(text))
+  }
+
+  /** The CORS options of the OTLP/HTTP receiver, or null with no origins. */
+  async cors(options: CollectorOptions): Promise<unknown> {
+    const { otlp } = collectorConfig(options).receivers as {
+      otlp: { protocols: { http: { cors?: unknown } } }
+    }
+    return otlp.protocols.http.cors ?? null
+  }
+
   async connector(options: CollectorOptions, name: string): Promise<unknown> {
     return collectorConfig(options).connectors[name] ?? null
   }
 
   async exporter(options: CollectorOptions, name: string): Promise<unknown> {
     return collectorConfig(options).exporters[name] ?? null
+  }
+
+  async extension(options: CollectorOptions, name: string): Promise<unknown> {
+    return collectorConfig(options).extensions?.[name] ?? null
+  }
+
+  async serviceExtensions(options: CollectorOptions): Promise<string[]> {
+    return collectorConfig(options).service.extensions ?? []
   }
 
   /** The error message of the compiler, or `''`. */
@@ -324,6 +354,15 @@ describe('the events file', () => {
     })
   })
 
+  it('reads a required list that is a text as a set of its characters, as before', async () => {
+    const odd = {
+      events: { e: { properties: { pl: {} }, required: 'plan' } },
+    } as unknown as CollectorOptions['events']
+    const options = { clickhouse, events: odd }
+    await compiler.statementsHave(options, 'REQUIRED /p"').should.equal(true)
+    await compiler.statementsHave(options, 'REQUIRED /pl').should.equal(false)
+  })
+
   it('rejects each event with an empty events file', async () => {
     await compiler
       .processor({ clickhouse, events: { events: {} } }, 'transform/benchdog_events')
@@ -338,6 +377,23 @@ describe('the events file', () => {
           },
         ],
       })
+  })
+})
+
+describe('CORS', () => {
+  // The RUM SDK sends `content-type: application/json`, so the browser asks for that header in the
+  // preflight. Without it in the list, the Collector refuses each record of the page.
+  it('allows the content type of the RUM records and the trace headers', async () => {
+    await compiler
+      .cors({ clickhouse, otlp: { corsOrigins: ['https://shop.example'] } })
+      .should.eql({
+        allowed_origins: ['https://shop.example'],
+        allowed_headers: ['content-type', 'traceparent', 'tracestate', 'baggage'],
+      })
+  })
+
+  it('has no CORS options with no origins', async () => {
+    await compiler.cors({ clickhouse }).should.eql(null)
   })
 })
 
@@ -373,4 +429,78 @@ it('collector/otelcol.yaml is the compiled config for docker compose', async () 
     'utf8',
   )
   await compiler.yaml(COMPOSE_COLLECTOR).should.equal(committed)
+})
+
+describe('the OpenSearch log sink', () => {
+  const opensearch = { endpoint: 'http://opensearch:9200' }
+
+  it('sends no data to OpenSearch with no opensearch option', async () => {
+    await compiler.exporter({ clickhouse }, 'opensearch').should.equal(null)
+    await compiler
+      .pipeline({ clickhouse }, 'logs/otel')
+      .should.eql(['routing/events', '|', '|', 'clickhouse'])
+    await compiler.serviceExtensions({ clickhouse }).should.eql([])
+  })
+
+  it('sends the log records to OpenSearch and to ClickHouse', async () => {
+    await compiler
+      .pipeline({ clickhouse, opensearch }, 'logs/otel')
+      .should.eql(['routing/events', '|', '|', 'clickhouse', 'opensearch'])
+    await compiler.exporter({ clickhouse, opensearch }, 'opensearch').should.eql({
+      http: { endpoint: 'http://opensearch:9200' },
+      logs_index: 'benchdog-logs',
+      logs_index_time_format: 'yyyy.MM.dd',
+    })
+  })
+
+  it('sends no events, rejects, replays or spans to OpenSearch', async () => {
+    for (const name of ['logs/events', 'logs/rejects', 'logs/replays', 'traces', 'metrics']) {
+      const without = await compiler.pipeline({ clickhouse }, name)
+      await compiler.pipeline({ clickhouse, opensearch }, name).should.eql(without)
+    }
+  })
+
+  it('sends the log records after the redaction rules', async () => {
+    const options = { ...withRules({ redact: [] }), opensearch }
+    await compiler
+      .pipeline(options, 'logs')
+      .should.eql(['otlp', '|', 'memory_limiter', 'transform/benchdog', '|', 'routing/events'])
+  })
+
+  it('uses the index of the option', async () => {
+    await compiler
+      .exporter({ clickhouse, opensearch: { ...opensearch, index: 'shop-logs' } }, 'opensearch')
+      .should.eql({
+        http: { endpoint: 'http://opensearch:9200' },
+        logs_index: 'shop-logs',
+        logs_index_time_format: 'yyyy.MM.dd',
+      })
+  })
+
+  it('signs in with basic auth when the option has a user', async () => {
+    const options = {
+      clickhouse,
+      opensearch: { ...opensearch, username: 'bd', password: '${env:OPENSEARCH_PASSWORD}' },
+    }
+    await compiler.extension(options, 'basicauth/opensearch').should.eql({
+      client_auth: { username: 'bd', password: '${env:OPENSEARCH_PASSWORD}' },
+    })
+    await compiler.serviceExtensions(options).should.eql(['basicauth/opensearch'])
+    await compiler.exporter(options, 'opensearch').should.eql({
+      http: {
+        endpoint: 'http://opensearch:9200',
+        auth: { authenticator: 'basicauth/opensearch' },
+      },
+      logs_index: 'benchdog-logs',
+      logs_index_time_format: 'yyyy.MM.dd',
+    })
+  })
+})
+
+it('collector/otelcol.opensearch.yaml is the compiled config for the OpenSearch override', async () => {
+  const committed = readFileSync(
+    new URL('../../../collector/otelcol.opensearch.yaml', import.meta.url),
+    'utf8',
+  )
+  await compiler.yaml(COMPOSE_COLLECTOR_OPENSEARCH).should.equal(committed)
 })

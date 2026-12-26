@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { service } from '@ember/service'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor, isDestroying } from '@ember/destroyable'
@@ -14,7 +15,7 @@ import type { CodeHostKind, LogRecord } from '@benchdog-ts/core'
 import DataGrid from '../components/data-grid.gts'
 import CodeLink from '../components/code-link.gts'
 import ListInspector from '../components/list-inspector.gts'
-import LevelColumn from '../components/log-level.gts'
+import LevelColumn, { toneOfLevel } from '../components/log-level.gts'
 import KeyHints, { LIST_KEYS } from '../components/key-hints.gts'
 import LogDetail, { logMessage, recordJson } from '../components/log-detail.gts'
 import { parseLogSearch, releaseCodeOf } from '../code-links.ts'
@@ -27,12 +28,9 @@ import type SessionService from '../services/session.ts'
 
 /** The time of day of a record, to the ms: the full time is in its title. */
 const clock = (iso: string) => iso.slice(11, 23)
-/** The tone of the level badge. */
 const eq = (a: unknown, b: unknown) => a === b
-const toneOfLevel = (level: string) =>
-  /^(ERROR|FATAL)/i.test(level) ? 'error' : /^WARN/i.test(level) ? 'warn' : 'off'
 /** The Logs page has no full page for a record, so ↵ opens nothing. */
-const KEYS = LIST_KEYS.filter(k => k.does !== 'open')
+const KEYS = LIST_KEYS.filter(k => k.does !== 'opens')
 
 /**
  * The body; for an error record with no body, its exception; for a RUM record with no body (a
@@ -69,6 +67,45 @@ interface Model {
   q: string
   code: { releases: StoredReleaseCode[]; codeHosts: Record<string, CodeHostKind> } | null
 }
+
+const TailState: TOC<{ Args: { page: LogsPage } }> = <template>
+  {{#unless (eq @page.tail "off")}}
+    <button type="button" class="bd-chip" data-test-tail-pause {{on "click" @page.togglePause}}>{{if (eq @page.tail "live") "Pause" "Resume"}}</button>
+    <span class="bd-muted bd-tail-state" role="status">{{if (eq @page.tail "live") "New logs show at the top." "Paused."}}</span>
+  {{/unless}}
+</template>
+
+const LogGrid: TOC<{ Args: { page: LogsPage; controller: LogsController } }> = <template>
+  <section class="bd-card bd-flush-grid">
+    <DataGrid @label="Logs" @rows={{@page.logs}} @rowId={{@page.rowId}} @maxRows={{15}} @onRowActivate={{@controller.select}} @rowTone={{@page.tone}} as |g|>
+      <g.Column @id="time" @at="sub" @label="Time" @value={{timestamp}} @sortable={{true}} @minSize={{128}}>
+        <:cell as |c|><span class="bd-mono" title={{c.data.timestamp}}>{{clock c.data.timestamp}}</span></:cell>
+      </g.Column>
+      <LevelColumn @g={{g}} />
+      <g.Column @id="service" @at="meta" @label="Service" @value={{serviceName}} @sortable={{true}} @minSize={{104}} />
+      {{! The message: a link that selects the record (FR-1 of the console PRD). }}
+      <g.Column @id="message" @at="title" @label="Message" @value={{message}} @sortable={{true}} @flex={{4}} @minSize={{200}}>
+        <:cell as |c|><LinkTo @route="logs" @query={{hash sel=(keyOf @page.logs c.data)}} class="bd-mono bd-log-message">{{message c.data}}</LinkTo></:cell>
+      </g.Column>
+      {{! A link to the trace of the log, if it has one. }}
+      <g.Column @id="trace" @label="Trace" @value={{hasTrace}} @minSize={{64}}>
+        <:cell as |c|>
+          {{#if c.data.traceId}}
+            <LinkTo @route="trace" @model={{c.data.traceId}} aria-label="Trace of {{message c.data}}" {{on "click" keepRow}}>trace</LinkTo>
+          {{/if}}
+        </:cell>
+      </g.Column>
+      {{! The line of code that wrote the record (FR-17). }}
+      <g.Column @id="code" @label="Code" @value={{codeText}} @sortable={{true}} @flex={{2}} @minSize={{150}}>
+        <:cell as |c|>
+          {{#let (origin c.data) as |o|}}
+            {{#if o}}<CodeLink @file={{o.file}} @line={{o.line}} @release={{@page.releaseCode c.data}} @hosts={{@page.hosts}} />{{/if}}
+          {{/let}}
+        </:cell>
+      </g.Column>
+    </DataGrid>
+  </section>
+</template>
 
 /** The logs, with the selected record in the inspector (FR-17, and FR-1 of the console PRD). */
 export default class LogsPage extends Component<{ Args: { model: Model; controller: LogsController } }> {
@@ -210,7 +247,7 @@ export default class LogsPage extends Component<{ Args: { model: Model; controll
     >
       <:list>
         <PageToolbar @title="Logs" @sub="last 7 days, newest first">
-          <LinkTo @route="traces" class="bd-button-link">Search the traces</LinkTo>
+          <LinkTo @route="traces" class="bd-button-link"><span class="bd-phone-hidden">Search the traces</span><span class="bd-phone-only">Traces</span></LinkTo>
         </PageToolbar>
         <div class="bd-filter-bar">
           <Form @model={{this.form}} @name="log-search" @validator={{validateLogSearch}} @onSubmit={{this.search}} class="bd-filter-form" as |f|>
@@ -218,41 +255,10 @@ export default class LogsPage extends Component<{ Args: { model: Model; controll
             <f.Submit>Search</f.Submit>
           </Form>
           <button type="button" class="bd-chip" aria-pressed={{if (eq this.tail "off") "false" "true"}} data-test-live-tail {{on "click" this.toggleTail}}>Live tail</button>
-          {{#unless (eq this.tail "off")}}
-            <button type="button" class="bd-chip" data-test-tail-pause {{on "click" this.togglePause}}>{{if (eq this.tail "live") "Pause" "Resume"}}</button>
-            <span class="bd-muted bd-tail-state" role="status">{{if (eq this.tail "live") "New logs show at the top." "Paused."}}</span>
-          {{/unless}}
+          <TailState @page={{this}} />
         </div>
         {{#if this.logs.length}}
-          <section class="bd-card bd-flush-grid">
-            <DataGrid @label="Logs" @rows={{this.logs}} @rowId={{this.rowId}} @maxRows={{15}} @onRowActivate={{@controller.select}} @rowTone={{this.tone}} as |g|>
-              <g.Column @id="time" @label="Time" @value={{timestamp}} @sortable={{true}} @minSize={{128}}>
-                <:cell as |c|><span class="bd-mono" title={{c.data.timestamp}}>{{clock c.data.timestamp}}</span></:cell>
-              </g.Column>
-              <LevelColumn @g={{g}} />
-              <g.Column @id="service" @label="Service" @value={{serviceName}} @sortable={{true}} @minSize={{104}} />
-              {{! The message: a link that selects the record (FR-1 of the console PRD). }}
-              <g.Column @id="message" @label="Message" @value={{message}} @sortable={{true}} @flex={{4}} @minSize={{200}}>
-                <:cell as |c|><LinkTo @route="logs" @query={{hash sel=(keyOf this.logs c.data)}} class="bd-mono bd-log-message">{{message c.data}}</LinkTo></:cell>
-              </g.Column>
-              {{! A link to the trace of the log, if it has one. }}
-              <g.Column @id="trace" @label="Trace" @value={{hasTrace}} @minSize={{64}}>
-                <:cell as |c|>
-                  {{#if c.data.traceId}}
-                    <LinkTo @route="trace" @model={{c.data.traceId}} aria-label="Trace of {{message c.data}}" {{on "click" keepRow}}>trace</LinkTo>
-                  {{/if}}
-                </:cell>
-              </g.Column>
-              {{! The line of code that wrote the record (FR-17). }}
-              <g.Column @id="code" @label="Code" @value={{codeText}} @sortable={{true}} @flex={{2}} @minSize={{150}}>
-                <:cell as |c|>
-                  {{#let (origin c.data) as |o|}}
-                    {{#if o}}<CodeLink @file={{o.file}} @line={{o.line}} @release={{this.releaseCode c.data}} @hosts={{this.hosts}} />{{/if}}
-                  {{/let}}
-                </:cell>
-              </g.Column>
-            </DataGrid>
-          </section>
+          <LogGrid @page={{this}} @controller={{@controller}} />
         {{else}}
           <p class="bd-muted bd-list-empty" data-test-no-logs>No logs match.</p>
         {{/if}}

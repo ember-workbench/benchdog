@@ -1,3 +1,5 @@
+import { own } from './own.js'
+
 // Code origin and code links (OBSERVE.md section 11). Pure functions: the SDKs, the admin API and
 // the dashboard use them, and the Ruby and Python cores pass the same vectors (code.json).
 
@@ -92,6 +94,25 @@ const isContext = (value: unknown): value is FrameContext => {
   )
 }
 
+const contextOf = (value: unknown): { context?: FrameContext } =>
+  isContext(value) ? { context: { start: value.start, hit: value.hit, lines: value.lines } } : {}
+
+/** One frame of a `benchdog.frames` list. */
+function frameOf(item: Record<string, unknown>): CodeFrame {
+  const file = text(item.file)
+  const line = whole(item.line)
+  const column = whole(item.column)
+  return {
+    ...(text(item.function) ? { function: text(item.function) } : {}),
+    ...(file ? { file } : {}),
+    ...(text(item.module) ? { module: text(item.module) } : {}),
+    ...(line ? { line } : {}),
+    ...(column ? { column } : {}),
+    inApp: typeof item.inApp === 'boolean' ? item.inApp : inApp(file ?? ''),
+    ...contextOf(item.context),
+  }
+}
+
 /**
  * The frames of a `benchdog.frames` value (section 11.3), or `[]` when it is not a JSON list.
  * A value of the wrong type is dropped. A frame with no `inApp` gets `inApp(file)`.
@@ -106,28 +127,7 @@ export function readFrames(value: string | undefined): CodeFrame[] {
   if (!Array.isArray(list)) return []
   return list
     .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
-    .map(item => {
-      const file = text(item.file)
-      const line = whole(item.line)
-      const column = whole(item.column)
-      return {
-        ...(text(item.function) ? { function: text(item.function) } : {}),
-        ...(file ? { file } : {}),
-        ...(text(item.module) ? { module: text(item.module) } : {}),
-        ...(line ? { line } : {}),
-        ...(column ? { column } : {}),
-        inApp: typeof item.inApp === 'boolean' ? item.inApp : inApp(file ?? ''),
-        ...(isContext(item.context)
-          ? {
-              context: {
-                start: item.context.start,
-                hit: item.context.hit,
-                lines: item.context.lines,
-              },
-            }
-          : {}),
-      }
-    })
+    .map(frameOf)
 }
 
 /**
@@ -227,7 +227,7 @@ export function codeHost(
   }
   if (url.protocol !== 'https:') return null
   const host = url.host.toLowerCase()
-  const kind = HOSTS[host] ?? hosts[host]
+  const kind = own(HOSTS, host) ?? own(hosts, host)
   if (!kind) return null
   const path = url.pathname
     .replace(/\/+$/, '')
@@ -237,6 +237,7 @@ export function codeHost(
 }
 
 /** The link to a line of a file at a commit on the repository host, or `null` (section 11.5). */
+// skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export function hostLink(
   repositoryUrl: string,
   commit: string,
@@ -275,9 +276,8 @@ export function httpsRemote(remote: string): string | null {
   return null
 }
 
-/** The repository and the commit of a release, from the environment variables (section 11.5). */
-export function releaseCode(env: Readonly<Record<string, string | undefined>>): ReleaseCode {
-  const out: ReleaseCode = {}
+/** The repository URL of a release: the Benchdog variable, else GitHub, else GitLab. */
+function repositoryOf(env: Readonly<Record<string, string | undefined>>): string | null {
   const fromBenchdog = env['BENCHDOG_REPOSITORY_URL']
     ? httpsRemote(env['BENCHDOG_REPOSITORY_URL'])
     : null
@@ -285,7 +285,13 @@ export function releaseCode(env: Readonly<Record<string, string | undefined>>): 
     ? `${(env['GITHUB_SERVER_URL'] || 'https://github.com').replace(/\/+$/, '')}/${env['GITHUB_REPOSITORY']}`
     : null
   const fromGitlab = env['CI_PROJECT_URL']?.startsWith('https://') ? env['CI_PROJECT_URL'] : null
-  const repositoryUrl = fromBenchdog ?? fromGithub ?? fromGitlab
+  return fromBenchdog ?? fromGithub ?? fromGitlab
+}
+
+/** The repository and the commit of a release, from the environment variables (section 11.5). */
+export function releaseCode(env: Readonly<Record<string, string | undefined>>): ReleaseCode {
+  const out: ReleaseCode = {}
+  const repositoryUrl = repositoryOf(env)
   if (repositoryUrl) out.repositoryUrl = repositoryUrl
   const commit = ['BENCHDOG_COMMIT', 'GITHUB_SHA', 'CI_COMMIT_SHA', 'SOURCE_VERSION']
     .map(name => env[name])

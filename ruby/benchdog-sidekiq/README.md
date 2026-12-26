@@ -27,4 +27,6 @@ class ExportJob
 end
 ```
 
-A job that the check does not allow, or that has no principal, raises `Benchdog::Sidekiq::Denied`.
+A job that the check does not allow, or that has no principal, raises `Benchdog::Sidekiq::Denied`. For
+an Active Job, put `sidekiq_options` on the job class: the middleware reads the class that the Sidekiq
+wrapper runs.

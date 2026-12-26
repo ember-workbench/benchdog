@@ -339,4 +339,95 @@ describe.each(ENGINES)('destination on $engine', ({ engine, skip }) => {
     org.limits = { DailyApiRequests: { Max: 1000, Remaining: 200 } }
     expect(await relay({ ...options, throttle })).toMatchObject({ paused: false, done: 1 })
   })
+
+  it('records a job that the org no longer has, and sends the rows again', async () => {
+    await save(1, 'One')
+    org.fault = request =>
+      request.method === 'GET' && /\/jobs\/ingest\/\w+$/.test(request.path) ? 500 : null
+    await expect(relay(options)).rejects.toThrow(/HTTP 500/)
+    const jobId = (await outbox())[0]!.job_id as string
+    org.fault = null
+    org.ingestJobs.delete(jobId)
+
+    const result = await relay(options)
+    expect(result.jobs[0]).toEqual({
+      id: jobId,
+      operation: 'unknown',
+      state: 'Missing',
+      resumed: true,
+    })
+    expect(result.jobs[1]).toMatchObject({ operation: 'upsert', state: 'JobComplete' })
+    expect(result).toMatchObject({ done: 1, unprocessed: 1 })
+    expect((await db.sql('SELECT state FROM bdm_sf_jobs ORDER BY created_at, job_id')).length).toBe(
+      2,
+    )
+  })
+
+  it('sends nothing when another relay took a row', async () => {
+    await save(1, 'One')
+    let taken = false
+    org.fault = request => {
+      if (request.method === 'POST' && /\/jobs\/ingest$/.test(request.path) && !taken) {
+        taken = true
+        void db.sql("UPDATE bdm_sf_outbox SET job_id = 'other'")
+      }
+      return null
+    }
+    const result = await relay(options)
+    expect(result.jobs).toEqual([])
+    expect(uploads()).toBe(0)
+    expect(org.ingestJobs.size).toBe(1)
+    expect([...org.ingestJobs.values()][0]!.state).toBe('Aborted')
+    expect((await outbox())[0]).toMatchObject({ job_id: 'other', done_at: null })
+  })
+
+  it('reads the clock for done_at of the rows before it reads it for finished_at of the job', async () => {
+    await save(1, 'One')
+    let tick = Date.UTC(2026, 0, 1)
+    const now = (): Date => new Date((tick += 1000))
+    await relay({ ...options, now })
+    const [row] = await db.sql('SELECT done_at FROM bdm_sf_outbox')
+    const [job] = await db.sql('SELECT finished_at FROM bdm_sf_jobs')
+    expect(String(job!.finished_at) > String(row!.done_at)).toBe(true)
+  })
+
+  it('reads the results of a job that is Open after the wait', async () => {
+    await save(1, 'One')
+    // The client gives a job that has not ended, and then an Open job. The package client never
+    // gives an Open job from a wait, so this is a client that the host built.
+    const wrapped = new Proxy(client, {
+      get(target, name) {
+        if (name === 'getIngestJob') {
+          return async (id: string) => ({
+            ...(await target.getIngestJob(id)),
+            state: 'UploadComplete',
+          })
+        }
+        if (name === 'waitForIngestJob') {
+          return async (id: string, wait: object) => ({
+            ...(await target.waitForIngestJob(id, wait)),
+            state: 'Open',
+          })
+        }
+        const value = Reflect.get(target, name, target) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const result = await relay({ ...options, client: wrapped })
+    expect(result).toMatchObject({ done: 1, failed: 0, unprocessed: 0 })
+    expect(result.jobs.map(job => job.state)).toEqual(['Open'])
+    expect((await outbox())[0]).toMatchObject({ done_at: expect.any(String) })
+  })
+
+  it('refuses a mapping that is empty or that uses a field two times', async () => {
+    await expect(relay({ ...options, mapping: {} })).rejects.toThrow(
+      'The mapping of the relay is empty.',
+    )
+    await expect(relay({ ...options, mapping: { name: 'Name', other: 'name' } })).rejects.toThrow(
+      'The mapping of the relay uses a field two times.',
+    )
+    await expect(relay({ ...options, parentField: 'Missing__c' })).rejects.toThrow(
+      'The parentField of the relay is not in the mapping.',
+    )
+  })
 })

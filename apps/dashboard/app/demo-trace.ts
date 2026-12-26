@@ -269,23 +269,26 @@ export function demoTraceSpans(traceId = DEMO_TRACE_ID, start = DEMO_TRACE_START
 /** The span id of a span of the demo trace by its short id (`a9` is PaymentService.charge). */
 export const demoSpanId = spanId
 
-const frame = (
-  fn: string,
-  file: string,
-  line: number,
-  inApp: boolean,
-  context?: [number, string[]],
-) => ({
+/** A frame of the app, with the code around it when the demo has it. */
+const appFrame = (fn: string, file: string, line: number, context?: [number, string[]]) => ({
   function: fn,
   file,
   line,
-  inApp,
+  inApp: true,
   ...(context ? { context: { start: context[0], hit: line, lines: context[1] } } : {}),
+})
+
+/** A frame of a library. */
+const libraryFrame = (fn: string, file: string, line: number) => ({
+  function: fn,
+  file,
+  line,
+  inApp: false,
 })
 
 /** The frames of the browser error (OBSERVE.md section 11.3): 2 in app, 9 in node_modules. */
 export const CARD_ERROR_FRAMES = [
-  frame('placeOrder', 'src/checkout/checkout.ts', 88, true, [
+  appFrame('placeOrder', 'src/checkout/checkout.ts', 88, [
     85,
     [
       '  const res = await postOrder(cart)',
@@ -295,20 +298,19 @@ export const CARD_ERROR_FRAMES = [
       '  }',
     ],
   ]),
-  frame('onPlaceOrder', 'src/checkout/checkout.ts', 71, true),
+  appFrame('onPlaceOrder', 'src/checkout/checkout.ts', 71),
   ...Array.from({ length: 9 }, (_, i) =>
-    frame(
+    libraryFrame(
       i < 5 ? 'invokeHelper' : 'runTask',
       `node_modules/${i < 5 ? 'ember-source' : '@glimmer/runtime'}/dist/index.js`,
       100 + i,
-      false,
     ),
   ),
 ]
 
 /** The frames of the backend error: 2 in app, 23 in gems. */
 export const PAYMENT_DECLINED_FRAMES = [
-  frame('PaymentService#charge', 'app/services/payment_service.rb', 27, true, [
+  appFrame('PaymentService#charge', 'app/services/payment_service.rb', 27, [
     24,
     [
       '      amount: order.total_cents, currency: order.currency,',
@@ -318,13 +320,12 @@ export const PAYMENT_DECLINED_FRAMES = [
       '  end',
     ],
   ]),
-  frame('OrdersController#create', 'app/controllers/orders_controller.rb', 48, true),
+  appFrame('OrdersController#create', 'app/controllers/orders_controller.rb', 48),
   ...Array.from({ length: 23 }, (_, i) =>
-    frame(
+    libraryFrame(
       i < 15 ? 'process_action' : 'request',
       `/usr/local/bundle/gems/${i < 15 ? 'actionpack-8.1.0/lib/action_controller/metal.rb' : 'stripe-12.0.0/lib/stripe/api_requestor.rb'}`,
       200 + i,
-      false,
     ),
   ),
 ]
@@ -334,39 +335,50 @@ export const CARD_ERROR_ISSUE = 'f1c9a7e5b3d1f9e7c5a3b1d9f7e5c3a1b9d7f5e3c1a9b7d
 export const PAYMENT_DECLINED_ISSUE =
   'e3c1a7f0b2d4c6e8a0b2c4d6e8f0a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5'
 
+interface TraceLog {
+  /** The key of its span. */
+  span: string
+  /** The time after the start of the trace, in ms. */
+  at: number
+  service: string
+  level: 'INFO' | 'WARN' | 'ERROR'
+  body: string
+  attributes?: Record<string, string>
+}
+
 /** The 6 log records of the demo trace: 2 of PaymentService.charge, and the browser error. */
-export function demoTraceLogs(traceId = DEMO_TRACE_ID, start = DEMO_TRACE_START): LogRecord[] {
-  const log = (
-    span: string,
-    at: number,
-    service: string,
-    level: 'INFO' | 'WARN' | 'ERROR',
-    body: string,
-    attributes: Record<string, string> = {},
-  ): LogRecord => ({
-    timestamp: iso(start, at),
-    traceId,
-    spanId: spanId(span),
-    severityText: level,
-    severityNumber: level === 'INFO' ? 9 : level === 'WARN' ? 13 : 17,
-    serviceName: service,
-    body,
-    eventName: '',
-    attributes,
-    resource: { 'service.name': service, ...RESOURCE[service] },
-  })
-  return [
-    log('a3', 36, 'shop-api', 'INFO', 'Started POST "/orders" for 203.0.113.7', {
+const TRACE_LOGS: TraceLog[] = [
+  {
+    span: 'a3',
+    at: 36,
+    service: 'shop-api',
+    level: 'INFO',
+    body: 'Started POST "/orders" for 203.0.113.7',
+    attributes: {
       'code.function.name': 'OrdersController#create',
       'code.file.path': 'app/controllers/orders_controller.rb',
       'code.line.number': '43',
-    }),
-    log('a9', 830, 'shop-api', 'WARN', 'Card declined for order 10481', {
+    },
+  },
+  {
+    span: 'a9',
+    at: 830,
+    service: 'shop-api',
+    level: 'WARN',
+    body: 'Card declined for order 10481',
+    attributes: {
       'code.function.name': 'PaymentService#charge',
       'code.file.path': 'app/services/payment_service.rb',
       'code.line.number': '26',
-    }),
-    log('a9', 858, 'shop-api', 'ERROR', '', {
+    },
+  },
+  {
+    span: 'a9',
+    at: 858,
+    service: 'shop-api',
+    level: 'ERROR',
+    body: '',
+    attributes: {
       'exception.type': 'PaymentDeclined',
       'exception.message': 'card_declined',
       'exception.stacktrace':
@@ -376,8 +388,15 @@ export function demoTraceLogs(traceId = DEMO_TRACE_ID, start = DEMO_TRACE_START)
       'code.function.name': 'PaymentService#charge',
       'code.file.path': 'app/services/payment_service.rb',
       'code.line.number': '27',
-    }),
-    log('a2', 902, 'shop-web', 'ERROR', '', {
+    },
+  },
+  {
+    span: 'a2',
+    at: 902,
+    service: 'shop-web',
+    level: 'ERROR',
+    body: '',
+    attributes: {
       'benchdog.kind': 'error',
       'exception.type': 'CardError',
       'exception.message': 'Your card was declined.',
@@ -388,10 +407,38 @@ export function demoTraceLogs(traceId = DEMO_TRACE_ID, start = DEMO_TRACE_START)
       'benchdog.replay.id': 'replay-checkout',
       'user.id': 'user:1042',
       'url.path': '/checkout',
-    }),
-    log('ad', 1000, 'shop-worker', 'INFO', 'PaymentFailedJob: email queued for order 10481'),
-    log('af', 1020, 'shop-notify', 'INFO', 'Email sent: payment_failed'),
-  ]
+    },
+  },
+  {
+    span: 'ad',
+    at: 1000,
+    service: 'shop-worker',
+    level: 'INFO',
+    body: 'PaymentFailedJob: email queued for order 10481',
+  },
+  {
+    span: 'af',
+    at: 1020,
+    service: 'shop-notify',
+    level: 'INFO',
+    body: 'Email sent: payment_failed',
+  },
+]
+
+/** The log records of the demo trace. */
+export function demoTraceLogs(traceId = DEMO_TRACE_ID, start = DEMO_TRACE_START): LogRecord[] {
+  return TRACE_LOGS.map(({ span, at, service, level, body, attributes }) => ({
+    timestamp: iso(start, at),
+    traceId,
+    spanId: spanId(span),
+    severityText: level,
+    severityNumber: SEVERITY[level]!,
+    serviceName: service,
+    body,
+    eventName: '',
+    attributes: { ...attributes },
+    resource: { 'service.name': service, ...RESOURCE[service] },
+  }))
 }
 
 const KINDS: Record<string, number> = {

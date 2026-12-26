@@ -26,32 +26,46 @@ function className(event: string): string {
   return /^[A-Z]/.test(name) ? name : `Event${name}`
 }
 
+/** Throws when two events have one class name: the second class would replace the first. */
+function checkClassNames(file: EventsFile): void {
+  const seen = new Map<string, string>()
+  for (const event of names(file)) {
+    const name = className(event)
+    const other = seen.get(name)
+    if (other !== undefined) {
+      throw new Error(
+        `The events "${other}" and "${event}" have the same class name ${name}. Use another name.`,
+      )
+    }
+    seen.set(name, event)
+  }
+}
+
+/** Throws for a property that cannot be a name in Ruby and Python. */
+function checkName(event: string, name: string): void {
+  if (!NAME.test(name)) {
+    throw new Error(
+      `The property "${name}" of the event "${event}" is not a name in Ruby and Python. Use a-z, 0-9 and _.`,
+    )
+  }
+  if (KEYWORDS.has(name)) {
+    throw new Error(
+      `The property "${name}" of the event "${event}" is a keyword in Ruby or Python. Use another name.`,
+    )
+  }
+}
+
 /** The properties of an event, required first, each group sorted by name. */
-function properties(event: string, schema: EventSchema, checkNames: boolean) {
+function properties(event: string, schema: EventSchema) {
   const required = new Set(schema.required ?? [])
   const all = [...new Set([...Object.keys(schema.properties ?? {}), ...required])].sort(byCodeUnit)
-  if (checkNames) {
-    for (const name of all) {
-      if (!NAME.test(name)) {
-        throw new Error(
-          `The property "${name}" of the event "${event}" is not a name in Ruby and Python. Use a-z, 0-9 and _.`,
-        )
-      }
-      if (KEYWORDS.has(name)) {
-        throw new Error(
-          `The property "${name}" of the event "${event}" is a keyword in Ruby or Python. Use another name.`,
-        )
-      }
-    }
-  }
-  return [
-    ...all
-      .filter(n => required.has(n))
-      .map(n => ({ name: n, required: true, schema: schema.properties?.[n] ?? {} })),
-    ...all
-      .filter(n => !required.has(n))
-      .map(n => ({ name: n, required: false, schema: schema.properties?.[n] ?? {} })),
-  ]
+  for (const name of all) checkName(event, name)
+  const found = all.map(name => ({
+    name,
+    required: required.has(name),
+    schema: schema.properties?.[name] ?? {},
+  }))
+  return [...found.filter(p => p.required), ...found.filter(p => !p.required)]
 }
 
 const types = (schema: EventSchema): EventType[] =>
@@ -96,8 +110,10 @@ function tsObject(schema: EventSchema, indent: string): string {
 function typescript(file: EventsFile): string {
   const events = names(file).map(name => {
     const schema = file.events[name]!
-    const doc = schema.description ? `  /** ${schema.description} */\n` : ''
-    return `${doc}  '${name}': ${tsObject({ ...schema, type: 'object' }, '  ')}`
+    const doc = schema.description
+      ? `  /** ${schema.description.replace(/\*\//g, '*\\/')} */\n`
+      : ''
+    return `${doc}  ${tsLiteral(name)}: ${tsObject({ ...schema, type: 'object' }, '  ')}`
   })
   return `// ${HEADER}
 
@@ -119,38 +135,50 @@ export type TrackEvent = <N extends BenchdogEventName>(
 
 // ---- Ruby ----
 
+const rubyComment = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .map(line => `${`  # ${line}`.trimEnd()}\n`)
+    .join('')
+
+/** A Ruby string with double quotes. Ruby reads `#{`, `#$` and `#@` in it as code. */
+const rubyText = (text: string) => JSON.stringify(text).replace(/#(?=[{$@])/g, '\\#')
+
+/** The lines of a list, each with a comma but the last. */
+const withCommas = (items: string[], indent: string) =>
+  items.map((item, i) => `${indent}${item}${i < items.length - 1 ? ',' : ''}`)
+
+/** The `initialize` of an event class, from its keyword arguments and the pairs of its hash. */
+function rubyInit(args: string[], hash: string[]): string[] {
+  if (args.length === 0) return ['    def initialize', '      @properties = {}', '    end']
+  const signature = `    def initialize(${args.join(', ')})`
+  return [
+    ...(signature.length <= 100
+      ? [signature]
+      : ['    def initialize(', ...withCommas(args, '      '), '    )']),
+    '      @properties = {',
+    ...withCommas(hash, '        '),
+    '      }.compact',
+    '    end',
+  ]
+}
+
 function ruby(file: EventsFile): string {
+  checkClassNames(file)
   const classes = names(file).map(name => {
     const schema = file.events[name]!
-    const props = properties(name, schema, true)
-    const doc = schema.description ? `  # ${schema.description}\n` : ''
+    const props = properties(name, schema)
+    const doc = schema.description ? rubyComment(schema.description) : ''
     const args = props.map(p => (p.required ? `${p.name}:` : `${p.name}: nil`))
     const hash = props.map(p => `"${p.name}" => ${p.name}`)
-    const signature = `    def initialize(${args.join(', ')})`
-    const init =
-      props.length === 0
-        ? ['    def initialize', '      @properties = {}', '    end']
-        : [
-            ...(signature.length <= 100
-              ? [signature]
-              : [
-                  '    def initialize(',
-                  ...args.map((a, i) => `      ${a}${i < args.length - 1 ? ',' : ''}`),
-                  '    )',
-                ]),
-            '      @properties = {',
-            ...hash.map((h, i) => `        ${h}${i < hash.length - 1 ? ',' : ''}`),
-            '      }.compact',
-            '    end',
-          ]
     return [
       `${doc}  class ${className(name)}`,
-      `    EVENT_NAME = ${JSON.stringify(name)}`,
+      `    EVENT_NAME = ${rubyText(name)}`,
       '',
       '    # The properties for Tracker#track_event. A nil value is left out.',
       '    attr_reader :properties',
       '',
-      ...init,
+      ...rubyInit(args, hash),
       '  end',
     ].join('\n')
   })
@@ -165,29 +193,46 @@ end
 
 // ---- Python ----
 
+/** A text inside the three quotes of a docstring. */
+const pyDoc = (text: string) =>
+  text.replace(/\\/g, '\\\\').replace(/"""|"$/g, quotes => '\\"'.repeat(quotes.length))
+
+/** A value of an enum as a Python literal. */
+function pyLiteral(value: unknown): string {
+  if (value === null) return 'None'
+  // A value that JSON cannot write (undefined) throws a TypeError here, as it did before.
+  const text = JSON.stringify(value) as string
+  return text.replace(/^true$|^false$/, b => (b === 'true' ? 'True' : 'False'))
+}
+
+const PY_SCALARS: Record<string, string> = {
+  string: 'str',
+  integer: 'int',
+  number: 'float',
+  boolean: 'bool',
+  null: 'None',
+}
+
 function pyType(schema: EventSchema): string {
-  if (schema.enum)
-    return `Literal[${schema.enum.map(v => (v === null ? 'None' : JSON.stringify(v).replace(/^true$|^false$/, b => (b === 'true' ? 'True' : 'False')))).join(', ')}]`
+  if (schema.enum) return `Literal[${schema.enum.map(pyLiteral).join(', ')}]`
   const list = types(schema)
   if (list.length === 0) return 'Any'
   return list
     .map(t => {
-      if (t === 'string') return 'str'
-      if (t === 'integer') return 'int'
-      if (t === 'number') return 'float'
-      if (t === 'boolean') return 'bool'
-      if (t === 'null') return 'None'
       if (t === 'array') return `list[${schema.items ? pyType(schema.items) : 'Any'}]`
-      return 'dict[str, Any]'
+      return typeof t === 'string' && Object.hasOwn(PY_SCALARS, t)
+        ? PY_SCALARS[t]!
+        : 'dict[str, Any]'
     })
     .join(' | ')
 }
 
 function python(file: EventsFile): string {
+  checkClassNames(file)
   const classes = names(file).map(name => {
     const schema = file.events[name]!
-    const props = properties(name, schema, true)
-    const doc = schema.description ?? `The event ${name}.`
+    const props = properties(name, schema)
+    const doc = pyDoc(schema.description ?? `The event ${name}.`)
     const fields = props.map(p => {
       const type = pyType(p.schema)
       if (p.required) return `    ${p.name}: ${type}`

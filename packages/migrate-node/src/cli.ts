@@ -93,234 +93,364 @@ const whole = (text: string | undefined, name: string): number | undefined => {
   return Number(text)
 }
 
+const parse = (argv: readonly string[]) =>
+  parseArgs({ args: [...argv], options: OPTIONS, allowPositionals: true })
+
+type Values = ReturnType<typeof parse>['values']
+
+/** The Redis and database connections of a run, and the way to close them. */
+interface Closer {
+  close?: () => Promise<void>
+}
+
+/** What a command needs: the runtime, the parsed words and the output. */
+interface Context {
+  live: Runtime
+  out: (line: string) => void
+  id: string | undefined
+  extra: string | undefined
+  values: Values
+  attest: MigrationAttest
+  actor: Actor
+  reason: string | null
+  direction: Direction
+  cwd: string
+}
+
+type Command = (context: Context) => Promise<void>
+
+/** The control of the migration that the command names. */
+const controlOf = (context: Context): Control => {
+  if (context.id === undefined) throw new MigrateError('Give the id of a migration.')
+  return context.live.control(context.id)
+}
+
+const show = (
+  context: Context,
+  row: Pick<MigrationRow, 'id' | 'phase' | 'status' | 'read_percent'>,
+): void =>
+  context.out(
+    `${row.id.padEnd(32)} ${row.phase.padEnd(16)} ${row.status.padEnd(8)} read ${row.read_percent}%`,
+  )
+
+const moved = (context: Context, result: Moved): void =>
+  context.out(`${result.phase} (${result.status})`)
+
+/** Loads the module of `--config`, or the default one, and gives it the runtime. */
+async function loadConfig(runtime: Runtime, values: Values, cwd: string): Promise<void> {
+  const files = values.config
+    ? [values.config]
+    : ['runtime.js', 'runtime.mjs'].map(name => resolve(runtime.config.manifestDir, name))
+  const config = files.map(file => resolve(cwd, file)).find(file => existsSync(file))
+  if (values.config && !config) throw new MigrateError(`No file ${values.config}.`)
+  if (!config) return
+  const module = (await import(pathToFileURL(config).href)) as {
+    default?: (runtime: Runtime) => unknown
+  }
+  if (typeof module.default !== 'function') {
+    throw new MigrateError(`The default export of ${config} must be a function.`)
+  }
+  await module.default(runtime)
+}
+
+/** Connects to `DATABASE_URL` and makes the runtime of the app. */
+async function openRuntime(
+  values: Values,
+  env: Record<string, string | undefined>,
+  cwd: string,
+  state: Closer,
+): Promise<Runtime> {
+  const url = env.DATABASE_URL
+  if (!url) throw new MigrateError('Set DATABASE_URL to the database of the app.')
+  const connection = await connect(url)
+  state.close = connection.close
+  const runtime = new Runtime({
+    executor: connection.executor,
+    manifestDir: resolve(cwd, values.dir ?? 'benchdog/migrate'),
+    ...(env.BENCHDOG_SERVICE ? { service: env.BENCHDOG_SERVICE } : {}),
+    ...(env.BENCHDOG_BUILD ? { build: env.BENCHDOG_BUILD } : {}),
+  })
+  await loadConfig(runtime, values, cwd)
+  return runtime
+}
+
+/** Connects to Redis when a cross-store plan needs it and the config has none. */
+async function attachRedis(
+  runtime: Runtime,
+  env: Record<string, string | undefined>,
+  state: Closer,
+): Promise<void> {
+  if (runtime.config.redis || !env.REDIS_URL) return
+  if (![...runtime.manifests.values()].some(crossStore)) return
+  const connection = await connectRedis(env.REDIS_URL)
+  const closeDb = state.close
+  state.close = async () => {
+    await connection.close()
+    await closeDb?.()
+  }
+  runtime.config.redis = connection.redis
+}
+
+/** Reads the attestations of the options. */
+function attestOf(values: Values, live: Runtime): MigrationAttest {
+  const attest: MigrationAttest = {}
+  const references = whole(values.references, 'references')
+  if (references !== undefined) attest.referenceCount = references
+  if (values['flag-archived']) attest.flagArchived = true
+  if (values['scaffolding-removed']) attest.scaffoldingRemoved = true
+  if (values['cleanup-deployed']) live.config.cleanupDeployed = () => true
+  return attest
+}
+
+function directionOf(values: Values): Direction {
+  const direction = values.direction ?? 'forward'
+  if (direction !== 'forward' && direction !== 'reverse') {
+    throw new MigrateError('--direction is forward or reverse.')
+  }
+  return direction
+}
+
+function actorOf(values: Values, env: Record<string, string | undefined>): Actor {
+  if (values.automation) return AUTOMATION
+  return { kind: 'person', id: values.actor ?? env.BENCHDOG_ACTOR ?? env.USER ?? 'unknown' }
+}
+
+async function plan(context: Context): Promise<void> {
+  for (const manifest of context.live.manifests.values()) {
+    show(context, await context.live.control(manifest.id).register(context.actor))
+  }
+}
+
+async function status(context: Context): Promise<void> {
+  const { live, out, values, attest } = context
+  if (context.id === undefined) {
+    for (const row of await live.ledger.all()) show(context, row)
+    return
+  }
+  const row = await controlOf(context).row()
+  const facts = await controlOf(context).facts(row, attest)
+  const to = nextPhase(row.phase)
+  const policy = controlOf(context).manifest.policy
+  const closed = to
+    ? GATES[to as Exclude<ForwardPhase, 'planned'>].filter(gate => !gateOpen(gate, facts, policy))
+    : []
+  if (values.json) {
+    out(JSON.stringify({ migration: row, facts, next: to, closedGates: closed }, null, 2))
+    return
+  }
+  show(context, row)
+  out(`next: ${to ?? 'none'}`)
+  out(`closed gates: ${closed.length === 0 ? 'none' : closed.join(', ')}`)
+  for (const [name, value] of Object.entries(facts)) {
+    out(`  ${name}: ${JSON.stringify(value)}`)
+  }
+}
+
+async function advance(context: Context): Promise<void> {
+  const { actor, attest, reason, values } = context
+  moved(
+    context,
+    await controlOf(context).advance({ actor, approval: values['approved-by'], attest, reason }),
+  )
+}
+
+async function retreat(context: Context): Promise<void> {
+  const { actor, reason, values } = context
+  if (!values.to) {
+    throw new MigrateError('Give the phase to go back to: retreat <id> --to PHASE.')
+  }
+  moved(context, await controlOf(context).retreat({ to: values.to as Phase, actor, reason }))
+}
+
+async function rollback(context: Context): Promise<void> {
+  const { actor, reason } = context
+  moved(context, await controlOf(context).rollback({ actor, reason }))
+}
+
+/** `pause`, `resume`, `retry` and `fail` change the status with the same call. */
+const change =
+  (action: 'pause' | 'resume' | 'retry' | 'fail'): Command =>
+  async context => {
+    const { actor, reason } = context
+    moved(context, await controlOf(context).change(action, { actor, reason }))
+  }
+
+async function ramp(context: Context): Promise<void> {
+  const { actor, extra, reason } = context
+  if (extra === undefined || !/^\d+$/.test(extra)) {
+    throw new MigrateError('Give a percent from 0 to 100: ramp <id> <percent>.')
+  }
+  const percent = await controlOf(context).ramp(Number(extra), { actor, reason })
+  context.out(`${context.id}: read percent ${percent}`)
+}
+
+async function backfill(context: Context): Promise<void> {
+  const { live, values } = context
+  const budget = whole(values.budget, 'budget')
+  const id = context.id!
+  const outcome = await controlOf(context)
+    .row()
+    .then(() => live.backfillRunner(id).run(budget === undefined ? {} : { budgetSeconds: budget }))
+  const job = await live.ledger.job(id, 'backfill')
+  context.out(`backfill ${outcome}: ${job ? job.rows_done : 0} rows`)
+}
+
+async function verify(context: Context): Promise<void> {
+  controlOf(context)
+  for (const check of await context.live.verifier(context.id!).run(context.direction)) {
+    const keys = check.sampleKeys.length === 0 ? '' : ` (keys ${check.sampleKeys.join(', ')})`
+    context.out(
+      `${check.kind} ${check.name ?? check.direction}: ${check.mismatches} mismatches ` +
+        `in ${check.rowsCompared} rows${keys}`,
+    )
+  }
+}
+
+async function events(context: Context): Promise<void> {
+  const { live, out } = context
+  controlOf(context)
+  for (const event of await live.ledger.events(context.id!)) {
+    out(
+      `${ledgerTime(event.at).toISOString()} ${event.action} ${event.from_phase ?? ''} -> ${event.to_phase} ` +
+        `(${event.to_status}) by ${event.actor_kind} ${event.actor_id}` +
+        (event.approved_by ? `, approved by ${event.approved_by}` : ''),
+    )
+  }
+  out(
+    (await live.ledger.eventsValid(context.id!))
+      ? 'The audit trail is whole.'
+      : 'The audit trail does NOT match its hashes.',
+  )
+}
+
+async function tick(context: Context): Promise<void> {
+  // The command is not a writer of the app tables: it adds no writer row.
+  for (const result of await context.live.tick({ writer: false })) {
+    context.out(
+      `${result.id.padEnd(32)} ${result.phase.padEnd(16)} ${result.status.padEnd(8)}` +
+        (result.advanced ? ' advanced' : ''),
+    )
+  }
+}
+
+async function relay(context: Context): Promise<void> {
+  controlOf(context)
+  context.out(`${context.id}: ${await context.live.relayOutbox(context.id!)} outbox rows sent`)
+}
+
+async function purgeSource(context: Context): Promise<void> {
+  controlOf(context)
+  context.out(`${context.id}: ${await context.live.purgeSource(context.id!)} keys removed`)
+}
+
+async function migrate(context: Context): Promise<void> {
+  const { id } = context
+  if (id !== 'pre' && id !== 'post') throw new MigrateError('The phase is pre or post.')
+  const dir = resolve(context.cwd, context.values.migrations ?? 'db/migrations')
+  await runSqlMigrations(context.live.db.executor, dir, { phase: id, log: context.out })
+}
+
+const COMMANDS: Record<string, Command> = {
+  plan,
+  status,
+  advance,
+  retreat,
+  rollback,
+  pause: change('pause'),
+  resume: change('resume'),
+  retry: change('retry'),
+  fail: change('fail'),
+  ramp,
+  backfill,
+  verify,
+  events,
+  tick,
+  relay,
+  'purge-source': purgeSource,
+  migrate,
+}
+
+/** What a run knows before it has a runtime. */
+interface Setup {
+  options: CliOptions
+  values: Values
+  positionals: string[]
+  env: Record<string, string | undefined>
+  cwd: string
+  out: (line: string) => void
+  state: Closer
+}
+
+/** Gives the runtime of the run: the one of the options, or a new one from the environment. */
+async function prepareRuntime(setup: Setup): Promise<Runtime> {
+  const { options, values, env, cwd, state } = setup
+  const runtime = options.runtime ?? (await openRuntime(values, env, cwd, state))
+  if (runtime.manifests.size === 0) runtime.loadManifests()
+  await attachRedis(runtime, env, state)
+  return runtime
+}
+
+/** Reads the words of the command line and makes the context of the command. */
+function contextOf(setup: Setup, live: Runtime): Context {
+  const { values, positionals, env, cwd, out } = setup
+  const [, id, extra] = positionals
+  const attest = attestOf(values, live)
+  const direction = directionOf(values)
+  const reason = values.reason ?? null
+  const actor = actorOf(values, env)
+  return { live, out, id, extra, values, attest, actor, reason, direction, cwd }
+}
+
+/** Runs the command that the words name. It gives the exit code 0. */
+async function execute(setup: Setup): Promise<number> {
+  const { values, positionals, out } = setup
+  const command = positionals[0]
+  if (command === undefined || command === 'help' || values.help) {
+    out(USAGE)
+    return 0
+  }
+  const live = await prepareRuntime(setup)
+  if (command !== 'migrate' && !(await live.ledger.installed())) {
+    throw new MigrateError(
+      'The ledger tables are not in the database. Run the migration of `benchdog migrate init`.',
+    )
+  }
+  const context = contextOf(setup, live)
+  const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined
+  if (!run) throw new MigrateError(`Unknown command ${command}.`)
+  await run(context)
+  return 0
+}
+
+/** Writes the message of an error that the command line knows, and gives its exit code. */
+function exitCodeOf(error: unknown, out: (line: string) => void): number {
+  if (error instanceof Refused) {
+    const gates = error.missing.length > 0 ? ` (closed gates: ${error.missing.join(', ')})` : ''
+    out(`Refused: ${error.code}${gates}`)
+    return 1
+  }
+  if (error instanceof MigrateError || (error instanceof TypeError && 'code' in error)) {
+    out(`Error: ${error.message}`)
+    return 2
+  }
+  throw error
+}
+
 /**
  * The command line of the runtime: `benchdog-migrate <command> [id]`. It gives the exit code:
  * 0, 1 for an action that the phase machine refused, 2 for an error.
  */
 export async function runCli(argv: readonly string[], options: CliOptions = {}): Promise<number> {
   const out = options.out ?? ((line: string) => void process.stdout.write(`${line}\n`))
-  const env = options.env ?? process.env
-  const cwd = options.cwd ?? process.cwd()
-  let close: (() => Promise<void>) | undefined
+  const state: Closer = {}
   try {
-    const { values, positionals } = parseArgs({
-      args: [...argv],
-      options: OPTIONS,
-      allowPositionals: true,
-    })
-    const [command, id, extra] = positionals
-    if (command === undefined || command === 'help' || values.help) {
-      out(USAGE)
-      return 0
-    }
-
-    let runtime = options.runtime
-    if (!runtime) {
-      const url = env.DATABASE_URL
-      if (!url) throw new MigrateError('Set DATABASE_URL to the database of the app.')
-      const connection = await connect(url)
-      close = connection.close
-      runtime = new Runtime({
-        executor: connection.executor,
-        manifestDir: resolve(cwd, values.dir ?? 'benchdog/migrate'),
-        ...(env.BENCHDOG_SERVICE ? { service: env.BENCHDOG_SERVICE } : {}),
-        ...(env.BENCHDOG_BUILD ? { build: env.BENCHDOG_BUILD } : {}),
-      })
-      const files = values.config
-        ? [values.config]
-        : ['runtime.js', 'runtime.mjs'].map(name => resolve(runtime!.config.manifestDir, name))
-      const config = files.map(file => resolve(cwd, file)).find(file => existsSync(file))
-      if (values.config && !config) throw new MigrateError(`No file ${values.config}.`)
-      if (config) {
-        const module = (await import(pathToFileURL(config).href)) as {
-          default?: (runtime: Runtime) => unknown
-        }
-        if (typeof module.default !== 'function') {
-          throw new MigrateError(`The default export of ${config} must be a function.`)
-        }
-        await module.default(runtime)
-      }
-    }
-    if (runtime.manifests.size === 0) runtime.loadManifests()
-    if (
-      !runtime.config.redis &&
-      env.REDIS_URL &&
-      [...runtime.manifests.values()].some(crossStore)
-    ) {
-      const connection = await connectRedis(env.REDIS_URL)
-      const closeDb = close
-      close = async () => {
-        await connection.close()
-        await closeDb?.()
-      }
-      runtime.config.redis = connection.redis
-    }
-    const live = runtime
-    if (command !== 'migrate' && !(await live.ledger.installed())) {
-      throw new MigrateError(
-        'The ledger tables are not in the database. Run the migration of `benchdog migrate init`.',
-      )
-    }
-
-    const attest: MigrationAttest = {}
-    const references = whole(values.references, 'references')
-    if (references !== undefined) attest.referenceCount = references
-    if (values['flag-archived']) attest.flagArchived = true
-    if (values['scaffolding-removed']) attest.scaffoldingRemoved = true
-    if (values['cleanup-deployed']) live.config.cleanupDeployed = () => true
-    const direction = values.direction ?? 'forward'
-    if (direction !== 'forward' && direction !== 'reverse') {
-      throw new MigrateError('--direction is forward or reverse.')
-    }
-    const reason = values.reason ?? null
-    const actor: Actor = values.automation
-      ? AUTOMATION
-      : { kind: 'person', id: values.actor ?? env.BENCHDOG_ACTOR ?? env.USER ?? 'unknown' }
-
-    const control = (): Control => {
-      if (id === undefined) throw new MigrateError('Give the id of a migration.')
-      return live.control(id)
-    }
-    const show = (row: Pick<MigrationRow, 'id' | 'phase' | 'status' | 'read_percent'>): void =>
-      out(
-        `${row.id.padEnd(32)} ${row.phase.padEnd(16)} ${row.status.padEnd(8)} read ${row.read_percent}%`,
-      )
-    const moved = (result: Moved): void => out(`${result.phase} (${result.status})`)
-
-    switch (command) {
-      case 'plan':
-        for (const manifest of live.manifests.values()) {
-          show(await live.control(manifest.id).register(actor))
-        }
-        break
-      case 'status': {
-        if (id === undefined) {
-          for (const row of await live.ledger.all()) show(row)
-          break
-        }
-        const row = await control().row()
-        const facts = await control().facts(row, attest)
-        const to = nextPhase(row.phase)
-        const policy = control().manifest.policy
-        const closed = to
-          ? GATES[to as Exclude<ForwardPhase, 'planned'>].filter(
-              gate => !gateOpen(gate, facts, policy),
-            )
-          : []
-        if (values.json) {
-          out(JSON.stringify({ migration: row, facts, next: to, closedGates: closed }, null, 2))
-          break
-        }
-        show(row)
-        out(`next: ${to ?? 'none'}`)
-        out(`closed gates: ${closed.length === 0 ? 'none' : closed.join(', ')}`)
-        for (const [name, value] of Object.entries(facts)) {
-          out(`  ${name}: ${JSON.stringify(value)}`)
-        }
-        break
-      }
-      case 'advance':
-        moved(await control().advance({ actor, approval: values['approved-by'], attest, reason }))
-        break
-      case 'retreat':
-        if (!values.to) {
-          throw new MigrateError('Give the phase to go back to: retreat <id> --to PHASE.')
-        }
-        moved(await control().retreat({ to: values.to as Phase, actor, reason }))
-        break
-      case 'rollback':
-        moved(await control().rollback({ actor, reason }))
-        break
-      case 'pause':
-      case 'resume':
-      case 'retry':
-      case 'fail':
-        moved(await control().change(command, { actor, reason }))
-        break
-      case 'ramp': {
-        if (extra === undefined || !/^\d+$/.test(extra)) {
-          throw new MigrateError('Give a percent from 0 to 100: ramp <id> <percent>.')
-        }
-        out(`${id}: read percent ${await control().ramp(Number(extra), { actor, reason })}`)
-        break
-      }
-      case 'backfill': {
-        const budget = whole(values.budget, 'budget')
-        const outcome = await control()
-          .row()
-          .then(() =>
-            live.backfillRunner(id!).run(budget === undefined ? {} : { budgetSeconds: budget }),
-          )
-        const job = await live.ledger.job(id!, 'backfill')
-        out(`backfill ${outcome}: ${job ? job.rows_done : 0} rows`)
-        break
-      }
-      case 'verify': {
-        control()
-        for (const check of await live.verifier(id!).run(direction as Direction)) {
-          const keys = check.sampleKeys.length === 0 ? '' : ` (keys ${check.sampleKeys.join(', ')})`
-          out(
-            `${check.kind} ${check.name ?? check.direction}: ${check.mismatches} mismatches ` +
-              `in ${check.rowsCompared} rows${keys}`,
-          )
-        }
-        break
-      }
-      case 'events': {
-        control()
-        for (const event of await live.ledger.events(id!)) {
-          out(
-            `${ledgerTime(event.at).toISOString()} ${event.action} ${event.from_phase ?? ''} -> ${event.to_phase} ` +
-              `(${event.to_status}) by ${event.actor_kind} ${event.actor_id}` +
-              (event.approved_by ? `, approved by ${event.approved_by}` : ''),
-          )
-        }
-        out(
-          (await live.ledger.eventsValid(id!))
-            ? 'The audit trail is whole.'
-            : 'The audit trail does NOT match its hashes.',
-        )
-        break
-      }
-      case 'tick':
-        // The command is not a writer of the app tables: it adds no writer row.
-        for (const result of await live.tick({ writer: false })) {
-          out(
-            `${result.id.padEnd(32)} ${result.phase.padEnd(16)} ${result.status.padEnd(8)}` +
-              (result.advanced ? ' advanced' : ''),
-          )
-        }
-        break
-      case 'relay':
-        control()
-        out(`${id}: ${await live.relayOutbox(id!)} outbox rows sent`)
-        break
-      case 'purge-source':
-        control()
-        out(`${id}: ${await live.purgeSource(id!)} keys removed`)
-        break
-      case 'migrate': {
-        if (id !== 'pre' && id !== 'post') throw new MigrateError('The phase is pre or post.')
-        const dir = resolve(cwd, values.migrations ?? 'db/migrations')
-        await runSqlMigrations(live.db.executor, dir, { phase: id, log: out })
-        break
-      }
-      default:
-        throw new MigrateError(`Unknown command ${command}.`)
-    }
-    return 0
+    const { values, positionals } = parse(argv)
+    const env = options.env ?? process.env
+    const cwd = options.cwd ?? process.cwd()
+    return await execute({ options, values, positionals, env, cwd, out, state })
   } catch (error) {
-    if (error instanceof Refused) {
-      const gates = error.missing.length > 0 ? ` (closed gates: ${error.missing.join(', ')})` : ''
-      out(`Refused: ${error.code}${gates}`)
-      return 1
-    }
-    if (error instanceof MigrateError || (error instanceof TypeError && 'code' in error)) {
-      out(`Error: ${error.message}`)
-      return 2
-    }
-    throw error
+    return exitCodeOf(error, out)
   } finally {
-    await close?.()
+    await state.close?.()
   }
 }

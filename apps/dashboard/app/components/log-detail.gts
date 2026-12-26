@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { hash } from '@ember/helper'
 import { LinkTo } from '@ember/routing'
@@ -9,6 +10,7 @@ import { codeOrigin } from '@benchdog-ts/core'
 import type { CodeHostKind, LogRecord } from '@benchdog-ts/core'
 
 import CodeLink from './code-link.gts'
+import { LogLevel } from './log-level.gts'
 import type { ReleaseCode } from '../code-links.ts'
 import type ApiService from '../services/api.ts'
 import type SessionService from '../services/session.ts'
@@ -46,6 +48,40 @@ interface Signature {
     hosts?: Record<string, CodeHostKind>
   }
 }
+
+const Facts: TOC<{ Args: { record: LogRecord; release: string } }> = <template>
+  <ul class="bd-trace-facts">
+    <li data-test-log-fact><LogLevel @level={{@record.severityText}} /></li>
+    <li data-test-log-fact>{{@record.serviceName}}</li>
+    {{#if @release}}<li data-test-log-fact>Release {{@release}}</li>{{/if}}
+    <li class="bd-mono" data-test-log-fact>{{@record.timestamp}}</li>
+  </ul>
+</template>
+
+const SpanLinks: TOC<{ Args: { record: LogRecord; spanName: string; replayId: string } }> = <template>
+  <p class="bd-span-links">
+    {{#if @record.spanId}}
+      <LinkTo @route="trace" @model={{@record.traceId}} @query={{hash span=@record.spanId view=null from=null to=null}} data-test-log-span>Span {{if @spanName @spanName @record.spanId}}</LinkTo>
+    {{/if}}
+    {{#if @replayId}}
+      <LinkTo @route="replay" @model={{@replayId}} @query={{hash at=@record.timestamp tab="console" t=null row=null}} data-test-log-replay>Watch the replay at this log</LinkTo>
+    {{/if}}
+  </p>
+</template>
+
+const Linked: TOC<{ Args: { record: LogRecord; detail: LogDetail } }> = <template>
+  <ul class="bd-linked" data-test-log-linked>
+    {{#if @record.traceId}}
+      <li><LinkTo @route="trace" @model={{@record.traceId}} @query={{hash span=null view=null from=null to=null}} data-test-log-trace>Trace {{if @detail.rootName @detail.rootName @record.traceId}}</LinkTo></li>
+    {{/if}}
+    {{#if @detail.origin}}
+      <li><LinkTo @route="code" @query={{hash file=@detail.origin.file line=(lineOf @detail.origin) sel="" days=null}}>Code: {{@detail.origin.file}}{{#if @detail.origin.line}}:{{@detail.origin.line}}{{/if}}</LinkTo></li>
+    {{/if}}
+    {{#if @detail.issue}}
+      <li><LinkTo @route="issue" @model={{@detail.issue}}>Issue: {{@detail.issueName}}</LinkTo></li>
+    {{/if}}
+  </ul>
+</template>
 
 /**
  * The detail of a log record (FR-17), in the inspector of the Logs page: the level, the service,
@@ -110,36 +146,14 @@ export default class LogDetail extends Component<Signature> {
   <template>
     {{! The inspector pane around it is the landmark, and its title is the message. }}
     <div class="bd-log-detail" {{this.loadSpan @record}} ...attributes>
-      <ul class="bd-trace-facts">
-        <li data-test-log-fact><span class="bd-level" data-level={{@record.severityText}}>{{@record.severityText}}</span></li>
-        <li data-test-log-fact>{{@record.serviceName}}</li>
-        {{#if this.release}}<li data-test-log-fact>Release {{this.release}}</li>{{/if}}
-        <li class="bd-mono" data-test-log-fact>{{@record.timestamp}}</li>
-      </ul>
+      <Facts @record={{@record}} @release={{this.release}} />
       {{#if this.origin}}
         <p class="bd-written-by" data-test-written-by>Written by <span class="bd-mono">{{if this.origin.function this.origin.function "?"}}</span> <CodeLink @file={{this.origin.file}} @line={{this.origin.line}} @release={{@releaseCode}} @releaseName={{this.release}} @hosts={{@hosts}} /></p>
       {{/if}}
-      <p class="bd-span-links">
-        {{#if @record.spanId}}
-          <LinkTo @route="trace" @model={{@record.traceId}} @query={{hash span=@record.spanId view=null from=null to=null}} data-test-log-span>Span {{if this.spanName this.spanName @record.spanId}}</LinkTo>
-        {{/if}}
-        {{#if this.replayId}}
-          <LinkTo @route="replay" @model={{this.replayId}} @query={{hash at=@record.timestamp tab="console" t=null row=null}} data-test-log-replay>Watch the replay at this log</LinkTo>
-        {{/if}}
-      </p>
+      <SpanLinks @record={{@record}} @spanName={{this.spanName}} @replayId={{this.replayId}} />
       <pre class="bd-json-block" tabindex="0" aria-label="The record as JSON" data-test-log-json>{{this.json}}</pre>
       <h3 class="bd-sechead">Linked</h3>
-      <ul class="bd-linked" data-test-log-linked>
-        {{#if @record.traceId}}
-          <li><LinkTo @route="trace" @model={{@record.traceId}} @query={{hash span=null view=null from=null to=null}} data-test-log-trace>Trace {{if this.rootName this.rootName @record.traceId}}</LinkTo></li>
-        {{/if}}
-        {{#if this.origin}}
-          <li><LinkTo @route="code" @query={{hash file=this.origin.file line=(lineOf this.origin) sel="" days=null}}>Code: {{this.origin.file}}{{#if this.origin.line}}:{{this.origin.line}}{{/if}}</LinkTo></li>
-        {{/if}}
-        {{#if this.issue}}
-          <li><LinkTo @route="issue" @model={{this.issue}}>Issue: {{this.issueName}}</LinkTo></li>
-        {{/if}}
-      </ul>
+      <Linked @record={{@record}} @detail={{this}} />
       {{yield}}
       <h3>Attributes</h3>
       <dl class="bd-kv">

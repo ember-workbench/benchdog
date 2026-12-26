@@ -29,6 +29,9 @@ module Benchdog
     def self?.redact_value: (json value, Redactor redactor) -> json
     def self?.luhn?: (String text) -> bool
     def self?.replay_masked?: (Array[String] unmask, Array[json_hash] path) -> bool
+    def self?.secret_field?: (json_hash element) -> bool
+    def self?.masks?: (json_hash element) -> bool
+    def self?.unmasks?: (Array[String] unmask, json_hash element) -> bool
     def self?.selector_match?: (String selector, json_hash element) -> bool
     def self?.part_match?: (Hash[String, String] attrs, untyped groups) -> bool
     SAFE_INTEGER: Integer

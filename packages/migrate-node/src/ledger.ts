@@ -229,7 +229,14 @@ export class Ledger {
           at,
         ],
       )
-      await this.#event(manifest.id, 'create', [null, 'planned'], [null, 'active'], actor, { at })
+      await this.#event({
+        id: manifest.id,
+        action: 'create',
+        phases: [null, 'planned'],
+        statuses: [null, 'active'],
+        actor,
+        at,
+      })
     })
     return (await this.find(manifest.id))!
   }
@@ -268,14 +275,16 @@ export class Ledger {
         [...binds, id, from.phase, from.status],
       )
       if (changed === 0) return false
-      await this.#event(
+      await this.#event({
         id,
-        change.action,
-        [from.phase, to.phase],
-        [from.status, to.status],
-        change.actor,
-        { approvedBy: change.approvedBy, reason: change.reason, at },
-      )
+        action: change.action,
+        phases: [from.phase, to.phase],
+        statuses: [from.status, to.status],
+        actor: change.actor,
+        approvedBy: change.approvedBy,
+        reason: change.reason,
+        at,
+      })
       return true
     })
   }
@@ -287,13 +296,19 @@ export class Ledger {
         `UPDATE ${MIGRATIONS} SET read_percent = ?, updated_at = ${this.#time} WHERE id = ?`,
         [percent, this.stamp(), id],
       )
-      await this.#event(id, 'ramp', [row.phase, row.phase], [row.status, row.status], actor, {
+      await this.#event({
+        id,
+        action: 'ramp',
+        phases: [row.phase, row.phase],
+        statuses: [row.status, row.status],
+        actor,
         reason: reason ?? `read_percent ${row.read_percent} to ${percent}`,
       })
     })
   }
 
   /** An event that does not change the phase or the status: a request or its withdrawal. */
+  // skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
   note(
     id: string,
     action: string,
@@ -303,7 +318,14 @@ export class Ledger {
     reason?: string | null,
   ): Promise<void> {
     return this.db.transaction(() =>
-      this.#event(id, action, [row.phase, toPhase], [row.status, row.status], actor, { reason }),
+      this.#event({
+        id,
+        action,
+        phases: [row.phase, toPhase],
+        statuses: [row.status, row.status],
+        actor,
+        reason,
+      }),
     )
   }
 
@@ -625,14 +647,9 @@ export class Ledger {
     }
   }
 
-  async #event(
-    id: string,
-    action: string,
-    phases: [Phase | null, Phase],
-    statuses: [Status | null, Status],
-    actor: Actor,
-    more: { approvedBy?: string | null; reason?: string | null; at?: string } = {},
-  ): Promise<void> {
+  async #event(entry: EventEntry): Promise<void> {
+    const { id, action, phases, statuses, actor } = entry
+    const more = entry
     const at = more.at ?? this.stamp()
     const fields = {
       migration_id: id,
@@ -659,6 +676,18 @@ export class Ledger {
     )
     await this.db.exec(`UPDATE ${MIGRATIONS} SET last_audit_hash = ? WHERE id = ?`, [hash, id])
   }
+}
+
+/** An event to write: the move of the phase and the status, and who did it. */
+interface EventEntry {
+  id: string
+  action: string
+  phases: [Phase | null, Phase]
+  statuses: [Status | null, Status]
+  actor: Actor
+  approvedBy?: string | null
+  reason?: string | null
+  at?: string
 }
 
 /** The start of the hour of a time. The counters have one row for each hour. */

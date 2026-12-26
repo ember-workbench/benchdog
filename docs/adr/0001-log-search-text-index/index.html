@@ -1003,7 +1003,7 @@ table.matrix td[data-score='bad']::before {
   <details class="more"><summary>Show the changes</summary><div class="more-body"><div class="table-wrap"><table>
     <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
     <tbody><tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Accepted. Joe Gaudet chose OPT-1. The prototype numbers come from 5,000,000 synthetic log records on ClickHouse 26.8.41.14.</td></tr>
-<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Polish round 1: the query keeps only the 8 longest runs. With a filter for each run, ClickHouse refused a text of 3,000 words.</td></tr></tbody>
+<tr><td class="num">2026-12-12</td><td>Joe Gaudet (agent)</td><td>Polish round 1: the query keeps only the 8 longest runs. With a filter for each run, ClickHouse refused a text of 3,000 words.</td></tr><tr><td class="num">2026-12-26</td><td>Joe Gaudet (agent)</td><td>Merged with main. The Collector can now also send the logs to OpenSearch, as an extra sink for Lumberyard (see the plan). This decision does not change: the log search reads ClickHouse, and no <code>ObserveStore</code> reads OpenSearch.</td></tr></tbody>
   </table></div></div></details>
 </section>
 

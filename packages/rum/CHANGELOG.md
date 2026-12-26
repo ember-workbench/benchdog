@@ -1,5 +1,12 @@
 # @benchdog-ts/rum
 
+## 0.9.0
+
+### Patch Changes
+
+- @benchdog-ts/client@0.9.0
+  - @benchdog-ts/core@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/authz-prisma",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Prisma store for Benchdog Authz: grant, role and audit tables, and query plans as Prisma where filters.",
   "keywords": [
     "authorization",
@@ -11,7 +11,7 @@
   "license": "MIT",
   "author": "Joe Gaudet joe@joegaudet.com",
   "homepage": "https://ember-workbench.dev/benchdog/",
-  "bugs": "https://github.com/joegaudet/benchdog/issues",
+  "bugs": "https://github.com/ember-workbench/benchdog/issues",
   "type": "module",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -38,7 +38,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joegaudet/benchdog.git",
+    "url": "git+https://github.com/ember-workbench/benchdog.git",
     "directory": "packages/authz-prisma"
   },
   "scripts": {

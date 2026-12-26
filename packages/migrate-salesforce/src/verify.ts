@@ -75,16 +75,21 @@ const NUMBER = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/
  */
 export function sameValue(sqlValue: unknown, salesforceText: string): boolean {
   if (sqlValue === null || sqlValue === undefined || sqlValue === '') return salesforceText === ''
-  if (salesforceText === 'true' || salesforceText === 'false') {
-    if (typeof sqlValue === 'boolean') return sqlValue === (salesforceText === 'true')
-    if (sqlValue === 0 || sqlValue === 1) return (sqlValue === 1) === (salesforceText === 'true')
-  }
+  const asBoolean = sameBoolean(sqlValue, salesforceText)
+  if (asBoolean !== undefined) return asBoolean
   if (typeof sqlValue === 'number' || typeof sqlValue === 'bigint') {
     return NUMBER.test(salesforceText) && Number(sqlValue) === Number(salesforceText)
   }
   if (sqlValue instanceof Date) return sqlValue.getTime() === Date.parse(salesforceText)
-  if (typeof sqlValue === 'boolean') return String(sqlValue) === salesforceText
   return String(sqlValue as string) === salesforceText
+}
+
+/** The compare of a SQL boolean, 0 or 1 with `true` or `false`. Undefined: it does not apply. */
+function sameBoolean(sqlValue: unknown, salesforceText: string): boolean | undefined {
+  if (salesforceText !== 'true' && salesforceText !== 'false') return undefined
+  if (typeof sqlValue === 'boolean') return sqlValue === (salesforceText === 'true')
+  if (sqlValue === 0 || sqlValue === 1) return (sqlValue === 1) === (salesforceText === 'true')
+  return undefined
 }
 
 /**
@@ -92,9 +97,30 @@ export function sameValue(sqlValue: unknown, salesforceText: string): boolean {
  * and the mapped fields with a Bulk query job, then compares each field with the SQL row.
  * It keeps the Salesforce side in memory: give `keys` for a large object.
  */
-export async function verify(options: VerifyOptions): Promise<VerifyResult> {
-  const { client, executor } = options
-  const { dialect } = executor
+interface Context {
+  options: VerifyOptions
+  db: Db
+  object: string
+  table: string
+  keyName: string
+  externalId: string
+  pairs: { name: string; column: string; field: string }[]
+  sampleSize: number
+  lookupChunk: number
+  pageSize: number
+  keys: string[] | undefined
+  result: VerifyResult
+}
+
+/** The state of the compare of the SQL rows: the records of the org and the keys seen. */
+interface Compare {
+  context: Context
+  records: Map<string, Map<string, string>>
+  seen: Set<string>
+}
+
+function createContext(options: VerifyOptions): Context {
+  const { dialect } = options.executor
   const object = salesforceName(options.object, 'object')
   const table = quoteTable(dialect, options.table)
   const keyName = quoteName(dialect, options.keyColumn)
@@ -108,21 +134,43 @@ export async function verify(options: VerifyOptions): Promise<VerifyResult> {
   const sampleSize = positiveInteger(options.sampleSize ?? DEFAULT_SAMPLE_SIZE, 'sampleSize')
   const lookupChunk = positiveInteger(options.lookupChunk ?? 200, 'lookupChunk')
   const pageSize = positiveInteger(options.sqlPageSize ?? DEFAULT_SQL_PAGE_SIZE, 'sqlPageSize')
-  const keys = options.keys?.map(key => String(key))
-  const db = new Db(executor)
+  return {
+    options,
+    db: new Db(options.executor),
+    object,
+    table,
+    keyName,
+    externalId,
+    pairs,
+    sampleSize,
+    lookupChunk,
+    pageSize,
+    keys: options.keys?.map(key => String(key)),
+    result: {
+      compared: 0,
+      matched: 0,
+      mismatched: 0,
+      missingInSalesforce: 0,
+      missingInSql: 0,
+      sample: [],
+    },
+  }
+}
 
-  // 1. The Salesforce side.
+/** The Salesforce side: the records by External ID, with the field names in lower case. */
+async function readRecords(context: Context): Promise<Map<string, Map<string, string>>> {
+  const { externalId, keys, object, pairs } = context
   const selected = [...new Set([externalId, ...pairs.map(pair => pair.field)])]
   const base = `SELECT ${selected.join(', ')} FROM ${object} WHERE `
   const queries =
     keys === undefined
       ? [`${base}${externalId} != null`]
-      : chunks([...new Set(keys)], lookupChunk).map(
+      : chunks([...new Set(keys)], context.lookupChunk).map(
           part => `${base}${externalId} IN (${part.map(soqlString).join(', ')})`,
         )
   const records = new Map<string, Map<string, string>>()
   for (const soql of queries) {
-    for await (const record of client.queryRecords(soql, options)) {
+    for await (const record of context.options.client.queryRecords(soql, context.options)) {
       const byField = new Map(
         Object.entries(record).map(([name, value]) => [name.toLowerCase(), value]),
       )
@@ -130,80 +178,108 @@ export async function verify(options: VerifyOptions): Promise<VerifyResult> {
       if (key !== undefined && key !== '') records.set(key, byField)
     }
   }
+  return records
+}
 
-  const result: VerifyResult = {
-    compared: 0,
-    matched: 0,
-    mismatched: 0,
-    missingInSalesforce: 0,
-    missingInSql: 0,
-    sample: [],
+function note(context: Context, mismatch: Mismatch): void {
+  if (context.result.sample.length < context.sampleSize) context.result.sample.push(mismatch)
+}
+
+/** Compares the fields of one row with its record. It returns true when all are the same. */
+function compareFields(
+  context: Context,
+  row: Record<string, unknown>,
+  record: Map<string, string>,
+): boolean {
+  const key = String(row.c0)
+  let same = true
+  context.pairs.forEach((pair, index) => {
+    const sql = row[`c${index + 1}`]
+    const salesforce = record.get(pair.field.toLowerCase()) ?? ''
+    const compare = context.options.compare?.[pair.name] ?? sameValue
+    if (compare(sql, salesforce)) return
+    same = false
+    note(context, { key, kind: 'value', column: pair.name, field: pair.field, sql, salesforce })
+  })
+  return same
+}
+
+function compareRow(state: Compare, row: Record<string, unknown>): void {
+  const { context } = state
+  const { result } = context
+  const key = String(row.c0)
+  state.seen.add(key)
+  const record = state.records.get(key)
+  if (record === undefined) {
+    result.missingInSalesforce += 1
+    note(context, {
+      key,
+      kind: 'missing_in_salesforce',
+      column: null,
+      field: null,
+      sql: null,
+      salesforce: null,
+    })
+    return
   }
-  const note = (mismatch: Mismatch): void => {
-    if (result.sample.length < sampleSize) result.sample.push(mismatch)
-  }
+  result.compared += 1
+  if (compareFields(context, row, record)) result.matched += 1
+  else result.mismatched += 1
+}
+
+/** The SQL side. With keys, it reads the rows of the keys. Else it reads all the rows by page. */
+async function compareSql(state: Compare): Promise<void> {
+  const { context } = state
+  const { db, keyName, keys, pageSize, pairs, table } = context
   const select = [keyName, ...pairs.map(pair => pair.column)]
     .map((column, index) => `${column} AS c${index}`)
     .join(', ')
-  const seen = new Set<string>()
-  const compareRow = (row: Record<string, unknown>): void => {
-    const key = String(row.c0)
-    seen.add(key)
-    const record = records.get(key)
-    if (record === undefined) {
-      result.missingInSalesforce += 1
-      note({
-        key,
-        kind: 'missing_in_salesforce',
-        column: null,
-        field: null,
-        sql: null,
-        salesforce: null,
-      })
-      return
-    }
-    result.compared += 1
-    let same = true
-    pairs.forEach((pair, index) => {
-      const sql = row[`c${index + 1}`]
-      const salesforce = record.get(pair.field.toLowerCase()) ?? ''
-      const compare = options.compare?.[pair.name] ?? sameValue
-      if (compare(sql, salesforce)) return
-      same = false
-      note({ key, kind: 'value', column: pair.name, field: pair.field, sql, salesforce })
-    })
-    if (same) result.matched += 1
-    else result.mismatched += 1
-  }
-
-  // 2. The SQL side.
   if (keys !== undefined) {
     for (const part of chunks([...new Set(keys)], SQL_IN_CHUNK)) {
       const rows = await db.select(
         `SELECT ${select} FROM ${table} WHERE ${keyName} IN (${marks(part.length)})`,
         part,
       )
-      rows.forEach(compareRow)
+      rows.forEach(row => compareRow(state, row))
     }
-  } else {
-    let last: unknown = null
-    for (;;) {
-      const rows = await db.select(
-        `SELECT ${select} FROM ${table} ${last === null ? '' : `WHERE ${keyName} > ?`}
-         ORDER BY ${keyName} LIMIT ${pageSize}`,
-        last === null ? [] : [last],
-      )
-      rows.forEach(compareRow)
-      if (rows.length < pageSize) break
-      last = rows.at(-1)?.c0
-    }
+    return
   }
+  let last: unknown = null
+  for (;;) {
+    const rows = await db.select(
+      `SELECT ${select} FROM ${table} ${last === null ? '' : `WHERE ${keyName} > ?`}
+       ORDER BY ${keyName} LIMIT ${pageSize}`,
+      last === null ? [] : [last],
+    )
+    rows.forEach(row => compareRow(state, row))
+    if (rows.length < pageSize) break
+    last = rows.at(-1)?.c0
+  }
+}
 
+/**
+ * Compares SQL rows with Salesforce records off the platform. It extracts the External ID
+ * and the mapped fields with a Bulk query job, then compares each field with the SQL row.
+ * It keeps the Salesforce side in memory: give `keys` for a large object.
+ */
+export async function verify(options: VerifyOptions): Promise<VerifyResult> {
+  const context = createContext(options)
+  // 1. The Salesforce side.
+  const state: Compare = { context, records: await readRecords(context), seen: new Set<string>() }
+  // 2. The SQL side.
+  await compareSql(state)
   // 3. The records that have no SQL row.
-  for (const key of records.keys()) {
-    if (seen.has(key)) continue
-    result.missingInSql += 1
-    note({ key, kind: 'missing_in_sql', column: null, field: null, sql: null, salesforce: key })
+  for (const key of state.records.keys()) {
+    if (state.seen.has(key)) continue
+    context.result.missingInSql += 1
+    note(context, {
+      key,
+      kind: 'missing_in_sql',
+      column: null,
+      field: null,
+      sql: null,
+      salesforce: key,
+    })
   }
-  return result
+  return context.result
 }

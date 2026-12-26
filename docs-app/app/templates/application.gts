@@ -1,29 +1,16 @@
 import { PageNav } from 'kolay/components'
 import { title } from '../titles.ts'
+import WorkbenchHeader from '../components/workbench-header.gts'
 import WorkbenchFooter from '../components/workbench-footer.gts'
 import GuidePalette from '../guide-palette.gts'
-
-const LOGO = `${import.meta.env.BASE_URL}logo.svg`
-const SITE = 'https://ember-workbench.dev/benchdog/'
 
 /** On phones the contents start collapsed, so the page is not pushed below the fold. */
 const WIDE = typeof matchMedia === 'function' && matchMedia('(min-width: 861px)').matches
 
 /** The guide's chrome: header, contents and the shared Ember Workbench footer. */
 <template>
-  <header class="guide-header">
-    <a class="guide-brand" href={{SITE}}>
-      <img src={{LOGO}} alt="" width="26" height="26" />
-      <strong>Benchdog</strong>
-      <span class="guide-tag">Guide</span>
-    </a>
-    <nav aria-label="Site">
-      <GuidePalette />
-      <a href={{SITE}}>Home</a>
-      <a href="{{SITE}}demo/">Demo</a>
-      <a href="https://github.com/joegaudet/benchdog">GitHub</a>
-    </nav>
-  </header>
+  <WorkbenchHeader />
+  <GuidePalette />
 
   <div class="guide-layout">
     <details class="guide-sidebar" open={{WIDE}}>

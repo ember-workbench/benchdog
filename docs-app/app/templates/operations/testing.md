@@ -32,7 +32,7 @@ import '@harnessed-ts/should/register'
 
 A `.should` check throws when it fails. It does not count as a QUnit assertion. Thus a test with
 only `.should` checks must accept zero QUnit assertions. The
-[test helper](https://github.com/joegaudet/benchdog/blob/main/test-apps/ember/tests/test-helper.ts)
+[test helper](https://github.com/ember-workbench/benchdog/blob/main/test-apps/ember/tests/test-helper.ts)
 of the Benchdog test app shows one way to do this.
 
 ### A page harness

@@ -3,6 +3,7 @@ import type { TOC } from '@ember/component/template-only'
 import { on } from '@ember/modifier'
 import type { WithBoundArgs } from '@glint/template'
 import { Inspector, Tabs, type InspectorPaneParts, type TabsYield } from '@ember-joinery/ember'
+import { modifier } from 'ember-modifier'
 
 /** An element that uses a key for itself: a field, a button, a link or a menu. */
 const OWNS_KEYS = 'input, textarea, select, button, a[href], [contenteditable], [role="menu"], [role="listbox"]'
@@ -57,6 +58,29 @@ export default class ListInspector extends Component<{
     if (!open) this.args.onClose()
   }
 
+  /** The row that the sheet of a phone opened for, and `true` while the sheet is open. */
+  #sheet = { row: '', open: false }
+
+  /**
+   * In a narrow window the pane is a sheet, and Joinery keeps the state of the sheet: it does not
+   * read `@open`, and does not call `@onOpenChange`. So a new selected row opens the sheet here, and
+   * a sheet that the user closed clears the selected row.
+   */
+  syncSheet = modifier(
+    (
+      _element: HTMLElement,
+      [isCompact, open, selected, setOpen]: [boolean, boolean, string, (open: boolean) => void],
+    ) => {
+      const last = this.#sheet
+      this.#sheet = { row: isCompact ? selected : '', open: isCompact && open }
+      if (!isCompact) return
+      // After this render, which has read the state already.
+      if (selected && last.row !== selected) queueMicrotask(() => setOpen(true))
+      else if (!selected && open) queueMicrotask(() => setOpen(false))
+      else if (selected && last.open && !open) queueMicrotask(() => this.args.onClose())
+    },
+  )
+
   move(step: number) {
     const { ids, selected } = this.args
     if (!ids.length) return
@@ -67,13 +91,17 @@ export default class ListInspector extends Component<{
 
   keydown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
-    const target = event.target as HTMLElement
     if (event.key === 'Escape' && this.isOpen) {
       event.preventDefault()
       this.args.onClose()
       return
     }
-    if (target.closest(OWNS_KEYS)) return
+    const target = event.target as HTMLElement
+    if (!target.closest(OWNS_KEYS)) this.#listKey(event, target)
+  }
+
+  /** J, K and Enter, with the focus on no field, button or link. */
+  #listKey(event: KeyboardEvent, target: HTMLElement) {
     const key = event.key.toLowerCase()
     if (key === 'j' || key === 'k') {
       event.preventDefault()
@@ -99,7 +127,7 @@ export default class ListInspector extends Component<{
       ...attributes
       as |inspector|
     >
-      <inspector.Content class="bd-list-inspector-content">{{yield to="list"}}</inspector.Content>
+      <inspector.Content class="bd-list-inspector-content" {{this.syncSheet inspector.isCompact inspector.open @selected inspector.setOpen}}>{{yield to="list"}}</inspector.Content>
       {{#if this.isOpen}}
         <inspector.Pane @label={{@label}} class="bd-list-inspector-pane" tabindex="-1" as |pane|>
           {{yield pane (component InspectorHeader pane=pane onClose=@onClose onOpen=@onOpen) to="pane"}}
@@ -121,7 +149,7 @@ interface HeaderSignature {
     pane: InspectorPaneParts
     /** @internal Bound by `ListInspector`: the close icon. */
     onClose: () => void
-    /** @internal Bound by `ListInspector`: the "open as a page" icon shows when it is set. */
+    /** @internal Bound by `ListInspector`: the "Open" button shows when it is set. */
     onOpen?: () => void
     /** The title, when the `title` block does not give it. */
     title?: string
@@ -147,9 +175,7 @@ const HeaderRow: TOC<{
         {{#if @badge}}<span class="bd-pill" data-tone={{@tone}} data-test-inspector-badge>{{@badge}}</span>{{/if}}
         <@pane.Title class="bd-inspector-title">{{#if @hasTitle}}{{yield to="title"}}{{else}}{{@title}}{{/if}}</@pane.Title>
         {{#if @onOpen}}
-          <button type="button" class="bd-icon-button" aria-label="Open as a page" title="Open as a page (↵)" {{on "click" @onOpen}}>
-            <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M11 4h5v5M16 4l-7 7M14 12v4H4V6h4" /></svg>
-          </button>
+          <button type="button" class="bd-open-button" aria-label="Open as a page" title="Open as a page (↵)" {{on "click" @onOpen}}>Open</button>
         {{/if}}
         <button type="button" class="bd-icon-button" aria-label="Close the inspector" title="Close the inspector (Esc)" {{on "click" @onClose}}>
           <svg class="bd-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
@@ -170,7 +196,7 @@ const HeaderRow: TOC<{
 
 /**
  * The header of the inspector (FR-11 of the console workspace PRD): the state badge, the title,
- * the "open as a page" icon, the close icon, the actions of the row and the tabs. `ListInspector`
+ * the "Open" button (the page of the row), the close icon, the actions of the row and the tabs. `ListInspector`
  * yields it bound to its pane; see the example there.
  */
 export const InspectorHeader: TOC<HeaderSignature> = <template>

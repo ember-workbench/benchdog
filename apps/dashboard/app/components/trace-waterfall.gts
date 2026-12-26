@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { fn, hash } from '@ember/helper'
 import { on } from '@ember/modifier'
 import { LinkTo } from '@ember/routing'
@@ -8,7 +9,7 @@ import { tracked } from '@glimmer/tracking'
 import { cached } from '@glimmer/tracking'
 import type { SpanRecord } from '@benchdog-ts/core'
 
-import { TraceModel, durationText, serviceColor } from '../trace-model.ts'
+import { TraceModel, durationText, nsText, serviceColor } from '../trace-model.ts'
 import type { TraceNode } from '../trace-model.ts'
 
 /** One row of the waterfall: a span, its depth, and its bar as percentages of the trace. */
@@ -29,8 +30,6 @@ interface Row {
 const ROW_PX = 30
 /** More rows than this: only the rows in view are in the DOM (NFR-1). */
 const VIRTUAL_ABOVE = 200
-
-const ms = (ns: number) => `${(ns / 1e6).toFixed(1)} ms`
 
 /** The start of a span in nanoseconds from its ISO time (which has nanoseconds). */
 const nanos = (s: SpanRecord) =>
@@ -54,6 +53,66 @@ const isSelected = (span: SpanRecord, selected: string | undefined) =>
 
 /** The replay of a span (`benchdog.replay.id`), or `''`. */
 const replayOf = (span: SpanRecord) => span.attributes['benchdog.replay.id'] ?? ''
+
+const Toggle: TOC<{ Args: { row: Row; waterfall: TraceWaterfall } }> = <template>
+  {{#if @row.node.children.length}}
+    <button type="button" class="bd-waterfall-toggle" aria-expanded={{if (@waterfall.isCollapsed @row.node) "false" "true"}} aria-label="Collapse or expand {{@row.span.name}}" data-test-toggle-span={{@row.span.name}} {{on "click" (fn @waterfall.toggle @row.node.id)}}></button>
+  {{else}}
+    <span class="bd-waterfall-toggle-gap"></span>
+  {{/if}}
+</template>
+
+const SpanName: TOC<{
+  Args: {
+    row: Row
+    waterfall: TraceWaterfall
+    selected: string | undefined
+    onSelect: TraceWaterfall['args']['onSelect']
+  }
+}> = <template>
+  {{#if @onSelect}}
+    <button type="button" class="bd-waterfall-pick bd-mono" data-test-pick-span={{@row.span.name}} aria-pressed={{if (isSelected @row.span @selected) "true" "false"}} {{on "click" (fn @waterfall.pick @row.span.spanId)}}>{{@row.span.name}}</button>
+  {{else}}
+    <span class="bd-mono">{{@row.span.name}}</span>
+  {{/if}}
+</template>
+
+const WatchLink: TOC<{ Args: { span: SpanRecord } }> = <template>
+  {{#if (replayOf @span)}}
+    <LinkTo @route="replay" @model={{replayOf @span}} @query={{hash at=@span.timestamp row=@span.spanId t=null tab=null}} class="bd-waterfall-watch" aria-label="Watch at this span: {{@span.name}}" data-test-watch-at-span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg></LinkTo>
+  {{/if}}
+</template>
+
+const NameCell: TOC<{
+  Args: {
+    row: Row
+    waterfall: TraceWaterfall
+    selected: string | undefined
+    onSelect: TraceWaterfall['args']['onSelect']
+    replayLinks: boolean | undefined
+  }
+}> = <template>
+  <span class="bd-waterfall-name" style={{@row.indent}}>
+    <Toggle @row={{@row}} @waterfall={{@waterfall}} />
+    <i class="bd-waterfall-color" style={{@row.color}} aria-hidden="true"></i>
+    {{#if @row.node.error}}<span class="bd-waterfall-error" role="img" aria-label="Error"></span>{{/if}}
+    <SpanName @row={{@row}} @waterfall={{@waterfall}} @selected={{@selected}} @onSelect={{@onSelect}} />
+    {{#if @replayLinks}}
+      <WatchLink @span={{@row.span}} />
+    {{/if}}
+    <span class="bd-muted">{{@row.node.service}}</span>
+    {{#if @row.hidden}}<span class="bd-muted" data-test-hidden-count>· {{@row.hidden}} hidden</span>{{/if}}
+    {{#if @row.ai}}<span class="bd-waterfall-ai">{{@row.ai}}</span>{{/if}}
+  </span>
+</template>
+
+const Tools: TOC<{ Args: { waterfall: TraceWaterfall } }> = <template>
+  <div class="bd-waterfall-tools">
+    <button type="button" class="bd-button-link" {{on "click" @waterfall.collapseAll}} data-test-collapse-all>Collapse all</button>
+    <button type="button" class="bd-button-link" {{on "click" @waterfall.expandAll}} data-test-expand-all>Expand all</button>
+    <span class="bd-waterfall-axis bd-muted" data-test-waterfall-axis>{{@waterfall.axis}}</span>
+  </div>
+</template>
 
 /**
  * The spans of a trace as a waterfall: each child under its parent, in start order, with a bar
@@ -162,7 +221,7 @@ export default class TraceWaterfall extends Component<{
         bar: htmlSafe(`margin-left: ${left.toFixed(2)}%; width: ${width.toFixed(2)}%`),
         indent: htmlSafe(`padding-left: ${node.depth * 1.25}rem`),
         color: htmlSafe(`--c:${serviceColor(node.service)}`),
-        duration: ms(node.span.durationNs),
+        duration: nsText(node.span.durationNs),
         ai: aiSummary(node.span.attributes),
         hidden: closed ? node.descendants : 0,
       })
@@ -175,38 +234,19 @@ export default class TraceWaterfall extends Component<{
   <template>
     <section class="bd-card bd-waterfall" role="region" aria-label="Trace waterfall" ...attributes>
       {{#if @controls}}
-        <div class="bd-waterfall-tools">
-          <button type="button" class="bd-button-link" {{on "click" this.collapseAll}} data-test-collapse-all>Collapse all</button>
-          <button type="button" class="bd-button-link" {{on "click" this.expandAll}} data-test-expand-all>Expand all</button>
-          <span class="bd-waterfall-axis bd-muted" data-test-waterfall-axis>{{this.axis}}</span>
-        </div>
+        <Tools @waterfall={{this}} />
       {{/if}}
       <ol class="bd-waterfall-rows" data-virtual={{if this.virtual "true"}} {{this.reveal @selected}} {{this.follow}}>
         {{#if this.virtual}}<li class="bd-waterfall-spacer" style={{this.shown.before}} aria-hidden="true"></li>{{/if}}
         {{#each this.shown.rows key="node.id" as |r|}}
           <li class="bd-waterfall-row" data-status={{r.span.statusCode}} data-depth={{r.depth}} data-selected={{if (isSelected r.span @selected) "true"}} data-current={{if (isSelected r.span @current) "true"}} aria-current={{if (isSelected r.span @selected) "true"}}>
-            <span class="bd-waterfall-name" style={{r.indent}}>
-              {{#if r.node.children.length}}
-                <button type="button" class="bd-waterfall-toggle" aria-expanded={{if (this.isCollapsed r.node) "false" "true"}} aria-label="Collapse or expand {{r.span.name}}" data-test-toggle-span={{r.span.name}} {{on "click" (fn this.toggle r.node.id)}}></button>
-              {{else}}
-                <span class="bd-waterfall-toggle-gap"></span>
-              {{/if}}
-              <i class="bd-waterfall-color" style={{r.color}} aria-hidden="true"></i>
-              {{#if r.node.error}}<span class="bd-waterfall-error" role="img" aria-label="Error"></span>{{/if}}
-              {{#if @onSelect}}
-                <button type="button" class="bd-waterfall-pick bd-mono" data-test-pick-span={{r.span.name}} aria-pressed={{if (isSelected r.span @selected) "true" "false"}} {{on "click" (fn this.pick r.span.spanId)}}>{{r.span.name}}</button>
-              {{else}}
-                <span class="bd-mono">{{r.span.name}}</span>
-              {{/if}}
-              {{#if @replayLinks}}
-                {{#if (replayOf r.span)}}
-                  <LinkTo @route="replay" @model={{replayOf r.span}} @query={{hash at=r.span.timestamp row=r.span.spanId t=null tab=null}} class="bd-waterfall-watch" aria-label="Watch at this span: {{r.span.name}}" data-test-watch-at-span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg></LinkTo>
-                {{/if}}
-              {{/if}}
-              <span class="bd-muted">{{r.node.service}}</span>
-              {{#if r.hidden}}<span class="bd-muted" data-test-hidden-count>· {{r.hidden}} hidden</span>{{/if}}
-              {{#if r.ai}}<span class="bd-waterfall-ai">{{r.ai}}</span>{{/if}}
-            </span>
+            <NameCell
+              @row={{r}}
+              @waterfall={{this}}
+              @selected={{@selected}}
+              @onSelect={{@onSelect}}
+              @replayLinks={{@replayLinks}}
+            />
             <span class="bd-waterfall-track"><span class="bd-waterfall-bar" style={{r.bar}} data-crit={{if (this.isCritical r.node) "true"}} data-error={{if r.node.error "true"}}></span></span>
             <span class="bd-waterfall-duration">{{r.duration}}</span>
           </li>

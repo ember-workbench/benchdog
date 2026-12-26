@@ -52,8 +52,34 @@ class _Decision:
     rule_id: str | None = None
 
 
+_Match = tuple[str, str, str, str | None]
+"""A variation, a reason, a gate and a rule id."""
+
+
 class InvalidFlag(Exception):
     """A flag serves a variation that it does not have."""
+
+
+def _apply_changes(result: dict[str, Any], changes: dict[str, Any]) -> None:
+    for key in ("enabled", "fallthrough"):
+        if key in changes:
+            result[key] = changes[key]
+    result["gates"] = {**result["gates"], **changes.get("gates", {})}
+
+
+def _timed_steps(flag: dict[str, Any]) -> list[tuple[float, int, dict[str, Any]]]:
+    """The schedule steps with a valid time, as ``(seconds, index, step)``."""
+    timed = []
+    for index, step in enumerate(flag.get("schedule", [])):
+        at = parse_time(step["at"])
+        if at is not None:
+            timed.append((at, index, step))
+    return timed
+
+
+def due_steps(flag: dict[str, Any], now: float) -> list[tuple[float, int, dict[str, Any]]]:
+    """The steps at or before ``now``, by time, then in their order in the flag."""
+    return sorted(step for step in _timed_steps(flag) if step[0] <= now)
 
 
 def apply_schedule(flag: dict[str, Any], now: float) -> dict[str, Any]:
@@ -61,23 +87,13 @@ def apply_schedule(flag: dict[str, Any], now: float) -> dict[str, Any]:
 
     The applied steps leave the ``schedule`` list, and an empty list goes away.
     """
-    steps = [
-        (step, index, parse_time(step["at"])) for index, step in enumerate(flag.get("schedule", []))
-    ]
-    due = sorted(
-        ((step, index, at) for step, index, at in steps if at is not None and at <= now),
-        key=lambda s: (s[2], s[1]),
-    )
+    due = due_steps(flag, now)
     if not due:
         return flag
     result = {**flag, "gates": dict(flag.get("gates", {}))}
-    for step, _index, _at in due:
-        changes = step["set"]
-        for key in ("enabled", "fallthrough"):
-            if key in changes:
-                result[key] = changes[key]
-        result["gates"] = {**result["gates"], **changes.get("gates", {})}
-    later = [step for step, _index, at in steps if at is not None and at > now]
+    for _at, _index, step in due:
+        _apply_changes(result, step["set"])
+    later = [step for at, _index, step in _timed_steps(flag) if at > now]
     del result["schedule"]
     return {**result, "schedule": later} if later else result
 
@@ -105,18 +121,7 @@ class _Run:
     def inner(self, flag: dict[str, Any], visiting: list[str]) -> _Decision:
         return self._decide(apply_schedule(flag, self.now), visiting)
 
-    def _decide(self, flag: dict[str, Any], visiting: list[str]) -> _Decision:
-        keys = {v["key"] for v in flag.get("variations", BOOLEAN_VARIATIONS)}
-        off = flag.get("offVariation", "off")
-        on = flag.get("onVariation", "on")
-
-        def result(variation: str, reason: str, gate: str, rule_id: str | None = None) -> _Decision:
-            if variation not in keys:
-                raise InvalidFlag(variation)
-            return _Decision(variation, reason, gate, rule_id)
-
-        if flag.get("enabled") is False:
-            return result(off, "DISABLED", "disabled")
+    def _prerequisites_met(self, flag: dict[str, Any], visiting: list[str]) -> bool:
         for pre in flag.get("prerequisites", []):
             other = self.flags.get(pre["flag"])
             met = (
@@ -125,37 +130,73 @@ class _Run:
                 and self.inner(other, [*visiting, pre["flag"]]).variation == pre["variation"]
             )
             if not met:
-                return result(off, "PREREQUISITE_FAILED", "prerequisite")
+                return False
+        return True
 
+    def _in_group(self, actor: dict[str, Any], names: list[str]) -> bool:
+        return any(name in self.groups and self.groups[name](actor) is True for name in names)
+
+    def _targeting_gate(self, flag: dict[str, Any], scope: Scope) -> str | None:
+        """The name of the first gate before the rules that matches, or ``None``."""
         gates: dict[str, Any] = flag.get("gates", {})
         actor = self.actor
-        scope = Scope(flag["key"], actor, self.now, self.segments)
         if gates.get("boolean") is True:
-            return result(on, "STATIC", "boolean")
-        if actor is not None and actor["id"] in gates.get("actors", []):
-            return result(on, "TARGETING_MATCH", "actor")
-        if actor is not None and any(
-            name in self.groups and self.groups[name](actor) is True
-            for name in gates.get("groups", [])
-        ):
-            return result(on, "TARGETING_MATCH", "group")
+            return "boolean"
+        if actor is not None:
+            if actor["id"] in gates.get("actors", []):
+                return "actor"
+            if self._in_group(actor, gates.get("groups", [])):
+                return "group"
         if gates.get("expression") is not None and truthy(
             evaluate_expression(gates["expression"], scope)
         ):
-            return result(on, "TARGETING_MATCH", "expression")
-        for rule in flag.get("rules", []):
-            if truthy(evaluate_expression(rule["expression"], scope)):
-                return self._serve(flag, rule["serve"], "rule", rule["id"], result)
+            return "expression"
+        return None
+
+    def _split_gate(self, flag: dict[str, Any]) -> str | None:
+        """The name of the first percentage gate that matches, or ``None``."""
+        gates: dict[str, Any] = flag.get("gates", {})
+        actor = self.actor
         if (
             actor is not None
             and bucket(flag["key"] + actor["id"]) < gates.get("percentageOfActors", 0) * 1000
         ):
-            return result(on, "SPLIT", "percentageOfActors")
+            return "percentageOfActors"
         if self.random < gates.get("percentageOfTime", 0) / 100:
-            return result(on, "SPLIT", "percentageOfTime")
-        return self._serve(
-            flag, flag.get("fallthrough", {"variation": off}), "fallthrough", None, result
-        )
+            return "percentageOfTime"
+        return None
+
+    def _decide(self, flag: dict[str, Any], visiting: list[str]) -> _Decision:
+        keys = {v["key"] for v in flag.get("variations", BOOLEAN_VARIATIONS)}
+        off = flag.get("offVariation", "off")
+
+        def result(variation: str, reason: str, gate: str, rule_id: str | None = None) -> _Decision:
+            if variation not in keys:
+                raise InvalidFlag(variation)
+            return _Decision(variation, reason, gate, rule_id)
+
+        if flag.get("enabled") is False:
+            return result(off, "DISABLED", "disabled")
+        if not self._prerequisites_met(flag, visiting):
+            return result(off, "PREREQUISITE_FAILED", "prerequisite")
+
+        return result(*self._match(flag))
+
+    def _match(self, flag: dict[str, Any]) -> _Match:
+        """The arguments of ``result`` for the first gate or rule that matches."""
+        on = flag.get("onVariation", "on")
+        scope = Scope(flag["key"], self.actor, self.now, self.segments)
+        gate = self._targeting_gate(flag, scope)
+        if gate is not None:
+            return on, "STATIC" if gate == "boolean" else "TARGETING_MATCH", gate, None
+        for rule in flag.get("rules", []):
+            if truthy(evaluate_expression(rule["expression"], scope)):
+                return self._serve(flag, rule["serve"], "rule", rule["id"])
+        gate = self._split_gate(flag)
+        if gate is not None:
+            return on, "SPLIT", gate, None
+        off = flag.get("offVariation", "off")
+        return self._serve(flag, flag.get("fallthrough", {"variation": off}), "fallthrough", None)
 
     def _serve(
         self,
@@ -163,26 +204,41 @@ class _Run:
         target: dict[str, Any],
         gate: str,
         rule_id: str | None,
-        result: Callable[[str, str, str, str | None], _Decision],
-    ) -> _Decision:
+    ) -> _Match:
+        """The arguments of ``result`` for a rule or fallthrough target."""
         if "variation" in target:
-            return result(
-                target["variation"],
-                "TARGETING_MATCH" if gate == "rule" else "DEFAULT",
-                gate,
-                rule_id,
-            )
+            reason = "TARGETING_MATCH" if gate == "rule" else "DEFAULT"
+            return target["variation"], reason, gate, rule_id
         if self.actor is None:
-            return result(flag.get("offVariation", "off"), "DEFAULT", gate, rule_id)
+            return flag.get("offVariation", "off"), "DEFAULT", gate, rule_id
         b = bucket(f"{flag['key']}:{rule_id or 'variant'}{self.actor['id']}")
         total = 0.0
         for item in target["rollout"]:
             total += item["weight"] * 1000
             if b < total:
-                return result(item["variation"], "SPLIT", gate, rule_id)
-        return result(target["rollout"][-1]["variation"], "SPLIT", gate, rule_id)
+                return item["variation"], "SPLIT", gate, rule_id
+        return target["rollout"][-1]["variation"], "SPLIT", gate, rule_id
 
 
+def _error(default: Any, code: str) -> Result:
+    return Result(default, None, "ERROR", None, error_code=code)
+
+
+def _variation_value(flag: dict[str, Any], variation: str) -> Any:
+    return next(
+        v["value"] for v in flag.get("variations", BOOLEAN_VARIATIONS) if v["key"] == variation
+    )
+
+
+def _flag_error(flag: dict[str, Any] | None, expected_type: str | None) -> str | None:
+    if flag is None:
+        return "FLAG_NOT_FOUND"
+    if expected_type is not None and expected_type != flag.get("type", "boolean"):
+        return "TYPE_MISMATCH"
+    return None
+
+
+# skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 def evaluate(
     flag_set: dict[str, Any],
     key: str,
@@ -195,11 +251,10 @@ def evaluate(
     random: Callable[[], float] = _random.random,
 ) -> Result:
     """Evaluates one flag (SPEC section 5). It never raises: a problem gives ``default``."""
-    flag = flag_set.get("flags", {}).get(key)
-    if flag is None:
-        return Result(default, None, "ERROR", None, error_code="FLAG_NOT_FOUND")
-    if expected_type is not None and expected_type != flag.get("type", "boolean"):
-        return Result(default, None, "ERROR", None, error_code="TYPE_MISMATCH")
+    flag: Any = flag_set.get("flags", {}).get(key)
+    code = _flag_error(flag, expected_type)
+    if code is not None:
+        return _error(default, code)
     now = parse_time(context["now"]) if "now" in context else None
     run = _Run(
         flag_set,
@@ -211,10 +266,6 @@ def evaluate(
     try:
         decision = run.inner(flag, [key])
     except InvalidFlag:
-        return Result(default, None, "ERROR", None, error_code="INVALID_FLAG")
-    value = next(
-        v["value"]
-        for v in flag.get("variations", BOOLEAN_VARIATIONS)
-        if v["key"] == decision.variation
-    )
+        return _error(default, "INVALID_FLAG")
+    value = _variation_value(flag, decision.variation)
     return Result(value, decision.variation, decision.reason, decision.gate, decision.rule_id)

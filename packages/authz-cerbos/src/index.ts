@@ -61,6 +61,54 @@ const matches = (p: string) =>
 
 const anyMatches = (patterns: string[]) => `${cel(patterns)}.exists(p, ${matches('p')})`
 
+const roleRules = (policy: Policy): CerbosRule[] =>
+  Object.keys(policy.roles)
+    .sort(byCodePoint)
+    .map((role, i) => ({
+      name: `bd_role_${i}`,
+      actions: policy.roles[role]!.permissions.map(actionOf),
+      effect: 'EFFECT_ALLOW',
+      roles: [role],
+    }))
+
+const permissionsRule = (): CerbosRule => ({
+  name: 'bd_permissions',
+  actions: ['*'],
+  effect: 'EFFECT_ALLOW',
+  roles: ['*'],
+  condition: { match: { expr: `P.attr.bd_permissions.exists(p, ${matches('p')})` } },
+})
+
+const policyRules = (policy: Policy): CerbosRule[] =>
+  policy.rules.map((rule, i) => ({
+    name: `bd_rule_${i}`,
+    actions: rule.permissions.map(actionOf),
+    effect: rule.effect === 'deny' ? 'EFFECT_DENY' : 'EFFECT_ALLOW',
+    roles: ['*'],
+    condition: { match: { expr: conditionCel(rule.when) } },
+  }))
+
+/** The CEL list of the names of the rules of one effect that match. */
+const named = (policy: Policy, effect: 'allow' | 'deny') =>
+  `[${policy.rules
+    .filter(r => r.effect === effect)
+    .map(r => `(${anyMatches(r.permissions)} && ${conditionCel(r.when)}) ? ${cel(r.name)} : ""`)
+    .join(', ')}].filter(n, n != "")`
+
+/** The CEL expression of the output of the explain policy. */
+const explainOutput = (policy: Policy): string => {
+  const roles = Object.fromEntries(Object.entries(policy.roles).map(([k, r]) => [k, r.permissions]))
+  return `{"deny": ${named(policy, 'deny')}, "role": P.roles.filter(r, r in ${cel(roles)} && ${cel(roles)}[r].exists(p, ${matches('p')})), "permission": P.attr.bd_permissions.filter(p, ${matches('p')}), "allow": ${named(policy, 'allow')}}`
+}
+
+const explainRule = (policy: Policy): CerbosRule => ({
+  name: 'bd_explain',
+  actions: [EXPLAIN_ACTION],
+  effect: 'EFFECT_ALLOW',
+  roles: ['*'],
+  output: { when: { ruleActivated: explainOutput(policy) } },
+})
+
 /**
  * The default model (SPEC 11.5) as two Cerbos resource policies:
  *
@@ -79,40 +127,7 @@ export function cerbosPolicies(
     throw new Error(`Cerbos: the role name "${ANY_ROLE}" is for the adapter.`)
   const version = options.version ?? 'default'
   const resource = options.resourceKind ?? 'benchdog'
-  const rules: CerbosRule[] = []
-  Object.keys(policy.roles)
-    .sort(byCodePoint)
-    .forEach((role, i) =>
-      rules.push({
-        name: `bd_role_${i}`,
-        actions: policy.roles[role]!.permissions.map(actionOf),
-        effect: 'EFFECT_ALLOW',
-        roles: [role],
-      }),
-    )
-  rules.push({
-    name: 'bd_permissions',
-    actions: ['*'],
-    effect: 'EFFECT_ALLOW',
-    roles: ['*'],
-    condition: { match: { expr: `P.attr.bd_permissions.exists(p, ${matches('p')})` } },
-  })
-  policy.rules.forEach((rule, i) =>
-    rules.push({
-      name: `bd_rule_${i}`,
-      actions: rule.permissions.map(actionOf),
-      effect: rule.effect === 'deny' ? 'EFFECT_DENY' : 'EFFECT_ALLOW',
-      roles: ['*'],
-      condition: { match: { expr: conditionCel(rule.when) } },
-    }),
-  )
-  const named = (effect: 'allow' | 'deny') =>
-    `[${policy.rules
-      .filter(r => r.effect === effect)
-      .map(r => `(${anyMatches(r.permissions)} && ${conditionCel(r.when)}) ? ${cel(r.name)} : ""`)
-      .join(', ')}].filter(n, n != "")`
-  const roles = Object.fromEntries(Object.entries(policy.roles).map(([k, r]) => [k, r.permissions]))
-  const explain = `{"deny": ${named('deny')}, "role": P.roles.filter(r, r in ${cel(roles)} && ${cel(roles)}[r].exists(p, ${matches('p')})), "permission": P.attr.bd_permissions.filter(p, ${matches('p')}), "allow": ${named('allow')}}`
+  const rules = [...roleRules(policy), permissionsRule(), ...policyRules(policy)]
   return [
     { apiVersion: 'api.cerbos.dev/v1', resourcePolicy: { version, resource, rules } },
     {
@@ -120,15 +135,7 @@ export function cerbosPolicies(
       resourcePolicy: {
         version,
         resource: `${resource}_explain`,
-        rules: [
-          {
-            name: 'bd_explain',
-            actions: [EXPLAIN_ACTION],
-            effect: 'EFFECT_ALLOW',
-            roles: ['*'],
-            output: { when: { ruleActivated: explain } },
-          },
-        ],
+        rules: [explainRule(policy)],
       },
     },
   ]

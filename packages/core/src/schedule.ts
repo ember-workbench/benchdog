@@ -56,9 +56,14 @@ export function startScheduler(options: SchedulerOptions): () => void {
     if (running) return
     running = true
     try {
-      for (const env of environments) await applyDueSchedules(store, env, clock())
-    } catch (error) {
-      options.onError?.(error)
+      for (const env of environments) {
+        // One environment that fails must not stop the next ones.
+        try {
+          await applyDueSchedules(store, env, clock())
+        } catch (error) {
+          options.onError?.(error)
+        }
+      }
     } finally {
       running = false
     }

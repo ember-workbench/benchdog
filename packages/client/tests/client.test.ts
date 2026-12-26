@@ -90,6 +90,14 @@ describe('createClient', () => {
     expect(FakeEventSource.last!.closed).toBe(true)
   })
 
+  it('opens no stream when live is not set', async () => {
+    FakeEventSource.last = undefined
+    const fetch = vi.fn(async () => Response.json(payload({ 'new-checkout': true })))
+    const client = createClient({ flags, fetch, EventSource: FakeEventSource })
+    await client.ready()
+    expect(FakeEventSource.last).toBeUndefined()
+  })
+
   it('keeps the last values when a fetch fails', async () => {
     let fail = false
     const fetch = vi.fn(async () =>

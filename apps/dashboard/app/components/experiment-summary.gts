@@ -1,7 +1,7 @@
 import type { TOC } from '@ember/component/template-only'
 import type { Experiment } from '@benchdog-ts/core'
 
-import { signed } from '../experiment-state.ts'
+import { metricsOf, signed } from '../experiment-state.ts'
 import type { ExperimentResults, ResultComparison } from '../services/api.ts'
 
 interface LiftRow {
@@ -22,6 +22,7 @@ const x = (v: number, scale: number) => (50 + (45 * v) / scale).toFixed(1)
 /** A row for each metric and treatment. Each row has its own scale: the metrics have no common unit. */
 function liftRows(e: Experiment, results: ExperimentResults): LiftRow[] {
   const many = e.treatments.length > 1
+  const metrics = metricsOf(e)
   return results.metrics.flatMap(m =>
     m.comparisons.map((c: ResultComparison) => {
       const scale = Math.max(Math.abs(c.interval[0]), Math.abs(c.interval[1]), Math.abs(c.effect)) || 1
@@ -29,7 +30,7 @@ function liftRows(e: Experiment, results: ExperimentResults): LiftRow[] {
         metric: m.id,
         role: many ? `${m.role} · ${c.variant}` : m.role,
         ready: c.ready,
-        value: c.ready ? signed(c.effect) : 'Not enough data',
+        value: c.ready ? signed(c.effect, metrics.get(m.id) ?? e.primary) : 'Not enough data',
         low: x(c.interval[0], scale),
         mid: x(c.effect, scale),
         high: x(c.interval[1], scale),
@@ -41,6 +42,25 @@ function liftRows(e: Experiment, results: ExperimentResults): LiftRow[] {
 
 const exposures = (r: ExperimentResults) => Object.values(r.arms).reduce((sum, n) => sum + n, 0)
 const level = (e: Experiment) => Math.round((1 - (e.alpha ?? 0.05)) * 100)
+
+const Lift: TOC<{ Args: { row: LiftRow } }> = <template>
+  <li class="bd-lift-row">
+    <span class="bd-lift-name"><strong>{{@row.metric}}</strong> <span class="bd-muted">{{@row.role}}</span></span>
+    {{#if @row.ready}}
+      <svg class="bd-lift-plot" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+        <line class="bd-lift-zero" x1="50" x2="50" y1="2" y2="10" vector-effect="non-scaling-stroke" />
+        <line class="bd-lift-interval" x1={{@row.low}} x2={{@row.high}} y1="6" y2="6" vector-effect="non-scaling-stroke" />
+        <line class="bd-lift-dot" x1={{@row.mid}} x2={{@row.mid}} y1="3" y2="9" vector-effect="non-scaling-stroke" />
+      </svg>
+    {{else}}
+      <span></span>
+    {{/if}}
+    <span class="bd-lift" data-sign={{@row.value}}>{{@row.value}}</span>
+    {{#if @row.guard}}
+      <span class="bd-status-badge" data-tone={{if (eq @row.guard "OK") "on" "error"}}>{{@row.guard}}</span>
+    {{/if}}
+  </li>
+</template>
 
 /**
  * The results of an experiment as the cards of the board (the console workspace PRD, WI-13): the
@@ -63,22 +83,7 @@ const ExperimentSummary: TOC<{
     <h3 class="bd-inspector-heading">Effect with the {{level @experiment}}% always-valid interval</h3>
     <ul class="bd-lift-rows" data-test-lift>
       {{#each (liftRows @experiment @results) as |row|}}
-        <li class="bd-lift-row">
-          <span class="bd-lift-name"><strong>{{row.metric}}</strong> <span class="bd-muted">{{row.role}}</span></span>
-          {{#if row.ready}}
-            <svg class="bd-lift-plot" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
-              <line class="bd-lift-zero" x1="50" x2="50" y1="2" y2="10" vector-effect="non-scaling-stroke" />
-              <line class="bd-lift-interval" x1={{row.low}} x2={{row.high}} y1="6" y2="6" vector-effect="non-scaling-stroke" />
-              <line class="bd-lift-dot" x1={{row.mid}} x2={{row.mid}} y1="3" y2="9" vector-effect="non-scaling-stroke" />
-            </svg>
-          {{else}}
-            <span></span>
-          {{/if}}
-          <span class="bd-lift" data-sign={{row.value}}>{{row.value}}</span>
-          {{#if row.guard}}
-            <span class="bd-status-badge" data-tone={{if (eq row.guard "OK") "on" "error"}}>{{row.guard}}</span>
-          {{/if}}
-        </li>
+        <Lift @row={{row}} />
       {{/each}}
     </ul>
   </section>

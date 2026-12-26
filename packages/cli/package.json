@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/cli",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "The Benchdog command line: find flag keys in code, check the audit chain, and write the OTel Collector config.",
   "keywords": [
     "feature-flags",
@@ -11,11 +11,11 @@
   "author": "Joe Gaudet joe@joegaudet.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joegaudet/benchdog.git",
+    "url": "git+https://github.com/ember-workbench/benchdog.git",
     "directory": "packages/cli"
   },
   "homepage": "https://ember-workbench.dev/benchdog/",
-  "bugs": "https://github.com/joegaudet/benchdog/issues",
+  "bugs": "https://github.com/ember-workbench/benchdog/issues",
   "type": "module",
   "types": "./dist/index.d.ts",
   "exports": {

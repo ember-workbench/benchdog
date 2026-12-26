@@ -1,4 +1,4 @@
-import type { FlagSet } from './types.js'
+import type { Flag, FlagSet } from './types.js'
 
 /** When a flag was last evaluated, and how often, in one environment. */
 export interface UsageEntry {
@@ -50,21 +50,41 @@ export interface FlagUsage {
   staleReason?: string
 }
 
+/** Each way that a flag can give different actors different values. */
+const TARGETING: ((flag: Flag) => boolean)[] = [
+  flag => (flag.gates?.actors?.length ?? 0) > 0,
+  flag => (flag.gates?.groups?.length ?? 0) > 0,
+  flag => flag.gates?.expression != null,
+  flag => (flag.gates?.percentageOfActors ?? 0) > 0,
+  flag => (flag.gates?.percentageOfTime ?? 0) > 0,
+  flag => (flag.rules?.length ?? 0) > 0,
+  flag => flag.fallthrough !== undefined && 'rollout' in flag.fallthrough,
+  flag => (flag.schedule?.length ?? 0) > 0,
+]
+
 const uniform = (set: FlagSet, key: string): boolean => {
   const flag = set.flags[key]!
   if (flag.enabled === false) return true
   const g = flag.gates ?? {}
   if (g.boolean === true || (g.percentageOfActors ?? 0) >= 100) return true
-  const targeted =
-    (g.actors?.length ?? 0) > 0 ||
-    (g.groups?.length ?? 0) > 0 ||
-    g.expression != null ||
-    (g.percentageOfActors ?? 0) > 0 ||
-    (g.percentageOfTime ?? 0) > 0 ||
-    (flag.rules?.length ?? 0) > 0 ||
-    (flag.fallthrough !== undefined && 'rollout' in flag.fallthrough) ||
-    (flag.schedule?.length ?? 0) > 0
-  return !targeted
+  return !TARGETING.some(targets => targets(flag))
+}
+
+const usageOf = (u: UsageEntry | undefined, reason: string | undefined): FlagUsage => {
+  const base = {
+    lastEvaluatedAt: u?.lastEvaluatedAt ?? null,
+    lastVariation: u?.lastVariation ?? null,
+    count: u?.count ?? 0,
+  }
+  return reason === undefined
+    ? { ...base, stale: false }
+    : { ...base, stale: true, staleReason: reason }
+}
+
+const staleReason = (sameForAll: boolean, unused: boolean, days: number): string | undefined => {
+  if (sameForAll) return `The same for everyone for ${days} days`
+  if (unused) return `Not evaluated for ${days} days`
+  return undefined
 }
 
 /**
@@ -85,20 +105,10 @@ export function staleFlags(
   const result: Record<string, FlagUsage> = {}
   for (const key of Object.keys(set.flags)) {
     const u = byFlag.get(key)
-    const base = {
-      lastEvaluatedAt: u?.lastEvaluatedAt ?? null,
-      lastVariation: u?.lastVariation ?? null,
-      count: u?.count ?? 0,
-    }
     const changed = lastChanged[key] ? Date.parse(lastChanged[key]) : now
     const lastUse = u ? Date.parse(u.lastEvaluatedAt) : changed
-    if (uniform(set, key) && changed < limit) {
-      result[key] = { ...base, stale: true, staleReason: `The same for everyone for ${days} days` }
-    } else if (lastUse < limit) {
-      result[key] = { ...base, stale: true, staleReason: `Not evaluated for ${days} days` }
-    } else {
-      result[key] = { ...base, stale: false }
-    }
+    const reason = staleReason(uniform(set, key) && changed < limit, lastUse < limit, days)
+    result[key] = usageOf(u, reason)
   }
   return result
 }

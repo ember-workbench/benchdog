@@ -97,6 +97,7 @@ def _scope_of(principal: Principal, resource: Resource | None, context: Context)
     return scope
 
 
+# skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 def decide(
     policy: Policy,
     principal: Principal,

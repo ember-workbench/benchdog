@@ -17,13 +17,19 @@ export function serviceColor(service: string): string {
   return `var(--bd-svc-${hash % SERVICE_COLORS})`
 }
 
-/** A duration in ms as text: `0.4 ms`, `725 ms`, `1.05 s`, `61 s`. */
+/**
+ * A duration in ms as text: `0.4 ms`, `725 ms`, `1.05 s`, `61 s`. Each page shows a duration with
+ * it, so the unit changes to seconds at 1,000 ms on each page.
+ */
 export function durationText(ms: number): string {
   if (ms < 1) return `${Number(ms.toFixed(1))} ms`
-  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (Math.round(ms) < 1000) return `${Math.round(ms)} ms`
   if (ms < 10_000) return `${Number((ms / 1000).toFixed(2))} s`
   return `${Math.round(ms / 1000)} s`
 }
+
+/** A duration in nanoseconds (as the spans have it) as text. */
+export const nsText = (ns: unknown): string => durationText(Number(ns) / 1e6)
 
 /** One span in the tree. Times are in ms after the start of the trace. */
 export interface TraceNode {
@@ -87,6 +93,48 @@ function hostOf(span: SpanRecord): string {
   }
 }
 
+/** A node with the absolute start: the start of the trace is known after the links. */
+function nodeOf(span: SpanRecord): TraceNode {
+  const start = startOf(span)
+  return {
+    span,
+    id: span.spanId,
+    name: span.name,
+    service: span.serviceName,
+    depth: 0,
+    parent: null,
+    children: [],
+    startMs: start,
+    durationMs: span.durationNs / 1e6,
+    endMs: start + span.durationNs / 1e6,
+    selfMs: 0,
+    descendants: 0,
+    error: span.statusCode === 'Error',
+    hopFrom: '',
+    missingParent: false,
+    skewMs: 0,
+  }
+}
+
+/** An external call with no server child: its service is the host that it calls. */
+function nameExternalService(node: TraceNode, sdkServices: ReadonlySet<string>): void {
+  if (node.span.kind !== 'Client' || node.children.length) return
+  const host = hostOf(node.span)
+  if (host && !sdkServices.has(host) && /\./.test(host) && !host.endsWith('.internal')) {
+    node.service = host
+  }
+}
+
+/** A child never starts before its parent, and it knows when its service is another one. */
+function alignToParent(node: TraceNode, parent: TraceNode): void {
+  if (node.startMs < parent.startMs) {
+    node.skewMs = parent.startMs - node.startMs
+    node.startMs = parent.startMs
+    node.endMs = node.startMs + node.durationMs
+  }
+  if (parent.service !== node.service) node.hopFrom = parent.service
+}
+
 export class TraceModel {
   readonly nodes: TraceNode[] = []
   readonly roots: TraceNode[] = []
@@ -102,41 +150,11 @@ export class TraceModel {
 
   constructor(spans: readonly SpanRecord[]) {
     this.spanCount = spans.length
-    const sdkServices = new Set(spans.map(s => s.serviceName))
 
     for (const span of [...spans].sort((a, b) => startOf(a) - startOf(b))) {
-      // The absolute start for now: the start of the trace is known after the links.
-      const start = startOf(span)
-      this.#byId.set(span.spanId, {
-        span,
-        id: span.spanId,
-        name: span.name,
-        service: span.serviceName,
-        depth: 0,
-        parent: null,
-        children: [],
-        startMs: start,
-        durationMs: span.durationNs / 1e6,
-        endMs: start + span.durationNs / 1e6,
-        selfMs: 0,
-        descendants: 0,
-        error: span.statusCode === 'Error',
-        hopFrom: '',
-        missingParent: false,
-        skewMs: 0,
-      })
+      this.#byId.set(span.spanId, nodeOf(span))
     }
-    for (const node of this.#byId.values()) {
-      const parentId = node.span.parentSpanId
-      const parent = parentId ? this.#byId.get(parentId) : undefined
-      if (parent) {
-        node.parent = parent
-        parent.children.push(node)
-      } else {
-        node.missingParent = Boolean(parentId)
-        this.roots.push(node)
-      }
-    }
+    for (const node of this.#byId.values()) this.#link(node)
     // The trace starts with its first root. A child that starts before its parent (clock skew)
     // does not move the start.
     this.startEpochMs = this.roots.length ? Math.min(...this.roots.map(r => r.startMs)) : 0
@@ -144,39 +162,40 @@ export class TraceModel {
       node.startMs -= this.startEpochMs
       node.endMs -= this.startEpochMs
     }
-    // An external call with no server child: its service is the host that it calls.
-    for (const node of this.#byId.values()) {
-      if (node.span.kind !== 'Client' || node.children.length) continue
-      const host = hostOf(node.span)
-      if (host && !sdkServices.has(host) && /\./.test(host) && !host.endsWith('.internal')) {
-        node.service = host
-      }
-    }
-    const visit = (node: TraceNode, depth: number): number => {
-      node.depth = depth
-      const parent = node.parent
-      if (parent) {
-        if (node.startMs < parent.startMs) {
-          node.skewMs = parent.startMs - node.startMs
-          node.startMs = parent.startMs
-          node.endMs = node.startMs + node.durationMs
-        }
-        if (parent.service !== node.service) node.hopFrom = parent.service
-      }
-      this.nodes.push(node)
-      let below = 0
-      for (const child of node.children) below += 1 + visit(child, depth + 1)
-      node.descendants = below
-      node.selfMs = selfTime(node)
-      return below
-    }
-    for (const root of this.roots) visit(root, 0)
+    const sdkServices = new Set(spans.map(s => s.serviceName))
+    for (const node of this.#byId.values()) nameExternalService(node, sdkServices)
+    for (const root of this.roots) this.#visit(root, 0)
 
     this.depthCount = this.nodes.reduce((max, n) => Math.max(max, n.depth + 1), 0)
     this.totalMs = this.nodes.reduce((max, n) => Math.max(max, n.endMs), 0)
     this.services = serviceTimes(this.nodes)
     this.groups = spanGroups(this.nodes)
     this.critical = criticalPath(this.roots)
+  }
+
+  /** Puts a node under its parent, or in the roots. */
+  #link(node: TraceNode): void {
+    const parentId = node.span.parentSpanId
+    const parent = parentId ? this.#byId.get(parentId) : undefined
+    if (parent) {
+      node.parent = parent
+      parent.children.push(node)
+    } else {
+      node.missingParent = Boolean(parentId)
+      this.roots.push(node)
+    }
+  }
+
+  /** Sets what depends on the parent and on the children, in tree order. Gives the spans below. */
+  #visit(node: TraceNode, depth: number): number {
+    node.depth = depth
+    if (node.parent) alignToParent(node, node.parent)
+    this.nodes.push(node)
+    let below = 0
+    for (const child of node.children) below += 1 + this.#visit(child, depth + 1)
+    node.descendants = below
+    node.selfMs = selfTime(node)
+    return below
   }
 
   node(id: string): TraceNode | undefined {
@@ -244,30 +263,33 @@ function serviceTimes(nodes: readonly TraceNode[]): ServiceTime[] {
     }))
 }
 
+const groupOf = (n: TraceNode): SpanGroup => ({
+  service: n.service,
+  name: n.name,
+  count: 1,
+  meanMs: n.durationMs,
+  execMs: n.selfMs,
+  percent: 0,
+  errors: n.error ? 1 : 0,
+  slowest: n,
+})
+
+function addToGroup(g: SpanGroup, n: TraceNode): void {
+  g.meanMs = (g.meanMs * g.count + n.durationMs) / (g.count + 1)
+  g.count += 1
+  g.execMs += n.selfMs
+  g.errors += n.error ? 1 : 0
+  if (n.durationMs > g.slowest.durationMs) g.slowest = n
+}
+
 function spanGroups(nodes: readonly TraceNode[]): SpanGroup[] {
   const groups = new Map<string, SpanGroup>()
   const total = nodes.reduce((a, n) => a + n.selfMs, 0) || 1
   for (const n of nodes) {
     const key = `${n.service}\u0000${n.name}`
     const g = groups.get(key)
-    if (!g) {
-      groups.set(key, {
-        service: n.service,
-        name: n.name,
-        count: 1,
-        meanMs: n.durationMs,
-        execMs: n.selfMs,
-        percent: 0,
-        errors: n.error ? 1 : 0,
-        slowest: n,
-      })
-      continue
-    }
-    g.meanMs = (g.meanMs * g.count + n.durationMs) / (g.count + 1)
-    g.count += 1
-    g.execMs += n.selfMs
-    g.errors += n.error ? 1 : 0
-    if (n.durationMs > g.slowest.durationMs) g.slowest = n
+    if (g) addToGroup(g, n)
+    else groups.set(key, groupOf(n))
   }
   // A stable sort: groups with the same exec time keep their tree order.
   return [...groups.values()]
@@ -303,40 +325,47 @@ const msOf = (text: string): number | null => {
   return Number(m[1]) * (m[2] === 's' ? 1000 : 1)
 }
 
+type SpanTest = (n: TraceNode) => boolean
+
+/** The test of `duration:>100ms`. A value that is not a duration keeps no span. */
+function durationTest(value: string): SpanTest {
+  const m = /^(>=|<=|>|<)?(.+)$/.exec(value)
+  const ms = msOf(m?.[2] ?? '')
+  if (ms === null) return () => false
+  switch (m?.[1]) {
+    case '>':
+      return n => n.durationMs > ms
+    case '<':
+      return n => n.durationMs < ms
+    case '<=':
+      return n => n.durationMs <= ms
+    default:
+      return n => n.durationMs >= ms
+  }
+}
+
+/** The test of one word of a "Find a span" query. */
+function spanTest(word: string): SpanTest {
+  const [field, value = ''] = word.includes(':')
+    ? (word.split(/:(.*)/s) as [string, string])
+    : ['', word]
+  if (field === 'service') return n => n.service.toLowerCase() === value.toLowerCase()
+  if (field === 'status') return n => (value.toLowerCase() === 'error') === n.error
+  if (field === 'duration') return durationTest(value)
+  const text = word.toLowerCase()
+  return n =>
+    n.name.toLowerCase().includes(text) ||
+    n.service.toLowerCase().includes(text) ||
+    Object.values(n.span.attributes).some(v => v.toLowerCase().includes(text))
+}
+
 /**
  * The spans that a "Find a span" query keeps (FR-6). Each word must match: `service:<name>`,
  * `status:error` (or `status:ok`), `duration:>100ms` (or `<`, `>=`, `<=`), or a text that is in the
  * name, the service or a value of an attribute, in any letter case. An empty query keeps all.
  */
 export function matchSpans(trace: TraceModel, query: string): Set<string> {
-  const words = query.trim().split(/\s+/).filter(Boolean)
-  const tests = words.map(word => {
-    const [field, value = ''] = word.includes(':')
-      ? (word.split(/:(.*)/s) as [string, string])
-      : ['', word]
-    if (field === 'service')
-      return (n: TraceNode) => n.service.toLowerCase() === value.toLowerCase()
-    if (field === 'status') return (n: TraceNode) => (value.toLowerCase() === 'error') === n.error
-    if (field === 'duration') {
-      const m = /^(>=|<=|>|<)?(.+)$/.exec(value)
-      const ms = msOf(m?.[2] ?? '')
-      if (ms === null) return () => false
-      const op = m?.[1] ?? '>='
-      return (n: TraceNode) =>
-        op === '>'
-          ? n.durationMs > ms
-          : op === '<'
-            ? n.durationMs < ms
-            : op === '<='
-              ? n.durationMs <= ms
-              : n.durationMs >= ms
-    }
-    const text = word.toLowerCase()
-    return (n: TraceNode) =>
-      n.name.toLowerCase().includes(text) ||
-      n.service.toLowerCase().includes(text) ||
-      Object.values(n.span.attributes).some(v => v.toLowerCase().includes(text))
-  })
+  const tests = query.trim().split(/\s+/).filter(Boolean).map(spanTest)
   return new Set(trace.nodes.filter(n => tests.every(t => t(n))).map(n => n.id))
 }
 

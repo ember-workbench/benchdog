@@ -1,4 +1,5 @@
 import Component from '@glimmer/component'
+import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { LinkTo } from '@ember/routing'
 import { service } from '@ember/service'
@@ -22,6 +23,36 @@ const time = (r: ReplayRow) => r.time
 const clock = (v: unknown) => clockText(Number(v))
 const text = (r: ReplayRow) => r.text
 const trace = (r: ReplayRow) => r.traceId ?? ''
+
+const CodeLines: TOC<{ Args: { code: NonNullable<ReplayError['code']> } }> = <template>
+  <div class="bd-code" role="region" tabindex="0" aria-label="Code at {{@code.file}} line {{@code.hit}}" data-test-code>
+    {{#each @code.lines as |line i|}}
+      <div data-hit={{if (eq (plus @code.start i) @code.hit) "true"}}><span>{{plus @code.start i}}</span><span>{{line}}</span></div>
+    {{/each}}
+  </div>
+</template>
+
+const Frames: TOC<{ Args: { record: ReplayError } }> = <template>
+  <dl class="bd-kv" data-test-frames>
+    {{#each @record.frames as |f|}}
+      <dt>at {{if f.function f.function "?"}}</dt>
+      <dd class="bd-mono">{{f.file}}:{{f.line}}:{{f.column}}</dd>
+    {{/each}}
+  </dl>
+</template>
+
+const RecordHead: TOC<{ Args: { record: ReplayError } }> = <template>
+  <p class="bd-inspector-note">
+    <LinkTo @route="issue" @model={{@record.fingerprint}}>Open the issue</LinkTo>
+    · {{@record.issueEvents}} events
+  </p>
+  {{#if @record.code}}
+    <h2 class="bd-inspector-head">Stack (source maps of release {{@record.release}})</h2>
+  {{else}}
+    <h2 class="bd-inspector-head">Stack</h2>
+    <p class="bd-inspector-note" data-test-no-source-map>No source map for release {{@record.release}}</p>
+  {{/if}}
+</template>
 
 /**
  * The Errors tab (FR-9): the errors of the replay, from its Benchdog events and from the error
@@ -133,28 +164,10 @@ export default class ReplayErrors extends Component<{
     {{#if this.chosen}}
       <section class="bd-inspector-detail" aria-label="Error details" data-test-error-detail>
         {{#if this.record}}
-          <p class="bd-inspector-note">
-            <LinkTo @route="issue" @model={{this.record.fingerprint}}>Open the issue</LinkTo>
-            · {{this.record.issueEvents}} events
-          </p>
+          <RecordHead @record={{this.record}} />
+          <Frames @record={{this.record}} />
           {{#if this.record.code}}
-            <h2 class="bd-inspector-head">Stack (source maps of release {{this.record.release}})</h2>
-          {{else}}
-            <h2 class="bd-inspector-head">Stack</h2>
-            <p class="bd-inspector-note" data-test-no-source-map>No source map for release {{this.record.release}}</p>
-          {{/if}}
-          <dl class="bd-kv" data-test-frames>
-            {{#each this.record.frames as |f|}}
-              <dt>at {{if f.function f.function "?"}}</dt>
-              <dd class="bd-mono">{{f.file}}:{{f.line}}:{{f.column}}</dd>
-            {{/each}}
-          </dl>
-          {{#if this.record.code}}
-            <div class="bd-code" role="region" tabindex="0" aria-label="Code at {{this.record.code.file}} line {{this.record.code.hit}}" data-test-code>
-              {{#each this.record.code.lines as |line i|}}
-                <div data-hit={{if (eq (plus this.record.code.start i) this.record.code.hit) "true"}}><span>{{plus this.record.code.start i}}</span><span>{{line}}</span></div>
-              {{/each}}
-            </div>
+            <CodeLines @code={{this.record.code}} />
           {{/if}}
         {{else if this.loaded}}
           <p class="bd-inspector-note">The error record is older than the log retention (14 days), or the backend has no record of it.</p>

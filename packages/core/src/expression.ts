@@ -1,4 +1,5 @@
 import { bucket } from './bucket.js'
+import { own } from './own.js'
 import type { Actor, Expression, Json } from './types.js'
 
 /** A point in time, as seconds since the Unix epoch (SPEC section 6.1). */
@@ -114,7 +115,8 @@ const FUNCTIONS: Record<string, Fn> = {
     if (args.length !== 1 || !scope.actor) return null
     const name = stringOf(args[0]!)
     if (name === 'flipper_id') return scope.actor.id
-    return scope.actor.attributes?.[name] ?? null
+    const { attributes } = scope.actor
+    return attributes ? (own(attributes, name) ?? null) : null
   },
   PercentageOfActors: (args, scope) => {
     if (args.length !== 2) return null
@@ -125,7 +127,7 @@ const FUNCTIONS: Record<string, Fn> = {
   Segment: (args, scope, visiting) => {
     if (args.length !== 1) return null
     const name = stringOf(args[0]!)
-    const segment = scope.segments[name]
+    const segment = own(scope.segments, name)
     if (segment === undefined || visiting.has(name)) return null
     visiting.add(name)
     try {
@@ -141,7 +143,7 @@ function run(expression: Expression, scope: ExpressionScope, visiting: Set<strin
   const names = Object.keys(expression)
   if (names.length !== 1) return null
   const name = names[0]!
-  const fn = FUNCTIONS[name]
+  const fn = own(FUNCTIONS, name)
   if (!fn) return null
   const raw = expression[name]!
   const args = (Array.isArray(raw) ? raw : [raw]).map(arg => run(arg, scope, visiting))

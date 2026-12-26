@@ -27,6 +27,9 @@ module Benchdog
     def self?.principal: () -> Benchdog::Authz::json_hash?
     def self?.with_principal: [T] (Benchdog::Authz::json_hash? principal) { () -> T } -> T
     def self?.check: (untyped worker, Benchdog::Authz::json_hash? principal) -> void
+    def self?.check_wrapped: (untyped name, Benchdog::Authz::json_hash? principal) -> void
+    def self?.check_class: (untyped klass, Benchdog::Authz::json_hash? principal) -> void
+    def self?.rule_of: (untyped klass) -> Hash[String, String]?
 
     class ClientMiddleware
       include ::Sidekiq::ClientMiddleware

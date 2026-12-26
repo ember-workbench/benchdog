@@ -155,6 +155,52 @@ const eventJson = (event: EventRow): MigrationEvent => ({
   at: time(event.at),
 })
 
+/** What an action needs from the request. */
+interface ActCall {
+  control: Control
+  actor: Actor
+  attest: MigrationAttest
+  reason: string
+  input: Record<string, unknown>
+}
+
+/** An action that only changes the status. */
+const changer =
+  (action: 'pause' | 'resume' | 'retry' | 'fail') =>
+  ({ control, actor, reason }: ActCall): Promise<unknown> =>
+    control.change(action, { actor, reason })
+
+/** The reason of an action: a text of 1 to 1000 characters that is not blank. */
+function reasonOf(reason: unknown): string {
+  if (typeof reason !== 'string' || reason.trim() === '' || reason.length > 1000) {
+    throw new Problem(422, 'INVALID', 'A reason (1 to 1000 characters) is required')
+  }
+  return reason
+}
+
+/** The attestations of the body. A value of a wrong type is not used. */
+function attestOf(given: unknown): MigrationAttest {
+  const attest: MigrationAttest = {}
+  if (given === null || typeof given !== 'object' || Array.isArray(given)) return attest
+  const { referenceCount, flagArchived, scaffoldingRemoved } = given as Record<string, unknown>
+  if (typeof referenceCount === 'number') attest.referenceCount = referenceCount
+  if (typeof flagArchived === 'boolean') attest.flagArchived = flagArchived
+  if (typeof scaffoldingRemoved === 'boolean') attest.scaffoldingRemoved = scaffoldingRemoved
+  return attest
+}
+
+/** The answer for an error of a request. Another error goes up. */
+function failure(error: unknown): AdminResponse {
+  if (error instanceof Problem) return problem(error)
+  if (error instanceof Refused) {
+    return problem(
+      new Problem(409, 'REFUSED', error.message, { refusal: error.code, missing: error.missing }),
+    )
+  }
+  if (error instanceof MigrateError) return problem(new Problem(422, 'INVALID', error.message))
+  throw error
+}
+
 /**
  * The admin API of Benchdog Migrate, as one function from a request to an answer. The
  * dashboard uses it. Mount it at `<benchdog>/api/migrate` with the framework of the app.
@@ -301,6 +347,32 @@ export function adminApi(
     }
   }
 
+  /** What each action does in the control. */
+  const performers: Record<MigrationAction, (call: ActCall) => Promise<unknown>> = {
+    advance: ({ control, actor, attest, reason }) => control.advance({ actor, attest, reason }),
+    retreat: ({ control, actor, reason, input }) =>
+      control.retreat({ to: String(input.to ?? '') as Phase, actor, reason }),
+    rollback: ({ control, actor, reason }) => control.rollback({ actor, reason }),
+    pause: changer('pause'),
+    resume: changer('resume'),
+    retry: changer('retry'),
+    ramp: ({ control, actor, reason, input }) =>
+      control.ramp(input.percent as number, { actor, reason }),
+    request: ({ control, actor, reason }) => control.request({ actor, reason }),
+    withdraw: ({ control, actor, reason }) => control.withdraw({ actor, reason }),
+    approve: ({ control, actor, attest, reason }) => control.approve({ actor, attest, reason }),
+    verify: ({ control, input }) =>
+      runtime.verifier(control.id).run(input.direction === 'reverse' ? 'reverse' : 'forward'),
+    backfill: async ({ control }) => {
+      if (!options.enqueue) {
+        throw new MigrateError(
+          'This app has no job system for the backfill. Run `benchdog-migrate backfill`.',
+        )
+      }
+      await options.enqueue(control.id)
+    },
+  }
+
   const act = async (
     control: Control,
     user: AdminUser,
@@ -312,90 +384,37 @@ export function adminApi(
     }
     await need(user, action === 'approve' ? 'approver' : 'editor')
     const actor: Actor = { kind: 'person', id: String(user.id) }
-    const reason = input.reason
-    if (typeof reason !== 'string' || reason.trim() === '' || reason.length > 1000) {
-      throw new Problem(422, 'INVALID', 'A reason (1 to 1000 characters) is required')
-    }
-    const given = input.attest
-    const attest: MigrationAttest = {}
-    if (given !== null && typeof given === 'object' && !Array.isArray(given)) {
-      const { referenceCount, flagArchived, scaffoldingRemoved } = given as Record<string, unknown>
-      if (typeof referenceCount === 'number') attest.referenceCount = referenceCount
-      if (typeof flagArchived === 'boolean') attest.flagArchived = flagArchived
-      if (typeof scaffoldingRemoved === 'boolean') attest.scaffoldingRemoved = scaffoldingRemoved
-    }
-    switch (action) {
-      case 'advance':
-        await control.advance({ actor, attest, reason })
-        break
-      case 'retreat':
-        await control.retreat({ to: String(input.to ?? '') as Phase, actor, reason })
-        break
-      case 'rollback':
-        await control.rollback({ actor, reason })
-        break
-      case 'ramp':
-        await control.ramp(input.percent as number, { actor, reason })
-        break
-      case 'request':
-        await control.request({ actor, reason })
-        break
-      case 'withdraw':
-        await control.withdraw({ actor, reason })
-        break
-      case 'approve':
-        await control.approve({ actor, attest, reason })
-        break
-      case 'verify':
-        await runtime
-          .verifier(control.id)
-          .run(input.direction === 'reverse' ? 'reverse' : 'forward')
-        break
-      case 'backfill':
-        if (!options.enqueue) {
-          throw new MigrateError(
-            'This app has no job system for the backfill. Run `benchdog-migrate backfill`.',
-          )
-        }
-        await options.enqueue(control.id)
-        break
-      default:
-        await control.change(action, { actor, reason })
-    }
+    const reason = reasonOf(input.reason)
+    const attest = attestOf(input.attest)
+    await performers[action]({ control, actor, attest, reason, input })
     return json(await detail(control, user))
+  }
+
+  const route = async (request: AdminRequest): Promise<AdminResponse> => {
+    const user = await signedIn(request)
+    const method = request.method.toUpperCase()
+    const path = (request.path.split('?')[0] ?? '').replace(/\/$/, '')
+    const one = /^\/migrations\/([^/]+)$/.exec(path)
+    const actions = /^\/migrations\/([^/]+)\/actions$/.exec(path)
+    if (method === 'GET' && path === '/migrations') {
+      await need(user, 'viewer')
+      return json({ migrations: await summaries() })
+    }
+    if (method === 'GET' && one) {
+      await need(user, 'viewer')
+      return json(await detail(await controlOf(one[1]!), user))
+    }
+    if (method === 'POST' && actions) {
+      return await act(await controlOf(actions[1]!), user, body(request))
+    }
+    throw new Problem(404, 'NOT_FOUND', `No route for ${method} ${path}`)
   }
 
   return async request => {
     try {
-      const user = await signedIn(request)
-      const method = request.method.toUpperCase()
-      const path = (request.path.split('?')[0] ?? '').replace(/\/$/, '')
-      const one = /^\/migrations\/([^/]+)$/.exec(path)
-      const actions = /^\/migrations\/([^/]+)\/actions$/.exec(path)
-      if (method === 'GET' && path === '/migrations') {
-        await need(user, 'viewer')
-        return json({ migrations: await summaries() })
-      }
-      if (method === 'GET' && one) {
-        await need(user, 'viewer')
-        return json(await detail(await controlOf(one[1]!), user))
-      }
-      if (method === 'POST' && actions) {
-        return await act(await controlOf(actions[1]!), user, body(request))
-      }
-      throw new Problem(404, 'NOT_FOUND', `No route for ${method} ${path}`)
+      return await route(request)
     } catch (error) {
-      if (error instanceof Problem) return problem(error)
-      if (error instanceof Refused) {
-        return problem(
-          new Problem(409, 'REFUSED', error.message, {
-            refusal: error.code,
-            missing: error.missing,
-          }),
-        )
-      }
-      if (error instanceof MigrateError) return problem(new Problem(422, 'INVALID', error.message))
-      throw error
+      return failure(error)
     }
   }
 }

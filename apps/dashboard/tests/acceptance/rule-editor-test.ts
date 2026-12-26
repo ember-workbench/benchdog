@@ -42,6 +42,23 @@ module('Acceptance | rule editor', function (hooks) {
   setupApplicationTest(hooks)
   const backend = setupBackend(hooks)
 
+  test('saves the id of a rule with no space around it', async function (assert) {
+    await backend().seed('development', THEME)
+    await visit('/flags/theme')
+    await click('[data-test-add-rule]')
+    await fillIn(at(rule(0), 'root.0', '[data-test-property]'), 'plan')
+    await fillIn(at(rule(0), 'root.0', '[data-test-value]'), 'pro')
+    await fillIn(`${rule(0)} [data-test-rule-id]`, ' pro ')
+    await fillIn('[data-test-targeting-reason]', 'Dark for pro')
+    await click('[data-test-save-targeting]')
+    assert.dom('[data-test-notice]').hasText('Saved.')
+    const flag = (await backend().store.load('development')).flags.theme!
+    assert.deepEqual(
+      flag.rules!.map(r => r.id),
+      ['pro'],
+    )
+  })
+
   test('builds a rule with a nested group, and saves it with an audit entry', async function (assert) {
     await backend().seed('development', THEME)
     await visit('/flags/theme')

@@ -14,11 +14,24 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()): 
   if (age < MIN) return 'now'
   if (age < HOUR) return `${Math.floor(age / MIN)} min`
   if (age < DAY) return `${Math.floor(age / HOUR)} h`
-  const days = Math.floor(age / DAY)
-  if (days < 7) return `${days} d`
-  if (days < 28) return `${Math.floor(days / 7)} w`
-  if (days < 365) return `${days} d`
-  return new Date(at).toISOString().slice(0, 10)
+  return dayAge(Math.floor(age / DAY)) ?? new Date(at).toISOString().slice(0, 10)
+}
+
+/** An age in days, or in weeks from 1 to 4 weeks. `null` for a year or more. */
+function dayAge(days: number): string | null {
+  if (days >= 7 && days < 28) return `${Math.floor(days / 7)} w`
+  return days < 365 ? `${days} d` : null
+}
+
+const UNITS: Record<string, string> = { min: 'min', h: 'hour', d: 'day', w: 'week' }
+
+/** The age in words: `now`, `18 min ago`, `1 week ago`, `3 days ago`. A date stays a date. */
+export function relativeWords(iso: string | null | undefined, now = Date.now()): string {
+  const age = relativeTime(iso, now)
+  const [n, unit = ''] = age.split(' ')
+  const word = UNITS[unit]
+  if (!word) return age
+  return `${n} ${word}${n === '1' || word === 'min' ? '' : 's'} ago`
 }
 
 /** The full local time, for the `title` of a relative time: `7 Dec 2026, 14:02:10`. */

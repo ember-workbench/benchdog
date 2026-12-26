@@ -27,9 +27,9 @@ module('Acceptance | guide palette', function (hooks) {
     await title.text.should.equal('Rails quick start')
   })
 
-  test('the search button opens the palette on a section of a page', async function () {
+  test('the search of the header opens the palette on a section of a page', async function () {
     await visit('/')
-    await ScribeHarness.at(ember(), role('button', { name: /^Search/ })).self.click()
+    await ScribeHarness.at(ember(), role('link', { name: /^Search this site/ })).self.click()
     const palette = new PaletteHarness(ember())
     await palette.type('flag in the store')
     await palette.labels.should.include('Flags › A flag in the store')

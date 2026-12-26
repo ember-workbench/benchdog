@@ -139,3 +139,40 @@ it('prints the types of an events file', async () => {
     .exec(['events', 'codegen', '--schema', schema, '--lang', 'go'])
     .should.equal('--lang must be ts, ruby or python')
 })
+
+it('adds the OpenSearch log sink', async () => {
+  await command
+    .config(
+      ['--opensearch', 'http://search:9200'],
+      ['service', 'pipelines', 'logs/otel', 'exporters'],
+    )
+    .should.eql(['clickhouse', 'opensearch'])
+  await command
+    .config(
+      ['--opensearch', 'http://search:9200', '--opensearch-index', 'shop-logs'],
+      ['exporters', 'opensearch'],
+    )
+    .should.eql({
+      http: { endpoint: 'http://search:9200' },
+      logs_index: 'shop-logs',
+      logs_index_time_format: 'yyyy.MM.dd',
+    })
+})
+
+it('signs in to OpenSearch with the user and the password of the environment', async () => {
+  await command
+    .config(
+      ['--opensearch', 'https://search:9200', '--opensearch-auth'],
+      ['extensions', 'basicauth/opensearch'],
+    )
+    .should.eql({
+      client_auth: { username: '${env:OPENSEARCH_USER}', password: '${env:OPENSEARCH_PASSWORD}' },
+    })
+})
+
+it('needs --opensearch for --opensearch-index and --opensearch-auth', async () => {
+  await command.run(['--opensearch-auth']).should.eql({
+    code: 2,
+    output: '--opensearch-index and --opensearch-auth need --opensearch <url>',
+  })
+})

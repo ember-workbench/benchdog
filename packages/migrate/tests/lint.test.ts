@@ -50,6 +50,52 @@ describe('lintMigration for Rails', () => {
     ])
   })
 
+  it('reads SQL in lowercase', () => {
+    expect(codes(rails('    execute "update users set locale = 1"'), 'rails')).toEqual([
+      'data_in_chain',
+    ])
+    expect(codes(rails('    execute "alter table users drop column a"'), 'rails')).toEqual([
+      'destructive_pre_deploy',
+    ])
+  })
+
+  it.each<[string, string]>([
+    [
+      'a heredoc',
+      "execute <<~SQL.squish\n      -- it's\n      update users\n      set a = 1\n    SQL",
+    ],
+    [
+      'a heredoc in parentheses',
+      "execute(<<-'STATEMENT', 'Fill')\n      delete from users\n    STATEMENT",
+    ],
+    ['a call on a connection', "User.connection.exec_update('delete from users') # don't"],
+    ['two strings', 'execute "update users " \\\n      "set a = 1"'],
+    ['a sum of strings', 'execute("\\nupdate \\"users\\" " +\n      "set a = 1")'],
+    [
+      'a string with a percent sign',
+      'safety_assured { execute %q{delete from users where a = (1)} }',
+    ],
+    ['a variable', 'drop_sql = <<~EOS\n      delete from users\n    EOS\n    execute drop_sql'],
+    ['mixed case', "execute 'Delete From users'"],
+  ])('reads SQL in lowercase in %s', (_name, body) => {
+    expect(codes(rails(`    ${body}`), 'rails')).toEqual(['data_in_chain'])
+  })
+
+  it.each([
+    'add_column :users, :email2, :string # drop column email in the next release',
+    'add_column :users, :a, :string, comment: "The column to rename to"',
+    "add_column :users, :a, :string, comment: 'We drop table users, then insert into logs'",
+    'add_index :users, :a # execute "drop table users" later',
+    `execute "select 1" # don't drop table users`,
+    `execute("select 1", "a"); say "We drop column a later"`,
+    `execute "select 1"\n    say "We drop column a later"`,
+    `execute "comment on column users.a is 'We drop column b, it''s old'"`,
+    'execute <<~SQL\n      -- We drop table users later\n      /* delete from users */\n      select 1\n    SQL',
+    "say <<~TEXT\n      We drop column a. Don't insert into users.\n    TEXT",
+  ])('does not read English text as SQL: %s', body => {
+    expect(codes(rails(`    ${body}`), 'rails')).toEqual([])
+  })
+
   it('refuses a schema change and a data change in one migration', () => {
     const text = rails('    add_column :users, :locale, :string\n    User.find_each(&:save!)')
     const report = lintMigration(text, 'rails')
@@ -118,6 +164,25 @@ describe('lintMigration for Django', () => {
     expect(
       codes(django('        migrations.RunSQL("DELETE FROM accounts_user"),'), 'django'),
     ).toEqual(['data_in_chain'])
+  })
+
+  it.each([
+    'migrations.RunSQL("delete from users"),',
+    'migrations.RunSQL(  # don\'t lock :(\n            sql=[("update users "\n             "set a = %s", [1])]),',
+    'migrations.RunSQL("""\n            insert into users values (1)\n        """),',
+    'migrations.RunSQL(FILL),\n    ]\n\nFILL_SQL = """\nupdate users set a = 1"""\nx = [',
+  ])('reads SQL in lowercase: %s', operation => {
+    expect(codes(django(`        ${operation}`), 'django')).toEqual(['data_in_chain'])
+  })
+
+  it.each([
+    'migrations.AddField("user", "a", models.TextField(help_text="We drop column email later")),',
+    'migrations.AddField("user", "a", models.TextField(null=True)),  # then drop table users',
+    `migrations.RunSQL("select 1"),  # don't rename to b`,
+    `migrations.RunSQL("select 1", migrations.RunSQL.noop, hints={}),\n        own("We drop table a"),`,
+  ])('does not read English text as SQL: %s', operation => {
+    const header = '"""We drop column email later, and we insert into logs."""'
+    expect(codes(django(`        ${operation}`, header), 'django')).toEqual([])
   })
 
   it('refuses a schema change and a data change in one migration', () => {

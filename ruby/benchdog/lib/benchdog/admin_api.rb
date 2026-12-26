@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "openssl"
 require "securerandom"
 require "uri"
 require_relative "admin_api/request"
@@ -83,7 +84,7 @@ module Benchdog
         match = pattern.match(path)
         next unless match && method == request.method
 
-        return send(handler, request, *match.captures.map { |c| URI.decode_uri_component(c.to_s) })
+        return send(handler, request, *match.captures.map { |c| path_part(c.to_s) })
       end
       raise Problem.new(404, "NOT_FOUND", "No route for #{request.method} #{path}")
     rescue Problem => e
@@ -104,6 +105,18 @@ module Benchdog
     end
 
     def invalid(message) = Problem.new(422, "INVALID", message)
+
+    # A part of the path as text: a wrong escape or a byte that is no UTF-8 is an error of the client.
+    def path_part(part)
+      text = begin
+        URI.decode_uri_component(part)
+      rescue ArgumentError
+        nil
+      end
+      raise invalid("The path is not valid") unless text&.valid_encoding?
+
+      text
+    end
 
     def not_found(message) = Problem.new(404, "NOT_FOUND", message)
 
@@ -130,7 +143,7 @@ module Benchdog
 
     def need(user, env, role)
       actual = role(user, env)
-      return if actual && RANK.fetch(actual) >= RANK.fetch(role)
+      return if actual && RANK.fetch(actual, 0) >= RANK.fetch(role)
 
       raise Problem.new(403, "FORBIDDEN", "This needs the #{role} role in #{env}")
     end
@@ -180,16 +193,19 @@ module Benchdog
 
     # Applies a change, or, in a protected environment, keeps it as an approval request and
     # answers 202. The kill switch does not use this: it never waits.
-    def change(request, user, env, next_change, reason, action = nil)
-      if @known.dig(env, :protected)
-        approval = { "id" => SecureRandom.uuid, "environment" => env, "state" => "pending",
-                     "requestedBy" => user["id"], "requestedAt" => Time.now.utc.iso8601(3), "reason" => reason,
-                     "decidedBy" => nil, "change" => next_change }
-        @approvals.create(approval)
-        return json(approval, 202)
-      end
-      write(env, next_change, audit_input(request, user, reason, action))
+    def change(env, next_change, input)
+      return ask_approval(env, next_change, input) if @known.dig(env, :protected)
+
+      write(env, next_change, input)
       yield
+    end
+
+    def ask_approval(env, next_change, input)
+      approval = { "id" => SecureRandom.uuid, "environment" => env, "state" => "pending",
+                   "requestedBy" => input["actor"]["id"], "requestedAt" => Time.now.utc.iso8601(3),
+                   "reason" => input["reason"], "decidedBy" => nil, "change" => next_change }
+      @approvals.create(approval)
+      json(approval, 202)
     end
 
     def flag_in(env, key)
