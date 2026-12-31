@@ -7,7 +7,11 @@ import { authz, can, principalOf, requirePrincipal, scope } from '../src/authz.j
 authzHostContract('Fastify', async () => {
   const f = authzHostFixture()
   const app = Fastify()
-  authz(app, { authz: f.authz, principal: request => f.principal(request.headers.authorization) })
+  authz(app, {
+    authz: f.authz,
+    principal: request => f.principal(request.headers.authorization),
+    context: request => f.context(request.headers['x-freeze'] as string | undefined),
+  })
   app.get('/me', { preHandler: requirePrincipal() }, async request => ({
     id: principalOf(request)!.id,
   }))

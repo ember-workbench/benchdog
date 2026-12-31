@@ -12,8 +12,12 @@ from benchdog_fastapi import principal, require_can, setup_authz
 client = TestClient(make_app())
 
 
-def call(method: str, path: str, user: str | None = None) -> tuple[int, Any]:
+def call(
+    method: str, path: str, user: str | None = None, *, freeze: bool = False
+) -> tuple[int, Any]:
     headers = {"authorization": f"Bearer {user}"} if user else {}
+    if freeze:
+        headers["x-freeze"] = "1"
     response = client.request(method, path, headers=headers)
     return response.status_code, response.json()
 
@@ -56,6 +60,14 @@ def test_a_failed_check_denies() -> None:
 def test_scope() -> None:
     assert call("GET", "/invoices", "val") == (200, {"ids": ["i1", "i2", "i3"]})
     assert call("GET", "/invoices", "olga") == (200, {"ids": ["i2"]})
+
+
+def test_the_context_of_the_request_goes_to_the_check_and_to_the_scope() -> None:
+    assert call("GET", "/invoices/i1", "val", freeze=True) == (
+        403,
+        {"error": "forbidden", "reason": "DENY", "policy": "rule:freeze"},
+    )
+    assert call("GET", "/invoices", "val", freeze=True) == (200, {"ids": []})
 
 
 VAL: Principal = {"id": "val", "kind": "user", "roles": ["viewer"], "attributes": {}}

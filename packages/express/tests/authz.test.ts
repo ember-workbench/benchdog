@@ -8,7 +8,13 @@ import { authz, can, principalOf, requirePrincipal, scope } from '../src/authz.j
 authzHostContract('Express', async () => {
   const f = authzHostFixture()
   const app = express()
-  app.use(authz({ authz: f.authz, principal: req => f.principal(req.get('authorization')) }))
+  app.use(
+    authz({
+      authz: f.authz,
+      principal: req => f.principal(req.get('authorization')),
+      context: req => f.context(req.get('x-freeze')),
+    }),
+  )
   app.get('/me', requirePrincipal(), (req, res) => {
     res.json({ id: principalOf(req)!.id })
   })

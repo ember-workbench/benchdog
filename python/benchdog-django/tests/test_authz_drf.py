@@ -130,3 +130,14 @@ def test_scope() -> None:
     assert scope(Request(factory.get("/")), "read", "invoice") == "never"
     olga = Request(factory.get("/", headers={"Authorization": "Bearer olga"}))
     assert F.list(scope(olga, "read", "invoice")) == ["i2"]
+
+
+def test_the_context_of_the_request_goes_to_the_check_and_to_the_scope() -> None:
+    frozen = APIRequestFactory().get("/", HTTP_AUTHORIZATION="Bearer val", HTTP_X_FREEZE="1")
+    response = Invoice.as_view()(frozen, id="i1")
+    response.render()
+    assert (response.status_code, json.loads(response.content)) == (
+        403,
+        {"error": "forbidden", "reason": "DENY", "policy": "rule:freeze"},
+    )
+    assert scope(Request(frozen), "read", "invoice") == "never"

@@ -13,7 +13,9 @@ module AuthzContractFixture
       { "name" => "mfa-for-approve", "effect" => "deny", "permissions" => ["invoice.approve"],
         "when" => { "not" => { "in" => ["mfa", { "ref" => "principal.attributes.amr" }] } } },
       { "name" => "owner-reads-own", "effect" => "allow", "permissions" => ["invoice.read"],
-        "when" => { "eq" => [{ "ref" => "resource.attributes.ownerId" }, { "ref" => "principal.id" }] } }
+        "when" => { "eq" => [{ "ref" => "resource.attributes.ownerId" }, { "ref" => "principal.id" }] } },
+      { "name" => "freeze", "effect" => "deny", "permissions" => ["invoice.*"],
+        "when" => { "eq" => [{ "ref" => "context.freeze" }, true] } }
     ]
   }.freeze
 
@@ -51,6 +53,9 @@ module AuthzContractFixture
     user = id && USERS[id]
     user && { "id" => id, "kind" => "user", **user }
   end
+
+  # The context for an X-Freeze header: "1" is a freeze.
+  def context(freeze) = { "freeze" => freeze == "1" }
 
   def invoice(id)
     INVOICES.find { |i| i["id"] == id } || { "kind" => "invoice", "id" => id, "attributes" => {} }

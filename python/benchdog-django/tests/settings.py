@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Any
 
-from benchdog_authz import Principal
+from benchdog_authz import Context, Principal
 from benchdog_authz.host_contract import authz_host_fixture
 from django.http import HttpRequest
 
@@ -55,6 +55,10 @@ def authz_principal(request: HttpRequest) -> Principal | None:
     return AUTHZ_FIXTURE.principal(request.headers.get("Authorization"))
 
 
+def authz_context(request: HttpRequest) -> Context:
+    return AUTHZ_FIXTURE.context(request.headers.get("x-freeze"))
+
+
 def authz_user_principal(user: Any) -> Principal | None:
     if not user.is_authenticated:
         return None
@@ -65,6 +69,7 @@ AUTHENTICATION_BACKENDS = ["benchdog_django.authz.backend.AuthzBackend"]
 BENCHDOG_AUTHZ = {
     "authz": AUTHZ_FIXTURE.authz,
     "principal": "tests.settings.authz_principal",
+    "context": "tests.settings.authz_context",
     "user_principal": authz_user_principal,
 }
 REST_FRAMEWORK = {

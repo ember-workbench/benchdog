@@ -12,6 +12,7 @@ const routes = () => {
   const { can, authenticated, scope, requireCan } = nextAuthz({
     authz: f.authz,
     principal: request => f.principal(request.headers.get('authorization')),
+    context: request => f.context(request.headers.get('x-freeze')),
   })
   const invoice = async (_: Request, { params }: Ctx) => f.invoice((await params).id)
   const show = can<Ctx>('read', invoice, async (_, { params, principal }) =>
