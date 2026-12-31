@@ -84,6 +84,24 @@ describe('createAuthz', () => {
     expect(seen).toEqual([{ allow: false, reason: 'ERROR' }])
   })
 
+  it('canMany fails closed with ERROR for each check when the engine or the store throws', async () => {
+    const down = () => Promise.reject(new Error('down'))
+    const grants = new MemoryGrantStore()
+    grants.grantsFor = down
+    const engine = { ...memoryEngine(policy), checkMany: down }
+    const checks = [
+      { action: 'read', resource: invoice('i1') },
+      { action: 'void', resource: invoice('i2', 'globex') },
+    ]
+    const denied: Decision = { allow: false, reason: 'ERROR' }
+    for (const options of [{ engine }, { engine: memoryEngine(policy), grants }]) {
+      const seen: Decision[] = []
+      const authz = createAuthz({ ...options, onDecision: e => void seen.push(e.decision) })
+      expect(await authz.canMany(ana, checks)).toEqual([denied, denied])
+      expect(seen).toEqual([denied, denied])
+    }
+  })
+
   it('canMany keeps the order of the checks', async () => {
     const authz = createAuthz({ engine: memoryEngine(policy) })
     const got = await authz.canMany(ana, [

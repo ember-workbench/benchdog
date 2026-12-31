@@ -32,6 +32,14 @@ overrides:
   '@scribe-ts/test-support>@harnessed-ts/core': ^0.11.0
   '@scribe-ts/test-support>@harnessed-ts/dom': ^0.11.0
   '@scribe-ts/test-support>@harnessed-ts/should': ^0.11.0
+  # The same for the harnesses that the dashboard and test-apps/ember use. From 0.11, QUnit counts
+  # a `.should` check that passes. @jig-ts/harnessed 0.3 accepts ^0.11.0 without this.
+  '@benchdog-ts/ember>@harnessed-ts/core': ^0.11.0
+  '@ember-lattice/test-support>@harnessed-ts/core': ^0.11.0
+  '@ember-lattice/test-support>@harnessed-ts/dom': ^0.11.0
+  '@jig-ts/harnessed>@harnessed-ts/core': ^0.11.0
+  '@jig-ts/harnessed>@harnessed-ts/dom': ^0.11.0
+  '@jig-ts/harnessed>@harnessed-ts/mock': ^0.11.0
 
 # ember-repl (a Kolay dependency, used by docs-app) is a v2 addon with no addon-main file,
 # which the classic-compat build requires. The patch adds the standard shim, as in the siblings.

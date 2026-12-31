@@ -347,7 +347,23 @@ def test_audit_export_and_verify() -> None:
         == 'attachment; filename="benchdog-audit-development.json"'
     )
     assert get(api, f"{base}/export", {"format": "xml"}).status == 422
-    assert body_of(get(api, f"{base}/verify"))["valid"] is True
+    assert body_of(get(api, f"{base}/verify")) == {"valid": True}
+
+
+def test_verify_finds_an_entry_that_changed_after_the_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api, store, _ = make()
+    seed(store, {"key": "a"})
+    seed(store, {"key": "b"})
+    first, second = store.audit_log("development")
+    changed = [first, {**second, "actor": {"id": "mallory"}}]
+    monkeypatch.setattr(store, "audit_log", lambda environment: changed)
+    assert body_of(get(api, "/environments/development/audit/verify")) == {
+        "valid": False,
+        "seq": 2,
+        "error": "HASH_MISMATCH",
+    }
 
 
 def test_approvals_are_decided_by_a_second_person() -> None:

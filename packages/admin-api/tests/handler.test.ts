@@ -1,4 +1,4 @@
-import { MemoryStore } from '@benchdog-ts/core'
+import { MemoryStore, MemoryUsageStore } from '@benchdog-ts/core'
 import { describe, expect, it } from 'vitest'
 
 import { createAdminApi } from '../src/index.js'
@@ -107,6 +107,70 @@ describe('createAdminApi', () => {
       }),
     )
     expect((await store.auditLog('production'))[0]!.source).toBe('api')
+  })
+})
+
+describe('GET /environments/:env/audit/verify', () => {
+  it('finds an entry that changed after the write', async () => {
+    const store = new MemoryStore()
+    const handle = createAdminApi({
+      store,
+      environments: [{ name: 'production' }],
+      authenticate: () => ({ id: 'val' }),
+      roleFor: () => 'viewer',
+    })
+    const verify = async () =>
+      (await handle(new Request('http://x/environments/production/audit/verify'))).json()
+    const who = { actor: { id: 'alice' }, source: 'api' as const, reason: 'r' }
+    for (const key of ['a', 'b'])
+      await store.write('production', { kind: 'putFlag', flag: { key } }, who)
+    expect(await verify()).toEqual({ valid: true })
+
+    const [first, second] = await store.auditLog('production')
+    store.auditLog = async () => [first!, { ...second!, actor: { id: 'mallory' } }]
+    expect(await verify()).toEqual({ valid: false, seq: 2, error: 'HASH_MISMATCH' })
+  })
+})
+
+describe('GET /environments/:env/usage', () => {
+  it('gives the recorded usage of each flag, and says which flag is stale', async () => {
+    const DAY = 86_400_000
+    const now = Date.now()
+    // Each flag had its last change 45 days ago.
+    const store = new MemoryStore({ clock: () => now - 45 * DAY })
+    const usage = new MemoryUsageStore()
+    const lastEvaluatedAt = new Date(now - DAY).toISOString()
+    const gates = { ramp: { percentageOfActors: 50 }, done: { boolean: true } }
+    for (const [key, gate] of Object.entries(gates))
+      await store.write(
+        'production',
+        { kind: 'putFlag', flag: { key, gates: gate } },
+        { actor: { id: 'alice' }, source: 'api' },
+      )
+    await usage.record('production', [
+      { flag: 'ramp', lastEvaluatedAt, lastVariation: 'off', count: 7 },
+      { flag: 'done', lastEvaluatedAt, lastVariation: 'on', count: 3 },
+    ])
+    const handle = createAdminApi({
+      store,
+      usage,
+      environments: [{ name: 'production' }],
+      authenticate: () => ({ id: 'val' }),
+      roleFor: () => 'viewer',
+    })
+    const r = await handle(new Request('http://x/environments/production/usage'))
+    expect(await r.json()).toEqual({
+      flags: {
+        ramp: { lastEvaluatedAt, lastVariation: 'off', count: 7, stale: false },
+        done: {
+          lastEvaluatedAt,
+          lastVariation: 'on',
+          count: 3,
+          stale: true,
+          staleReason: 'The same for everyone for 30 days',
+        },
+      },
+    })
   })
 })
 

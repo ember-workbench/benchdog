@@ -44,7 +44,24 @@ module('Acceptance | access (Authz)', function (hooks) {
   test('a viewer reads the roles, and cannot change them', async function (assert) {
     backend().user = { id: 'val' }
     await visit('/access/roles')
+    const page = new RolesPage(ember())
+    assert.deepEqual(await page.names.texts(), ['accountant', 'viewer'])
+    assert.dom('[data-test-role-new]').doesNotExist()
+    // The form shows only for a selected role, so select one.
+    await page.select('viewer')
+    assert.dom('[data-test-role="viewer"]').hasAttribute('data-selected', 'true')
     assert.dom('[data-test-role-save]').doesNotExist()
+    assert.dom('[data-test-access-reason]').doesNotExist()
+  })
+
+  test('a viewer reads the grants, and cannot change them', async function (assert) {
+    backend().user = { id: 'val' }
+    await backend().authzStore.grant({ subject: 'auth0|1', role: 'accountant' })
+    await visit('/access/grants')
+    const page = new GrantsPage(ember())
+    assert.deepEqual(await page.rows.texts(), ['auth0|1 accountant allow global'])
+    assert.dom('[data-test-grant-revoke]').doesNotExist()
+    assert.dom('[data-test-grant-save]').doesNotExist()
   })
 
   test('grants and revokes a role', async function (assert) {

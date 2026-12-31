@@ -607,7 +607,7 @@ export function adminApiContract(name: string, makeHost: () => Promise<Host>): v
 
     describe('usage', () => {
       it(
-        'reports each flag with its usage and stale state',
+        'gives a new flag a count, and does not call it stale',
         withHost(async host => {
           await put(host, 'alice', 'development', { key: 'a', gates: { percentageOfActors: 10 } })
           const r = await call(host, 'val', 'GET', '/environments/development/usage')
@@ -706,7 +706,7 @@ export function adminApiContract(name: string, makeHost: () => Promise<Host>): v
       )
 
       it(
-        'verifies the chain',
+        'says that the chain is valid after the writes of the API',
         withHost(async host => {
           await put(host, 'alice', 'development', { key: 'a' })
           await put(host, 'alice', 'development', { key: 'b' })

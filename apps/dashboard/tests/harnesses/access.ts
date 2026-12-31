@@ -43,9 +43,13 @@ export const RolesPage = host(
       await this.reason.fill(reason)
       await this.elementBy(testId('role-save')).click()
     }
-    /** Selects the role, so the inspector shows it, and deletes it there. */
-    async remove(name: string, reason: string) {
+    /** Selects the role, so the inspector shows it. */
+    async select(name: string) {
       await this.elementBy(role('link', { name })).click()
+    }
+    /** Selects the role, and deletes it in the inspector. */
+    async remove(name: string, reason: string) {
+      await this.select(name)
       await this.reason.fill(reason)
       await this.elementBy(role('button', { name: `Delete ${name}` })).click()
     }

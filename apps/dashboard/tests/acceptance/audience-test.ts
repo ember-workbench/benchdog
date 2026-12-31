@@ -40,7 +40,10 @@ module('Acceptance | audience', function (hooks) {
         ['staff', 'People who work here.', 'In code', '2 flags: a b'],
       ],
     )
-    assert.dom('[data-test-new-group]').doesNotExist('groups are read-only')
+    assert
+      .dom('[data-test-new-list]')
+      .doesNotExist('only the actor lists have a button for a new one')
+    assert.dom('#bd-audience-panel :is(button, input)').doesNotExist('groups are read-only')
 
     await click('[data-test-group-row="staff"] [data-test-group-used] a')
     assert.strictEqual(currentURL(), '/flags/a')

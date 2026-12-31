@@ -1,5 +1,8 @@
+import contextlib
 import json
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -42,6 +45,23 @@ def test_the_store_writes_the_entries_of_the_audit_vectors() -> None:
     )
     vectors = json.loads((SPEC / "vectors" / "authz" / "audit.json").read_text())
     assert store.audit_log() == vectors["chains"][0]["entries"]
+
+
+def test_two_changes_at_the_same_time_do_not_take_the_same_seq() -> None:
+    # The store reads the clock after it reads the last entry. Without the lock, the two threads
+    # meet there with the same last entry. With the lock, the first thread waits in vain.
+    both = threading.Barrier(2)
+
+    def clock() -> float:
+        with contextlib.suppress(threading.BrokenBarrierError):
+            both.wait(timeout=0.2)
+        return 0.0
+
+    store = MemoryGrantStore(clock=clock)
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda s: store.grant({"subject": s, "role": "viewer"}), ["u1", "u2"]))
+    assert [e["seq"] for e in store.audit_log()] == [1, 2]
+    assert verify_chain(store.audit_log()) == {"valid": True}
 
 
 def test_a_change_with_no_audit_input_is_a_change_in_code() -> None:

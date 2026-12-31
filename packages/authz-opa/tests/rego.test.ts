@@ -54,8 +54,7 @@ describe('regoModule', () => {
   })
 
   it('compares only numbers', () => {
-    expect(module).toContain('bd_gt(a, b) if {')
-    expect(module).toContain('is_number(a)')
+    expect(module).toContain('bd_gt(a, b) if {\n\tis_number(a)\n\tis_number(b)\n\ta > b\n}')
   })
 
   it('rejects a reference that SPEC 11.3 does not define', () => {
@@ -408,11 +407,18 @@ describe('conditionFromCompile: more cases', () => {
   })
 
   it('does not bind from a negated expression', () => {
-    expect(
-      unsupported({
-        result: { queries: [[{ index: 0, negated: true, terms: [op('eq'), v('x'), s('a')] }]] },
-      }),
-    ).not.toThrow()
+    // `not x = 5` does not make `x` 5, so the comparison with `x` has no value.
+    const r: CompileResult = {
+      result: {
+        queries: [
+          [
+            { index: 0, negated: true, terms: [op('eq'), v('x'), n(5)] },
+            { index: 1, terms: [op('lt'), get('k'), v('x')] },
+          ],
+        ],
+      },
+    }
+    expect(unsupported(r)).toThrow('a free variable')
   })
 
   it('rejects an unknown built-in', () => {
