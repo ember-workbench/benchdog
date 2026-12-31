@@ -57,7 +57,7 @@
     "@benchdog-ts/authz-tests": "workspace:*",
     "@benchdog-ts/core": "workspace:^",
     "@hono/node-server": "^1.19.19",
-    "hono": "^4.13.23"
+    "hono": "^4.13.26"
   },
   "peerDependenciesMeta": {
     "@benchdog-ts/authz": {
