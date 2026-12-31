@@ -392,6 +392,21 @@ describe('authz admin routes: audit entries and approvals', () => {
     expect(entries.every(e => e.actor.id === 'alice')).toBe(true)
   })
 
+  it('finds an audit entry that changed after the write', async () => {
+    const { call, store } = setup()
+    await call('POST', '/authz/grants', 'alice', { grant, reason: 'first' })
+    await call('PUT', '/authz/roles/ops', 'alice', { permissions: ['a.b'], reason: 'second' })
+    expect((await call('GET', '/authz/audit', 'val')).body.chain).toEqual({ valid: true })
+
+    const [first, second] = await store.auditLog()
+    store.auditLog = async () => [{ ...first!, actor: { id: 'mallory' } }, second!]
+    expect((await call('GET', '/authz/audit', 'val')).body.chain).toEqual({
+      valid: false,
+      seq: 1,
+      error: 'HASH_MISMATCH',
+    })
+  })
+
   it('lists the approvals, with a filter by state', async () => {
     const { call } = setup({ protected: true })
     const asked = await call('POST', '/authz/grants', 'alice', { grant, reason: 'ask' })

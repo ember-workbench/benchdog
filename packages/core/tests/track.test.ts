@@ -168,9 +168,13 @@ describe('otlpHttpSender', () => {
 
 /** An exposure logger with a tracker that keeps the records, as a harness. */
 class ExposureHarness extends ComponentHarness {
-  static create(actor: string | null = 'user:1', maxKeys?: number): ExposureHarness {
+  static create(
+    actor: string | null = 'user:1',
+    maxKeys?: number,
+    anonymousId: string | null = null,
+  ): ExposureHarness {
     const harness = new ExposureHarness({ driver: 'none' })
-    const identity = () => ({ actor, anonymousId: null, session: 's-1' })
+    const identity = () => ({ actor, anonymousId, session: 's-1' })
     const tracker = createTracker({
       send: r => void harness.sent.push(r),
       clock: () => 0,
@@ -183,13 +187,13 @@ class ExposureHarness extends ComponentHarness {
   sent: EventRecord[] = []
   expose!: (flag: string, variation: string | null) => void
 
-  /** Logs each evaluation, and gives each sent record as `<event> <flag> <variant> <actor>`. */
+  /** Logs each evaluation, and gives each sent record as `<event> <flag> <variant> <actor or anonymous id>`. */
   async log(evaluations: [string, string | null][]): Promise<string[]> {
     for (const [flag, variation] of evaluations) this.expose(flag, variation)
     await Promise.resolve()
     return this.sent.map(r => {
       const a = Object.fromEntries(r.attributes.map(x => [x.key, Object.values(x.value)[0]]))
-      return `${r.eventName} ${String(a['feature_flag.key'])} ${String(a['feature_flag.result.variant'])} ${String(a['user.id'])}`
+      return `${r.eventName} ${String(a['feature_flag.key'])} ${String(a['feature_flag.result.variant'])} ${String(a['user.id'] ?? a['benchdog.anonymous_id'])}`
     })
   }
 }
@@ -249,6 +253,12 @@ describe('createExposureLogger (OBSERVE.md section 2)', () => {
   })
 
   it('uses the anonymous id when there is no actor, and logs nothing with no id', async () => {
+    await ExposureHarness.create(null, undefined, 'anon-1')
+      .log([
+        ['checkout', 'blue'],
+        ['checkout', 'blue'],
+      ])
+      .should.eql(['feature_flag.evaluation checkout blue anon-1'])
     await ExposureHarness.create(null)
       .log([['checkout', 'blue']])
       .should.eql([])

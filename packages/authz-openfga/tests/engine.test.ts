@@ -140,15 +140,23 @@ describe('openFgaEngine (client faked)', () => {
     expect(await engine().check(p, 'read', q)).toEqual({ allow: false, reason: 'DENY' })
     answers({ check_denied: false, check_granted: false })
     expect(await engine().check(p, 'read', q)).toEqual({ allow: false, reason: 'NO_MATCH' })
-    answers({ check_denied: false, check_granted: true })
+    // Each check has its own answer, so the order counts.
+    sdk.check.mockImplementation(async (c: { relation: string; object: string }) => ({
+      allowed:
+        c.relation === 'check_granted'
+          ? c.object !== 'permission:doc.list'
+          : c.object === 'permission:doc.write',
+    }))
     expect(
       await engine().checkMany(p, [
         { action: 'read', resource: q },
         { action: 'write', resource: q },
+        { action: 'list', resource: q },
       ]),
     ).toEqual([
       { allow: true, reason: 'ALLOW' },
-      { allow: true, reason: 'ALLOW' },
+      { allow: false, reason: 'DENY' },
+      { allow: false, reason: 'NO_MATCH' },
     ])
     const noTenant = { id: 'u', kind: 'user' as const, roles: [], attributes: {} }
     await engine().check(noTenant, 'read', q)

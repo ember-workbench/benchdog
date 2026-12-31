@@ -131,13 +131,20 @@ describe('a move_field plan on SQLite', () => {
   })
 
   it('removes the old column in the contract migration, after the ledger guard', () => {
-    const { migrate, all, db } = app()
-    // No ledger: the guard stops the migration.
+    const { migrate, all, db, manifest } = app()
+    // The ledger has no row for the plan: the guard stops the migration.
     db.exec(
       'CREATE TABLE benchdog_migrations (id varchar(255), phase varchar(255), status varchar(255), plan_hash varchar(64))',
     )
-    expect(() => migrate('contract')).toThrow()
-    expect(all('SELECT email FROM users WHERE id = 2')).toHaveLength(1)
+    expect(() => migrate('contract')).toThrow(/NOT NULL constraint failed/)
+    expect(all('SELECT email FROM users WHERE id = 2')).toEqual([{ email: 'd@e.f' }])
+
+    db.prepare("INSERT INTO benchdog_migrations VALUES (?, 'cleanup_merged', 'active', ?)").run(
+      manifest.id,
+      manifest.planHash,
+    )
+    migrate('contract')
+    expect(all('SELECT * FROM users ORDER BY id')).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }])
   })
 })
 
