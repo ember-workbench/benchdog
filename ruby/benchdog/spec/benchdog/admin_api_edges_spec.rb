@@ -12,6 +12,8 @@ RSpec.describe Benchdog::AdminApi do
                         role_for: ->(user, _) { roles[user["id"]] }, cron_secret: "s3cret")
   end
 
+  def who = { "actor" => { "id" => "x" }, "source" => "api" }
+
   def call(method, path, body: "", headers: {})
     status, _headers, parts = api.call({ "REQUEST_METHOD" => method, "PATH_INFO" => path.b, "QUERY_STRING" => "",
                                          "rack.input" => StringIO.new(body.b) }.merge(headers))
@@ -55,6 +57,16 @@ RSpec.describe Benchdog::AdminApi do
     expect(store.audit_log("production").last)
       .to include("actor" => { "id" => "alice", "name" => "Name" }, "source" => "api", "reason" => "r",
                   "action" => "flag.create")
+  end
+
+  it "finds an audit entry that changed after the write" do
+    %w[a b].each { |key| store.write("production", { "kind" => "putFlag", "flag" => { "key" => key } }, who) }
+    path = "/environments/production/audit/verify"
+    expect(call("GET", path)).to eq([200, { "valid" => true }])
+
+    first, second = store.audit_log("production")
+    allow(store).to receive(:audit_log).and_return([first, second.merge("actor" => { "id" => "mallory" })])
+    expect(call("GET", path)).to eq([200, { "valid" => false, "seq" => 2, "error" => "HASH_MISMATCH" }])
   end
 
   it "keeps a change of a protected environment until a second person approves it" do

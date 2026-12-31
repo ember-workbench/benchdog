@@ -15,8 +15,10 @@ RSpec.describe Benchdog::Authz::MemoryGrantStore do
     store.grant(grant(tenant: "t1", role: "admin"), by)
     store.grant(grant(resource: { "kind" => "invoice", "id" => "i1" }, effect: "deny"), by)
     store.grant(grant(subject: "u2"), by)
-    expect(store.grants_for("u1").size).to eq(3)
-    expect(store.list.size).to eq(4)
+    own = [grant, grant(tenant: "t1", role: "admin"),
+           grant(resource: { "kind" => "invoice", "id" => "i1" }, effect: "deny")]
+    expect(store.grants_for("u1")).to eq(own)
+    expect(store.list).to eq([*own, grant(subject: "u2")])
   end
 
   it "does not keep the same grant twice, and revokes one grant" do

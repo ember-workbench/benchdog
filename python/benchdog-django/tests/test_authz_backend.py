@@ -1,6 +1,7 @@
 from typing import Any
 
 import pytest
+from django.contrib.auth import authenticate
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.exceptions import PermissionDenied
 from django.test import RequestFactory
@@ -40,7 +41,11 @@ def test_a_deny_rule_and_a_failed_check_stop_the_other_backends() -> None:
 
 def test_a_permission_with_no_dot_is_false() -> None:
     assert not AuthzBackend().has_perm(user("val"), "read")
-    AuthzBackend().authenticate(None, username="val")
+
+
+def test_the_backend_signs_in_no_one() -> None:
+    assert authenticate(username="val") is None
+    assert authenticate(username="val", password="x") is None
 
 
 def test_a_failed_resource_setting_denies(settings: Any) -> None:

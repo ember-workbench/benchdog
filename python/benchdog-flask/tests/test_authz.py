@@ -1,10 +1,10 @@
 from typing import Any
 
 import pytest
-from benchdog_authz import Principal, create_authz, memory_engine
+from benchdog_authz import Policy, Principal, create_authz, memory_engine
 from benchdog_authz.host_contract import AUTHZ_HOST_POLICY
 from contract_app import make_app
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask.typing import ResponseReturnValue
 
 from benchdog_flask import FlaskAuthz, authz_required, decision_of, scope
@@ -63,14 +63,21 @@ VAL: Principal = {"id": "val", "kind": "user", "roles": ["viewer"], "attributes"
 
 def test_init_app_the_context_and_the_decision() -> None:
     app = Flask(__name__)
-    contexts: list[str] = []
-
-    def context() -> dict[str, Any]:
-        contexts.append("called")
-        return {}
-
-    ext = FlaskAuthz(principal=lambda: VAL, context=context)
-    ext.init_app(app, create_authz(memory_engine(AUTHZ_HOST_POLICY)))
+    policy: Policy = {
+        "roles": AUTHZ_HOST_POLICY["roles"],
+        "rules": [
+            {
+                "name": "freeze",
+                "effect": "deny",
+                "permissions": ["invoice.read"],
+                "when": {"eq": [{"ref": "context.freeze"}, True]},
+            }
+        ],
+    }
+    ext = FlaskAuthz(
+        principal=lambda: VAL, context=lambda: {"freeze": request.args.get("freeze") == "1"}
+    )
+    ext.init_app(app, create_authz(memory_engine(policy)))
 
     @app.get("/invoices/<id>")
     @authz_required("read", lambda id: {"kind": "invoice", "id": id, "attributes": {}})
@@ -80,7 +87,15 @@ def test_init_app_the_context_and_the_decision() -> None:
     body = app.test_client().get("/invoices/i1").get_json()
     assert body["decision"] == {"allow": True, "reason": "ALLOW", "policy": "role:viewer"}
     assert body["plan"] != "never"
-    assert contexts == ["called", "called"]
+
+    # The deny rule reads the context: of the check, and of the plan.
+    frozen = app.test_client().get("/invoices/i1?freeze=1")
+    assert (frozen.status_code, frozen.get_json()) == (
+        403,
+        {"error": "forbidden", "reason": "DENY", "policy": "rule:freeze"},
+    )
+    with app.test_request_context("/?freeze=1"):
+        assert scope("read", "invoice") == "never"
 
 
 def test_scope_with_no_principal_is_never() -> None:
