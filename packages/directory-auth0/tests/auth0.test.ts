@@ -6,6 +6,7 @@ import { auth0Directory } from '../src/index.js'
 const token = {
   method: 'POST',
   path: '/oauth/token',
+  authorization: null,
   body: {
     grant_type: 'client_credentials',
     client_id: 'cid',
@@ -14,8 +15,8 @@ const token = {
   },
   response: { access_token: 'mgmt', expires_in: 86400 },
 }
-const make = (steps: Parameters<typeof scriptedFetch>[0]) => {
-  const s = scriptedFetch([token, ...steps])
+const make = (steps: Parameters<typeof scriptedFetch>[1]) => {
+  const s = scriptedFetch('Bearer mgmt', [token, ...steps])
   const sent: [string, string][] = []
   return {
     s,

@@ -11,6 +11,7 @@ authzHostContract('Remix loaders and actions', async () => {
   const { requirePrincipal, requireCan, scope } = remixAuthz({
     authz: f.authz,
     principal: request => f.principal(request.headers.get('authorization')),
+    context: request => f.context(request.headers.get('x-freeze')),
   })
   // The loaders and actions of app/routes/me.ts, invoices._index.ts, invoices.$id.ts and
   // invoices.$id.approve.ts.

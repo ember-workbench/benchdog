@@ -16,7 +16,12 @@ def make_app() -> FastAPI:
     def principal(request: Request) -> Principal | None:
         return f.principal(request.headers.get("authorization"))
 
-    setup_authz(app, f.authz, principal=principal)
+    setup_authz(
+        app,
+        f.authz,
+        principal=principal,
+        context=lambda request: f.context(request.headers.get("x-freeze")),
+    )
 
     def invoice(id: str) -> Resource:
         return f.invoice(id)

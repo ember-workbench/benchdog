@@ -11,7 +11,12 @@ from benchdog_flask import FlaskAuthz, authz_required, principal_of, principal_r
 def make_app() -> Flask:
     f = authz_host_fixture()
     app = Flask(__name__)
-    FlaskAuthz(app, f.authz, principal=lambda: f.principal(request.headers.get("Authorization")))
+    FlaskAuthz(
+        app,
+        f.authz,
+        principal=lambda: f.principal(request.headers.get("Authorization")),
+        context=lambda: f.context(request.headers.get("x-freeze")),
+    )
 
     def by() -> str:
         principal: Principal | None = principal_of()

@@ -55,6 +55,7 @@ authzHostContract('NestJS', async () => {
   const guard = new AuthzGuard(app.get(Reflector), {
     authz: f.authz,
     principal: req => f.principal(req.headers.authorization as string | undefined),
+    context: req => f.context(req.headers['x-freeze'] as string | undefined),
   })
   ref.guard = guard
   app.useGlobalGuards(guard)

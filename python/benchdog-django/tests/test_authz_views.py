@@ -43,8 +43,10 @@ read = authz_required("read", invoice)(show)
 approve = authz_required("approve", lambda request, id: F.invoice(id))(show)
 
 
-def call(view: Any, user: str | None, **kwargs: str) -> tuple[int, Any]:
+def call(view: Any, user: str | None, *, freeze: bool = False, **kwargs: str) -> tuple[int, Any]:
     headers = {"Authorization": f"Bearer {user}"} if user else {}
+    if freeze:
+        headers["X-Freeze"] = "1"
     response = view(RequestFactory().get("/", headers=headers), **kwargs)
     return response.status_code, json.loads(response.content)
 
@@ -81,6 +83,14 @@ def test_a_failed_check_denies() -> None:
 def test_scope_lists_what_the_principal_can_see() -> None:
     assert call(invoices, "val") == (200, {"ids": ["i1", "i2", "i3"]})
     assert call(invoices, "olga") == (200, {"ids": ["i2"]})
+
+
+def test_the_context_of_the_request_goes_to_the_check_and_to_the_scope() -> None:
+    assert call(read, "val", freeze=True, id="i1") == (
+        403,
+        {"error": "forbidden", "reason": "DENY", "policy": "rule:freeze"},
+    )
+    assert call(invoices, "val", freeze=True) == (200, {"ids": []})
 
 
 def test_the_decision_on_the_request() -> None:

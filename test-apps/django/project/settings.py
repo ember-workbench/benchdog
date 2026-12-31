@@ -49,6 +49,7 @@ LOGGING = {
 BENCHDOG_AUTHZ = {
     "authz": "project.authz.AUTHZ",
     "principal": "project.authz.principal",
+    "context": "project.authz.context",
 }
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],

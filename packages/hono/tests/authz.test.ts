@@ -10,7 +10,13 @@ import { authz, can, principalOf, requirePrincipal, scope } from '../src/authz.j
 authzHostContract('Hono', async () => {
   const f = authzHostFixture()
   const app = new Hono()
-  app.use(authz({ authz: f.authz, principal: c => f.principal(c.req.header('authorization')) }))
+  app.use(
+    authz({
+      authz: f.authz,
+      principal: c => f.principal(c.req.header('authorization')),
+      context: c => f.context(c.req.header('x-freeze')),
+    }),
+  )
   app.get('/me', requirePrincipal(), c => c.json({ id: principalOf(c)!.id }))
   app.get('/invoices', requirePrincipal(), async c =>
     c.json({ ids: f.list(await scope(c, 'read', 'invoice')) }),

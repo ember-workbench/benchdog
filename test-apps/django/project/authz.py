@@ -5,7 +5,7 @@ framework views use ``AuthzPermission``. Both use the fixture of
 ``benchdog_authz.host_contract``.
 """
 
-from benchdog_authz import Principal, Resource
+from benchdog_authz import Context, Principal, Resource
 from benchdog_authz.host_contract import authz_host_fixture
 from django.http import HttpRequest, JsonResponse
 from django.http.response import HttpResponseBase
@@ -24,6 +24,10 @@ AUTHZ = FIXTURE.authz
 
 def principal(request: HttpRequest) -> Principal | None:
     return FIXTURE.principal(request.headers.get("Authorization"))
+
+
+def context(request: HttpRequest) -> Context:
+    return FIXTURE.context(request.headers.get("x-freeze"))
 
 
 def _id(principal: Principal | None) -> str:

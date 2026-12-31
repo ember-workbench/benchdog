@@ -1,10 +1,11 @@
 import { MemoryGrantStore, createAuthz, evaluatePlan, memoryEngine } from '@benchdog-ts/authz'
-import type { Authz, Grant, Policy, Principal, Resource } from '@benchdog-ts/authz'
+import type { Authz, Context, Grant, Policy, Principal, Resource } from '@benchdog-ts/authz'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 /**
- * The fixture of the authz host contract. A host MUST set up these routes, with the `authz`
- * and the `principal` of `authzHostFixture()`:
+ * The fixture of the authz host contract. A host MUST set up these routes, with the `authz`,
+ * the `principal` and the `context` of `authzHostFixture()`. The context comes from the
+ * `x-freeze` header of the request:
  *
  * - `GET /me`: the principal on the request. 200 `{ "id": <principal id> }`, or 401.
  * - `GET /invoices/:id`: a check of `read` on the invoice of `fixture.invoice(id)`. 200
@@ -33,6 +34,12 @@ export const AUTHZ_HOST_POLICY: Policy = {
       effect: 'allow',
       permissions: ['invoice.read'],
       when: { eq: [{ ref: 'resource.attributes.ownerId' }, { ref: 'principal.id' }] },
+    },
+    {
+      name: 'freeze',
+      effect: 'deny',
+      permissions: ['invoice.*'],
+      when: { eq: [{ ref: 'context.freeze' }, true] },
     },
   ],
 }
@@ -63,6 +70,8 @@ export interface AuthzHostFixture {
   authz: Authz
   /** The principal for an `Authorization: Bearer <id>` header, or null. */
   principal(authorization: string | null | undefined): Principal | null
+  /** The context for an `x-freeze` header: `1` is a freeze. */
+  context(freeze: string | null | undefined): Context
   /** The invoice with this id, or a new one with no attributes. */
   invoice(id: string): Resource
   /** The ids of the fixture invoices that a plan allows. */
@@ -80,6 +89,7 @@ export function authzHostFixture(): AuthzHostFixture {
       const id = /^Bearer (\S+)$/.exec(authorization ?? '')?.[1]
       return id ? (USERS[id] ?? null) : null
     },
+    context: freeze => ({ freeze: freeze === '1' }),
     invoice: id => INVOICES.find(i => i.id === id) ?? { kind: 'invoice', id, attributes: {} },
     list: plan => INVOICES.filter(i => evaluatePlan(plan, i)).map(i => i.id!),
   }
@@ -90,7 +100,7 @@ export interface AuthzHost {
   close(): Promise<void>
 }
 
-/** The authz host contract (A5): 401, 403, the principal on the request and `scope`. */
+/** The authz host contract (A5): 401, 403, the principal and the context of the request, and `scope`. */
 export function authzHostContract(name: string, makeHost: () => Promise<AuthzHost>): void {
   describe(`${name}: authz host contract`, () => {
     let host: AuthzHost
@@ -99,10 +109,15 @@ export function authzHostContract(name: string, makeHost: () => Promise<AuthzHos
     })
     afterAll(() => host.close())
 
-    const call = async (method: string, path: string, user?: string) => {
+    const call = async (
+      method: string,
+      path: string,
+      user?: string,
+      headers: Record<string, string> = {},
+    ) => {
       const response = await fetch(`${host.baseUrl}${path}`, {
         method,
-        headers: user ? { authorization: `Bearer ${user}` } : {},
+        headers: { ...headers, ...(user ? { authorization: `Bearer ${user}` } : {}) },
       })
       return { status: response.status, body: (await response.json()) as Record<string, unknown> }
     }
@@ -163,6 +178,18 @@ export function authzHostContract(name: string, makeHost: () => Promise<AuthzHos
         body: { ids: ['i1', 'i2', 'i3'] },
       })
       expect(await call('GET', '/invoices', 'olga')).toEqual({ status: 200, body: { ids: ['i2'] } })
+    })
+
+    it('gives the context of the request to the check and to the scope', async () => {
+      const frozen = { 'x-freeze': '1' }
+      expect(await call('GET', '/invoices/i1', 'val', frozen)).toEqual({
+        status: 403,
+        body: { error: 'forbidden', reason: 'DENY', policy: 'rule:freeze' },
+      })
+      expect(await call('GET', '/invoices', 'val', frozen)).toEqual({
+        status: 200,
+        body: { ids: [] },
+      })
     })
   })
 }

@@ -136,6 +136,13 @@ describe.each(ENGINES)('the admin API on $engine', ({ engine, skip }) => {
     expect(body.behaviour).toMatchObject({ write: 'old', read: 'old' })
   })
 
+  it('says that the audit trail is not valid after a change of an event', async () => {
+    const auditValid = async () => (await call('GET', `/migrations/${id}`))[1].auditValid
+    expect(await auditValid()).toBe(true)
+    await db.executor.query("UPDATE benchdog_migration_events SET actor_id = 'eve'")
+    expect(await auditValid()).toBe(false)
+  })
+
   it('refuses a person with no session, with no role, or with a role that is too low', async () => {
     const [status, body] = await call('GET', '/migrations', { user: null })
     expect([status, body.code]).toEqual([401, 'UNAUTHENTICATED'])
