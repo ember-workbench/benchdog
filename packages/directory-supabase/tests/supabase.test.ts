@@ -13,7 +13,7 @@ const user = {
 
 describe('supabaseDirectory (Supabase Auth admin API)', () => {
   it('lists (with a filter by email), gets, invites, bans, unbans, sets roles and removes', async () => {
-    const s = scriptedFetch([
+    const s = scriptedFetch('Bearer srk', [
       {
         method: 'GET',
         path: '/auth/v1/admin/users?page=1&per_page=50',

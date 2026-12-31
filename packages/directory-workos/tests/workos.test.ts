@@ -10,7 +10,7 @@ import { directorySyncWebhook, workosDirectory } from '../src/index.js'
 describe('workosDirectory (WorkOS User Management)', () => {
   it('lists, gets, invites, deactivates, reactivates, sets the role and removes', async () => {
     const membership = { data: [{ id: 'om_1', organization_id: 'org_1', status: 'active' }] }
-    const s = scriptedFetch([
+    const s = scriptedFetch('Bearer sk_test', [
       {
         method: 'GET',
         path: '/user_management/users?limit=50&email=ana%40x.com',

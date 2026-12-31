@@ -14,7 +14,7 @@ const user = {
 
 describe('clerkDirectory (Clerk Backend API)', () => {
   it('lists and gets users', async () => {
-    const s = scriptedFetch([
+    const s = scriptedFetch('Bearer sk_test', [
       { method: 'GET', path: '/v1/users?limit=50&offset=0&query=ana', response: [user] },
       { method: 'GET', path: '/v1/users/user_1', response: { ...user, banned: true } },
       { method: 'GET', path: '/v1/users/user_9', status: 404, response: { errors: [] } },
@@ -29,7 +29,7 @@ describe('clerkDirectory (Clerk Backend API)', () => {
   })
 
   it('invites to the app or to an organization, bans, unbans, removes and sets the org role', async () => {
-    const s = scriptedFetch([
+    const s = scriptedFetch('Bearer sk_test', [
       {
         method: 'POST',
         path: '/v1/invitations',
@@ -63,7 +63,10 @@ describe('clerkDirectory (Clerk Backend API)', () => {
   })
 
   it('needs an organization for roles (one role for each membership)', async () => {
-    const dir = clerkDirectory({ secretKey: 'sk_test', fetch: scriptedFetch([]).fetch })
+    const dir = clerkDirectory({
+      secretKey: 'sk_test',
+      fetch: scriptedFetch('Bearer sk_test', []).fetch,
+    })
     await expect(dir.setIdpRoles('user_1', ['viewer'])).rejects.toThrow(/organization/)
     await expect(dir.setIdpRoles('user_1', ['a', 'b'], 'org_1')).rejects.toThrow(/one role/)
   })
