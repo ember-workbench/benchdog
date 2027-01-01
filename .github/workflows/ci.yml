@@ -17,9 +17,11 @@ jobs:
     name: lint, format, build, typecheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -37,9 +39,11 @@ jobs:
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
@@ -52,9 +56,11 @@ jobs:
     name: ember (test-app)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -71,16 +77,18 @@ jobs:
       matrix:
         ruby: ['3.3', '3.4']
     steps:
-      - uses: actions/checkout@v7
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
           working-directory: ruby/benchdog
       # The contract runs use Vitest from the workspace. The authz host contract imports
       # @benchdog-ts/authz, so the packages must be built.
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -101,13 +109,15 @@ jobs:
       matrix:
         python: ['3.11', '3.12', '3.13']
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           python-version: ${{ matrix.python }}
       # The HTTP contract suite (Vitest) runs against the Python hosts.
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -150,9 +160,11 @@ jobs:
       BENCHDOG_TEST_MYSQL_URL: mysql://root:benchdog@127.0.0.1:3306/benchdog
       BENCHDOG_TEST_REDIS_URL: redis://127.0.0.1:6379
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -160,7 +172,7 @@ jobs:
       - run: pnpm build
       - run: pnpm test:databases
       # The Rails runtime of Benchdog Migrate, against PostgreSQL. It uses a schema of its own.
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: '3.4'
           bundler-cache: true
@@ -168,7 +180,7 @@ jobs:
       - run: bundle exec rspec spec/runtime
         working-directory: ruby/benchdog-migrate
       # The Django and SQLAlchemy runtimes of Benchdog Migrate, against PostgreSQL. It uses a schema of its own.
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - run: uv run pytest tests/test_django_runtime.py tests/test_sqlalchemy_runtime.py tests/test_sqlalchemy_admin_api.py
         working-directory: python/benchdog-migrate
 
@@ -181,9 +193,11 @@ jobs:
       BENCHDOG_TEST_OTLP_URL: http://127.0.0.1:4318
       BENCHDOG_TEST_COLLECTOR_IMAGE: otel/opentelemetry-collector-contrib:0.165.0
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -209,9 +223,11 @@ jobs:
       BENCHDOG_LIVE_WORKOS_CLIENT_ID: ${{ secrets.BENCHDOG_LIVE_WORKOS_CLIENT_ID }}
       BENCHDOG_LIVE_WORKOS_CLIENT_SECRET: ${{ secrets.BENCHDOG_LIVE_WORKOS_CLIENT_SECRET }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -229,7 +245,9 @@ jobs:
       BENCHDOG_TEST_OPENFGA_URL: http://127.0.0.1:8080
       BENCHDOG_TEST_OIDC_URL: http://127.0.0.1:8090
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: start the servers
         run: |
           mkdir -p packages/authz-cerbos/policies
@@ -237,8 +255,8 @@ jobs:
           docker run -d --name cerbos -p 3592:3592 -v "$PWD/packages/authz-cerbos/policies:/policies" ghcr.io/cerbos/cerbos:0.58.0 server --set=storage.disk.directory=/policies --set=storage.disk.watchForChanges=true
           docker run -d --name openfga -p 8080:8080 openfga/openfga:v1.23.0 run
           docker run -d --name oidc -p 8090:8080 ghcr.io/navikt/mock-oauth2-server:7.0.2
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -246,7 +264,7 @@ jobs:
       - run: pnpm build
       - run: pnpm test:authz-services
       # The Ruby engines against the same servers.
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: '3.4'
           bundler-cache: true
@@ -254,7 +272,7 @@ jobs:
       - run: bin/services
         working-directory: ruby/benchdog-authz
       # The Python engines against the same servers.
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - run: uv run pytest tests/services
         working-directory: python/benchdog-authz
       # The authz vectors against the independent Rego oracle (SPEC 11.9).
