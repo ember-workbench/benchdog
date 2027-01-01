@@ -23,9 +23,21 @@ function normalText(text: string, rules: CompareRules): string {
   return rules.caseInsensitive ? text.replace(/[A-Z]/g, letter => letter.toLowerCase()) : text
 }
 
+/** ASCII only, so that each language gives the same result. */
+const isSpace = (char: string | undefined): boolean =>
+  char !== undefined && ' \t\n\r\f\v'.includes(char)
+
+/** The text with no spaces at its two ends. A loop, because a pattern is slow on many spaces. */
+function trimmed(text: string): string {
+  let start = 0
+  let end = text.length
+  while (isSpace(text[start])) start++
+  while (end > start && isSpace(text[end - 1])) end--
+  return text.slice(start, end)
+}
+
 function normalString(value: string, rules: CompareRules): unknown {
-  // ASCII only, so that each language gives the same result.
-  const text = rules.trim ? value.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, '') : value
+  const text = rules.trim ? trimmed(value) : value
   if (rules.emptyIsNull && text === '') return null
   if (rules.numericStrings && NUMERIC.test(text)) return Number(text)
   return normalText(text, rules)

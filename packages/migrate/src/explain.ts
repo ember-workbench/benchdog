@@ -247,10 +247,11 @@ function skeleton(sql: string, dialect?: Dialect): string {
     out += part.out
     i = part.next
   }
-  return out
-    .replace(/\s+/g, ' ')
-    .replace(/[;\s]+$/, '')
-    .trim()
+  const text = out.replace(/\s+/g, ' ')
+  // A loop, because a pattern for the end of the text is slow on many spaces.
+  let end = text.length
+  while (end > 0 && /[;\s]/.test(text[end - 1]!)) end--
+  return text.slice(0, end).trim()
 }
 
 /** How a bracket changes the depth. */
@@ -2891,7 +2892,8 @@ const CODE_FORMATS: Record<'kysely' | 'alembic', CodeFormat> = {
     language: 'python',
     up: /^def\s+upgrade\b/m,
     down: /^def\s+downgrade\b/m,
-    empty: /^[^:]*:(?:\s|\bpass\b|\.\.\.|"""[\s\S]*?""")*$/,
+    // One text in quotes to the last quotes: a pattern for each text is slow on many quotes.
+    empty: /^[^:]*:(?:\s|\bpass\b|\.\.\.)*(?:"""[\s\S]*"""(?:\s|\bpass\b|\.\.\.)*)?$/,
     calls:
       /(?:\bop\.get_bind\s*\(\s*\)|\b\w+|[)\]])[\s\\]*\.\s*(?:exec_driver_sql|execute|drop|drop_all)\s*\(|\bop\.(?!get_bind\b|get_context\b|execute\b)\w+\s*\(/g,
   },
