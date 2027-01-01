@@ -14,6 +14,7 @@ export default tseslint.config(
       'packages/ember/*.{mjs,cjs}',
       // The Ember packages have their own projects (ember-tsc).
       'packages/ember/**',
+      'packages/dashboard-engine/**',
       'test-apps/**',
       'apps/**',
       'docs-app/**',

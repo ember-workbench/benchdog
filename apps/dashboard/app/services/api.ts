@@ -1,4 +1,4 @@
-import Service from '@ember/service'
+import Service, { service } from '@ember/service'
 import { waitForPromise } from '@ember/test-waiters'
 import type {
   Approval,
@@ -44,6 +44,8 @@ import type { IssueEvent, References } from '@benchdog-ts/admin-api'
 import type { MigrationActionInput, MigrationDetail, MigrationSummary } from '@benchdog-ts/migrate'
 import type { LogSearchFields, ReleaseCode } from '../code-links.ts'
 import type { TraceListQuery } from '../observe.ts'
+
+import type { BenchdogHost } from '../host.ts'
 
 export type Role = 'viewer' | 'editor' | 'approver' | 'admin'
 
@@ -201,17 +203,7 @@ export class MigrationRefused extends ApiError {
   }
 }
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>
-
-const DEMO = 'demo:memory'
-const meta = () =>
-  document.querySelector<HTMLMetaElement>('meta[name="benchdog-api"]')?.content ?? ''
-
-/** The API path: the `benchdog-api` meta tag, else `api/` next to the page. */
-const defaultBase = (): string => {
-  const path = meta() === DEMO ? '' : meta()
-  return new URL(path || 'api/', document.baseURI.replace(/#.*$/, '')).href.replace(/\/$/, '')
-}
+type Fetch = NonNullable<BenchdogHost['fetch']>
 
 /** The Benchdog admin API (`spec/openapi.yaml`). Every write records the dashboard as its source. */
 /** One error of a replay, with the source maps of its release (FR-9). */
@@ -255,33 +247,23 @@ export interface ReplayData {
 }
 
 export default class ApiService extends Service {
-  base = defaultBase()
-  fetch: Fetch = (url, init) => globalThis.fetch(url, init)
+  @service('benchdog-host') declare host: BenchdogHost
 
-  /** Is this page the live demo (`<meta name="benchdog-api" content="demo:memory">`)? */
-  get demoRequested(): boolean {
-    return meta() === DEMO
+  #base: string | undefined
+
+  /** The host can change its path, for example for a different tenant: each request reads it. */
+  get base(): string {
+    return this.#base ?? this.host.api
   }
 
-  #demo: Promise<void> | undefined
+  // A call on the host, so that its `fetch` can be a method.
+  fetch: Fetch = (url, init) =>
+    this.host.fetch ? this.host.fetch(url, init) : globalThis.fetch(url, init)
 
-  /**
-   * Runs the real admin API on a store in memory in this page, with seeded flags. It starts one
-   * time only: the application route calls it again on each refresh, and the changes must stay.
-   */
-  startDemo(): Promise<void> {
-    this.#demo ??= (async () => {
-      const base = 'http://benchdog.demo/api'
-      const { demoFetch } = await import('../demo.ts')
-      this.use(await demoFetch(base), base)
-    })()
-    return this.#demo
-  }
-
-  /** For tests and the guide's live demo: send requests to another handler. */
+  /** For tests: send requests to another handler. */
   use(fetch: Fetch, base = 'http://benchdog.test/api') {
     this.fetch = fetch
-    this.base = base
+    this.#base = base
   }
 
   /** Each request is a test waiter, so tests wait for it to finish. */

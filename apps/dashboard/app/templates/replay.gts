@@ -130,8 +130,7 @@ class ReplayView extends Component<{ Args: { model: Loaded; controller: ReplayCo
     const path = this.router.urlFor('replay', this.args.model.replayId, {
       queryParams: { t, tab: tab || null, row: null, at: null },
     })
-    const base = window.location.href.split('#')[0]!
-    const link = window.location.hash ? `${base}#${path}` : `${window.location.origin}${path}`
+    const link = new URL(path, window.location.href).href
     try {
       await navigator.clipboard.writeText(link)
       this.copied = 'The link is copied.'

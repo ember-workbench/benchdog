@@ -1,0 +1,46 @@
+/* A host with a look of its own. test.mjs checks that the engine does not change it. */
+:root {
+  --background: #fdf6e3;
+  --foreground: #073642;
+  --primary: #b58900;
+  --card: #eee8d5;
+  --radius: 0;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Georgia, serif;
+}
+
+/* A usual rule of an app. The links of the dashboard must not get it. */
+a {
+  color: #268bd2;
+}
+
+.host-header {
+  box-sizing: border-box;
+  height: 48px;
+  padding: 12px;
+}
+
+.host-row {
+  display: flex;
+}
+
+.host-rail {
+  flex: none;
+  box-sizing: border-box;
+  width: 60px;
+  padding: 12px;
+}
+
+.host-page {
+  flex: 1;
+  min-width: 0;
+}
+
+[data-benchdog-root] {
+  --bd-host-height: 48px;
+}

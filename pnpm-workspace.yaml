@@ -3,6 +3,8 @@ packages:
   - 'test-apps/*'
   - 'apps/*'
   - 'docs-app'
+  # The test of the dashboard engine: a host app that mounts it.
+  - 'packages/dashboard-engine/host'
 
 allowBuilds:
   esbuild: true

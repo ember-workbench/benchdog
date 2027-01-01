@@ -5,6 +5,7 @@ import type { TestContext } from '@ember/test-helpers'
 
 import { demoMigrations } from 'benchdog-dashboard/demo-migrate'
 import type { DemoMigration } from 'benchdog-dashboard/demo-migrate'
+import { demoHost } from 'benchdog-dashboard/demo-host'
 import type ApiService from 'benchdog-dashboard/services/api'
 import type SessionService from 'benchdog-dashboard/services/session'
 
@@ -361,7 +362,8 @@ module('Acceptance | migrations', function (hooks) {
   })
 
   test('the live demo has migrations', async function (this: TestContext, assert) {
-    await (this.owner.lookup('service:api') as ApiService).startDemo()
+    const { api, fetch } = demoHost()
+    ;(this.owner.lookup('service:api') as ApiService).use(fetch, api)
     await visit('/migrations')
     assert.strictEqual(findAll('[data-test-migration]').length, 4)
     await visit(ORDERS)
