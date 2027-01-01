@@ -82,9 +82,9 @@ def cuped(units):
     xs = [u["x"] for u in units]
     my, mx = mean(ys), mean(xs)
     vx = sum((x - mx) ** 2 for x in xs)
-    cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
     theta = 0.0 if vx == 0 else cov / vx
-    return {"theta": theta, "adjusted": [y - theta * (x - mx) for x, y in zip(xs, ys)]}
+    return {"theta": theta, "adjusted": [y - theta * (x - mx) for x, y in zip(xs, ys, strict=True)]}
 
 
 cuped_cases = [
@@ -117,7 +117,7 @@ def chi2_sf(x, k):
 def srm(counts, weights):
     total = sum(counts)
     wsum = sum(weights)
-    stat = sum((c - total * w / wsum) ** 2 / (total * w / wsum) for c, w in zip(counts, weights))
+    stat = sum((c - total * w / wsum) ** 2 / (total * w / wsum) for c, w in zip(counts, weights, strict=True))
     return {"statistic": stat, "p": chi2_sf(stat, len(counts) - 1)}
 
 

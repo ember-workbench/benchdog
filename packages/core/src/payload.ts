@@ -15,6 +15,20 @@ export interface ClientPayload {
 /** The tag that makes a flag visible to browsers. */
 export const CLIENT_TAG = 'client'
 
+function clientFlags(
+  flagSet: FlagSet,
+  context: Context,
+  options: EvaluateOptions,
+): ClientPayload['flags'] {
+  const flags: ClientPayload['flags'] = {}
+  for (const [key, flag] of Object.entries(flagSet.flags)) {
+    if (!flag.tags?.includes(CLIENT_TAG)) continue
+    const { value, variation } = evaluate<Json>(flagSet, key, context, null, options)
+    flags[key] = { value, variation }
+  }
+  return flags
+}
+
 /**
  * Evaluates the flags with the `client` tag for one context. The rules and the other actors
  * stay on the server. `options.rules` adds the Observe rules to the payload.
@@ -25,15 +39,7 @@ export function clientPayload(
   options: Omit<EvaluateOptions, 'expectedType'> & { rules?: ObserveRules } = {},
 ): ClientPayload {
   const now = (options.clock ?? Date.now)()
-  const flags: ClientPayload['flags'] = {}
-  for (const [key, flag] of Object.entries(flagSet.flags)) {
-    if (!flag.tags?.includes(CLIENT_TAG)) continue
-    const { value, variation } = evaluate<Json>(flagSet, key, context, null, {
-      ...options,
-      clock: () => now,
-    })
-    flags[key] = { value, variation }
-  }
+  const flags = clientFlags(flagSet, context, { ...options, clock: () => now })
   return {
     ...(flagSet.environment === undefined ? {} : { environment: flagSet.environment }),
     generatedAt: new Date(now).toISOString().replace(/\.000Z$/, 'Z'),

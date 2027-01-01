@@ -30,7 +30,7 @@ module('Acceptance | flag serving', function (hooks) {
     )
     assert.strictEqual(servingChoice(), 'targeted', 'a flag at 25% is not "on"')
     assert.strictEqual(words(), '25% of all actors get it, plus any actor, group or rule you add.')
-    const shown = [...document.querySelectorAll<HTMLElement>('main :is(button, [role="switch"])')]
+    const shown = [...document.querySelectorAll<HTMLElement>('main button, main [role="switch"]')]
       .filter(e => e.checkVisibility())
       .map(e => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim())
     assert.deepEqual(

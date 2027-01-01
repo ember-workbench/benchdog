@@ -66,7 +66,7 @@ const UserTable: TOC<{ Args: { rows: Row[]; sel: string } }> = <template>
     <thead><tr><th scope="col">User</th><th scope="col">Granted roles</th><th scope="col">Tenant</th></tr></thead>
     <tbody>
       {{#each @rows as |row|}}
-        <UserRow @row={{row}} @selected={{(eq row.user.id @sel)}} />
+        <UserRow @row={{row}} @selected={{eq row.user.id @sel}} />
       {{else}}
         <tr><td colspan="3" class="bd-empty">No users. The list comes from the directory, the host, or the grants.</td></tr>
       {{/each}}
@@ -163,7 +163,7 @@ const GrantForm: TOC<{ Args: { page: AccessUsers; roles: string[] } }> = <templa
           {{#each @roles as |r|}}<option value={{r}} selected={{eq r @page.grantRole}}>{{r}}</option>{{/each}}
         </select>
       </label>
-      <label>Tenant <input aria-label="Tenant of the grant" placeholder="global" data-test-user-grant-tenant value={{@page.grantTenant}} {{on "input" @page.setGrantTenant}} /></label>
+      <label><span>Tenant<span class="bd-sr-only"> of the grant</span></span> <input placeholder="global" data-test-user-grant-tenant value={{@page.grantTenant}} {{on "input" @page.setGrantTenant}} /></label>
     </div>
     <label>Reason <input data-test-access-reason value={{@page.reason}} {{on "input" @page.setReason}} /></label>
     <Button type="submit">Add the grant</Button>

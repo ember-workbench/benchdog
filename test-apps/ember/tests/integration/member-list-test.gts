@@ -55,7 +55,6 @@ module('Integration | MemberList (Authz)', function (hooks) {
   test('lists the members of a tenant, and changes a role', async function () {
     const c = await client()
     await render(<template><MemberList @client={{c}} @tenant="acme" @reason="Admin area" /></template>)
-    await settled()
     const list = new MemberListHarness(ember())
     await list.names().should.eql(['Ana (u1)'])
     await list.roleOf('u1').should.equal('viewer')

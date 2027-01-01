@@ -80,6 +80,7 @@ const Suggestion: TOC<{
 const SuggestionList: TOC<{ Args: { field: ActorField } }> = <template>
   {{#if @field.showList}}
     {{! The pointer adds an actor with a click. The keyboard uses the arrow keys and Enter in the input. }}
+    {{! eslint-disable-next-line ember/template-no-invalid-interactive, ember/template-no-pointer-down-event-binding -- only mousedown can stop the move of the focus; each option has its own click }}
     <div class="bd-suggestions" data-test-suggestions {{on "mousedown" @field.keepFocus}}>
       {{#if @field.suggestions.length}}
       <div id={{@field.listId}} role="listbox" aria-label="Actors that match">

@@ -272,8 +272,10 @@ export default class TargetingEditor extends Component<Signature> {
   /** The model. It is made again when the route loads a new version of the flag. */
   get model(): Targeting {
     if (this.#modelFor !== this.args.flag) {
+      /* eslint-disable ember/no-side-effects -- only this getter reads the field: it is a cache */
       this.#model = new Targeting(this.args.flag)
       this.#modelFor = this.args.flag
+      /* eslint-enable ember/no-side-effects */
     }
     return this.#model!
   }

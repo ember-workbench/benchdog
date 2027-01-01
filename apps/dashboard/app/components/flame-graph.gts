@@ -360,11 +360,13 @@ export default class FlameGraph extends Component<Signature> {
   <template>
     <div class="bd-flame" role="group" aria-label="Flame graph" ...attributes>
       <canvas class="bd-flame-mini" aria-hidden="true" {{this.minimap @trace @from @to}}></canvas>
+      {{! eslint-disable-next-line ember/template-no-pointer-down-event-binding -- a drag starts at pointerdown; the keyboard zooms with + and - }}
       <div class="bd-flame-axis" title="Drag to zoom" {{on "pointerdown" this.dragStart}} {{on "pointermove" this.dragMove}} {{on "pointerup" this.dragEnd}}>
         {{#each this.ticks as |t|}}<span style={{t.style}}>{{t.text}}</span>{{/each}}
         {{#if this.dragStyle}}<i class="bd-flame-drag" style={{this.dragStyle}}></i>{{/if}}
       </div>
       <p class="bd-sr-only" data-test-flame-range aria-live="polite">{{this.rangeText}}</p>
+      {{! eslint-disable-next-line ember/template-no-invalid-interactive -- the focus is on a bar; its keys and the wheel come up to this element }}
       <div
         class="bd-flame-rows"
         style={{this.rowsStyle}}

@@ -6609,13 +6609,13 @@ div[data-benchdog-root] {
   background: var(--bd-canvas);
 }
 
-.bd-progress b {
+.bd-progress span {
   display: block;
   height: 100%;
   background: var(--bd-green);
 }
 
-.bd-progress[data-failed] b {
+.bd-progress[data-failed] span {
   background: var(--destructive);
 }
 

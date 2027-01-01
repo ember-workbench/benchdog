@@ -279,6 +279,15 @@ export interface ReplayChunkSummary {
   activeMs: number
 }
 
+/** The count that a Benchdog event adds to, if any. */
+function countOf(b: BenchdogEvent | null): keyof ReplayChunkSummary | undefined {
+  if (b?.kind === 'error') return 'errors'
+  if (b?.kind === 'request' && failedStatus(b.status)) return 'failedRequests'
+  if (b?.kind === 'signal' && b.signal === 'rage') return 'rageClicks'
+  if (b?.kind === 'signal' && b.signal === 'dead') return 'deadClicks'
+  return undefined
+}
+
 /** The counts of the events of one chunk, for the summary attributes of the chunk. */
 export function replayChunkSummary(events: readonly ReplayEvent[]): ReplayChunkSummary {
   const summary: ReplayChunkSummary = {
@@ -289,20 +298,15 @@ export function replayChunkSummary(events: readonly ReplayEvent[]): ReplayChunkS
     consoleErrors: 0,
     activeMs: 0,
   }
-  let last: number | null = null
+  let last: number | undefined
   for (const event of [...events].sort((a, b) => a.timestamp - b.timestamp)) {
-    const b = benchdogEvent(event)
-    if (b?.kind === 'error') summary.errors++
-    if (b?.kind === 'request' && failedStatus(b.status)) summary.failedRequests++
-    if (b?.kind === 'signal' && b.signal === 'rage') summary.rageClicks++
-    if (b?.kind === 'signal' && b.signal === 'dead') summary.deadClicks++
+    const count = countOf(benchdogEvent(event))
+    if (count) summary[count]++
     if (consoleLevel(event) === 'error') summary.consoleErrors++
-    if (isUserInput(event)) {
-      if (last !== null && event.timestamp - last <= INACTIVITY_MS) {
-        summary.activeMs += event.timestamp - last
-      }
-      last = event.timestamp
-    }
+    if (!isUserInput(event)) continue
+    const gap = event.timestamp - (last ?? event.timestamp)
+    if (gap <= INACTIVITY_MS) summary.activeMs += gap
+    last = event.timestamp
   }
   return summary
 }
@@ -344,6 +348,27 @@ export interface FrustrationSignal {
   count: number
 }
 
+type Click = Extract<SignalInput, { kind: 'click' }>
+
+/**
+ * Adds the rage clicks to `out`, and gives the clicks that are in one. A rage click is a run of
+ * clicks on one element, each within 2 s of the first click of the run.
+ */
+function addRage(clicks: readonly Click[], out: FrustrationSignal[]): Set<number> {
+  const inRage = new Set<number>()
+  let i = 0
+  while (i < clicks.length) {
+    const { selector, time } = clicks[i]!
+    let j = i + 1
+    while (clicks[j]?.selector === selector && clicks[j]!.time - time <= SIGNAL_LIMITS.rageMs) j++
+    if (j - i >= SIGNAL_LIMITS.rageClicks) {
+      out.push({ signal: 'rage', selector, time, count: j - i })
+      while (i < j) inRage.add(i++)
+    } else i++
+  }
+  return inRage
+}
+
 /**
  * The frustration signals of a list of clicks, changes and errors (OBSERVE.md section 8.3).
  * `end` is the time of the end of the record: a dead click needs 7 s after it. The result is
@@ -354,48 +379,21 @@ export function frustrationSignals(
   end: number,
 ): FrustrationSignal[] {
   const out: FrustrationSignal[] = []
-  const clicks = inputs.filter(
-    (i): i is Extract<SignalInput, { kind: 'click' }> => i.kind === 'click' && !i.ignored,
-  )
-  const changes = inputs.filter(i => i.kind === 'change').map(i => i.time)
-  const errors = inputs.filter(i => i.kind === 'error').map(i => i.time)
-
-  // Rage: a run of clicks on one element, each within 2 s of the first click of the run.
-  const inRage = new Set<number>()
-  let i = 0
-  while (i < clicks.length) {
-    const first = clicks[i]!
-    let j = i + 1
-    while (
-      j < clicks.length &&
-      clicks[j]!.selector === first.selector &&
-      clicks[j]!.time - first.time <= SIGNAL_LIMITS.rageMs
-    ) {
-      j++
-    }
-    if (j - i >= SIGNAL_LIMITS.rageClicks) {
-      out.push({ signal: 'rage', selector: first.selector, time: first.time, count: j - i })
-      for (let k = i; k < j; k++) inRage.add(k)
-      i = j
-    } else {
-      i++
-    }
-  }
+  const clicks = inputs.filter((i): i is Click => i.kind === 'click' && !i.ignored)
+  const inRage = addRage(clicks, out)
+  /** Is an input of this kind at the time of the click, or at most `ms` after it? */
+  const follows = (kind: SignalInput['kind'], { time }: Click, ms: number): boolean =>
+    inputs.some(i => i.kind === kind && i.time >= time && i.time - time <= ms)
 
   for (const [n, click] of clicks.entries()) {
-    if (
-      click.control &&
-      !inRage.has(n) &&
-      end - click.time >= SIGNAL_LIMITS.deadMs &&
-      !changes.some(t => t >= click.time && t - click.time <= SIGNAL_LIMITS.deadMs)
-    ) {
-      out.push({ signal: 'dead', selector: click.selector, time: click.time, count: 1 })
+    const { selector, time } = click
+    const canBeDead = click.control && !inRage.has(n) && end - time >= SIGNAL_LIMITS.deadMs
+    if (canBeDead && !follows('change', click, SIGNAL_LIMITS.deadMs)) {
+      out.push({ signal: 'dead', selector, time, count: 1 })
     }
-    if (errors.some(t => t >= click.time && t - click.time <= SIGNAL_LIMITS.errorMs)) {
-      out.push({ signal: 'error', selector: click.selector, time: click.time, count: 1 })
+    if (follows('error', click, SIGNAL_LIMITS.errorMs)) {
+      out.push({ signal: 'error', selector, time, count: 1 })
     }
   }
-  return out.sort(
-    (a, b) => a.time - b.time || (a.signal < b.signal ? -1 : a.signal > b.signal ? 1 : 0),
-  )
+  return out.sort((a, b) => a.time - b.time || byCodeUnit(a.signal, b.signal))
 }

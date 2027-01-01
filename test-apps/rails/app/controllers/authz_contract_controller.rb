@@ -12,7 +12,8 @@ class AuthzContractController < ActionController::API
   def index
     require_principal!
     plan = authz_plan("read", "invoice")
-    render json: { ids: AuthzContractFixture::INVOICES.select { |i| Benchdog::Authz.evaluate_plan(plan, i) }.map { |i| i["id"] } }
+    allowed = AuthzContractFixture::INVOICES.select { |i| Benchdog::Authz.evaluate_plan(plan, i) }
+    render json: { ids: allowed.map { |i| i["id"] } }
   end
 
   def show

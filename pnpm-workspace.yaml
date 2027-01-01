@@ -22,6 +22,9 @@ minimumReleaseAgeExclude:
 # Kolay pins an older @glint/template; one copy keeps template types compatible (as in the
 # siblings).
 overrides:
+  # The OpenTelemetry exporter pins protobufjs 8.0.0, which has a critical advisory
+  # (GHSA-xq3m-2v4x-88gg). Remove this when the exporter asks for a fixed version.
+  'protobufjs@8.0.0': 8.8.1
   '@glint/template': ^1.9.0
   # @scribe-ts/test-support 1.0.0 asks for Harnessed ^0.10.0. Its source accepts ^0.11.0 too, so
   # one Harnessed copy serves the guide tests and the Scribe harnesses.

@@ -150,8 +150,7 @@ const Related: TOC<{ Args: { related: ReturnType<FlagsPage['relatedOf']> } }> = 
       <h3 class="bd-pane-title" id="bd-related-title">Issues after the last change</h3>
       <p><span class="bd-muted" title={{RELATED_UNKNOWN}}>Not known</span></p>
     </section>
-  {{/if}}
-  {{#if @related.length}}
+  {{else if @related.length}}
     <section class="bd-pane-section" aria-labelledby="bd-related-title" data-test-related-issues>
       <h3 class="bd-pane-title" id="bd-related-title">{{if (eq @related.length 1) "An issue" "Issues"}} started after the last change</h3>
       {{#each @related as |r|}}
@@ -237,11 +236,11 @@ const FlagTab: TOC<{
   {{else if (eq @tab "targeting")}}
     <TargetingEditor @flag={{@flag}} @segments={{@model.segments}} @readonly={{true}} @onSave={{noSave}} />
   {{else if (eq @tab "history")}}
-    {{#unless @model.auditRead}}
-      <p class="bd-muted" title={{AUDIT_UNKNOWN}} data-test-history-unknown>Not known</p>
-    {{else}}
+    {{#if @model.auditRead}}
       <ChangeHistory @entries={{@history}} data-test-flag-history />
-    {{/unless}}
+    {{else}}
+      <p class="bd-muted" title={{AUDIT_UNKNOWN}} data-test-history-unknown>Not known</p>
+    {{/if}}
     <LinkTo @route="audit">All changes in the audit log</LinkTo>
   {{else}}
     <Overview @page={{@page}} @flag={{@flag}} @usages={{@model.usage}} />

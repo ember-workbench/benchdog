@@ -6,7 +6,6 @@ import { LinkTo } from '@ember/routing'
 import { service } from '@ember/service'
 import type RouterService from '@ember/routing/router-service'
 import { Form } from '@ember-formwright/ember'
-import { Alert } from '@ember-joinery/ember'
 import type { CodeHostKind, IssueState } from '@benchdog-ts/core'
 
 import DataGrid from '../components/data-grid.gts'
@@ -149,6 +148,7 @@ export default class IssuePage extends Component<{
   get draft() {
     const { issue } = this.args.model
     const key = `${issue.fingerprint} ${issue.state} ${this.saves}`
+    // eslint-disable-next-line ember/no-side-effects -- only this getter reads the field: it is a cache
     if (this.#draft?.key !== key) this.#draft = { key, draft: new IssueStatusDraft(formState(issue)) }
     return this.#draft.draft
   }

@@ -31,10 +31,6 @@ const ROW_PX = 30
 /** More rows than this: only the rows in view are in the DOM (NFR-1). */
 const VIRTUAL_ABOVE = 200
 
-/** The start of a span in nanoseconds from its ISO time (which has nanoseconds). */
-const nanos = (s: SpanRecord) =>
-  Date.parse(s.timestamp) * 1e6 + Number(s.timestamp.slice(23, 29).padEnd(6, '0') || 0)
-
 /** The model, the tokens and the cost of an AI span (OTel GenAI conventions), or `''`. */
 export function aiSummary(a: Record<string, string>): string {
   const model = a['gen_ai.response.model'] || a['gen_ai.request.model']

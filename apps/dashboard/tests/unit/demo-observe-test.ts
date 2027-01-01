@@ -20,7 +20,7 @@ class DemoObserveHarness extends ComponentHarness {
 
   send!: (url: string, init: RequestInit) => Promise<Response>
 
-  private async get<T>(path: string, query: Record<string, string> = {}): Promise<T> {
+  private async read<T>(path: string, query: Record<string, string> = {}): Promise<T> {
     const q = new URLSearchParams({ environment: 'staging', ...query })
     const response = await this.send(`${BASE}${path}?${q}`, { method: 'GET' })
     if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`)
@@ -41,8 +41,8 @@ class DemoObserveHarness extends ComponentHarness {
   async traceLinks(
     replayId: string,
   ): Promise<{ someOn: boolean; off: string[]; noSpan: string[] }> {
-    const replay = await this.get<{ events: unknown[] }>(`/observe/replays/${replayId}`)
-    const { traces } = await this.get<{ traces: string[] }>(`/observe/replays/${replayId}/traces`)
+    const replay = await this.read<{ events: unknown[] }>(`/observe/replays/${replayId}`)
+    const { traces } = await this.read<{ traces: string[] }>(`/observe/replays/${replayId}/traces`)
     const index = new ReplayIndex(replay.events)
     const rows = [...index.activity, ...index.network].filter(r => r.traceId)
     const seen = new Set<string>()
@@ -55,7 +55,7 @@ class DemoObserveHarness extends ComponentHarness {
         result.off.push(row.text)
         continue
       }
-      const { spans } = await this.get<{ spans: { spanId: string }[] }>(
+      const { spans } = await this.read<{ spans: { spanId: string }[] }>(
         `/observe/traces/${row.traceId}`,
       )
       if (spans.some(span => span.spanId === row.spanId)) result.on++
@@ -66,7 +66,7 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The event names with a count in the last 7 days. */
   async eventNames(): Promise<string[]> {
-    const { counts } = await this.get<{ counts: { name: string }[] }>('/observe/events', {
+    const { counts } = await this.read<{ counts: { name: string }[] }>('/observe/events', {
       ...this.week(),
       interval: 'day',
     })
@@ -75,7 +75,7 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The event names that have rejects. */
   async rejectNames(): Promise<string[]> {
-    const { rejects } = await this.get<{ rejects: { name: string }[] }>(
+    const { rejects } = await this.read<{ rejects: { name: string }[] }>(
       '/observe/events/rejects',
       this.week(),
     )
@@ -84,7 +84,7 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The event names of the events file. */
   async schemaNames(): Promise<string[]> {
-    const config = await this.get<{ events: { events: Record<string, unknown> } | null }>(
+    const config = await this.read<{ events: { events: Record<string, unknown> } | null }>(
       '/observe/config',
     )
     return Object.keys(config.events?.events ?? {}).sort()
@@ -92,12 +92,12 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The results of each experiment, in short. */
   async experiments(): Promise<string[]> {
-    const { experiments } = await this.get<{ experiments: { key: string }[] }>(
+    const { experiments } = await this.read<{ experiments: { key: string }[] }>(
       '/observe/experiments',
     )
     const lines: string[] = []
     for (const { key } of experiments) {
-      const r = await this.get<{
+      const r = await this.read<{
         srm: { mismatch: boolean }
         metrics: { role: string; comparisons: { significant: boolean; harmful: boolean }[] }[]
       }>(`/observe/experiments/${key}/results`)
@@ -117,7 +117,7 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The states of the issues, and how many issues have each one. */
   async issueStates(): Promise<Record<string, number>> {
-    const { issues } = await this.get<{ issues: { state: string }[] }>('/observe/issues')
+    const { issues } = await this.read<{ issues: { state: string }[] }>('/observe/issues')
     const states: Record<string, number> = {}
     for (const i of issues) states[i.state] = (states[i.state] ?? 0) + 1
     return states
@@ -125,7 +125,7 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The releases of the issues. */
   async issueReleases(): Promise<string[]> {
-    const { issues } = await this.get<{ issues: { releases: { release: string }[] }[] }>(
+    const { issues } = await this.read<{ issues: { releases: { release: string }[] }[] }>(
       '/observe/issues',
     )
     return [...new Set(issues.flatMap(i => i.releases.map(r => r.release)))].sort()
@@ -133,11 +133,11 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The number of traces that the Traces page lists, and of the traces with an error. */
   async traceCounts(): Promise<{ some: boolean; errors: boolean; newest: string }> {
-    const { traces } = await this.get<{ traces: { traceId: string }[] }>(
+    const { traces } = await this.read<{ traces: { traceId: string }[] }>(
       '/observe/traces',
       this.week(),
     )
-    const failed = await this.get<{ traces: unknown[] }>('/observe/traces', {
+    const failed = await this.read<{ traces: unknown[] }>('/observe/traces', {
       ...this.week(),
       errors: 'true',
     })
@@ -150,7 +150,7 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The spans of a trace as `<service> <name>`, in order of start. */
   async trace(id: string): Promise<string[]> {
-    const { spans } = await this.get<{ spans: { serviceName: string; name: string }[] }>(
+    const { spans } = await this.read<{ spans: { serviceName: string; name: string }[] }>(
       `/observe/traces/${id}`,
     )
     return spans.map(s => `${s.serviceName} ${s.name}`)
@@ -158,7 +158,7 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The AI models of the last 7 days. */
   async aiProviders(): Promise<string[]> {
-    const { models } = await this.get<{ models: { provider: string }[] }>(
+    const { models } = await this.read<{ models: { provider: string }[] }>(
       '/observe/ai',
       this.week(),
     )
@@ -167,11 +167,11 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The levels and the services of the last 500 logs, and if the hero trace has 3 logs. */
   async logs(): Promise<{ levels: string[]; services: string[]; hero: boolean }> {
-    const { logs } = await this.get<{ logs: { severityText: string; serviceName: string }[] }>(
+    const { logs } = await this.read<{ logs: { severityText: string; serviceName: string }[] }>(
       '/observe/logs',
       { ...this.week(), limit: '500' },
     )
-    const hero = await this.get<{ logs: unknown[] }>('/observe/logs', {
+    const hero = await this.read<{ logs: unknown[] }>('/observe/logs', {
       ...this.week(),
       traceId: HERO_TRACE_ID,
     })
@@ -184,13 +184,13 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The number of replays, and the number of events of each one (more than 0). */
   async replays(): Promise<{ count: number; played: boolean }> {
-    const { replays } = await this.get<{ replays: { replayId: string }[] }>(
+    const { replays } = await this.read<{ replays: { replayId: string }[] }>(
       '/observe/replays',
       this.week(),
     )
     let played = true
     for (const { replayId } of replays) {
-      const { events } = await this.get<{ events: unknown[] }>(`/observe/replays/${replayId}`)
+      const { events } = await this.read<{ events: unknown[] }>(`/observe/replays/${replayId}`)
       if (events.length < 3) played = false
     }
     return { count: replays.length, played }
@@ -198,13 +198,13 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The alert rules and the channels, as counts. */
   async alerts(): Promise<{ rules: number; channels: number }> {
-    const a = await this.get<{ rules: unknown[]; channels: unknown[] }>('/observe/alerts')
+    const a = await this.read<{ rules: unknown[]; channels: unknown[] }>('/observe/alerts')
     return { rules: a.rules.length, channels: a.channels.length }
   }
 
   /** What the Privacy and Consent pages show: redaction rules, unmask selectors, consent mode. */
   async privacy(): Promise<{ redact: boolean; unmask: boolean; consent: string }> {
-    const { rules } = await this.get<{
+    const { rules } = await this.read<{
       rules: { redact?: unknown[]; unmask?: unknown[]; consent?: { mode: string } }
     }>('/observe/config')
     return {
@@ -216,7 +216,7 @@ class DemoObserveHarness extends ComponentHarness {
 
   /** The releases with source maps. */
   async sourceMapReleases(): Promise<number> {
-    const { releases } = await this.get<{ releases: unknown[] }>('/observe/releases')
+    const { releases } = await this.read<{ releases: unknown[] }>('/observe/releases')
     return releases.length
   }
 }

@@ -117,6 +117,7 @@ export default class AccessRoles extends Component<{
     const sel = this.args.controller.sel
     if (this.#draft?.sel !== sel) {
       const row = this.selected
+      // eslint-disable-next-line ember/no-side-effects -- only this getter reads the field: it is a cache
       this.#draft = { sel, draft: new RoleDraft(row?.name ?? '', row?.permissions ?? '') }
     }
     return this.#draft.draft

@@ -102,6 +102,7 @@ export default class TraceHistogram extends Component<Signature> {
         role="img"
         aria-label="Duration histogram: {{this.summary}}. Drag on it to set a duration range."
         data-test-histogram-plot
+        {{! eslint-disable-next-line ember/template-no-pointer-down-event-binding -- a drag starts at pointerdown; the keyboard writes the duration in the search field }}
         {{on "pointerdown" this.down}}
         {{on "pointermove" this.move}}
         {{on "pointerup" this.up}}
