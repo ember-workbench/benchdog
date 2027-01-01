@@ -266,12 +266,46 @@ try {
   }
   // The player of a replay comes in a file of its own.
   await demo.locator('[data-benchdog-root] .replayer-wrapper iframe').waitFor()
+  // On a phone, its height is a part of the place that the host leaves, not of the window.
+  await demo.setViewportSize({ width: 390, height: 844 })
+  const split = demo.locator('.bd-split')
+  await until('the height of the replay', async () => {
+    const { height } = await split.boundingBox()
+    return Math.abs(height - 0.85 * (844 - HEADER)) < 1
+  })
+  await demo.setViewportSize({ width: WIDTH, height: HEIGHT })
+  // An overlay is beside its anchor, and the shell does not start at the corner of the window.
+  await demo.goto(`${BASE}/benchdog/flags/search-v2?demo`)
+  const add = demo.locator('[data-test-add]')
+  await add.click()
+  await until('the menu below its button', async () => {
+    const [menu, button] = [
+      await demo.locator('.bd-expr-menu').boundingBox(),
+      await add.boundingBox(),
+    ]
+    const gap = menu.y - button.y - button.height
+    return Math.abs(menu.x - button.x) < 2 && gap >= 0 && gap < 10
+  })
+  await demo.keyboard.press('Escape')
+  await demo.locator('[data-sidebar="trigger"]').first().click()
+  const item = demo.locator('[data-sidebar="menu-button"]', { hasText: 'Segments' }).first()
+  await item.hover()
+  await until('the tooltip beside its item', async () => {
+    const tip = await demo.locator('[role=tooltip], .jn-tooltip-content').first().boundingBox()
+    const box = await item.boundingBox()
+    const gap = tip.x - box.x - box.width
+    return Math.abs(tip.y - box.y) < 10 && gap >= 0 && gap < 20
+  })
+  await demo.locator('[data-sidebar="trigger"]').first().click()
   await demo.goto(`${BASE}/benchdog/issues?demo`)
   await demo.locator('[data-test-nav-view]', { hasText: 'Regressed' }).waitFor()
   // The host has a color for each link. The links of the dashboard have their own.
   await demo.goto(`${BASE}/benchdog/${ISSUE}?demo`)
   const commit = demo.locator('[data-test-code-fact] a')
   assert.equal(await commit.evaluate(e => getComputedStyle(e).color), 'rgb(21, 128, 61)')
+  await demo.goto(`${BASE}/benchdog?demo`)
+  const button = demo.locator('a.jn-button', { hasText: 'New flag' })
+  assert.equal(await button.evaluate(e => getComputedStyle(e).color), 'rgb(255, 255, 255)')
   await demo.goto(`${BASE}/benchdog/replays?demo`)
   await demo.locator('[data-row-id]').first().click()
   await demo.getByRole('button', { name: 'Copy link' }).click()

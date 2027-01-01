@@ -83,6 +83,8 @@ The dashboard is dark when `<html>` has the class `dark`, as the Joinery compone
 
 - The dashboard has query parameters, for example `q`, `sel`, `tab`, `chip`, `days`, `from` and `to`.
   The `application` controller of your app must not use the same names.
+- The engine keeps its data when a person leaves it: the person, the role, the environment and the
+  last selection. Load the page again at a sign-out.
 - A page of the dashboard that does not exist gives an error to your app. Show it with an `error`
   template.
 - The replay player brings the styles of rrweb. Their animations have the names `click` and
