@@ -102,7 +102,10 @@ relinked = copy.deepcopy(chain)
 relinked[1]["reason"] = "Ramp to 50%"
 relinked[1] = seal({k: v for k, v in relinked[1].items() if k not in ("hash", "prevHash")}, chain[0]["hash"])
 
-gap = copy.deepcopy(chain[:1]) + [seal({**{k: v for k, v in chain[2].items() if k not in ("hash", "prevHash")}}, chain[0]["hash"])]
+gap = [
+    *copy.deepcopy(chain[:1]),
+    seal({k: v for k, v in chain[2].items() if k not in ("hash", "prevHash")}, chain[0]["hash"]),
+]
 
 chains = [
     {"name": "a valid chain", "entries": chain, "expect": {"valid": True}},
