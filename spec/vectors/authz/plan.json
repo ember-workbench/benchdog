@@ -225,6 +225,21 @@
             true
           ]
         }
+      },
+      {
+        "name": "review-large",
+        "effect": "allow",
+        "permissions": [
+          "invoice.review"
+        ],
+        "when": {
+          "lte": [
+            500,
+            {
+              "ref": "resource.attributes.amount"
+            }
+          ]
+        }
       }
     ]
   },
@@ -361,6 +376,53 @@
       "expect": {
         "plan": "condition",
         "matches": []
+      },
+      "unsupported": [
+        "openfga"
+      ]
+    },
+    {
+      "name": "review at or over an amount: the literal is the first operand",
+      "principal": {
+        "id": "u1",
+        "kind": "user",
+        "roles": [],
+        "attributes": {}
+      },
+      "action": "review",
+      "kind": "invoice",
+      "context": {},
+      "resources": [
+        {
+          "kind": "invoice",
+          "attributes": {
+            "ownerId": "u1",
+            "amount": 100
+          },
+          "id": "i1"
+        },
+        {
+          "kind": "invoice",
+          "attributes": {
+            "ownerId": "u2",
+            "amount": 20000
+          },
+          "id": "i2"
+        },
+        {
+          "kind": "invoice",
+          "attributes": {
+            "amount": 500
+          },
+          "id": "i3"
+        }
+      ],
+      "expect": {
+        "plan": "condition",
+        "matches": [
+          "i2",
+          "i3"
+        ]
       },
       "unsupported": [
         "openfga"
