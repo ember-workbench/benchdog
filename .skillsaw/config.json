@@ -37,7 +37,6 @@
         "packages/authz-drizzle": 85,
         "packages/authz-elements": 85,
         "packages/authz-tests": 85,
-        "packages/core": 89,
         "packages/identity-clerk": 85,
         "packages/identity-oidc": 85,
         "packages/migrate": 42,

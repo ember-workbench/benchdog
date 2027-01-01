@@ -66,29 +66,26 @@ export function validateEvent(
   if (!schema) return { valid: false, errors: [{ path: '', code: 'UNKNOWN_EVENT' }] }
   const errors: { path: string; code: EventErrorCode }[] = []
 
+  const checkKeys = (s: EventSchema, value: Record<string, unknown>, path: string): void => {
+    for (const key of s.required ?? []) {
+      if (!Object.hasOwn(value, key)) errors.push({ path: pointer(path, key), code: 'REQUIRED' })
+    }
+    for (const [key, v] of Object.entries(value)) {
+      const sub = s.properties && Object.hasOwn(s.properties, key) ? s.properties[key] : undefined
+      if (sub) check(sub, v, pointer(path, key))
+      else if (s.additionalProperties === false) {
+        errors.push({ path: pointer(path, key), code: 'ADDITIONAL' })
+      }
+    }
+  }
   const check = (s: EventSchema, value: unknown, path: string): void => {
+    const { items } = s
     if (s.type !== undefined && ![s.type].flat().some(t => hasType(value, t))) {
       errors.push({ path, code: 'TYPE' })
-      return
-    }
-    if (s.enum && !s.enum.some(item => typeof item === typeof value && item === value)) {
+    } else if (s.enum && !s.enum.some(item => typeof item === typeof value && item === value)) {
       errors.push({ path, code: 'ENUM' })
-      return
-    }
-    if (isObject(value)) {
-      for (const key of s.required ?? []) {
-        if (!Object.hasOwn(value, key)) errors.push({ path: pointer(path, key), code: 'REQUIRED' })
-      }
-      for (const [key, v] of Object.entries(value)) {
-        const sub = s.properties && Object.hasOwn(s.properties, key) ? s.properties[key] : undefined
-        if (sub) check(sub, v, pointer(path, key))
-        else if (s.additionalProperties === false) {
-          errors.push({ path: pointer(path, key), code: 'ADDITIONAL' })
-        }
-      }
-    }
-    if (Array.isArray(value) && s.items) {
-      const items = s.items
+    } else if (isObject(value)) checkKeys(s, value, path)
+    else if (items && Array.isArray(value)) {
       value.forEach((v, i) => check(items, v, pointer(path, i)))
     }
   }
@@ -267,18 +264,22 @@ const normalMessage = (message: string): string =>
     .replace(/[0-9a-f]{8,}/g, '<hex>')
     .replace(/[0-9]+/g, '<n>')
 
+/** The first five frames of the app, or of all the frames when none is of the app. */
+function topFrames(all: NonNullable<IssueError['frames']>): NonNullable<IssueError['frames']> {
+  const inApp = all.filter(f => f.inApp === true)
+  return (inApp.length > 0 ? inApp : all).slice(0, 5)
+}
+
+function frameLine(f: NonNullable<IssueError['frames']>[number]): string {
+  const where = f.module ?? (typeof f.file === 'string' ? normalFile(f.file) : '?')
+  return `${where}|${f.function ?? '?'}`
+}
+
 /** The text that the fingerprint hashes (OBSERVE.md section 6). */
 export function fingerprintText(error: IssueError): string {
-  const all = error.frames ?? []
-  const inApp = all.filter(f => f.inApp === true)
-  const frames = (inApp.length > 0 ? inApp : all).slice(0, 5)
-  const lines = [error.type ?? 'Error']
-  if (frames.length === 0) lines.push(normalMessage(error.message ?? ''))
-  for (const f of frames) {
-    const where = f.module ?? (typeof f.file === 'string' ? normalFile(f.file) : '?')
-    lines.push(`${where}|${f.function ?? '?'}`)
-  }
-  return lines.join('\n')
+  const frames = topFrames(error.frames ?? [])
+  const lines = frames.length > 0 ? frames.map(frameLine) : [normalMessage(error.message ?? '')]
+  return [error.type ?? 'Error', ...lines].join('\n')
 }
 
 /** The issue fingerprint: the lowercase hex SHA-256 of {@link fingerprintText}. */

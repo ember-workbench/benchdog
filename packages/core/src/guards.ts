@@ -61,6 +61,21 @@ export interface MetricStore {
 export const metricMinute = (at: string): string =>
   new Date(Math.floor(Date.parse(at) / 60_000) * 60_000).toISOString()
 
+/** A test for the samples of one flag and metric, with `from <= at < to`. */
+function sampleFilter(query: {
+  flag: string
+  metric: string
+  from: string
+  to: string
+}): (sample: MetricSample) => boolean {
+  const from = Date.parse(query.from) || 0
+  const to = Date.parse(query.to)
+  return ({ flag, metric, at }) => {
+    const time = Date.parse(at)
+    return flag === query.flag && metric === query.metric && time >= from && time < to
+  }
+}
+
 /** Metric samples and guards in memory, for tests and single-process apps. */
 export class MemoryMetricStore implements MetricStore {
   // shortcut: no retention, the totals grow by one row each minute; use the Kysely store in production.
@@ -82,12 +97,10 @@ export class MemoryMetricStore implements MetricStore {
     environment: string,
     query: { flag: string; metric: string; from: string; to: string },
   ) {
-    const from = Date.parse(query.from) || 0
-    const to = Date.parse(query.to)
+    const isWanted = sampleFilter(query)
     const result: Record<string, MetricTotal> = {}
     for (const t of this.#totals.get(environment)?.values() ?? []) {
-      const at = Date.parse(t.at)
-      if (t.flag !== query.flag || t.metric !== query.metric || at < from || !(at < to)) continue
+      if (!isWanted(t)) continue
       const old = own(result, t.variation) ?? { count: 0, sum: 0 }
       result[t.variation] = { count: old.count + t.count, sum: old.sum + t.sum }
     }
@@ -190,9 +203,18 @@ export function rolloutComplete(
   now: number,
   holdMs: number = ROLLOUT_HOLD_MS,
 ): boolean {
+  const reached = heldSince(entriesOf(log, key))
+  return reached !== undefined && now - reached >= holdMs
+}
+
+/**
+ * The time in ms when the flag reached an exposure of 1, or `undefined` when it does not hold it
+ * or has a `rollout.completed` since then.
+ */
+function heldSince(entries: readonly AuditEntry[]): number | undefined {
   let reached: number | undefined
   let completed = false
-  for (const e of entriesOf(log, key)) {
+  for (const e of entries) {
     if (exposure(e.after) < 1 || e.action === 'rollout.halted') reached = undefined
     else if (exposure(e.before) < 1) {
       reached = Date.parse(e.at)
@@ -200,5 +222,5 @@ export function rolloutComplete(
     }
     if (e.action === 'rollout.completed') completed = true
   }
-  return reached !== undefined && !completed && now - reached >= holdMs
+  return completed ? undefined : reached
 }

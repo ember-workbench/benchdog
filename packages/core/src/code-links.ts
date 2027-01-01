@@ -97,17 +97,19 @@ const isContext = (value: unknown): value is FrameContext => {
 const contextOf = (value: unknown): { context?: FrameContext } =>
   isContext(value) ? { context: { start: value.start, hit: value.hit, lines: value.lines } } : {}
 
+/** The field `key`, or no field when the value is empty, 0 or not there. */
+const given = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } =>
+  value ? ({ [key]: value } as { [P in K]?: V }) : {}
+
 /** One frame of a `benchdog.frames` list. */
 function frameOf(item: Record<string, unknown>): CodeFrame {
   const file = text(item.file)
-  const line = whole(item.line)
-  const column = whole(item.column)
   return {
-    ...(text(item.function) ? { function: text(item.function) } : {}),
-    ...(file ? { file } : {}),
-    ...(text(item.module) ? { module: text(item.module) } : {}),
-    ...(line ? { line } : {}),
-    ...(column ? { column } : {}),
+    ...given('function', text(item.function)),
+    ...given('file', file),
+    ...given('module', text(item.module)),
+    ...given('line', whole(item.line)),
+    ...given('column', whole(item.column)),
     inApp: typeof item.inApp === 'boolean' ? item.inApp : inApp(file ?? ''),
     ...contextOf(item.context),
   }
@@ -236,6 +238,25 @@ export function codeHost(
   return { base: `https://${host}${path}`, kind }
 }
 
+/** The path of a file for a URL, or `null` when it is empty or goes up a folder. */
+function encodedPath(path: string): string | null {
+  const parts = path.split('/')
+  if (path === '' || parts.includes('..')) return null
+  return parts.map(encodeURIComponent).join('/')
+}
+
+/** The URL of a line. `file` is the commit, then the path of the file. */
+function lineUrl(host: { base: string; kind: CodeHostKind }, file: string, line: number): string {
+  switch (host.kind) {
+    case 'github':
+      return `${host.base}/blob/${file}#L${line}`
+    case 'gitlab':
+      return `${host.base}/-/blob/${file}#L${line}`
+    case 'bitbucket':
+      return `${host.base}/src/${file}#lines-${line}`
+  }
+}
+
 /** The link to a line of a file at a commit on the repository host, or `null` (section 11.5). */
 // skillsaw-exempt CQ-PARAM: Public API. A change of the parameters breaks the callers.
 export function hostLink(
@@ -247,18 +268,8 @@ export function hostLink(
 ): string | null {
   const host = codeHost(repositoryUrl, hosts)
   if (!host || !COMMIT.test(commit)) return null
-  const parts = path.split('/')
-  if (path === '' || parts.includes('..')) return null
-  const encoded = parts.map(encodeURIComponent).join('/')
-  const sha = commit.toLowerCase()
-  switch (host.kind) {
-    case 'github':
-      return `${host.base}/blob/${sha}/${encoded}#L${line}`
-    case 'gitlab':
-      return `${host.base}/-/blob/${sha}/${encoded}#L${line}`
-    case 'bitbucket':
-      return `${host.base}/src/${sha}/${encoded}#lines-${line}`
-  }
+  const encoded = encodedPath(path)
+  return encoded === null ? null : lineUrl(host, `${commit.toLowerCase()}/${encoded}`, line)
 }
 
 /** The https URL of a git remote, or `null` (section 11.5). */

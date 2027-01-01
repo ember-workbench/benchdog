@@ -56,6 +56,16 @@ interface Run {
   groups: GroupRegistry
 }
 
+function applyStep(flag: Flag, { set }: ScheduleStep): Flag {
+  const { enabled, gates, fallthrough } = set
+  return {
+    ...flag,
+    ...(enabled === undefined ? {} : { enabled }),
+    ...(fallthrough === undefined ? {} : { fallthrough }),
+    gates: { ...flag.gates, ...gates },
+  }
+}
+
 /**
  * The flag with each schedule step at or before `now` applied (SPEC section 4). The steps that
  * are not due stay in `schedule`, in their order; with none left, `schedule` is removed.
@@ -70,13 +80,7 @@ export function applySchedule(flag: Flag, now: number): { flag: Flag; applied: S
   if (due.length === 0) return { flag, applied: [] }
   let result: Flag = { ...flag, gates: { ...flag.gates } }
   for (const { step } of due) {
-    const { enabled, gates, fallthrough } = step.set
-    result = {
-      ...result,
-      ...(enabled === undefined ? {} : { enabled }),
-      ...(fallthrough === undefined ? {} : { fallthrough }),
-      gates: { ...result.gates, ...gates },
-    }
+    result = applyStep(result, step)
   }
   const later = steps.filter(s => s.at > now).map(s => s.step)
   const { schedule: _schedule, ...rest } = result
@@ -95,6 +99,8 @@ function pick(flag: Flag, variation: string, [reason, gate]: Hit, ruleId?: strin
   return { variation, reason, gate, ...(ruleId === undefined ? {} : { ruleId }) }
 }
 
+const offOf = (flag: Flag): string => flag.offVariation ?? 'off'
+
 interface ServeInput {
   flag: Flag
   run: Run
@@ -109,8 +115,7 @@ function serve({ flag, run, target, gate, salt, ruleId }: ServeInput): Outcome {
     const reason = gate === 'rule' ? 'TARGETING_MATCH' : 'DEFAULT'
     return pick(flag, target.variation, [reason, gate], ruleId)
   }
-  const off = flag.offVariation ?? 'off'
-  if (!run.actor) return pick(flag, off, ['DEFAULT', gate], ruleId)
+  if (!run.actor) return pick(flag, offOf(flag), ['DEFAULT', gate], ruleId)
   const b = bucket(`${flag.key}:${salt}${run.actor.id}`)
   let sum = 0
   for (const item of target.rollout) {
@@ -120,16 +125,14 @@ function serve({ flag, run, target, gate, salt, ruleId }: ServeInput): Outcome {
   return pick(flag, target.rollout[target.rollout.length - 1]!.variation, ['SPLIT', gate], ruleId)
 }
 
+const inGroup = (gates: Gates, run: Run, actor: Actor): boolean =>
+  gates.groups?.some(name => own(run.groups, name) && run.groups[name]!(actor) === true) ?? false
+
 function listedGate(gates: Gates, run: Run, scope: ExpressionScope): Hit | undefined {
   const { actor } = run
   if (gates.boolean === true) return ['STATIC', 'boolean']
   if (actor && gates.actors?.includes(actor.id)) return ['TARGETING_MATCH', 'actor']
-  if (
-    actor &&
-    gates.groups?.some(name => own(run.groups, name) && run.groups[name]!(actor) === true)
-  ) {
-    return ['TARGETING_MATCH', 'group']
-  }
+  if (actor && inGroup(gates, run, actor)) return ['TARGETING_MATCH', 'group']
   if (gates.expression != null && truthy(evaluateExpression(gates.expression, scope))) {
     return ['TARGETING_MATCH', 'expression']
   }
@@ -177,12 +180,15 @@ const scopeOf = (flag: Flag, run: Run): ExpressionScope => ({
 })
 
 function decide(flag: Flag, run: Run, visiting: Set<string>): Outcome {
-  const off = flag.offVariation ?? 'off'
-  const on = flag.onVariation ?? 'on'
-
   const blocked = blockedBy(flag, run, visiting)
-  if (blocked) return pick(flag, off, blocked)
+  if (blocked) return pick(flag, offOf(flag), blocked)
 
+  return gated(flag, run)
+}
+
+/** The outcome of the gates, the rules and the fallthrough of a flag that is on. */
+function gated(flag: Flag, run: Run): Outcome {
+  const on = flag.onVariation ?? 'on'
   const gates: Gates = flag.gates ?? {}
   const scope = scopeOf(flag, run)
 
@@ -193,7 +199,7 @@ function decide(flag: Flag, run: Run, visiting: Set<string>): Outcome {
     return serve({ flag, run, target: rule.serve, gate: 'rule', salt: rule.id, ruleId: rule.id })
   const percentage = percentageGate(flag, gates, run)
   if (percentage) return pick(flag, on, percentage)
-  const target = flag.fallthrough ?? { variation: off }
+  const target = flag.fallthrough ?? { variation: offOf(flag) }
   return serve({ flag, run, target, gate: 'fallthrough', salt: 'variant' })
 }
 
@@ -215,6 +221,12 @@ function buildRun(flagSet: FlagSet, context: Context, options: EvaluateOptions):
   }
 }
 
+const hasExpectedType = (flag: Flag, { expectedType }: EvaluateOptions): boolean =>
+  !expectedType || expectedType === (flag.type ?? 'boolean')
+
+const valueOf = (flag: Flag, variation: string | null): unknown =>
+  (flag.variations ?? BOOLEAN_VARIATIONS).find(v => v.key === variation)!.value
+
 /**
  * Evaluates one flag for a context (SPEC section 5). It never throws: a problem gives
  * `defaultValue` with the reason `ERROR`.
@@ -229,17 +241,11 @@ export function evaluate<T = Json>(
 ): EvaluationResult<T> {
   const flag = own(flagSet.flags, key)
   if (!flag) return error(defaultValue, 'FLAG_NOT_FOUND')
-  const type = flag.type ?? 'boolean'
-  if (options.expectedType && options.expectedType !== type) {
-    return error(defaultValue, 'TYPE_MISMATCH')
-  }
+  if (!hasExpectedType(flag, options)) return error(defaultValue, 'TYPE_MISMATCH')
   const run = buildRun(flagSet, context, options)
   try {
     const decision = inner(flag, run, new Set([key]))
-    const variation = (flag.variations ?? BOOLEAN_VARIATIONS).find(
-      v => v.key === decision.variation,
-    )!
-    return { value: variation.value as T, ...decision }
+    return { value: valueOf(flag, decision.variation) as T, ...decision }
   } catch (e) {
     if (e instanceof InvalidFlag) return error(defaultValue, 'INVALID_FLAG')
     throw e
