@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-jig/
+# A picture of each page, when the test of the dashboard engine fails.
+packages/dashboard-engine/host/failure-*.png
 declarations/
 test-apps/*/tmp/
 _site/

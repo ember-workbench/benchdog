@@ -1,0 +1,95 @@
+{
+  "name": "@benchdog-ts/dashboard-engine",
+  "version": "0.9.0",
+  "description": "The Benchdog dashboard as an Ember engine: mounted in a route of a host app.",
+  "keywords": [
+    "ember-addon",
+    "ember-engine",
+    "feature-flags",
+    "benchdog",
+    "dashboard"
+  ],
+  "license": "MIT",
+  "author": "Joe Gaudet joe@joegaudet.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ember-workbench/benchdog.git",
+    "directory": "packages/dashboard-engine"
+  },
+  "homepage": "https://ember-workbench.dev/benchdog/",
+  "bugs": "https://github.com/ember-workbench/benchdog/issues",
+  "exports": {
+    "./engine": "./dist/engine.js",
+    "./engine.js": "./dist/engine.js",
+    "./routes": "./dist/routes.js",
+    "./routes.js": "./dist/routes.js",
+    "./host": {
+      "types": "./dist/host.d.ts"
+    },
+    "./addon-main.cjs": "./addon-main.cjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "addon-main.cjs",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "rollup --config"
+  },
+  "dependencies": {
+    "@benchdog-ts/core": "workspace:^",
+    "@ember/test-waiters": "^4.1.2",
+    "@embroider/addon-shim": "^1.10.3",
+    "@rrweb/replay": "2.3.1",
+    "@veneer-ts/engines": "^0.1.1",
+    "decorator-transforms": "^2.4.0",
+    "ember-modifier": "^4.3.0"
+  },
+  "peerDependencies": {
+    "@ember-formwright/ember": "^4.4.0",
+    "@ember-joinery/ember": "^2.6.0",
+    "@ember-lattice/core": "^1.7.0",
+    "@ember-lattice/ember": "^1.7.0",
+    "@ember-lattice/theme": "^1.7.0",
+    "@glimmer/component": "^2.2.1",
+    "@glimmer/tracking": "^1.1.2",
+    "ember-source": ">=7.4.0 <7.7.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.13",
+    "@babel/plugin-transform-typescript": "^7.29.15",
+    "@babel/runtime": "^7.29.15",
+    "@ember-formwright/ember": "^4.4.0",
+    "@ember-joinery/ember": "^2.6.0",
+    "@ember-lattice/core": "1.7.0",
+    "@ember-lattice/ember": "1.7.0",
+    "@ember-lattice/theme": "1.7.0",
+    "@embroider/addon-dev": "^8.5.0",
+    "@glimmer/component": "^2.2.1",
+    "@glimmer/tracking": "^1.1.2",
+    "@rollup/plugin-babel": "^7.1.0",
+    "babel-plugin-ember-template-compilation": "^4.0.1",
+    "ember-source": "~7.4.2",
+    "rollup": "^4.68.7"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "ember": {
+    "edition": "octane"
+  },
+  "ember-addon": {
+    "version": 2,
+    "type": "addon",
+    "main": "addon-main.cjs",
+    "lazy-engine": true,
+    "implicit-modules": [
+      "./routes.js"
+    ]
+  }
+}

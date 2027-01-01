@@ -37,31 +37,32 @@ The versions are below 1.0, so an API can change before 1.0.
 
 ## The packages
 
-| Package                                                  | What it does                                                        |
-| -------------------------------------------------------- | ------------------------------------------------------------------- |
-| [`@benchdog-ts/core`](/concepts/evaluation.md)           | The flag types, the evaluator, the client and the memory store      |
-| [`@benchdog-ts/express`](/servers/express.md)            | The admin API for Express                                           |
-| [`@benchdog-ts/hono`](/servers/hono.md)                  | The admin API for Hono                                              |
-| [`@benchdog-ts/fastify`](/servers/fastify.md)            | The admin API as a Fastify plugin                                   |
-| [`@benchdog-ts/next`](/servers/next.md)                  | Route handlers for Next.js                                          |
-| [`@benchdog-ts/remix`](/servers/remix.md)                | A loader and an action for Remix and React Router                   |
-| [`@benchdog-ts/nestjs`](/servers/nestjs.md)              | The admin API on a NestJS app                                       |
-| [`@benchdog-ts/prisma`](/servers/prisma.md)              | The store on PostgreSQL, MySQL or SQLite                            |
-| [`@benchdog-ts/kysely`](/servers/kysely.md)              | The store on Kysely and PostgreSQL: Neon, Supabase or any Postgres  |
-| [`@benchdog-ts/redis`](/servers/redis.md)                | A cache in front of the store, and a change feed on pub/sub         |
-| [`@benchdog-ts/client`](/front-ends/browser-client.md)   | The browser client                                                  |
-| [`@benchdog-ts/ember`](/front-ends/ember.md)             | The Ember service, helpers, components and test support             |
-| [`@benchdog-ts/react`](/front-ends/react.md)             | A provider and hooks for React                                      |
-| [`@benchdog-ts/vue`](/front-ends/vue.md)                 | A plugin and composables for Vue                                    |
-| [`@benchdog-ts/svelte`](/front-ends/svelte.md)           | Stores for Svelte                                                   |
-| [`@benchdog-ts/openfeature`](/front-ends/openfeature.md) | OpenFeature providers for the server and the browser                |
-| [`@benchdog-ts/dashboard`](/operations/dashboard.md)     | The built dashboard                                                 |
-| [`@benchdog-ts/cli`](/operations/lifecycle.md#the-cli)   | The `benchdog` command: flag references in code, audit verification |
-| [`benchdog`](/servers/rails.md#without-rails) (Ruby)     | The Ruby core: the evaluator, the client and the Rack admin API     |
-| [`benchdog-rails`](/servers/rails.md) (Ruby)             | The Rails engine, the ActiveRecord store, the concern and helpers   |
-| [`benchdog-flipper`](/more/from-flipper.md) (Ruby)       | The Flipper store, the importer and the Flipper HTTP API            |
-| [`benchdog`](/servers/django.md#without-django) (Python) | The Python core: the evaluator, the client and the admin API        |
-| [`benchdog-django`](/servers/django.md) (Python)         | The Django app: the ORM store, the API, middleware and template tag |
+| Package                                                                     | What it does                                                        |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [`@benchdog-ts/core`](/concepts/evaluation.md)                              | The flag types, the evaluator, the client and the memory store      |
+| [`@benchdog-ts/express`](/servers/express.md)                               | The admin API for Express                                           |
+| [`@benchdog-ts/hono`](/servers/hono.md)                                     | The admin API for Hono                                              |
+| [`@benchdog-ts/fastify`](/servers/fastify.md)                               | The admin API as a Fastify plugin                                   |
+| [`@benchdog-ts/next`](/servers/next.md)                                     | Route handlers for Next.js                                          |
+| [`@benchdog-ts/remix`](/servers/remix.md)                                   | A loader and an action for Remix and React Router                   |
+| [`@benchdog-ts/nestjs`](/servers/nestjs.md)                                 | The admin API on a NestJS app                                       |
+| [`@benchdog-ts/prisma`](/servers/prisma.md)                                 | The store on PostgreSQL, MySQL or SQLite                            |
+| [`@benchdog-ts/kysely`](/servers/kysely.md)                                 | The store on Kysely and PostgreSQL: Neon, Supabase or any Postgres  |
+| [`@benchdog-ts/redis`](/servers/redis.md)                                   | A cache in front of the store, and a change feed on pub/sub         |
+| [`@benchdog-ts/client`](/front-ends/browser-client.md)                      | The browser client                                                  |
+| [`@benchdog-ts/ember`](/front-ends/ember.md)                                | The Ember service, helpers, components and test support             |
+| [`@benchdog-ts/react`](/front-ends/react.md)                                | A provider and hooks for React                                      |
+| [`@benchdog-ts/vue`](/front-ends/vue.md)                                    | A plugin and composables for Vue                                    |
+| [`@benchdog-ts/svelte`](/front-ends/svelte.md)                              | Stores for Svelte                                                   |
+| [`@benchdog-ts/openfeature`](/front-ends/openfeature.md)                    | OpenFeature providers for the server and the browser                |
+| [`@benchdog-ts/dashboard`](/operations/dashboard.md)                        | The built dashboard                                                 |
+| [`@benchdog-ts/dashboard-engine`](/operations/dashboard.md#in-an-ember-app) | The dashboard as an engine of an Ember app                          |
+| [`@benchdog-ts/cli`](/operations/lifecycle.md#the-cli)                      | The `benchdog` command: flag references in code, audit verification |
+| [`benchdog`](/servers/rails.md#without-rails) (Ruby)                        | The Ruby core: the evaluator, the client and the Rack admin API     |
+| [`benchdog-rails`](/servers/rails.md) (Ruby)                                | The Rails engine, the ActiveRecord store, the concern and helpers   |
+| [`benchdog-flipper`](/more/from-flipper.md) (Ruby)                          | The Flipper store, the importer and the Flipper HTTP API            |
+| [`benchdog`](/servers/django.md#without-django) (Python)                    | The Python core: the evaluator, the client and the admin API        |
+| [`benchdog-django`](/servers/django.md) (Python)                            | The Django app: the ORM store, the API, middleware and template tag |
 
 ## How the other parts connect
 

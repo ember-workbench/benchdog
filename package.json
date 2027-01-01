@@ -24,7 +24,7 @@
     "ruby:check": "sh scripts/ruby-check.sh",
     "python:check": "sh scripts/python-check.sh",
     "prepack:native": "sh scripts/bundle-dashboard.sh",
-    "test:ember": "pnpm --filter test-app test && pnpm --filter benchdog-dashboard test && pnpm test:guide",
+    "test:ember": "pnpm --filter test-app test && pnpm --filter benchdog-dashboard test && pnpm --filter dashboard-engine-host test && pnpm test:guide",
     "dashboard:demo": "pnpm --filter benchdog-dashboard demo",
     "guide:build": "pnpm --filter docs-app run build",
     "guide:start": "pnpm --filter docs-app start",

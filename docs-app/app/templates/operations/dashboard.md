@@ -11,6 +11,13 @@ admin API. Its store is in memory, in your browser. Nothing leaves the page.
 `dashboardDir` from `@benchdog-ts/dashboard` is the folder of the built dashboard. Serve it next to
 the admin API, as in the [Express](/servers/express.md) example.
 
+### In an Ember app
+
+An Ember app can show the dashboard as one of its pages. `@benchdog-ts/dashboard-engine` is the same
+dashboard as an Ember engine. Your router mounts it, and a service of your app gives the URL of the
+admin API. The [README of the package](https://github.com/ember-workbench/benchdog/tree/main/packages/dashboard-engine)
+has the steps.
+
 ## What it shows
 
 - The flags of each environment, with their gates, rules and fallthrough.
