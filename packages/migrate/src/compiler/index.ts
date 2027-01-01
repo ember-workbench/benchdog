@@ -259,19 +259,19 @@ function railsFiles(build: Build): NativeFiles {
   }
 }
 
-/** The name of the model. The manifest has the model as `app.Model`. */
-function djangoModel(name: string): string {
+/** The name of the model. The manifest has it as `app.Model`. */
+function djangoModel({ plan, options, previous }: Build): string {
+  const name = options.model ?? previous?.host.model ?? djangoModelOf(plan.source.table).model
   return name.split('.').pop() ?? ''
 }
 
-function djangoOptions({ plan, options, previous }: Build): DjangoOptions {
-  const host: Manifest['host'] = previous?.host ?? {}
-  const derived = djangoModelOf(plan.source.table)
-  const app = options.app ?? host.app ?? derived.app
+function djangoOptions(build: Build): DjangoOptions {
+  const { options, previous } = build
+  const app = options.app ?? previous?.host.app ?? djangoModelOf(build.plan.source.table).app
   return {
     app,
-    appDir: options.appDir ?? host.appDir ?? app,
-    model: djangoModel(options.model ?? host.model ?? derived.model),
+    appDir: options.appDir ?? previous?.host.appDir ?? app,
+    model: djangoModel(build),
     latest: options.latest === undefined ? '0001_initial' : options.latest,
     taken: options.taken ?? [],
   }

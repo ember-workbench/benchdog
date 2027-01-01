@@ -171,36 +171,40 @@ const dropSyncTriggers = (triggers: TriggerSql): string =>
   `        # The sync triggers go before the old columns go.
         migrations.RunSQL(sql=${pythonList(triggers.drop, '        ')}),`
 
+const requiredColumns = (plan: Plan): TargetColumn[] =>
+  plan.target.columns.filter(column => column.nullable === false)
+
+/** The operations between the ledger guard and the mark of the contracted phase. */
+const contractSteps = ({ plan, triggers }: MigrationSource, model: string): string[] => [
+  ...(triggers ? [dropSyncTriggers(triggers)] : []),
+  ...requiredColumns(plan).map(column => setNotNull(plan, column, model)),
+  ...plan.source.columns.map(
+    column => `        migrations.RemoveField(model_name="${model}", name="${column}"),`,
+  ),
+]
+
 /**
  * The post-deploy migration: it removes the source columns. It starts with the ledger guard,
  * so it fails when the migration is not in the `cleanup_merged` phase.
  */
 export function djangoContractMigration(
-  { plan, hash, triggers }: MigrationSource,
+  source: MigrationSource,
   options: DjangoOptions,
   previous: MigrationRef | null,
   expand: MigrationRef,
 ): WrittenMigration {
+  const { plan, hash } = source
   // The contract comes after the expand, and after each migration that the app has now.
   const latest =
     options.latest !== null && options.latest > expand.name ? options.latest : expand.name
   const number = nextNumber({ ...options, latest })
   const migration = previous ?? ref(options, number, `benchdog_${plan.id}_contract`)
-  const model = options.model.toLowerCase()
-  const required = plan.target.columns.filter(column => column.nullable === false)
-  const steps = [
-    ...(triggers ? [dropSyncTriggers(triggers)] : []),
-    ...required.map(column => setNotNull(plan, column, model)),
-    ...plan.source.columns.map(
-      column => `        migrations.RemoveField(model_name="${model}", name="${column}"),`,
-    ),
-  ]
   const content = `${header([
     `Benchdog Migrate: ${plan.id}, contract (post-deploy). Benchdog wrote this file from the plan.`,
     `Plan hash: ${hash}`,
     'It removes the old columns. There is no way back from it without a restore.',
   ])}
-from django.db import migrations${required.length > 0 ? ', models' : ''}
+from django.db import migrations${requiredColumns(plan).length > 0 ? ', models' : ''}
 
 from benchdog_migrate.django import contracted, guard
 
@@ -221,7 +225,7 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.RunPython(check_ledger),
-${steps.join('\n')}
+${contractSteps(source, options.model.toLowerCase()).join('\n')}
         migrations.RunPython(mark_contracted),
     ]
 `
