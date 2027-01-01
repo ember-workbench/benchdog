@@ -148,6 +148,7 @@ export default class ReleasesPage extends Component<{ Args: { model: Model; cont
     if (this.#draft?.key !== key) {
       const draft = new SourceMapDraft()
       if (sel !== NEW) draft.release = sel
+      // eslint-disable-next-line ember/no-side-effects -- only this getter reads the field: it is a cache
       this.#draft = { key, draft }
     }
     return this.#draft.draft

@@ -231,6 +231,7 @@ export default class DataGrid<T extends object> extends Component<Signature<T>> 
         {{yield g}}
       </TwoLineList>
     {{else}}
+    {{! eslint-disable-next-line ember/template-no-invalid-interactive -- the keyboard uses the cells of the grid; this click is for the rest of a row }}
     <div class="bd-grid" data-fill={{if @fill "true"}} style={{this.style}} {{on "click" this.click}} {{this.follow @followIndex}} {{this.tone this.tones}} ...attributes>
       <LatticeGrid
         @data={{this.rows}}

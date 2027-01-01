@@ -3,8 +3,7 @@ import type { TOC } from '@ember/component/template-only'
 import { tracked } from '@glimmer/tracking'
 import { service } from '@ember/service'
 import { on } from '@ember/modifier'
-import { array, fn, hash } from '@ember/helper'
-import { LinkTo } from '@ember/routing'
+import { array, fn } from '@ember/helper'
 import type RouterService from '@ember/routing/router-service'
 import { Alert, Button, Input, Table } from '@ember-joinery/ember'
 import type { AuditEntry, FlagSet } from '@benchdog-ts/core'
@@ -326,8 +325,10 @@ export default class SegmentsPage extends Component<Signature> {
     const { new: kind, sel } = this.args.controller
     const key = `${kind ?? ''}|${sel}`
     if (key !== this.#draftKey) {
+      /* eslint-disable ember/no-side-effects -- only this getter reads the field: it is a cache */
       this.#draftKey = key
       this.#draft = this.#make(kind, sel)
+      /* eslint-enable ember/no-side-effects */
     }
     return this.#draft
   }
@@ -335,7 +336,7 @@ export default class SegmentsPage extends Component<Signature> {
   #make(kind: string | null, name: string): SegmentDraft | null {
     // A viewer cannot make a segment, so the link does not open a form for a viewer.
     if (kind) return this.readonly ? null : new SegmentDraft(true, '', blank(), kind === 'list' ? [] : null)
-    const expression = name ? this.set.segments?.[name] : undefined
+    const expression = name ? this.flagSet.segments?.[name] : undefined
     if (!expression) return null
     return new SegmentDraft(false, name, fromExpression(expression), actorListOf(expression))
   }
@@ -351,16 +352,16 @@ export default class SegmentsPage extends Component<Signature> {
     return !this.session.canWrite
   }
 
-  get set() {
+  get flagSet() {
     return this.args.model.set
   }
 
   get names(): string[] {
-    return Object.keys(this.set.segments ?? {}).sort()
+    return Object.keys(this.flagSet.segments ?? {}).sort()
   }
 
   get rows() {
-    const segments = this.set.segments ?? {}
+    const segments = this.flagSet.segments ?? {}
     const q = this.args.controller.q.trim().toLowerCase()
     return this.names
       .map(name => {
@@ -369,7 +370,7 @@ export default class SegmentsPage extends Component<Signature> {
           name,
           kind: actors ? 'Actor list' : 'Conditions',
           summary: actors ? actorCount(actors.length) : describe(fromExpression(segments[name]!)),
-          users: segmentUsers(this.set, name),
+          users: segmentUsers(this.flagSet, name),
         }
       })
       .filter(r => !q || r.name.includes(q) || r.summary.toLowerCase().includes(q))
@@ -454,7 +455,7 @@ export default class SegmentsPage extends Component<Signature> {
   setTestActor = (value: string) => (this.testActor = value)
 
   /** The flags that use the segment. */
-  testFlags = (name: string) => segmentUsers(this.set, name).flags
+  testFlags = (name: string) => segmentUsers(this.flagSet, name).flags
 
   /**
    * Checks the actor against each flag that uses the segment, with `GET /flags/:key/check`. The
@@ -529,7 +530,7 @@ export default class SegmentsPage extends Component<Signature> {
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e)
       if (e instanceof ApiError && e.status === 409 && this.draft)
-        this.blockers = segmentUsers(this.set, this.draft.name).flags
+        this.blockers = segmentUsers(this.flagSet, this.draft.name).flags
     }
   }
 

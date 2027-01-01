@@ -47,7 +47,10 @@ class FlagsDemo extends Component {
         <ul class="bd-story-list" role="grid" aria-label="Flags" tabindex="0">
           {{#each FLAGS as |f|}}
             <li role="row" aria-selected={{if (eq f.key this.sel) "true" "false"}}>
-              <button type="button" class="bd-link-button" {{on "click" (fn this.select f.key)}}>{{f.key}}</button>
+              <span role="gridcell">
+                {{! eslint-disable-next-line ember/template-no-nested-interactive -- a cell of a grid can have a button; the rule looks at the row only }}
+                <button type="button" class="bd-link-button" {{on "click" (fn this.select f.key)}}>{{f.key}}</button>
+              </span>
             </li>
           {{/each}}
         </ul>

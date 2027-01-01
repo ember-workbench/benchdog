@@ -138,6 +138,7 @@ export default class PrivacyPage extends Component<{
     const salt = this.model.salt.trim()
     const key = JSON.stringify([row.kind, row.value, row.action, this.sample, salt])
     if (key !== this.#key) {
+      /* eslint-disable ember/no-side-effects -- the getter starts one load for each key; the answer sets the fields later */
       this.#key = key
       void waitForPromise(
         redactSample(row, this.sample, salt).then(
@@ -145,6 +146,7 @@ export default class PrivacyPage extends Component<{
           (e: unknown) => (this.tested = { key, text: null, error: e instanceof Error ? e.message : String(e) }),
         ),
       )
+      /* eslint-enable ember/no-side-effects */
     }
     return this.tested?.key === key ? this.tested : null
   }
@@ -189,7 +191,7 @@ export default class PrivacyPage extends Component<{
             <EditButton @open={{this.editCapture}} @what="the capture rules" {{on "click" this.toggleCapture}} />
           </div>
           {{#if this.editCapture}}
-            <fieldset class="bd-fieldset" role="group" aria-label="Capture rules" data-test-capture>
+            <fieldset class="bd-fieldset" aria-label="Capture rules" data-test-capture>
               <legend class="bd-sr-only">Capture rules of the replay</legend>
               <p class="bd-muted">The replay records these only with replay consent and a sample hit. The redaction rules apply to each console message, URL, header and body before it leaves the page.</p>
               <f.Field @for="consoleLevels" @control={{ConsoleLevelsControl}} @label="Console levels" @hint="The console calls that the replay records. Clear all of them to record no console." />

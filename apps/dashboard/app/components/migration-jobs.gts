@@ -26,7 +26,7 @@ const JobRow: TOC<{ Args: { table: TableParts; job: MigrationJob } }> = <templat
           aria-valuemax="100"
           aria-valuenow={{percent @job}}
           data-failed={{if (isFailed @job) "true"}}
-        ><b style={{bar @job}}></b></span>
+        ><span style={{bar @job}}></span></span>
       {{/if}}
     </@table.Cell>
     <@table.Cell>{{number @job.batchSize}}</@table.Cell>

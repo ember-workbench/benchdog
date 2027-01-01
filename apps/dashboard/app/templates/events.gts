@@ -180,7 +180,7 @@ const EventsPage: TOC<{ Args: { model: Model; controller: EventsController } }> 
             <:title><span class="bd-mono">{{event.name}}</span></:title>
             <:tab as |tab|>
               {{#if (eq tab "file")}}
-                <EventFile @schema={{schema}} @rejects={{(rejectsOf @model event.name)}} />
+                <EventFile @schema={{schema}} @rejects={{rejectsOf @model event.name}} />
               {{else}}
                 <EventOverview @event={{event}} @schema={{schema}} @model={{@model}} />
               {{/if}}

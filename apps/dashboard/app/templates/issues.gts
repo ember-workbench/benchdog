@@ -76,7 +76,7 @@ const IssueSummary: TOC<{ Args: { issue: Issue } }> = <template>
  * reason does not go to the flag of another issue. */
 const TurnOff: TOC<{ Args: { issue: Issue; suspects: AuditEntry[] | undefined } }> = <template>
   {{#if @suspects.length}}
-    {{#each (array @issue.fingerprint) as |_|}}<TurnOffFlag @flag={{newestFlag @suspects}} />{{/each}}
+    {{#each (array @issue.fingerprint)}}<TurnOffFlag @flag={{newestFlag @suspects}} />{{/each}}
   {{/if}}
 </template>
 
@@ -154,7 +154,7 @@ const IssuesPage: TOC<{
               <IssueTab
                 @issue={{issue}}
                 @suspects={{suspects}}
-                @known={{(notNull @controller.suspects)}}
+                @known={{notNull @controller.suspects}}
                 @tab={{tab}}
               />
             </:tab>

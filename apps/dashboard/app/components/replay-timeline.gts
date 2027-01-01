@@ -163,6 +163,7 @@ export default class ReplayTimeline extends Component<{
 
   <template>
     <div class="bd-timeline" data-test-timeline {{this.measure}} ...attributes>
+      {{! eslint-disable-next-line ember/template-no-pointer-down-event-binding -- the seek starts at pointerdown; the keyboard uses the buttons and keys of the player }}
       <div class="bd-timeline-track" data-test-timeline-track {{on "pointerdown" this.seekFromPointer}}>
         <span class="bd-timeline-rail"></span>
         {{#each this.shades as |s|}}

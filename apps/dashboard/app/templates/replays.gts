@@ -55,7 +55,7 @@ const Filters: TOC<{ Args: { page: ReplaysView; controller: ReplaysController } 
     <Segmented aria-label="Signals" @value={{@controller.signal}} @options={{SIGNALS}} @onChange={{@page.setSignal}} />
     <label class="bd-inline-field">
       <span class="bd-visually-hidden">Minimum duration</span>
-      <select aria-label="Minimum duration" class="bd-select" {{on "change" @page.setMin}}>
+      <select class="bd-select" {{on "change" @page.setMin}}>
         {{#each MIN_DURATIONS as |o|}}
           <option value={{o.value}} selected={{eq o.value @controller.min}}>{{o.label}}</option>
         {{/each}}

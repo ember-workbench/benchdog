@@ -52,6 +52,7 @@ export default class ReplayPlayer extends Component<{
 
   get clock(): ReplayClock {
     if (this.args.clock) return this.args.clock
+    // eslint-disable-next-line ember/no-side-effects -- only this getter reads the field: it is a cache
     this.ownClock ??= new ReplayClock(new ReplayIndex(this.args.events, this.args.gaps ?? []))
     return this.ownClock
   }
