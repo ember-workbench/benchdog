@@ -1,5 +1,12 @@
 # @benchdog-ts/migrate-node
 
+## 0.10.0
+
+### Patch Changes
+
+- Updated dependencies [9566e0b]
+  - @benchdog-ts/migrate@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

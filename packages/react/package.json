@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/react",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Benchdog for React: a provider and hooks that re-render when a flag changes.",
   "keywords": [
     "feature-flags",

@@ -1,5 +1,16 @@
 # @benchdog-ts/remix
 
+## 0.10.0
+
+### Patch Changes
+
+- Updated dependencies [931ef0c]
+- Updated dependencies [6469640]
+- Updated dependencies [ddc0ec4]
+  - @benchdog-ts/admin-api@0.10.0
+  - @benchdog-ts/core@0.10.0
+  - @benchdog-ts/authz@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

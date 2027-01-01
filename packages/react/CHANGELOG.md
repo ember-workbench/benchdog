@@ -1,5 +1,12 @@
 # @benchdog-ts/react
 
+## 0.10.0
+
+### Patch Changes
+
+- @benchdog-ts/authz@0.10.0
+  - @benchdog-ts/client@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

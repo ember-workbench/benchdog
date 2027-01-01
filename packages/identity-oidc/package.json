@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/identity-oidc",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "OIDC identity for Benchdog Authz: bearer token checks with jose (JWKS, iss, aud, exp) and a claim mapper.",
   "keywords": [
     "authorization",
