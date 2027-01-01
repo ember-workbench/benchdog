@@ -13,15 +13,9 @@ allowBuilds:
   protobufjs: false
 
 minimumReleaseAgeExclude:
-  - '@ember-joinery/ember@1.0.1'
-  - '@ember-joinery/primitives@1.0.1'
-  - '@ember-lattice/core@1.1.0'
-  - '@ember-lattice/data@1.1.0'
-  - '@ember-lattice/ember@1.1.0'
-  - '@ember-lattice/protocol@1.1.0'
-  - '@ember-lattice/test-support@1.1.0'
-  - '@ember-lattice/theme@1.1.0'
-  - '@ember-lattice/virtual@1.1.0'
+  - '@ember-joinery/ember@2.6.0'
+  - '@ember-joinery/primitives@2.6.0'
+  - '@ember-joinery/test-support@2.6.0'
 
 # Kolay pins an older @glint/template; one copy keeps template types compatible (as in the
 # siblings).
@@ -32,14 +26,9 @@ overrides:
   '@scribe-ts/test-support>@harnessed-ts/core': ^0.11.0
   '@scribe-ts/test-support>@harnessed-ts/dom': ^0.11.0
   '@scribe-ts/test-support>@harnessed-ts/should': ^0.11.0
-  # The same for the harnesses that the dashboard and test-apps/ember use. From 0.11, QUnit counts
-  # a `.should` check that passes. @jig-ts/harnessed 0.3 accepts ^0.11.0 without this.
+  # The same for the harnesses of @benchdog-ts/ember. From 0.11, QUnit counts a `.should` check that
+  # passes.
   '@benchdog-ts/ember>@harnessed-ts/core': ^0.11.0
-  '@ember-lattice/test-support>@harnessed-ts/core': ^0.11.0
-  '@ember-lattice/test-support>@harnessed-ts/dom': ^0.11.0
-  '@jig-ts/harnessed>@harnessed-ts/core': ^0.11.0
-  '@jig-ts/harnessed>@harnessed-ts/dom': ^0.11.0
-  '@jig-ts/harnessed>@harnessed-ts/mock': ^0.11.0
 
 # ember-repl (a Kolay dependency, used by docs-app) is a v2 addon with no addon-main file,
 # which the classic-compat build requires. The patch adds the standard shim, as in the siblings.
