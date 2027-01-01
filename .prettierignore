@@ -27,6 +27,9 @@ docs/site/workbench-works-on.js
 workbench-works-on.json
 # The skillsaw pages and the files that the skillsaw CLI writes. The CLI checks the bytes.
 docs/prd/
+docs/adr/index.html
+docs/adr/_assets/
+docs/adr/*/index.html
 docs/index.html
 docs/tree.json
 docs/links.json

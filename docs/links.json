@@ -1140,6 +1140,13 @@
     }
   },
   "pages": {
+    "adr/0001-log-search-text-index": {
+      "kind": "adr",
+      "onePager": null,
+      "path": "docs/adr/0001-log-search-text-index/index.html",
+      "title": "Log search uses a ClickHouse text index",
+      "tracker": null
+    },
     "prd/2026-12-01-benchdog-plan": {
       "kind": "prd",
       "onePager": null,

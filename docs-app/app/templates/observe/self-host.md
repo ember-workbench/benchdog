@@ -19,6 +19,11 @@ const clickhouse = new ClickHouseClient({ url: process.env.CLICKHOUSE_URL!, data
 await migrate(clickhouse, { tracesDays: 14, logsDays: 14, eventsDays: 395, replaysDays: 30 })
 ```
 
+Use ClickHouse 26.2 or later. The log search uses a text index on the log body (schema 008).
+After an upgrade, the parts on disk get the index when they merge. To index them now, run
+`ALTER TABLE benchdog.otel_logs MATERIALIZE INDEX idx_body_text` one time. The command rewrites
+the index of each part, so run it when the load is low.
+
 ## The Collector config
 
 Benchdog writes the Collector config from your rules. Run it again after a change of the
