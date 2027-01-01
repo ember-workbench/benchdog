@@ -115,6 +115,20 @@ module('Acceptance | phone', function (hooks) {
     assert.false(phone.frame.contentWindow!.location.hash.includes('sel='), 'no row is selected')
   })
 
+  // The page has a hash address here, as in a host. The other tests have no address.
+  test('Replays: a copied link opens the replay', async function (assert) {
+    phone = await Phone.open('/replays')
+    let copied = ''
+    Object.defineProperty(phone.frame.contentWindow!.navigator, 'clipboard', {
+      value: { writeText: (text: string) => Promise.resolve((copied = text)) },
+    })
+    phone.shown('[data-row-id]').click()
+    await phone.until(() => phone.find('[role="dialog"]'))
+    phone.shown('[role="dialog"] button', 'Copy link').click()
+    await phone.until(() => copied)
+    assert.true(/^#\/replays\/replay-[a-z]+$/.test(new URL(copied).hash), copied)
+  })
+
   test('the menu button is at the start of the one bar, and opens the pages', async function (assert) {
     phone = await Phone.open('/issues')
     const menu = phone.shown('.bd-menu-button')

@@ -7,6 +7,7 @@ import { modifier } from 'ember-modifier'
 import { AppShell, Badge, Collapsible, SidebarProvider } from '@ember-joinery/ember'
 import type { IconNode, SidebarBlockParams } from '@ember-joinery/ember'
 
+import logo from '../images/favicon.svg'
 import type { NavGroup, NavItem } from '../navigation.ts'
 import CommandMenu from './command-menu.gts'
 
@@ -123,6 +124,21 @@ const LiveBanner: TOC<{ Args: { environment: string; line: string | undefined } 
   {{#if @line}}<span class="bd-live-line">{{@line}}</span>{{/if}}
 </template>
 
+interface BrandArgs {
+  sidebar: SidebarBlockParams
+  hrefFor: DashboardShell['args']['hrefFor']
+  follow: DashboardShell['follow']
+}
+
+/** The brand opens the first page. */
+const BrandLink: TOC<{ Args: BrandArgs & { size: string } }> = <template>
+  <a
+    class="bd-brand"
+    href={{@hrefFor "index"}}
+    {{on "click" (fn @follow "index" undefined @sidebar.setOpenMobile)}}
+  ><img src={{logo}} alt="" width={{@size}} height={{@size}} /><span class="bd-brand-name">Benchdog</span></a>
+</template>
+
 /** Three lines: the menu of a phone. */
 const MENU_ICON: IconNode = [
   ['path', { d: 'M4 7h16M4 12h16M4 17h16' }],
@@ -132,9 +148,9 @@ const MENU_ICON: IconNode = [
  * On a phone: the menu button, with the brand. On a page with a toolbar the brand does not show,
  * and the button is at the start of the toolbar (`app.css`), so the phone has one bar.
  */
-const MobileBar: TOC<{ Args: { sidebar: SidebarBlockParams } }> = <template>
+const MobileBar: TOC<{ Args: BrandArgs }> = <template>
   <div class="bd-mobile-bar">
-    <a class="bd-brand" href="#/"><img src="./favicon.svg" alt="" width="28" height="28" />Benchdog</a>
+    <BrandLink @sidebar={{@sidebar}} @hrefFor={{@hrefFor}} @follow={{@follow}} @size="28" />
     <@sidebar.Trigger @label="Menu" @icon={{MENU_ICON}} class="bd-menu-button" />
   </div>
 </template>
@@ -168,9 +184,9 @@ const CommandField: TOC<{ Args: { commandKey: string; onOpen: () => void } }> = 
   </button>
 </template>
 
-const Brand: TOC<{ Args: { sidebar: SidebarBlockParams } }> = <template>
+const Brand: TOC<{ Args: BrandArgs }> = <template>
   <div class="bd-sidebar-brand-row">
-    <a class="bd-brand" href="#/"><img src="./favicon.svg" alt="" width="24" height="24" /><span class="bd-brand-name">Benchdog</span></a>
+    <BrandLink @sidebar={{@sidebar}} @hrefFor={{@hrefFor}} @follow={{@follow}} @size="24" />
     {{#unless @sidebar.isMobile}}
       <@sidebar.Trigger @label="Sidebar" class="bd-sidebar-trigger" />
     {{/unless}}
@@ -402,7 +418,7 @@ export default class DashboardShell extends Component<{
         {{/if}}
         <shell.Sidebar @label="Main" class="bd-sidebar" data-state={{s.state}}>
           {{#if s.isMobile}}
-            <MobileBar @sidebar={{s}} />
+            <MobileBar @sidebar={{s}} @hrefFor={{@hrefFor}} @follow={{this.follow}} />
           {{/if}}
           <s.Sidebar
             @collapsible="icon"
@@ -411,7 +427,7 @@ export default class DashboardShell extends Component<{
             class="bd-sidebar-panel"
           >
             <s.Header class="bd-sidebar-head">
-              <Brand @sidebar={{s}} />
+              <Brand @sidebar={{s}} @hrefFor={{@hrefFor}} @follow={{this.follow}} />
               <EnvironmentSelect
                 @environment={{@environment}}
                 @environments={{@environments}}

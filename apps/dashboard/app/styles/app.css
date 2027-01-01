@@ -1,5 +1,15 @@
-/* The dashboard layout and theme. Joinery styles the components through its tokens. */
-:root {
+/*
+ * The dashboard layout and theme. Joinery styles the components through its tokens.
+ *
+ * `data-benchdog-root` is on <html> in the app, and on a <div> in a host app that mounts the engine
+ * (packages/dashboard-engine). Each rule starts at it, or at a class of the dashboard, so the page
+ * of the host keeps its look. `:where()` keeps the weight of the rules the same.
+ */
+[data-benchdog-root] {
+  /* A host gives the height of what it shows above the dashboard. */
+  --bd-height: calc(100dvh - var(--bd-host-height, 0px));
+  --jn-shell-height: var(--bd-height);
+
   --bd-green: #15803d;
   --bd-amber: #a16207;
   /* Darker text on the tinted pills, for 4.5:1 contrast. */
@@ -50,7 +60,8 @@
   --destructive: #b42318;
 }
 
-.dark {
+:where(.dark) [data-benchdog-root],
+[data-benchdog-root]:where(.dark) {
   --bd-green: #4ade80;
   --bd-amber: #f59e0b;
   --bd-green-text: var(--bd-green);
@@ -101,9 +112,9 @@
 
 /*
  * Formwright's controls follow the Joinery tokens, so one block serves both schemes. The doubled
- * :root beats Formwright's own dark block, :root:not([data-fw-scheme='light']).
+ * attribute beats Formwright's own dark block, :root:not([data-fw-scheme='light']).
  */
-:root:root {
+[data-benchdog-root][data-benchdog-root] {
   --fw-accent: var(--bd-green);
   --fw-accent-fg: var(--primary-foreground);
   --fw-bg: var(--background);
@@ -116,12 +127,16 @@
   --fw-field-gap: 1.25rem;
 }
 
-html {
+html[data-benchdog-root] {
   background: var(--bd-canvas);
 }
 
-body {
+html[data-benchdog-root] > body {
   margin: 0;
+}
+
+html[data-benchdog-root] > body,
+div[data-benchdog-root] {
   background: var(--bd-canvas);
   color: var(--foreground);
   font-family:
@@ -137,17 +152,17 @@ body {
 }
 
 /* Joinery's rules are in a cascade layer, so this rule must skip links that are buttons. */
-:where(a:not(.jn-button)) {
+:where([data-benchdog-root] a:not(.jn-button)) {
   color: var(--bd-green);
 }
 
 /* A link in a line of text: the underline, not only the color, says that it is a link (WCAG 1.4.1). */
-:where(p a:not(.jn-button)) {
+:where([data-benchdog-root] p a:not(.jn-button)) {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
-a.jn-button {
+:where([data-benchdog-root]) a.jn-button {
   display: inline-flex;
   gap: 0.375rem;
   align-items: center;
@@ -155,11 +170,11 @@ a.jn-button {
 }
 
 /* Joinery's outline button sets no text color, so a link would keep the browser's link color. */
-a.jn-button-variant-outline {
+:where([data-benchdog-root]) a.jn-button-variant-outline {
   color: var(--foreground);
 }
 
-:focus-visible {
+:where([data-benchdog-root]) :focus-visible {
   outline: 2px solid var(--bd-green);
   outline-offset: 2px;
 }
@@ -636,27 +651,27 @@ a.jn-button-variant-outline {
   padding: 2rem 2.5rem 4rem;
 }
 
-h1,
-h2 {
+:where([data-benchdog-root]) h1,
+:where([data-benchdog-root]) h2 {
   margin: 0;
   color: var(--foreground);
   letter-spacing: -0.015em;
 }
 
-h1 {
+:where([data-benchdog-root]) h1 {
   font-size: 1.75rem;
   font-weight: 700;
   line-height: 1.25;
 }
 
-h1.bd-mono {
+:where([data-benchdog-root]) h1.bd-mono {
   font-size: 1.5rem;
   font-weight: 600;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
-h2 {
+:where([data-benchdog-root]) h2 {
   font-size: 1rem;
   font-weight: 600;
 }
@@ -724,7 +739,7 @@ h2 {
   max-width: 36rem;
 }
 
-.jn-alert {
+:where([data-benchdog-root]) .jn-alert {
   margin-bottom: 1rem;
   box-shadow: var(--bd-shadow);
 }
@@ -850,29 +865,29 @@ h2 {
 }
 
 /* Forms. */
-.fw-label {
+:where([data-benchdog-root]) .fw-label {
   font-size: 0.8125rem;
 }
 
-.fw-input,
-.fw-textarea,
-.fw-select {
+:where([data-benchdog-root]) .fw-input,
+:where([data-benchdog-root]) .fw-textarea,
+:where([data-benchdog-root]) .fw-select {
   padding: 0.5rem 0.75rem;
   box-shadow: var(--bd-shadow);
 }
 
-.fw-textarea {
+:where([data-benchdog-root]) .fw-textarea {
   min-height: 4.5rem;
 }
 
-.fw-button--submit {
+:where([data-benchdog-root]) .fw-button--submit {
   justify-self: start;
   padding: 0.5rem 1rem;
   font-size: 0.875rem;
   box-shadow: var(--bd-shadow);
 }
 
-.fw-button--submit:hover:not(:disabled) {
+:where([data-benchdog-root]) .fw-button--submit:hover:not(:disabled) {
   background: color-mix(in srgb, var(--fw-accent) 88%, black);
 }
 
@@ -1208,7 +1223,7 @@ h2 {
   margin-top: 1.5rem;
 }
 
-.fw-field.bd-switch-field {
+:where([data-benchdog-root]) .fw-field.bd-switch-field {
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 1rem;
   align-items: center;
@@ -1235,7 +1250,7 @@ h2 {
 }
 
 /* Formwright's control area is a flex row. These controls use its full width. */
-.fw-control-area > :is(.bd-tokens-field, .bd-groups, .bd-percent) {
+:where([data-benchdog-root]) .fw-control-area > :is(.bd-tokens-field, .bd-groups, .bd-percent) {
   flex: 1;
   min-width: 0;
 }
@@ -1973,7 +1988,7 @@ h2 {
   font-weight: 400;
 }
 
-h3.bd-eyebrow {
+:where([data-benchdog-root]) h3.bd-eyebrow {
   margin: 0;
 }
 
@@ -2041,7 +2056,7 @@ h3.bd-eyebrow {
     padding: 1.25rem 1rem 3rem;
   }
 
-  h1 {
+  :where([data-benchdog-root]) h1 {
     font-size: 1.5rem;
   }
 
@@ -4127,7 +4142,7 @@ h3.bd-eyebrow {
 .bd-list-inspector-pane[data-jn-inspector-pane='inline'] {
   position: sticky;
   top: 0;
-  max-height: 100dvh;
+  max-height: var(--bd-height);
   overflow: auto;
 }
 
@@ -4160,7 +4175,7 @@ h3.bd-eyebrow {
 }
 
 .bd-list-inspector-pane[data-jn-inspector-pane='inline'] {
-  min-height: 100dvh;
+  min-height: var(--bd-height);
   background: var(--background);
 }
 
@@ -4184,12 +4199,12 @@ h3.bd-eyebrow {
 }
 
 /* Console WI-6: the trust pages (Audit log, Access, Privacy) as a list and an inspector. */
-tr[data-selected] > *,
+:where([data-benchdog-root]) tr[data-selected] > *,
 .bd-redact-summary[data-selected] {
   background: color-mix(in srgb, var(--primary) 6%, var(--background));
 }
 
-tr[data-selected] > :first-child,
+:where([data-benchdog-root]) tr[data-selected] > :first-child,
 .bd-redact-summary[data-selected] {
   box-shadow: inset 3px 0 0 var(--primary);
 }
@@ -4278,7 +4293,7 @@ tr[data-selected] > :first-child,
   background: var(--background);
 }
 
-h1.bd-page-toolbar-title,
+:where([data-benchdog-root]) h1.bd-page-toolbar-title,
 .bd-breadcrumb h1 {
   min-width: 0;
   overflow: hidden;
@@ -4805,7 +4820,7 @@ h1.bd-page-toolbar-title,
   margin-inline-start: auto;
 }
 
-a.bd-dot-pill {
+:where([data-benchdog-root]) a.bd-dot-pill {
   text-decoration: none;
 }
 
@@ -5569,7 +5584,7 @@ a.bd-dot-pill {
 }
 
 /* The inspector parts of the boards: the sub line, the section heads and the meters. */
-h3.bd-sechead {
+:where([data-benchdog-root]) h3.bd-sechead {
   margin: 1rem 0 0.5rem;
   color: var(--muted-foreground);
   font-size: 0.75rem;
@@ -5730,7 +5745,7 @@ h3.bd-sechead {
   position: sticky;
   top: 0;
   align-self: start;
-  max-height: 100vh;
+  max-height: var(--bd-height);
   overflow: auto;
 }
 
@@ -6050,7 +6065,7 @@ h3.bd-sechead {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  min-height: calc(100dvh - 6rem);
+  min-height: calc(var(--bd-height) - 6rem);
   padding: 1rem;
   border-inline-start: 1px solid var(--border);
 }
@@ -6909,7 +6924,7 @@ h3.bd-sechead {
   border-bottom: 1px solid var(--border);
 }
 
-h3.bd-pane-title {
+:where([data-benchdog-root]) h3.bd-pane-title {
   margin: 0 0 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
@@ -7196,7 +7211,7 @@ h3.bd-pane-title {
       var(--background);
   }
 
-  h1.bd-page-toolbar-title {
+  :where([data-benchdog-root]) h1.bd-page-toolbar-title {
     flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
@@ -7339,11 +7354,11 @@ h3.bd-pane-title {
     min-height: 2.75rem;
   }
 
-  .fw-option {
+  :where([data-benchdog-root]) .fw-option {
     align-items: center;
   }
 
-  .fw-option label {
+  :where([data-benchdog-root]) .fw-option label {
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;

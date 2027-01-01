@@ -2,14 +2,16 @@ import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
 import { click, fillIn, findAll, select, visit } from '@ember/test-helpers'
 
+import { demoHost } from 'benchdog-dashboard/demo-host'
+import type RouterService from '@ember/routing/router-service'
 import type ApiService from 'benchdog-dashboard/services/api'
 
 module('Acceptance | demo mode', function (hooks) {
   setupApplicationTest(hooks)
 
   hooks.beforeEach(async function () {
-    const api = this.owner.lookup('service:api') as ApiService
-    await api.startDemo()
+    const { api, fetch } = demoHost()
+    ;(this.owner.lookup('service:api') as ApiService).use(fetch, api)
   })
 
   test('runs the real API in the browser, with seeded flags', async function (assert) {
@@ -59,8 +61,8 @@ module('Acceptance | demo mode', function (hooks) {
     await fillIn('[data-test-fw-field="percentageOfActors"] input', '75')
     await fillIn('[data-test-fw-field="reason"] input', 'Keep it')
     await click('[data-test-fw-submit]')
-    // The application route starts the demo on each refresh. It must keep the store.
-    await (this.owner.lookup('service:api') as ApiService).startDemo()
+    // The application route loads again, as after a change of the environment.
+    await (this.owner.lookup('service:router') as RouterService).refresh()
     await visit('/')
     assert.dom('[data-test-flag="new-checkout"] [data-test-state]').hasText('75% of actors')
   })

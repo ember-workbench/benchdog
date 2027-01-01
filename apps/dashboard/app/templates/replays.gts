@@ -163,8 +163,7 @@ class ReplaysView extends Component<{ Args: { model: ReplayListData; controller:
 
   async #copy(row: SessionRow) {
     const path = this.router.urlFor('replay', row.replayId)
-    const base = window.location.href.split('#')[0]!
-    const link = window.location.hash ? `${base}#${path}` : `${window.location.origin}${path}`
+    const link = new URL(path, window.location.href).href
     try {
       await navigator.clipboard.writeText(link)
       this.copied = 'The link is copied.'

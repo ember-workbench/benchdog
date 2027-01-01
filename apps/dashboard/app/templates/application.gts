@@ -45,9 +45,9 @@ export default class Application extends Component {
    * a flag owner is free text, and an issue has no assignee (FW-4).
    */
   get views(): NavView[] {
-    const route = this.router.currentRoute
-    if (route?.name === 'index') {
-      const model = modelOf<{ flags?: Flag[]; usage?: Record<string, FlagUsage> }>(route)
+    const route = this.router.currentRouteName
+    if (route === 'index') {
+      const model = this.modelOf<{ flags?: Flag[]; usage?: Record<string, FlagUsage> }>()
       if (!model?.flags) return []
       const count = (chip: 'rolling' | 'stale') =>
         model.flags!.filter(flag => inFlagChip(chip, flag, model.usage?.[flag.key])).length
@@ -57,13 +57,23 @@ export default class Application extends Component {
         count: count(chip),
       }))
     }
-    if (route?.name === 'issues') {
-      const model = modelOf<{ issues?: Issue[] }>(route)
+    if (route === 'issues') {
+      const model = this.modelOf<{ issues?: Issue[] }>()
       if (!model?.issues) return []
       const regressed = model.issues.filter(issue => issue.state === 'regressed').length
       return [{ label: 'Regressed', query: { state: 'regressed' }, count: regressed }]
     }
     return []
+  }
+
+  /**
+   * The model of the current route, when the router has it. The router of an engine has no
+   * `currentRoute`: its host has it.
+   */
+  modelOf<T>(): T | undefined {
+    const host = (this.router as { externalRouter?: RouterService }).externalRouter
+    const route = (host ?? this.router).currentRoute
+    return route && 'attributes' in route ? (route.attributes as T | undefined) : undefined
   }
 
   hrefFor = (route: string, query?: Record<string, string>) =>
@@ -109,7 +119,3 @@ export default class Application extends Component {
     </DashboardShell>
   </template>
 }
-
-/** The model of a route, when the router has it. */
-const modelOf = <T,>(route: object): T | undefined =>
-  'attributes' in route ? (route.attributes as T | undefined) : undefined
