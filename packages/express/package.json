@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/express",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Benchdog for Express and plain Node: the admin API, the client payload and the flag stream.",
   "keywords": [
     "feature-flags",

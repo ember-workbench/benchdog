@@ -1,5 +1,17 @@
 # @benchdog-ts/express
 
+## 0.10.0
+
+### Patch Changes
+
+- ec5e8de: A request that is no correct `Request` (a bad host, the path `//`, the method `TRACE`) gives 500 and does not stop a plain Node server. A response body that fails closes the connection and does not stop the server. Each `Set-Cookie` header of a response goes to the client. A body that `express.raw()` read reaches the handler as bytes.
+- Updated dependencies [931ef0c]
+- Updated dependencies [6469640]
+- Updated dependencies [ddc0ec4]
+  - @benchdog-ts/admin-api@0.10.0
+  - @benchdog-ts/core@0.10.0
+  - @benchdog-ts/authz@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

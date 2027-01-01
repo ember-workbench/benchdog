@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/otel",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "A thin Benchdog layer on the OpenTelemetry JS SDK for Node: OTLP export with redaction, flag checks on spans, log fields, CORS headers and job context.",
   "keywords": [
     "benchdog",
