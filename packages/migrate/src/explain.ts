@@ -15,7 +15,6 @@
  */
 import type { Dialect } from './expr.js'
 import { lintMigration } from './lint.js'
-import type { LintMigrator } from './lint.js'
 import { codeStringEnd } from './code-text.js'
 import { STATEMENT_BREAK } from './compiler/sql.js'
 
@@ -1874,8 +1873,9 @@ const finish = (statement: string, draft: Draft, sql?: string): Explanation => (
   kind: draft.kind,
   ...(draft.table === undefined ? {} : { table: draft.table }),
   locks: draft.locks,
-  rewrite: draft.rewrite,
-  reversible: draft.reversible,
+  // A copy, because the facts of a rule are one object for each of its records.
+  rewrite: { ...draft.rewrite },
+  reversible: { ...draft.reversible },
   dataLoss: { ...draft.dataLoss, source: 'rule' },
   nMinusOne: { ...draft.nMinusOne, source: 'rule' },
   findings: draft.findings ?? [],
@@ -1931,6 +1931,21 @@ const bodyWords = (part: string): string[] =>
       .match(/[\w$]+|[^\s\w$]/g) ?? []
   ).map(word => word.toUpperCase())
 
+/** True for a BEGIN with a statement or a label after it. It can also be a name. */
+const canOpen = (words: string[], i: number): boolean =>
+  words[i] === 'BEGIN' && (BODY_START.has(words[i + 1] ?? '') || words[i + 2] === ':')
+
+/** True when the BEGIN at `i` opens a block, and is not a name in the head or in the body. */
+function opensBlock(words: string[], i: number, inBody: boolean): boolean {
+  const before = words[i - 1] ?? ''
+  if (!inBody) return !BEFORE_NAME.test(before)
+  return i === 0 || BEFORE_STATEMENT.test(before) || words.slice(0, i).includes('HANDLER')
+}
+
+/** True for an END of a block. END IF, END CASE and the others close a statement. */
+const isBlockEnd = (words: string[], i: number): boolean =>
+  words[i] === 'END' && !/^(?:IF|CASE|LOOP|WHILE|REPEAT|FOR)$/.test(words[i + 1] ?? '')
+
 /**
  * The number of blocks that are open after a part of a routine: the text to its next `;`. `open`
  * is the number before the part, and null for the part with the head of the routine. `begin` and
@@ -1940,101 +1955,93 @@ const bodyWords = (part: string): string[] =>
 function openBlocks(words: string[], open: number | null): number {
   let blocks = open ?? 0
   let inBody = open !== null
-  let empty = false
-  words.forEach((word, i) => {
-    const before = words[i - 1] ?? ''
-    const next = words[i + 1] ?? ''
-    if (word === 'BEGIN' && (BODY_START.has(next) || words[i + 2] === ':')) {
-      const opens = inBody
-        ? i === 0 || BEFORE_STATEMENT.test(before) || words.slice(0, i).includes('HANDLER')
-        : !BEFORE_NAME.test(before)
-      if (opens) blocks++
-      if (opens) inBody = true
-      empty = opens
-      return
+  /** True at the start of the part and right after a BEGIN: an END here closes a block. */
+  let canClose = true
+  for (const i of words.keys()) {
+    if (canClose && isBlockEnd(words, i)) blocks = Math.max(0, blocks - 1)
+    canClose = canOpen(words, i) && opensBlock(words, i, inBody)
+    if (canClose) {
+      blocks++
+      inBody = true
     }
-    // END IF, END CASE and the others close a statement, not a block.
-    const closes = word === 'END' && !/^(?:IF|CASE|LOOP|WHILE|REPEAT|FOR)$/.test(next)
-    if (closes && blocks > 0 && (i === 0 || empty)) blocks--
-    empty = false
-  })
+  }
   return blocks
 }
 
 /** The index after a string, a comment or a body that starts at `at`, or `at` for other text. */
 function skipQuoted(text: string, at: number, dialect?: Dialect): number {
-  const rest = text.slice(at, at + 2)
-  const after = (mark: string, from: number): number => {
-    const end = text.indexOf(mark, from)
-    return end === -1 ? -1 : end + mark.length
+  const afterComment = commentEnd(text, at, dialect)
+  if (afterComment > at) return afterComment
+  // With no end, the mark is only a character. So no statement after it is lost.
+  const tag = dollarTag(text, at)
+  if (tag) return Math.max(at + tag.length, indexAfter(text, tag, at + tag.length))
+  if (!/["'`]/.test(text[at]!)) return at
+  const end = text[at] === "'" ? stringEnd(text, at, dialect) : nameEnd(text, at, dialect)
+  return Math.max(at + 1, end)
+}
+
+/** Reads a SQL text one time, and ends a statement at each `;` that is not in a routine. */
+class StatementSplitter {
+  private readonly out: string[] = []
+  private i = 0
+  /** The start of the statement, and the start of its part after the last `;`. */
+  private start = 0
+  private part = 0
+  /** For a routine: its blocks that are open, and its first `;`. */
+  private open: number | null = null
+  private first = -1
+
+  constructor(
+    private readonly text: string,
+    private readonly dialect?: Dialect,
+  ) {}
+
+  split(): string[] {
+    const { text } = this
+    while (this.i <= text.length) {
+      if (this.i < text.length && text[this.i] !== ';') {
+        this.i = Math.max(this.i + 1, skipQuoted(text, this.i, this.dialect))
+      } else this.endPart()
+    }
+    return this.out
   }
-  // A comment with no end goes to the end of the text.
-  const comment = rest === '--' || (dialect === 'mysql' && rest[0] === '#')
-  if (comment || rest === '/*') {
-    const end = comment ? after('\n', at) : after('*/', at + 2)
-    return end === -1 ? text.length : end
-  }
-  let end = at
-  let mark = 1
-  if (rest[0] === "'") {
-    end = stringEnd(text, at, dialect)
-  } else if (rest[0] === '"' || rest[0] === '`') {
-    end = nameEnd(text, at, dialect)
-  } else if (rest[0] === '$') {
-    const tag = DOLLAR.exec(text.slice(at))?.[0]
-    if (tag) {
-      mark = tag.length
-      end = after(tag, at + mark)
+
+  /** The end of a part: a `;`, or the end of the text. */
+  private endPart(): void {
+    const blocks = this.blocksAfter(skeleton(this.text.slice(this.part, this.i), this.dialect))
+    if (blocks === 0) this.push(this.i)
+    else if (blocks === -1 || this.i === this.text.length) {
+      // The body has no end. Its first `;` ends the statement, so that no statement is lost.
+      this.push(this.first === -1 ? this.i : this.first)
+    } else {
+      this.open = blocks
+      if (this.first === -1) this.first = this.i
+      this.part = ++this.i
     }
   }
-  // With no end, the mark is only a character. So no statement after it is lost.
-  return end === -1 ? at + mark : end
+
+  /** The number of blocks that are open after a part, or -1 when the body has no end. */
+  private blocksAfter(read: string): number {
+    const routine = ROUTINE.test(read)
+    if (this.open === null && !routine) return 0
+    // A routine has no other routine in it. So a CREATE of one shows that the body has no end.
+    if (this.open !== null && routine) return -1
+    return openBlocks(bodyWords(read), this.open)
+  }
+
+  /** Ends the statement at `end`, and goes on after it. */
+  private push(end: number): void {
+    const statement = clean(this.text.slice(this.start, end))
+    if (skeleton(statement, this.dialect) !== '') this.out.push(statement)
+    this.start = this.part = this.i = end + 1
+    this.open = null
+    this.first = -1
+  }
 }
 
 /** The statements of a SQL text, at each `;` that is not in a string, a comment or a body. */
-function splitStatements(text: string, dialect?: Dialect): string[] {
-  const out: string[] = []
-  /** The start of the statement, and the start of its part after the last `;`. */
-  let start = 0
-  let part = 0
-  /** For a routine: its blocks that are open, and its first `;`. */
-  let open: number | null = null
-  let first = -1
-  let i = 0
-  /** Ends the statement at `end`, and goes on after it. */
-  const push = (end: number): void => {
-    const statement = clean(text.slice(start, end))
-    if (skeleton(statement, dialect) !== '') out.push(statement)
-    start = part = i = end + 1
-    open = null
-    first = -1
-  }
-  while (i <= text.length) {
-    if (i < text.length && text[i] !== ';') {
-      const next = skipQuoted(text, i, dialect)
-      i = next === i ? i + 1 : next
-      continue
-    }
-    const read = skeleton(text.slice(part, i), dialect)
-    const routine = ROUTINE.test(read)
-    if (open === null && !routine) {
-      push(i)
-      continue
-    }
-    // A routine has no other routine in it. So a CREATE of one shows that the body has no end.
-    const blocks: number = open !== null && routine ? -1 : openBlocks(bodyWords(read), open)
-    if (blocks === 0) push(i)
-    else if (blocks === -1 || i === text.length) {
-      // The body has no end. Its first `;` ends the statement, so that no statement is lost.
-      push(first === -1 ? i : first)
-    } else {
-      open = blocks
-      if (first === -1) first = i
-      part = ++i
-    }
-  }
-  return out
-}
+const splitStatements = (text: string, dialect?: Dialect): string[] =>
+  new StatementSplitter(text, dialect).split()
 
 /** The statements of a SQL file: the mark of the runner and each `;` end a statement. */
 const fileStatements = (text: string, dialect?: Dialect): string[] =>
@@ -2231,55 +2238,81 @@ const NOT_ONE_CALL =
   'The explainer reads one full call on each line of a Rails migration. A person must read this line.'
 const NO_CALL_END = 'The explainer cannot find the end of this call. It did not read the rest.'
 
-function railsAddColumn(table: string, column: string, args: string[]): string | null {
-  const type = rubyName(args[2])
+/** The NOT NULL and the DEFAULT of a new column, or null when the options are not literals. */
+function railsColumnOptions(args: string[]): string | null {
   const nullable = rubyOption(args, 'null') ?? 'true'
-  if (!type || !onlyOptions(args, 3) || !/^(?:true|false)$/.test(nullable)) return null
+  if (!onlyOptions(args, 3) || !/^(?:true|false)$/.test(nullable)) return null
   const value = rubyOption(args, 'default')
-  return [
-    `ALTER TABLE ${q(table)} ADD COLUMN ${q(column)} ${type}`,
-    ...(nullable === 'false' ? ['NOT NULL'] : []),
-    ...(value === undefined || value === 'nil' ? [] : [sqlDefault(value)]),
-  ].join(' ')
+  const notNull = nullable === 'false' ? ' NOT NULL' : ''
+  return value === undefined || value === 'nil' ? notNull : `${notNull} ${sqlDefault(value)}`
 }
 
-/** The SQL of a call that adds, validates or removes a CHECK constraint. */
-function railsCheck(method: string, table: string, args: string[]): string | null {
-  const option = rubyOption(args, 'name')
-  const name = option && /^"\w+"$/.test(option) ? q(option.slice(1, -1)) : null
-  if (method === 'add_check_constraint' && /^"[^"#]*"$/.test(args[1] ?? '')) {
-    if (!onlyOptions(args, 2)) return null
-    const constraint = name ? `CONSTRAINT ${name} ` : ''
-    const valid = rubyOption(args, 'validate') === 'false' ? ' NOT VALID' : ''
-    return `ALTER TABLE ${q(table)} ADD ${constraint}CHECK (${args[1]!.slice(1, -1)})${valid}`
-  }
-  if (!name) return null
-  if (method === 'validate_check_constraint')
-    return `ALTER TABLE ${q(table)} VALIDATE CONSTRAINT ${name}`
-  if (method === 'remove_check_constraint') return `ALTER TABLE ${q(table)} DROP CONSTRAINT ${name}`
-  return null
+function railsAddColumn(table: string, args: string[]): string | null {
+  const column = rubyName(args[1])
+  const type = rubyName(args[2])
+  const options = railsColumnOptions(args)
+  if (!column || !type || options === null) return null
+  return `ALTER TABLE ${q(table)} ADD COLUMN ${q(column)} ${type}${options}`
 }
+
+/** The name of the option `name` of a call, when it is a plain string. */
+function railsName(args: string[]): string | null {
+  const option = rubyOption(args, 'name')
+  return option && /^"\w+"$/.test(option) ? q(option.slice(1, -1)) : null
+}
+
+function railsAddCheck(table: string, args: string[]): string | null {
+  const condition = args[1] ?? ''
+  if (!/^"[^"#]*"$/.test(condition) || !onlyOptions(args, 2)) return null
+  const name = railsName(args)
+  const constraint = name ? `CONSTRAINT ${name} ` : ''
+  const valid = rubyOption(args, 'validate') === 'false' ? ' NOT VALID' : ''
+  return `ALTER TABLE ${q(table)} ADD ${constraint}CHECK (${condition.slice(1, -1)})${valid}`
+}
+
+/** With `force` it also drops the table that is there. That stays unknown. */
+const railsCreateTable = (table: string, args: string[]): string | null =>
+  onlyOptions(args, 1) && !rubyOption(args, 'force') ? `CREATE TABLE ${q(table)} ()` : null
+
+function railsChangeNull(table: string, args: string[]): string | null {
+  const column = rubyName(args[1])
+  // A fourth argument also changes the rows that have NULL.
+  if (!column || args.length !== 3 || !/^(?:true|false)$/.test(args[2]!)) return null
+  return `ALTER TABLE ${q(table)} ALTER COLUMN ${q(column)} ${args[2] === 'false' ? 'SET' : 'DROP'} NOT NULL`
+}
+
+type RailsCall = (table: string, args: string[]) => string | null
+
+/** A call that changes one thing of the table, when the explainer knows the name of it. */
+const railsChange =
+  (action: string, nameOf: (args: string[]) => string | null): RailsCall =>
+  (table, args) => {
+    const name = nameOf(args)
+    return name ? `ALTER TABLE ${q(table)} ${action} ${name}` : null
+  }
+
+/** The SQL of each call of the Rails migration DSL that the explainer knows. */
+const RAILS_CALLS = new Map<string, RailsCall>([
+  ['create_table', railsCreateTable],
+  ['drop_table', table => `DROP TABLE ${q(table)}`],
+  ['add_column', railsAddColumn],
+  [
+    'remove_column',
+    railsChange('DROP COLUMN', args => {
+      const column = rubyName(args[1])
+      return column && q(column)
+    }),
+  ],
+  ['change_column_null', railsChangeNull],
+  ['add_check_constraint', railsAddCheck],
+  ['validate_check_constraint', railsChange('VALIDATE CONSTRAINT', railsName)],
+  ['remove_check_constraint', railsChange('DROP CONSTRAINT', railsName)],
+])
 
 /** The SQL of a call of the Rails migration DSL, or null when the explainer has no rule for it. */
 function railsSql(method: string, args: string[]): string | null {
   const table = rubyName(args[0])
-  const column = rubyName(args[1])
-  if (!table) return null
-  if (method === 'remove_column' && column)
-    return `ALTER TABLE ${q(table)} DROP COLUMN ${q(column)}`
-  if (method === 'drop_table') return `DROP TABLE ${q(table)}`
-  if (method === 'create_table') {
-    // With `force` it also drops the table that is there. That stays unknown.
-    const plain = onlyOptions(args, 1) && !rubyOption(args, 'force')
-    return plain ? `CREATE TABLE ${q(table)} ()` : null
-  }
-  if (method === 'add_column' && column) return railsAddColumn(table, column, args)
-  // A fourth argument also changes the rows that have NULL.
-  if (method === 'change_column_null' && column && args.length === 3) {
-    if (!/^(?:true|false)$/.test(args[2]!)) return null
-    return `ALTER TABLE ${q(table)} ALTER COLUMN ${q(column)} ${args[2] === 'false' ? 'SET' : 'DROP'} NOT NULL`
-  }
-  return railsCheck(method, table, args)
+  return table ? (RAILS_CALLS.get(method)?.(table, args) ?? null) : null
 }
 
 const indentOf = (line: string): number => line.length - line.trimStart().length
@@ -2307,97 +2340,125 @@ function blockEnd(lines: string[], from: number): number {
   return lines.length
 }
 
-/** The parts of a Rails migration: the `up` or the `change` method. */
-function railsPieces(text: string, dialect: Dialect): Piece[] {
-  const pieces: Piece[] = []
-  const lines = text.split('\n')
-  let found = false
-  let inBody = false
-  let i = 0
-  while (i < lines.length) {
-    const line = lines[i]!
-    const trimmed = line.trim()
-    const step = RAILS_STEP.exec(trimmed)
-    if (step) {
-      found = inBody = true
-      if (step[1]) pieces.push({ type: 'unknown', statement: trimmed, why: NOT_ONE_CALL })
-      i++
-      continue
-    }
-    if (/^def\s+\w+/.test(trimmed) || trimmed === 'private') {
-      inBody = false
-      i++
-      continue
-    }
-    if (!inBody || RAILS_IGNORE.test(trimmed)) {
-      i++
-      continue
-    }
-    if (!isOneCall(trimmed)) {
-      pieces.push({ type: 'unknown', statement: trimmed, why: NOT_ONE_CALL })
-      i++
-      continue
-    }
-    const down = /^\w+\.down do\s*(?:#.*)?$/.test(trimmed) ? blockEnd(lines, i) : lines.length
-    if (down < lines.length) {
-      i = down + 1
-      continue
-    }
-    const heredoc = /^execute\(?\s*<<[~-]?(['"]?)(\w+)['"]?\)?$/.exec(trimmed)
-    if (heredoc) {
-      let j = i + 1
-      const body: string[] = []
-      while (j < lines.length && lines[j]!.trim() !== heredoc[2]) body.push(lines[j++]!)
-      const sql = body.join('\n')
-      // Only a heredoc in single quotes keeps `#{` as text.
-      const open = heredoc[1] !== "'" && sql.includes('#{')
-      pieces.push(
-        ...(open
-          ? codeSql([trimmed, ...body].join('\n'), 'interpolation', dialect)
-          : sqlPieces(sql, dialect)),
-      )
-      i = j + 1
-      continue
-    }
-    const execute = /^execute[\s(]+(.+?)\)?$/.exec(trimmed)
-    if (execute) {
-      const value = execute[1]!
-      // A Ruby string in double quotes can have an interpolation.
-      pieces.push(...codeSql(trimmed, value.includes('#{') ? 'interpolation' : value, dialect))
-      i++
-      continue
-    }
-    if (/^Benchdog::Migrate\.guard!\(/.test(trimmed)) {
-      pieces.push({ type: 'draft', statement: trimmed, draft: dialect => LEDGER_GUARD(dialect) })
-      i++
-      continue
-    }
-    if (/^Benchdog::Migrate\.contracted!\(/.test(trimmed)) {
-      pieces.push({ type: 'draft', statement: trimmed, draft: LEDGER_UPDATE })
-      i++
-      continue
-    }
-    const call = /^(\w+)[\s(]+(.*?)\)?(\s+do\s*\|\w+\|)?$/.exec(trimmed)
-    const method = call?.[1]
-    const args = call ? codeParts(call[2]!) : []
-    // The block of create_table has the columns. The explainer needs only the table.
-    const end = call?.[3] ? blockEnd(lines, i) : i
-    // With no end of the block, the lines after this one can be a part of the step.
-    const sql = method && end < lines.length ? railsSql(method, args) : null
-    const last = end === lines.length ? i : end
-    const statement = oneLine(lines.slice(i, last + 1).join('\n'))
-    if (sql) pieces.push({ type: 'sql', statement, sql })
-    else {
-      pieces.push({
-        type: 'unknown',
-        statement,
-        why: 'The explainer has no rule for this call of the Rails migration DSL.',
-      })
-    }
-    i = last + 1
+const NO_RAILS_RULE = 'The explainer has no rule for this call of the Rails migration DSL.'
+
+/** The calls of the ledger that the compiler writes in a contract migration. */
+const LEDGER_CALLS: readonly (readonly [RegExp, (dialect: Dialect) => Draft])[] = [
+  [/^Benchdog::Migrate\.guard!\(/, dialect => LEDGER_GUARD(dialect)],
+  [/^Benchdog::Migrate\.contracted!\(/, LEDGER_UPDATE],
+]
+
+/** Reads the lines of a Rails migration: the `up` or the `change` method. */
+class RailsReader {
+  private readonly pieces: Piece[] = []
+  private readonly lines: string[]
+  private i = 0
+  private found = false
+  private inBody = false
+
+  constructor(
+    private readonly text: string,
+    private readonly dialect: Dialect,
+  ) {
+    this.lines = text.split('\n')
   }
-  return found ? pieces : [unreadFile(text, NO_UP_STEP)]
+
+  read(): Piece[] {
+    while (this.i < this.lines.length) this.line(this.lines[this.i]!.trim())
+    return this.found ? this.pieces : [unreadFile(this.text, NO_UP_STEP)]
+  }
+
+  private line(line: string): void {
+    const step = RAILS_STEP.exec(line)
+    if (step) this.startStep(line, step[1]!)
+    else if (/^def\s+\w+/.test(line) || line === 'private') this.inBody = false
+    else if (this.inBody && !RAILS_IGNORE.test(line)) return this.body(line)
+    this.i++
+  }
+
+  private startStep(line: string, code: string): void {
+    this.found = this.inBody = true
+    if (code) this.unknown(line, NOT_ONE_CALL)
+  }
+
+  /** A line of code of the up step. */
+  private body(line: string): void {
+    if (!isOneCall(line)) {
+      this.unknown(line, NOT_ONE_CALL)
+      this.i++
+    } else if (!this.downBlock(line) && !this.execute(line) && !this.ledgerCall(line)) {
+      this.dslCall(line)
+    }
+  }
+
+  private unknown(statement: string, why: string): void {
+    this.pieces.push({ type: 'unknown', statement, why })
+  }
+
+  /** Skips the block of the down direction. */
+  private downBlock(line: string): boolean {
+    if (!/^\w+\.down do\s*(?:#.*)?$/.test(line)) return false
+    const end = blockEnd(this.lines, this.i)
+    if (end === this.lines.length) return false
+    this.i = end + 1
+    return true
+  }
+
+  private execute(line: string): boolean {
+    const heredoc = /^execute\(?\s*<<[~-]?(['"]?)(\w+)['"]?\)?$/.exec(line)
+    if (heredoc) {
+      this.heredoc(line, heredoc[1]!, heredoc[2]!)
+      return true
+    }
+    const value = /^execute[\s(]+(.+?)\)?$/.exec(line)?.[1]
+    if (value === undefined) return false
+    // A Ruby string in double quotes can have an interpolation.
+    const expression = value.includes('#{') ? 'interpolation' : value
+    this.pieces.push(...codeSql(line, expression, this.dialect))
+    this.i++
+    return true
+  }
+
+  /** The lines to the tag are the SQL. With no tag, they are all the lines. */
+  private heredoc(line: string, quote: string, tag: string): void {
+    const end = this.lines.findIndex((other, i) => i > this.i && other.trim() === tag)
+    const last = end === -1 ? this.lines.length : end
+    const sql = this.lines.slice(this.i + 1, last).join('\n')
+    // Only a heredoc in single quotes keeps `#{` as text.
+    const open = quote !== "'" && sql.includes('#{')
+    const pieces = open
+      ? codeSql(`${line}\n${sql}`, 'interpolation', this.dialect)
+      : sqlPieces(sql, this.dialect)
+    this.pieces.push(...pieces)
+    this.i = last + 1
+  }
+
+  private ledgerCall(line: string): boolean {
+    const draft = LEDGER_CALLS.find(([call]) => call.test(line))?.[1]
+    if (!draft) return false
+    this.pieces.push({ type: 'draft', statement: line, draft })
+    this.i++
+    return true
+  }
+
+  private dslCall(line: string): void {
+    const call = /^(\w+)[\s(]+(.*?)\)?(\s+do\s*\|\w+\|)?$/.exec(line)
+    // The block of create_table has the columns. The explainer needs only the table.
+    const end = call?.[3] ? blockEnd(this.lines, this.i) : this.i
+    // With no end of the block, the lines after this one can be a part of the step.
+    const hasEnd = end < this.lines.length
+    const last = hasEnd ? end : this.i
+    const sql = call && hasEnd ? railsSql(call[1]!, codeParts(call[2]!)) : null
+    const statement = oneLine(this.lines.slice(this.i, last + 1).join('\n'))
+    if (sql) this.pieces.push({ type: 'sql', statement, sql })
+    else this.unknown(statement, NO_RAILS_RULE)
+    this.i = last + 1
+  }
 }
+
+/** The parts of a Rails migration: the `up` or the `change` method. */
+const railsPieces = (text: string, dialect: Dialect): Piece[] =>
+  new RailsReader(text, dialect).read()
 
 /** The value of a keyword argument of a Python call, as text. */
 const pyArg = (args: string[], name: string): string | undefined => {
@@ -2418,10 +2479,6 @@ const DJANGO_MODEL_NAME = finding(
   'info',
   'The table of the record is the name of the Django model. The table in the database has the label of the app before it, or the db_table of the model.',
 )
-
-const withFinding =
-  (item: ExplainFinding) =>
-  (draft: Draft): Draft => ({ ...draft, findings: [...(draft.findings ?? []), item] })
 
 /** One operation of a Django migration: a call, or code that is not a call of an operation. */
 type Operation = { name: string; call: string; inner: string } | { other: string; why?: string }
@@ -2526,66 +2583,92 @@ function addedOperations(method: string, { call, inner }: Call): Operation[] {
 
 const NO_OPERATIONS = 'The file has no list `operations` that the explainer can read.'
 
+/** True when only spaces are before `at` on its line. */
+const atLineStart = (text: string, at: number): boolean =>
+  text.slice(text.lastIndexOf('\n', at - 1) + 1, at).trim() === ''
+
+/** Reads the text of a Django migration, and keeps each operation in the order of the file. */
+class OperationReader {
+  private readonly out: Operation[] = []
+  /** True when the file gave the value of the list `operations`. */
+  private known = false
+
+  constructor(private readonly text: string) {}
+
+  read(): Operation[] {
+    eachName(this.text, (name, at, end) => this.name(name, at, end))
+    if (!this.known) this.out.push({ other: this.text.slice(0, 200), why: NO_OPERATIONS })
+    return this.out
+  }
+
+  /** One name of the text. It gives the index of the text that it did not read. */
+  private name(name: string, at: number, end: number): number {
+    if (/^(?:from|import)$/.test(name)) {
+      return atLineStart(this.text, at) ? expressionEnd(this.text, end) : end
+    }
+    const method = /(?:^|\.)operations\.(\w+)$/.exec(name)?.[1]
+    if (method !== undefined || operationName(name) !== undefined) {
+      return this.call(name, at, end, method)
+    }
+    return /(?:^|\.)operations$/.test(name) ? this.assignment(name, at, end) : end
+  }
+
+  /** A call of `migrations.X`, or of the method `method` of the list. */
+  private call(name: string, at: number, end: number, method: string | undefined): number {
+    const found = callOf(this.text, at, end)
+    if (found === 'no call') return end
+    if (found === 'no end') {
+      // The record has the rest of the file.
+      this.out.push({ other: this.text.slice(at) })
+      this.known = true
+      return this.text.length
+    }
+    const operation = operationName(name)
+    if (operation !== undefined) {
+      this.out.push({ name: operation, call: found.call, inner: found.inner })
+    } else {
+      const added = addedOperations(method!, found)
+      if (added.length > 0) this.add(name, added)
+    }
+    return found.next
+  }
+
+  /** `operations = `, `operations: list = `, `operations += ` and `operations[0:0] = `. */
+  private assignment(name: string, at: number, end: number): number {
+    const { text } = this
+    const slice = /^[ \t]*\[/.exec(text.slice(end))
+    const sliceEnd = slice ? closeParen(text, end + slice[0].length - 1) + 1 : 0
+    const target = sliceEnd === 0 ? end : sliceEnd
+    const pattern = atLineStart(text, at) ? /^[ \t]*(?::[^=\n]+)?(\+?)=(?!=)/ : /^[ \t]*(\+?)=(?!=)/
+    const assign = pattern.exec(text.slice(target))
+    if (!assign) return end
+    const from = target + assign[0].length
+    const stop = expressionEnd(text, from)
+    const operations = listedOperations(text.slice(from, stop), this.known)
+    if (assign[1] === '' && sliceEnd === 0) this.set(operations)
+    else this.add(name, operations)
+    return stop
+  }
+
+  private set(operations: Operation[]): void {
+    this.out.push(...operations)
+    this.known = true
+  }
+
+  /** Adds operations to the list. */
+  private add(name: string, operations: Operation[]): void {
+    // The list has a value that this file does not show.
+    if (!this.known) this.out.push({ other: name })
+    this.set(operations)
+  }
+}
+
 /**
  * The operations of a migration file, in the order of the file: each item that the file puts in
  * the list `operations`, and each other call of `migrations.X`. A file with no such list also has
  * a record that says it.
  */
-function djangoOperations(text: string): Operation[] {
-  const out: Operation[] = []
-  let known = false
-  const add = (name: string, operations: Operation[]): void => {
-    // The list has a value that this file does not show.
-    if (!known) out.push({ other: name })
-    out.push(...operations)
-    known = true
-  }
-  eachName(text, (name, at, end) => {
-    const atLineStart = (): boolean =>
-      text.slice(text.lastIndexOf('\n', at - 1) + 1, at).trim() === ''
-    if (/^(?:from|import)$/.test(name)) return atLineStart() ? expressionEnd(text, end) : end
-
-    const operation = operationName(name)
-    const method = /(?:^|\.)operations\.(\w+)$/.exec(name)?.[1]
-    if (operation !== undefined || method !== undefined) {
-      const found = callOf(text, at, end)
-      if (found === 'no call') return end
-      if (found === 'no end') {
-        // The record has the rest of the file.
-        out.push({ other: text.slice(at) })
-        known = true
-        return text.length
-      }
-      if (operation !== undefined) {
-        out.push({ name: operation, call: found.call, inner: found.inner })
-      } else {
-        const added = addedOperations(method!, found)
-        if (added.length > 0) add(name, added)
-      }
-      return found.next
-    }
-
-    if (!/(?:^|\.)operations$/.test(name)) return end
-    // `operations = `, `operations: list = `, `operations += ` and `operations[0:0] = `.
-    const slice = /^[ \t]*\[/.exec(text.slice(end))
-    const sliceEnd = slice ? closeParen(text, end + slice[0].length - 1) + 1 : 0
-    const target = sliceEnd === 0 ? end : sliceEnd
-    const assign = (atLineStart() ? /^[ \t]*(?::[^=\n]+)?(\+?)=(?!=)/ : /^[ \t]*(\+?)=(?!=)/).exec(
-      text.slice(target),
-    )
-    if (!assign) return end
-    const from = target + assign[0].length
-    const stop = expressionEnd(text, from)
-    const operations = listedOperations(text.slice(from, stop), known)
-    if (assign[1] === '' && sliceEnd === 0) {
-      out.push(...operations)
-      known = true
-    } else add(name, operations)
-    return stop
-  })
-  if (!known) out.push({ other: text.slice(0, 200), why: NO_OPERATIONS })
-  return out
-}
+const djangoOperations = (text: string): Operation[] => new OperationReader(text).read()
 
 /** The parts of the operations of a Django migration, in the order of the file. */
 function djangoPieces(source: string, dialect: Dialect): Piece[] {
@@ -2593,128 +2676,186 @@ function djangoPieces(source: string, dialect: Dialect): Piece[] {
   return operationPieces(djangoOperations(text), text, dialect)
 }
 
-function operationPieces(operations: Operation[], text: string, dialect: Dialect): Piece[] {
-  const pieces: Piece[] = []
-  for (const operation of operations) {
-    if ('other' in operation) {
-      pieces.push({
-        type: 'unknown',
-        statement: oneLine(operation.other),
-        why:
-          operation.why ??
-          'This is not a call of a Django operation that the explainer knows. It does not run code.',
-      })
-      continue
-    }
-    const { name, call, inner } = operation
-    const args = codeParts(inner)
-    const statement = oneLine(call)
-    if (name === 'SeparateDatabaseAndState') {
-      // Only the database operations change the database.
-      const database =
-        pyArg(args, 'database_operations') ?? args.find(arg => !/^\w+\s*=(?!=)/.test(arg))
-      if (database && database !== 'None')
-        pieces.push(...operationPieces(listedOperations(database), text, dialect))
-      continue
-    }
-    const model = pyString(pyArg(args, 'model_name'))
-    const field = pyString(pyArg(args, 'name'))
-    if (name === 'RunSQL') {
-      const sql = pyArg(args, 'sql') ?? (args[0] && !/^\w+\s*=/.test(args[0]) ? args[0] : undefined)
-      pieces.push(
-        ...(sql
-          ? codeSql(call, sql, dialect)
-          : [{ type: 'unknown' as const, statement, why: 'The call has no SQL argument.' }]),
-      )
-    } else if (name === 'RunPython') {
-      const fn = args[0]?.trim()
-      if (fn === 'check_ledger' && /\bguard\(/.test(text)) {
-        pieces.push({ type: 'draft', statement, draft: dialect => LEDGER_GUARD(dialect) })
-      } else if (fn === 'mark_contracted' && /\bcontracted\(/.test(text)) {
-        pieces.push({ type: 'draft', statement, draft: LEDGER_UPDATE })
-      } else {
-        pieces.push({
-          type: 'unknown',
-          statement,
-          why: 'RunPython runs code. The explainer does not read the code.',
-        })
-      }
-    } else if (name === 'AddField' && model && field) {
-      const definition = pyArg(args, 'field') ?? ''
-      const type = /^models\.(\w+)/.exec(definition)?.[1]
-      const open2 = definition.indexOf('(')
-      const options =
-        open2 === -1 ? [] : codeParts(definition.slice(open2 + 1, closeParen(definition, open2)))
-      const nullable = pyArg(options, 'null') === 'True'
-      const value = pyArg(options, 'default')
-      const dbDefault = pyArg(options, 'db_default')
-      if (!type) {
-        pieces.push({
-          type: 'unknown',
-          statement,
-          why: 'The explainer cannot read the field of this AddField.',
-        })
-        continue
-      }
-      const sql = [
-        `ALTER TABLE ${q(model)} ADD COLUMN ${q(field)} ${type}`,
-        ...(nullable ? [] : ['NOT NULL']),
-        ...(dbDefault !== undefined
-          ? [sqlDefault(dbDefault)]
-          : value !== undefined
-            ? [sqlDefault(value)]
-            : []),
-      ].join(' ')
-      const appDefault = !nullable && value !== undefined && dbDefault === undefined
-      pieces.push({
-        type: 'sql',
-        statement,
-        sql,
-        adjust: draft => ({
-          ...draft,
-          ...(appDefault
-            ? {
-                nMinusOne: {
-                  compatible: false,
-                  why: 'Django uses `default` to fill the rows, then it removes the default from the database. The old code does not write the column, so each INSERT of the old code fails. Use `db_default` (Django 5.0) or a nullable column.',
-                  rule: 'django_default_not_in_database',
-                },
-              }
-            : {}),
-          findings: [...(draft.findings ?? []), DJANGO_MODEL_NAME],
-        }),
-      })
-    } else if (name === 'RemoveField' && model && field) {
-      pieces.push({
-        type: 'sql',
-        statement,
-        sql: `ALTER TABLE ${q(model)} DROP COLUMN ${q(field)}`,
-        adjust: withFinding(DJANGO_MODEL_NAME),
-      })
-    } else if ((name === 'CreateModel' || name === 'DeleteModel') && field) {
-      const table = field.toLowerCase()
-      pieces.push({
-        type: 'sql',
-        statement:
-          name === 'CreateModel' ? `migrations.CreateModel(name="${field}", ...)` : statement,
-        sql: name === 'CreateModel' ? `CREATE TABLE ${q(table)} ()` : `DROP TABLE ${q(table)}`,
-        adjust: withFinding(DJANGO_MODEL_NAME),
-      })
-    } else {
-      pieces.push({
-        type: 'unknown',
-        statement,
-        why: `The explainer has no rule for migrations.${name}. The SQL depends on the state of the models.`,
-      })
-    }
-  }
-  return pieces
+const operationPieces = (operations: Operation[], text: string, dialect: Dialect): Piece[] =>
+  operations.flatMap(operation =>
+    'other' in operation ? [otherPiece(operation)] : callPieces(operation, text, dialect),
+  )
+
+const otherPiece = ({ other, why }: { other: string; why?: string }): Piece => ({
+  type: 'unknown',
+  statement: oneLine(other),
+  why:
+    why ??
+    'This is not a call of a Django operation that the explainer knows. It does not run code.',
+})
+
+/** A call of an operation of Django, and the file that it is in. */
+interface DjangoCall {
+  name: string
+  call: string
+  args: string[]
+  /** The call on one line, for the record. */
+  statement: string
+  text: string
+  dialect: Dialect
 }
 
-/** The text after the name of an up step that does nothing. */
-const EMPTY_STEP = {
-  kysely: /^[^{]*\{\s*\}[\s;]*$/,
-  alembic: /^[^:]*:(?:\s|\bpass\b|\.\.\.|"""[\s\S]*?""")*$/,
+const unknownCall = ({ statement }: DjangoCall, why: string): Piece => ({
+  type: 'unknown',
+  statement,
+  why,
+})
+
+const noDjangoRule = (call: DjangoCall): Piece =>
+  unknownCall(
+    call,
+    `The explainer has no rule for migrations.${call.name}. The SQL depends on the state of the models.`,
+  )
+
+/** Only the database operations change the database. */
+function separateOperations({ args, text, dialect }: DjangoCall): Piece[] {
+  const database =
+    pyArg(args, 'database_operations') ?? args.find(arg => !/^\w+\s*=(?!=)/.test(arg))
+  if (!database || database === 'None') return []
+  return operationPieces(listedOperations(database), text, dialect)
+}
+
+function runSql(operation: DjangoCall): Piece[] {
+  const { call, args, dialect } = operation
+  const first = args[0] && !/^\w+\s*=/.test(args[0]) ? args[0] : undefined
+  const sql = pyArg(args, 'sql') ?? first
+  return sql
+    ? codeSql(call, sql, dialect)
+    : [unknownCall(operation, 'The call has no SQL argument.')]
+}
+
+/** RunPython runs code. The explainer knows only the two functions that the compiler writes. */
+function runPython(call: DjangoCall): Piece[] {
+  const { args, text, statement } = call
+  const fn = args[0]?.trim()
+  if (fn === 'check_ledger' && /\bguard\(/.test(text)) {
+    return [{ type: 'draft', statement, draft: dialect => LEDGER_GUARD(dialect) }]
+  }
+  if (fn === 'mark_contracted' && /\bcontracted\(/.test(text)) {
+    return [{ type: 'draft', statement, draft: LEDGER_UPDATE }]
+  }
+  return [unknownCall(call, 'RunPython runs code. The explainer does not read the code.')]
+}
+
+/** The field of an AddField, with the text of each option that changes the SQL. */
+interface DjangoField {
+  type: string
+  nullable: boolean
+  value: string | undefined
+  dbDefault: string | undefined
+}
+
+function djangoField(definition: string): DjangoField | null {
+  const type = /^models\.(\w+)/.exec(definition)?.[1]
+  if (!type) return null
+  const open = definition.indexOf('(')
+  const options =
+    open === -1 ? [] : codeParts(definition.slice(open + 1, closeParen(definition, open)))
+  return {
+    type,
+    nullable: pyArg(options, 'null') === 'True',
+    value: pyArg(options, 'default'),
+    dbDefault: pyArg(options, 'db_default'),
+  }
+}
+
+const DEFAULT_NOT_IN_DATABASE: Draft['nMinusOne'] = {
+  compatible: false,
+  why: 'Django uses `default` to fill the rows, then it removes the default from the database. The old code does not write the column, so each INSERT of the old code fails. Use `db_default` (Django 5.0) or a nullable column.',
+  rule: 'django_default_not_in_database',
+}
+
+/** The SQL of a call, with the finding about the name of its table. */
+const modelPiece = (statement: string, sql: string, facts: Partial<Draft> = {}): Piece => ({
+  type: 'sql',
+  statement,
+  sql,
+  adjust: draft => ({
+    ...draft,
+    ...facts,
+    findings: [...(draft.findings ?? []), DJANGO_MODEL_NAME],
+  }),
+})
+
+/** The names of the model and of the field, when they are literals. */
+const modelAndName = (args: string[]): [string | null, string | null] => [
+  pyString(pyArg(args, 'model_name')),
+  pyString(pyArg(args, 'name')),
+]
+
+/** An operation on one field. Without the two names, the explainer has no rule for it. */
+const onField =
+  (read: (call: DjangoCall, model: string, name: string) => Piece) =>
+  (call: DjangoCall): Piece[] => {
+    const [model, name] = modelAndName(call.args)
+    return [model && name ? read(call, model, name) : noDjangoRule(call)]
+  }
+
+/** An operation on one model. Without its name, the explainer has no rule for it. */
+const onModel =
+  (read: (call: DjangoCall, name: string) => Piece) =>
+  (call: DjangoCall): Piece[] => {
+    const [, name] = modelAndName(call.args)
+    return [name ? read(call, name) : noDjangoRule(call)]
+  }
+
+/** The definition of the new column in SQL. */
+function fieldSql({ type, nullable, value, dbDefault }: DjangoField): string {
+  const initial = dbDefault ?? value
+  const notNull = nullable ? '' : ' NOT NULL'
+  return `${type}${notNull}${initial === undefined ? '' : ` ${sqlDefault(initial)}`}`
+}
+
+/** True for a NOT NULL column whose default is only in the code of the app. */
+const needsAppDefault = ({ nullable, value, dbDefault }: DjangoField): boolean =>
+  !nullable && value !== undefined && dbDefault === undefined
+
+const addField = onField((call, model, name) => {
+  const field = djangoField(pyArg(call.args, 'field') ?? '')
+  if (!field) return unknownCall(call, 'The explainer cannot read the field of this AddField.')
+  const sql = `ALTER TABLE ${q(model)} ADD COLUMN ${q(name)} ${fieldSql(field)}`
+  const facts = needsAppDefault(field) ? { nMinusOne: DEFAULT_NOT_IN_DATABASE } : {}
+  return modelPiece(call.statement, sql, facts)
+})
+
+const removeField = onField(({ statement }, model, name) =>
+  modelPiece(statement, `ALTER TABLE ${q(model)} DROP COLUMN ${q(name)}`),
+)
+
+const createModel = onModel((_call, name) =>
+  modelPiece(
+    `migrations.CreateModel(name="${name}", ...)`,
+    `CREATE TABLE ${q(name.toLowerCase())} ()`,
+  ),
+)
+
+const deleteModel = onModel(({ statement }, name) =>
+  modelPiece(statement, `DROP TABLE ${q(name.toLowerCase())}`),
+)
+
+/** The reader of each operation of Django that the explainer knows. */
+const DJANGO_CALLS = new Map<string, (call: DjangoCall) => Piece[]>([
+  ['SeparateDatabaseAndState', separateOperations],
+  ['RunSQL', runSql],
+  ['RunPython', runPython],
+  ['AddField', addField],
+  ['RemoveField', removeField],
+  ['CreateModel', createModel],
+  ['DeleteModel', deleteModel],
+])
+
+function callPieces(
+  { name, call, inner }: { name: string; call: string; inner: string },
+  text: string,
+  dialect: Dialect,
+): Piece[] {
+  const operation = { name, call, args: codeParts(inner), statement: oneLine(call), text, dialect }
+  return DJANGO_CALLS.get(name)?.(operation) ?? [noDjangoRule(operation)]
 }
 
 /** The start of the receiver of a call at `at`: `meta.tables["a"]` for the call `].drop(`. */
@@ -2725,77 +2866,173 @@ function receiverStart(text: string, at: number): number {
   return start
 }
 
-/** The SQL calls of a Kysely or an Alembic migration that the compiler writes. */
-function codePieces(source: string, format: 'kysely' | 'alembic', dialect: Dialect): Piece[] {
-  const start =
-    format === 'kysely'
-      ? /export\s+(?:async\s+)?function\s+up\b|export\s+const\s+up\b/
-      : /^def\s+upgrade\b/m
-  const stop =
-    format === 'kysely'
-      ? /export\s+(?:async\s+)?function\s+down\b|export\s+const\s+down\b/
-      : /^def\s+downgrade\b/m
-  const text = withoutComments(source, format === 'kysely' ? 'typescript' : 'python')
-  const from = start.exec(text)
-  if (!from) return [unreadFile(text, NO_UP_STEP)]
+/** How the explainer finds the up step and its calls in the code of a migrator. */
+interface CodeFormat {
+  language: 'python' | 'typescript'
+  up: RegExp
+  down: RegExp
+  /** The text after the name of an up step that does nothing. */
+  empty: RegExp
+  /** Each call that can change the database. A call that ends with `(` has its end in the code. */
+  calls: RegExp
+}
+
+const CODE_FORMATS: Record<'kysely' | 'alembic', CodeFormat> = {
+  kysely: {
+    language: 'typescript',
+    up: /export\s+(?:async\s+)?function\s+up\b|export\s+const\s+up\b/,
+    down: /export\s+(?:async\s+)?function\s+down\b|export\s+const\s+down\b/,
+    empty: /^[^{]*\{\s*\}[\s;]*$/,
+    // An executeQuery of `sql` has the SQL in it, so the next match reads it.
+    calls:
+      /\bsql\s*\.\s*raw\s*(?:<[^()]*>\s*)?\(|(?:(?:\b\w+|\))\s*)?[?!]?\.\s*executeQuery\s*(?:<[^()]*>\s*)?\((?!\s*sql\s*(?:\.\s*raw\b|[<`]))|\bsql\s*(?:<[^`]*>\s*)?`|(?:\b\w+|\))\s*\.\s*(?:schema|insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\b[^\n]*/g,
+  },
+  alembic: {
+    language: 'python',
+    up: /^def\s+upgrade\b/m,
+    down: /^def\s+downgrade\b/m,
+    empty: /^[^:]*:(?:\s|\bpass\b|\.\.\.|"""[\s\S]*?""")*$/,
+    calls:
+      /(?:\bop\.get_bind\s*\(\s*\)|\b\w+|[)\]])[\s\\]*\.\s*(?:exec_driver_sql|execute|drop|drop_all)\s*\(|\bop\.(?!get_bind\b|get_context\b|execute\b)\w+\s*\(/g,
+  },
+}
+
+/** The calls whose first argument is SQL. */
+const SQL_ARGUMENT = /^sql\b|executeQuery[^(]*\($|exec_driver_sql|\.\s*execute\s*\($/
+
+/** The code of the up step, or null when the file has none. */
+function upStep(text: string, { up, down }: CodeFormat): string | null {
+  const from = up.exec(text)
+  if (!from) return null
   const afterStart = text.slice(from.index + from[0].length)
-  const to = stop.exec(afterStart)
   // The up step can come after the down step.
-  const body = to ? afterStart.slice(0, to.index) : afterStart
+  const to = down.exec(afterStart)
+  return to ? afterStart.slice(0, to.index) : afterStart
+}
+
+/** The parts of the call whose `(` is at `open`. `at` is the start of the match. */
+function codeCall(
+  body: string,
+  { at, open, close }: { at: number; open: number; close: number },
+  dialect: Dialect,
+): Piece[] {
+  const call = body.slice(receiverStart(body, at), close + 1)
+  if (SQL_ARGUMENT.test(body.slice(at, open + 1))) {
+    return codeSql(call, codeParts(body.slice(open + 1, close))[0] ?? '', dialect)
+  }
+  const why = 'The explainer has no rule for this call of the Alembic operations.'
+  return [{ type: 'unknown', statement: oneLine(call), why }]
+}
+
+/** The calls of the up step that can change the database. */
+function codeCalls(body: string, format: CodeFormat, dialect: Dialect): Piece[] {
   const pieces: Piece[] = []
-  const pattern =
-    format === 'kysely'
-      ? // An executeQuery of `sql` has the SQL in it, so the next match reads it.
-        /\bsql\s*\.\s*raw\s*(?:<[^()]*>\s*)?\(|(?:(?:\b\w+|\))\s*)?[?!]?\.\s*executeQuery\s*(?:<[^()]*>\s*)?\((?!\s*sql\s*(?:\.\s*raw\b|[<`]))|\bsql\s*(?:<[^`]*>\s*)?`|(?:\b\w+|\))\s*\.\s*(?:schema|insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\b[^\n]*/g
-      : /(?:\bop\.get_bind\s*\(\s*\)|\b\w+|[)\]])[\s\\]*\.\s*(?:exec_driver_sql|execute|drop|drop_all)\s*\(|\bop\.(?!get_bind\b|get_context\b|execute\b)\w+\s*\(/g
+  const unknown = (statement: string, why: string): void => {
+    pieces.push({ type: 'unknown', statement: oneLine(statement), why })
+  }
+  // A copy, because the pattern keeps the index of its last match.
+  const pattern = new RegExp(format.calls)
   let m: RegExpExecArray | null
   while ((m = pattern.exec(body))) {
     const found = m[0]
-    if (found.endsWith('(')) {
-      const open = m.index + found.length - 1
-      const close = closeParen(body, open)
-      if (close === -1) {
-        pieces.push({ type: 'unknown', statement: oneLine(found), why: NO_CALL_END })
-        break
-      }
-      const call = body.slice(receiverStart(body, m.index), close + 1)
-      pattern.lastIndex = close + 1
-      if (/^sql\b|executeQuery[^(]*\($|exec_driver_sql|\.\s*execute\s*\($/.test(found)) {
-        pieces.push(...codeSql(call, codeParts(body.slice(open + 1, close))[0] ?? '', dialect))
-      } else {
-        pieces.push({
-          type: 'unknown',
-          statement: oneLine(call),
-          why: 'The explainer has no rule for this call of the Alembic operations.',
-        })
-      }
-    } else {
-      pieces.push({
-        type: 'unknown',
-        statement: oneLine(found),
-        why: 'The explainer reads only the sql.raw calls of a Kysely migration. It does not build the SQL of the query builder.',
-      })
+    if (!found.endsWith('(')) {
+      unknown(found, NO_QUERY_BUILDER)
+      continue
     }
+    const open = m.index + found.length - 1
+    const close = closeParen(body, open)
+    if (close === -1) {
+      unknown(found, NO_CALL_END)
+      break
+    }
+    pieces.push(...codeCall(body, { at: m.index, open, close }, dialect))
+    pattern.lastIndex = close + 1
   }
-  if (pieces.length > 0 || EMPTY_STEP[format].test(body)) return pieces
+  return pieces
+}
+
+const NO_QUERY_BUILDER =
+  'The explainer reads only the sql.raw calls of a Kysely migration. It does not build the SQL of the query builder.'
+
+/** The SQL calls of a Kysely or an Alembic migration that the compiler writes. */
+function codePieces(source: string, format: CodeFormat, dialect: Dialect): Piece[] {
+  const text = withoutComments(source, format.language)
+  const body = upStep(text, format)
+  if (body === null) return [unreadFile(text, NO_UP_STEP)]
+  const pieces = codeCalls(body, format, dialect)
+  if (pieces.length > 0 || format.empty.test(body)) return pieces
   return [unreadFile(body, 'The up step has no call that the explainer can read.')]
 }
 
-function formatOf(text: string, migrator: ExplainMigrationOptions['migrator']): ExplainFormat {
-  if (
-    migrator === 'rails' ||
-    migrator === 'django' ||
-    migrator === 'kysely' ||
-    migrator === 'alembic'
-  ) {
-    return migrator
+/** How the explainer reads a file of each format. */
+const READERS: Record<
+  Exclude<ExplainFormat, 'statements'>,
+  (text: string, dialect: Dialect) => Piece[]
+> = {
+  sql: sqlPieces,
+  rails: railsPieces,
+  django: djangoPieces,
+  kysely: (text, dialect) => codePieces(text, CODE_FORMATS.kysely, dialect),
+  alembic: (text, dialect) => codePieces(text, CODE_FORMATS.alembic, dialect),
+}
+
+/** The text that shows the format of a file. The first one that matches gives the format. */
+const FORMAT_MARKS: readonly (readonly [RegExp, keyof typeof READERS])[] = [
+  [/ActiveRecord::Migration/, 'rails'],
+  [/\bmigrations\.Migration\b/, 'django'],
+  [/^from alembic import|^def upgrade\(/m, 'alembic'],
+  [/from ['"]kysely['"]|Kysely</, 'kysely'],
+]
+
+const hasReader = (name: string): name is keyof typeof READERS => Object.hasOwn(READERS, name)
+
+function formatOf(
+  text: string,
+  migrator: ExplainMigrationOptions['migrator'],
+): keyof typeof READERS {
+  if (migrator === undefined) return FORMAT_MARKS.find(([mark]) => mark.test(text))?.[1] ?? 'sql'
+  // The other migrators run SQL files.
+  return hasReader(migrator) ? migrator : 'sql'
+}
+
+/** The findings of the lint rules, for the formats that have them. */
+function lintFindings(text: string, format: ExplainFormat): ExplainFinding[] {
+  if (format !== 'rails' && format !== 'django') return []
+  return lintMigration(text, format).findings.map(({ code, message, allowed }) => ({
+    code,
+    severity: allowed ? 'info' : 'error',
+    message: allowed ? `${message} A benchdog:allow comment permits it.` : message,
+    source: 'lint',
+    rule: code,
+  }))
+}
+
+/** The record of one part of a migration. */
+function pieceRecord(piece: Piece, dialect: Dialect, context: Context): Explanation {
+  const { statement } = piece
+  if (piece.type === 'unknown') return finish(statement, unknownDraft(piece.why))
+  if (piece.type === 'draft') return finish(statement, piece.draft(dialect))
+  const { sql, adjust = draft => draft } = piece
+  const isSql = statement === sql || statement === clean(sql)
+  const draft = adjust(explainSql(sql, dialect, context))
+  return finish(statement, draft, isSql ? undefined : sql)
+}
+
+/** The parts of the input, how the explainer read it, and the findings of the file. */
+function readInput(
+  input: string | readonly string[],
+  { dialect, migrator }: ExplainMigrationOptions,
+): Pick<MigrationExplanation, 'format' | 'findings'> & { pieces: Piece[] } {
+  if (typeof input !== 'string') {
+    const pieces = input.map((sql): Piece => ({ type: 'sql', statement: clean(sql), sql }))
+    return { format: 'statements', findings: [], pieces }
   }
-  if (migrator !== undefined) return 'sql'
-  if (/ActiveRecord::Migration/.test(text)) return 'rails'
-  if (/\bmigrations\.Migration\b/.test(text)) return 'django'
-  if (/^from alembic import|^def upgrade\(/m.test(text)) return 'alembic'
-  if (/from ['"]kysely['"]|Kysely</.test(text)) return 'kysely'
-  return 'sql'
+  const format = formatOf(input, migrator)
+  return {
+    format,
+    findings: lintFindings(input, format),
+    pieces: READERS[format](input, dialect),
+  }
 }
 
 /**
@@ -2809,48 +3046,8 @@ export function explainMigration(
   options: ExplainMigrationOptions,
 ): MigrationExplanation {
   const { dialect } = options
+  const { format, findings, pieces } = readInput(input, options)
   const context = newContext()
-  let format: ExplainFormat
-  let pieces: Piece[]
-  const findings: ExplainFinding[] = []
-  if (typeof input !== 'string') {
-    format = 'statements'
-    pieces = input.map(sql => ({ type: 'sql', statement: clean(sql), sql }))
-  } else {
-    format = formatOf(input, options.migrator)
-    pieces =
-      format === 'rails'
-        ? railsPieces(input, dialect)
-        : format === 'django'
-          ? djangoPieces(input, dialect)
-          : format === 'sql'
-            ? sqlPieces(input, dialect)
-            : codePieces(input, format as 'kysely' | 'alembic', dialect)
-    if (format === 'rails' || format === 'django') {
-      const migrator: LintMigrator = format
-      for (const item of lintMigration(input, migrator).findings) {
-        findings.push({
-          code: item.code,
-          severity: item.allowed ? 'info' : 'error',
-          message: item.allowed
-            ? `${item.message} A benchdog:allow comment permits it.`
-            : item.message,
-          source: 'lint',
-          rule: item.code,
-        })
-      }
-    }
-  }
-  const statements = pieces.map(piece => {
-    if (piece.type === 'unknown') return finish(piece.statement, unknownDraft(piece.why))
-    if (piece.type === 'draft') return finish(piece.statement, piece.draft(dialect))
-    const draft = explainSql(piece.sql, dialect, context)
-    const mapped = piece.statement === piece.sql || piece.statement === clean(piece.sql)
-    return finish(
-      piece.statement,
-      piece.adjust ? piece.adjust(draft) : draft,
-      mapped ? undefined : piece.sql,
-    )
-  })
+  const statements = pieces.map(piece => pieceRecord(piece, dialect, context))
   return { dialect, format, statements, findings }
 }
