@@ -1,0 +1,3 @@
+# The rules of the gem that this app tests. The app has no RuboCop in its own Gemfile:
+# scripts/ruby-check.sh runs it with the bundle of ruby/benchdog-rails.
+inherit_from: ../../ruby/benchdog-rails/.rubocop.yml
