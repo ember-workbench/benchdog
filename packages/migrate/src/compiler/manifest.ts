@@ -6,6 +6,7 @@ import type {
   Plan,
   Shape,
   StoreName,
+  Transform,
   VerifyPolicy,
 } from '../types.js'
 import type { Dialect } from '../expr.js'
@@ -31,6 +32,20 @@ export interface MigrationRef {
   version: string
   file: string
   name: string
+}
+
+/** What each migration of a plan is written from. */
+export interface MigrationSource {
+  plan: Plan
+  /** The hash of the plan, for the header and for the ledger guard. */
+  hash: string
+  triggers: TriggerSql | null
+}
+
+/** A native migration with its text. */
+export interface WrittenMigration {
+  ref: MigrationRef
+  content: string
 }
 
 /**
@@ -122,41 +137,116 @@ export function dialectOf(plan: Plan): Dialect {
   return dialect
 }
 
-export function buildManifest(
-  plan: Plan,
-  expressions: PlanExpressions,
-  host: Record<string, string>,
-  migrations: Manifest['migrations'],
-): Manifest {
-  const cross = plan.shape === 'cross_store'
-  if (cross) {
-    checkCrossStore(plan)
-    if (!SQL_FAMILY.includes(plan.adapter.migrator)) {
-      throw new UnsupportedError(
-        `The compiler does not write a cross-store plan for ${plan.adapter.migrator} yet.`,
-      )
-    }
+/** True for a shape that has its source and its target in two tables of one store. */
+const hasTwoTables = ({ shape }: Plan): boolean =>
+  shape === 'move_field' || shape === 'table_rewrite'
+
+function checkCrossMigrator(plan: Plan): void {
+  checkCrossStore(plan)
+  if (!SQL_FAMILY.includes(plan.adapter.migrator)) {
+    throw new UnsupportedError(
+      `The compiler does not write a cross-store plan for ${plan.adapter.migrator} yet.`,
+    )
   }
-  const twoTables = plan.shape === 'move_field' || plan.shape === 'table_rewrite'
-  if (twoTables && plan.adapter.migrator === 'django') {
+}
+
+function checkTwoTables(plan: Plan): void {
+  if (plan.adapter.migrator === 'django') {
     throw new UnsupportedError(
       `The compiler does not write the shape ${plan.shape} for Django yet.`,
     )
   }
-  if (twoTables && (plan.sync?.mode === 'trigger' || plan.sync?.triggerNet === true)) {
+  if (plan.sync?.mode === 'trigger' || plan.sync?.triggerNet === true) {
     throw new UnsupportedError(
       `The compiler does not write sync triggers for the shape ${plan.shape} yet. Use sync.mode: app.`,
     )
   }
-  const dialect = dialectOf(plan)
+}
+
+/** Refuses a shape that the compiler does not write for the migrator and the sync of the plan. */
+function checkShape(plan: Plan): void {
+  if (plan.shape === 'cross_store') checkCrossMigrator(plan)
+  if (hasTwoTables(plan)) checkTwoTables(plan)
+}
+
+function paramStyleOf(plan: Plan, dialect: Dialect): ParamStyle {
   const paramStyle = PARAM_STYLES[plan.adapter.migrator][dialect]
   if (!paramStyle) {
     throw new UnsupportedError(
       `The compiler does not write ${plan.adapter.migrator} on ${plan.adapter.store} yet.`,
     )
   }
+  return paramStyle
+}
+
+function manifestTarget(plan: Plan, key: string): Manifest['target'] {
+  const { table, joinKey } = plan.target
+  const columns = plan.target.columns.map(column => column.name)
+  return {
+    table,
+    key: plan.target.key ?? key,
+    columns,
+    ...(joinKey === undefined ? {} : { joinKey }),
+    ...(hasTwoTables(plan)
+      ? {
+          link: linkOf(plan),
+          aliases: Object.fromEntries(columns.map(name => [name, targetAlias(name)])),
+        }
+      : {}),
+  }
+}
+
+const manifestSync = (sync: NonNullable<Plan['sync']>): Manifest['sync'] => ({
+  mode: sync.mode ?? 'app',
+  bulkGuard: sync.bulkGuard ?? 'patch',
+  triggerNet: sync.triggerNet ?? false,
+})
+
+const hookOf = (transform: Transform): string | null =>
+  'hook' in transform ? transform.hook : null
+
+/** The part of a manifest that comes from the `verify` section of a plan. */
+function manifestVerify(plan: Plan): Pick<Manifest, 'policy' | 'ramp' | 'compare' | 'invariants'> {
+  const verify = plan.verify ?? {}
+  return {
+    policy: verifyPolicy(plan),
+    ramp: verify.shadowReads?.ramp ?? [100],
+    compare: verify.compare ?? {},
+    invariants: (verify.invariants ?? []).map((expr, index) => ({
+      name: `invariant${index + 1}`,
+      expr,
+    })),
+  }
+}
+
+const crossStoreOf = (
+  plan: Plan,
+  expressions: PlanExpressions,
+): NonNullable<Manifest['crossStore']> => ({
+  sourceStore: 'redis',
+  prefix: plan.source.table,
+  outbox: outboxTable(plan.id),
+  forward: plainMapping(expressions.forward, 'transform.forward'),
+  reverse: plainMapping(expressions.reverse, 'transform.reverse'),
+})
+
+const STATEMENTS = {
+  same_table: sameTableStatements,
+  move_field: twoTableStatements,
+  table_rewrite: twoTableStatements,
+  cross_store: crossStoreStatements,
+} satisfies Record<Shape, unknown>
+
+export function buildManifest(
+  plan: Plan,
+  expressions: PlanExpressions,
+  host: Record<string, string>,
+  migrations: Manifest['migrations'],
+): Manifest {
+  checkShape(plan)
+  const dialect = dialectOf(plan)
+  const paramStyle = paramStyleOf(plan, dialect)
   const key = plan.source.key ?? 'id'
-  const { forward, reverse } = plan.transform
   return {
     spec: 1,
     id: plan.id,
@@ -165,56 +255,20 @@ export function buildManifest(
     migrator: plan.adapter.migrator,
     store: plan.adapter.store,
     source: { table: plan.source.table, key, columns: plan.source.columns },
-    target: {
-      table: plan.target.table,
-      key: plan.target.key ?? key,
-      columns: plan.target.columns.map(column => column.name),
-      ...(plan.target.joinKey === undefined ? {} : { joinKey: plan.target.joinKey }),
-      ...(twoTables
-        ? {
-            link: linkOf(plan),
-            aliases: Object.fromEntries(
-              plan.target.columns.map(column => [column.name, targetAlias(column.name)]),
-            ),
-          }
-        : {}),
-    },
-    forwardHook: 'hook' in forward ? forward.hook : null,
-    reverseHook: 'hook' in reverse ? reverse.hook : null,
-    sync: {
-      mode: plan.sync?.mode ?? 'app',
-      bulkGuard: plan.sync?.bulkGuard ?? 'patch',
-      triggerNet: plan.sync?.triggerNet ?? false,
-    },
+    target: manifestTarget(plan, key),
+    forwardHook: hookOf(plan.transform.forward),
+    reverseHook: hookOf(plan.transform.reverse),
+    sync: manifestSync(plan.sync ?? {}),
     backfill: { ...backfillConfig(plan), runner: plan.backfill?.runner ?? 'cli' },
-    policy: verifyPolicy(plan),
-    ramp: plan.verify?.shadowReads?.ramp ?? [100],
-    compare: plan.verify?.compare ?? {},
-    invariants: (plan.verify?.invariants ?? []).map((expr, index) => ({
-      name: `invariant${index + 1}`,
-      expr,
-    })),
+    ...manifestVerify(plan),
     flag: plan.flag,
     owner: plan.owner,
     deadline: plan.deadline ?? null,
     paramStyle,
-    statements: cross
-      ? crossStoreStatements(plan, expressions, { dialect, paramStyle })
-      : twoTables
-        ? twoTableStatements(plan, expressions, { dialect, paramStyle })
-        : sameTableStatements(plan, expressions, { dialect, paramStyle }),
-    ...(cross
-      ? {
-          crossStore: {
-            sourceStore: 'redis' as const,
-            prefix: plan.source.table,
-            outbox: outboxTable(plan.id),
-            forward: plainMapping(expressions.forward, 'transform.forward'),
-            reverse: plainMapping(expressions.reverse, 'transform.reverse'),
-          },
-        }
-      : {}),
-    triggers: cross ? null : syncTriggers(plan, expressions, dialect),
+    statements: STATEMENTS[plan.shape](plan, expressions, { dialect, paramStyle }),
+    ...(plan.shape === 'cross_store'
+      ? { crossStore: crossStoreOf(plan, expressions), triggers: null }
+      : { triggers: syncTriggers(plan, expressions, dialect) }),
     migrations,
     host,
   }

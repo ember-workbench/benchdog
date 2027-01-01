@@ -1,0 +1,743 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the expressions > mysql: the SQL of each expression 1`] = `
+"
+1.50
+  1.50
+  1.50
+'it''s 5% \\ of a'
+  'it''s 5% \\\\ of a'
+  'it''s 5%% \\\\ of a'
+null
+  NULL
+  NULL
+true OR False
+  (TRUE OR FALSE)
+  (TRUE OR FALSE)
+-a - -b
+  ((-\`a\`) - (-\`b\`))
+  ((-\`t\`.\`a\`) - (-\`t\`.\`b\`))
+NOT NOT a = 1 AND b <> 2 OR a != 3
+  (((NOT (NOT (\`a\` = 1))) AND (\`b\` <> 2)) OR (\`a\` <> 3))
+  (((NOT (NOT (\`t\`.\`a\` = 1))) AND (\`t\`.\`b\` <> 2)) OR (\`t\`.\`a\` <> 3))
+a < 1 AND a <= 1 AND a > 1 AND a >= 1
+  ((((\`a\` < 1) AND (\`a\` <= 1)) AND (\`a\` > 1)) AND (\`a\` >= 1))
+  ((((\`t\`.\`a\` < 1) AND (\`t\`.\`a\` <= 1)) AND (\`t\`.\`a\` > 1)) AND (\`t\`.\`a\` >= 1))
+a LIKE 'x%' AND b % 2 = 0
+  ((\`a\` LIKE 'x%') AND ((\`b\` % 2) = 0))
+  ((\`t\`.\`a\` LIKE 'x%%') AND ((\`t\`.\`b\` %% 2) = 0))
+a IS NULL AND (b IS NOT NULL)
+  ((\`a\` IS NULL) AND (\`b\` IS NOT NULL))
+  ((\`t\`.\`a\` IS NULL) AND (\`t\`.\`b\` IS NOT NULL))
+a IN (1, b, 'c') AND a NOT IN (2)
+  ((\`a\` IN (1, \`b\`, 'c')) AND (\`a\` NOT IN (2)))
+  ((\`t\`.\`a\` IN (1, \`t\`.\`b\`, 'c')) AND (\`t\`.\`a\` NOT IN (2)))
+a || b || 'c'
+  CONCAT(CONCAT(\`a\`, \`b\`), 'c')
+  CONCAT(CONCAT(\`t\`.\`a\`, \`t\`.\`b\`), 'c')
+a + b * 2 / 3 - 4
+  ((\`a\` + ((\`b\` * 2) / 3)) - 4)
+  ((\`t\`.\`a\` + ((\`t\`.\`b\` * 2) / 3)) - 4)
+CASE WHEN a = 1 THEN 'x' WHEN b = 2 THEN 'y' ELSE a END
+  (CASE WHEN (\`a\` = 1) THEN 'x' WHEN (\`b\` = 2) THEN 'y' ELSE \`a\` END)
+  (CASE WHEN (\`t\`.\`a\` = 1) THEN 'x' WHEN (\`t\`.\`b\` = 2) THEN 'y' ELSE \`t\`.\`a\` END)
+CASE WHEN a = 1 THEN b END
+  (CASE WHEN (\`a\` = 1) THEN \`b\` END)
+  (CASE WHEN (\`t\`.\`a\` = 1) THEN \`t\`.\`b\` END)
+lower(upper(trim(ltrim(rtrim(a)))))
+  lower(upper(trim(ltrim(rtrim(\`a\`)))))
+  lower(upper(trim(ltrim(rtrim(\`t\`.\`a\`)))))
+length(a) + round(b) + round(b, 2) + abs(a) + floor(a) + ceil(b)
+  (((((CHAR_LENGTH(\`a\`) + round(\`b\`)) + round(\`b\`, 2)) + abs(\`a\`)) + floor(\`a\`)) + ceil(\`b\`))
+  (((((CHAR_LENGTH(\`t\`.\`a\`) + round(\`t\`.\`b\`)) + round(\`t\`.\`b\`, 2)) + abs(\`t\`.\`a\`)) + floor(\`t\`.\`a\`)) + ceil(\`t\`.\`b\`))
+coalesce(a, b, nullif(a, '')) || replace(a, 'b', 'c')
+  CONCAT(coalesce(\`a\`, \`b\`, nullif(\`a\`, '')), replace(\`a\`, 'b', 'c'))
+  CONCAT(coalesce(\`t\`.\`a\`, \`t\`.\`b\`, nullif(\`t\`.\`a\`, '')), replace(\`t\`.\`a\`, 'b', 'c'))
+substr(a, 1) || substr(a, 1, 2)
+  CONCAT(SUBSTRING(\`a\`, 1), SUBSTRING(\`a\`, 1, 2))
+  CONCAT(SUBSTRING(\`t\`.\`a\`, 1), SUBSTRING(\`t\`.\`a\`, 1, 2))
+greatest(a, b, 1) - least(a, b)
+  (greatest(\`a\`, \`b\`, 1) - least(\`a\`, \`b\`))
+  (greatest(\`t\`.\`a\`, \`t\`.\`b\`, 1) - least(\`t\`.\`a\`, \`t\`.\`b\`))
+left(a, 2)
+  left(\`a\`, 2)
+  left(\`t\`.\`a\`, 2)
+right(a, 2)
+  right(\`a\`, 2)
+  right(\`t\`.\`a\`, 2)
+split_part(a, ' ', 1)
+  expr_unsupported: split_part is not available on mysql
+  expr_unsupported: split_part is not available on mysql
+cast(a AS text)
+  CAST(\`a\` AS CHAR)
+  CAST(\`t\`.\`a\` AS CHAR)
+cast(a AS integer)
+  CAST(\`a\` AS SIGNED)
+  CAST(\`t\`.\`a\` AS SIGNED)
+cast(a AS bigint)
+  CAST(\`a\` AS SIGNED)
+  CAST(\`t\`.\`a\` AS SIGNED)
+cast(a AS decimal)
+  CAST(\`a\` AS DECIMAL(65, 30))
+  CAST(\`t\`.\`a\` AS DECIMAL(65, 30))
+cast(a AS float)
+  CAST(\`a\` AS DOUBLE)
+  CAST(\`t\`.\`a\` AS DOUBLE)
+cast(a AS boolean)
+  CAST(\`a\` AS UNSIGNED)
+  CAST(\`t\`.\`a\` AS UNSIGNED)
+cast(a AS date)
+  CAST(\`a\` AS DATE)
+  CAST(\`t\`.\`a\` AS DATE)
+cast(a AS datetime)
+  CAST(\`a\` AS DATETIME(6))
+  CAST(\`t\`.\`a\` AS DATETIME(6))
+cast(a AS json)
+  CAST(\`a\` AS JSON)
+  CAST(\`t\`.\`a\` AS JSON)
+other = 1
+  expr_column: "other" is not a column of the expression
+  expr_column: "other" is not a column of the expression
+"
+`;
+
+exports[`the expressions > postgres: the SQL of each expression 1`] = `
+"
+1.50
+  1.50
+  1.50
+'it''s 5% \\ of a'
+  'it''s 5% \\ of a'
+  'it''s 5%% \\ of a'
+null
+  NULL
+  NULL
+true OR False
+  (TRUE OR FALSE)
+  (TRUE OR FALSE)
+-a - -b
+  ((-"a") - (-"b"))
+  ((-"t"."a") - (-"t"."b"))
+NOT NOT a = 1 AND b <> 2 OR a != 3
+  (((NOT (NOT ("a" = 1))) AND ("b" <> 2)) OR ("a" <> 3))
+  (((NOT (NOT ("t"."a" = 1))) AND ("t"."b" <> 2)) OR ("t"."a" <> 3))
+a < 1 AND a <= 1 AND a > 1 AND a >= 1
+  (((("a" < 1) AND ("a" <= 1)) AND ("a" > 1)) AND ("a" >= 1))
+  (((("t"."a" < 1) AND ("t"."a" <= 1)) AND ("t"."a" > 1)) AND ("t"."a" >= 1))
+a LIKE 'x%' AND b % 2 = 0
+  (("a" LIKE 'x%') AND (("b" % 2) = 0))
+  (("t"."a" LIKE 'x%%') AND (("t"."b" %% 2) = 0))
+a IS NULL AND (b IS NOT NULL)
+  (("a" IS NULL) AND ("b" IS NOT NULL))
+  (("t"."a" IS NULL) AND ("t"."b" IS NOT NULL))
+a IN (1, b, 'c') AND a NOT IN (2)
+  (("a" IN (1, "b", 'c')) AND ("a" NOT IN (2)))
+  (("t"."a" IN (1, "t"."b", 'c')) AND ("t"."a" NOT IN (2)))
+a || b || 'c'
+  (("a" || "b") || 'c')
+  (("t"."a" || "t"."b") || 'c')
+a + b * 2 / 3 - 4
+  (("a" + (("b" * 2) / 3)) - 4)
+  (("t"."a" + (("t"."b" * 2) / 3)) - 4)
+CASE WHEN a = 1 THEN 'x' WHEN b = 2 THEN 'y' ELSE a END
+  (CASE WHEN ("a" = 1) THEN 'x' WHEN ("b" = 2) THEN 'y' ELSE "a" END)
+  (CASE WHEN ("t"."a" = 1) THEN 'x' WHEN ("t"."b" = 2) THEN 'y' ELSE "t"."a" END)
+CASE WHEN a = 1 THEN b END
+  (CASE WHEN ("a" = 1) THEN "b" END)
+  (CASE WHEN ("t"."a" = 1) THEN "t"."b" END)
+lower(upper(trim(ltrim(rtrim(a)))))
+  lower(upper(trim(ltrim(rtrim("a")))))
+  lower(upper(trim(ltrim(rtrim("t"."a")))))
+length(a) + round(b) + round(b, 2) + abs(a) + floor(a) + ceil(b)
+  (((((length("a") + round("b")) + round("b", 2)) + abs("a")) + floor("a")) + ceil("b"))
+  (((((length("t"."a") + round("t"."b")) + round("t"."b", 2)) + abs("t"."a")) + floor("t"."a")) + ceil("t"."b"))
+coalesce(a, b, nullif(a, '')) || replace(a, 'b', 'c')
+  (coalesce("a", "b", nullif("a", '')) || replace("a", 'b', 'c'))
+  (coalesce("t"."a", "t"."b", nullif("t"."a", '')) || replace("t"."a", 'b', 'c'))
+substr(a, 1) || substr(a, 1, 2)
+  (substr("a", 1) || substr("a", 1, 2))
+  (substr("t"."a", 1) || substr("t"."a", 1, 2))
+greatest(a, b, 1) - least(a, b)
+  (greatest("a", "b", 1) - least("a", "b"))
+  (greatest("t"."a", "t"."b", 1) - least("t"."a", "t"."b"))
+left(a, 2)
+  left("a", 2)
+  left("t"."a", 2)
+right(a, 2)
+  right("a", 2)
+  right("t"."a", 2)
+split_part(a, ' ', 1)
+  split_part("a", ' ', 1)
+  split_part("t"."a", ' ', 1)
+cast(a AS text)
+  CAST("a" AS text)
+  CAST("t"."a" AS text)
+cast(a AS integer)
+  CAST("a" AS integer)
+  CAST("t"."a" AS integer)
+cast(a AS bigint)
+  CAST("a" AS bigint)
+  CAST("t"."a" AS bigint)
+cast(a AS decimal)
+  CAST("a" AS numeric)
+  CAST("t"."a" AS numeric)
+cast(a AS float)
+  CAST("a" AS double precision)
+  CAST("t"."a" AS double precision)
+cast(a AS boolean)
+  CAST("a" AS boolean)
+  CAST("t"."a" AS boolean)
+cast(a AS date)
+  CAST("a" AS date)
+  CAST("t"."a" AS date)
+cast(a AS datetime)
+  CAST("a" AS timestamp)
+  CAST("t"."a" AS timestamp)
+cast(a AS json)
+  CAST("a" AS jsonb)
+  CAST("t"."a" AS jsonb)
+other = 1
+  expr_column: "other" is not a column of the expression
+  expr_column: "other" is not a column of the expression
+"
+`;
+
+exports[`the expressions > sqlite: the SQL of each expression 1`] = `
+"
+1.50
+  1.50
+  1.50
+'it''s 5% \\ of a'
+  'it''s 5% \\ of a'
+  'it''s 5%% \\ of a'
+null
+  NULL
+  NULL
+true OR False
+  (1 OR 0)
+  (1 OR 0)
+-a - -b
+  ((-"a") - (-"b"))
+  ((-"t"."a") - (-"t"."b"))
+NOT NOT a = 1 AND b <> 2 OR a != 3
+  (((NOT (NOT ("a" = 1))) AND ("b" <> 2)) OR ("a" <> 3))
+  (((NOT (NOT ("t"."a" = 1))) AND ("t"."b" <> 2)) OR ("t"."a" <> 3))
+a < 1 AND a <= 1 AND a > 1 AND a >= 1
+  (((("a" < 1) AND ("a" <= 1)) AND ("a" > 1)) AND ("a" >= 1))
+  (((("t"."a" < 1) AND ("t"."a" <= 1)) AND ("t"."a" > 1)) AND ("t"."a" >= 1))
+a LIKE 'x%' AND b % 2 = 0
+  (("a" LIKE 'x%') AND (("b" % 2) = 0))
+  (("t"."a" LIKE 'x%%') AND (("t"."b" %% 2) = 0))
+a IS NULL AND (b IS NOT NULL)
+  (("a" IS NULL) AND ("b" IS NOT NULL))
+  (("t"."a" IS NULL) AND ("t"."b" IS NOT NULL))
+a IN (1, b, 'c') AND a NOT IN (2)
+  (("a" IN (1, "b", 'c')) AND ("a" NOT IN (2)))
+  (("t"."a" IN (1, "t"."b", 'c')) AND ("t"."a" NOT IN (2)))
+a || b || 'c'
+  (("a" || "b") || 'c')
+  (("t"."a" || "t"."b") || 'c')
+a + b * 2 / 3 - 4
+  (("a" + (("b" * 2) / 3)) - 4)
+  (("t"."a" + (("t"."b" * 2) / 3)) - 4)
+CASE WHEN a = 1 THEN 'x' WHEN b = 2 THEN 'y' ELSE a END
+  (CASE WHEN ("a" = 1) THEN 'x' WHEN ("b" = 2) THEN 'y' ELSE "a" END)
+  (CASE WHEN ("t"."a" = 1) THEN 'x' WHEN ("t"."b" = 2) THEN 'y' ELSE "t"."a" END)
+CASE WHEN a = 1 THEN b END
+  (CASE WHEN ("a" = 1) THEN "b" END)
+  (CASE WHEN ("t"."a" = 1) THEN "t"."b" END)
+lower(upper(trim(ltrim(rtrim(a)))))
+  lower(upper(trim(ltrim(rtrim("a")))))
+  lower(upper(trim(ltrim(rtrim("t"."a")))))
+length(a) + round(b) + round(b, 2) + abs(a) + floor(a) + ceil(b)
+  (((((length("a") + round("b")) + round("b", 2)) + abs("a")) + floor("a")) + ceiling("b"))
+  (((((length("t"."a") + round("t"."b")) + round("t"."b", 2)) + abs("t"."a")) + floor("t"."a")) + ceiling("t"."b"))
+coalesce(a, b, nullif(a, '')) || replace(a, 'b', 'c')
+  (coalesce("a", "b", nullif("a", '')) || replace("a", 'b', 'c'))
+  (coalesce("t"."a", "t"."b", nullif("t"."a", '')) || replace("t"."a", 'b', 'c'))
+substr(a, 1) || substr(a, 1, 2)
+  (substr("a", 1) || substr("a", 1, 2))
+  (substr("t"."a", 1) || substr("t"."a", 1, 2))
+greatest(a, b, 1) - least(a, b)
+  (max("a", "b", 1) - min("a", "b"))
+  (max("t"."a", "t"."b", 1) - min("t"."a", "t"."b"))
+left(a, 2)
+  substr("a", 1, 2)
+  substr("t"."a", 1, 2)
+right(a, 2)
+  expr_unsupported: right is not available on sqlite
+  expr_unsupported: right is not available on sqlite
+split_part(a, ' ', 1)
+  expr_unsupported: split_part is not available on sqlite
+  expr_unsupported: split_part is not available on sqlite
+cast(a AS text)
+  CAST("a" AS TEXT)
+  CAST("t"."a" AS TEXT)
+cast(a AS integer)
+  CAST("a" AS INTEGER)
+  CAST("t"."a" AS INTEGER)
+cast(a AS bigint)
+  CAST("a" AS INTEGER)
+  CAST("t"."a" AS INTEGER)
+cast(a AS decimal)
+  CAST("a" AS NUMERIC)
+  CAST("t"."a" AS NUMERIC)
+cast(a AS float)
+  CAST("a" AS REAL)
+  CAST("t"."a" AS REAL)
+cast(a AS boolean)
+  CAST("a" AS INTEGER)
+  CAST("t"."a" AS INTEGER)
+cast(a AS date)
+  CAST("a" AS TEXT)
+  CAST("t"."a" AS TEXT)
+cast(a AS datetime)
+  CAST("a" AS TEXT)
+  CAST("t"."a" AS TEXT)
+cast(a AS json)
+  CAST("a" AS TEXT)
+  CAST("t"."a" AS TEXT)
+other = 1
+  expr_column: "other" is not a column of the expression
+  expr_column: "other" is not a column of the expression
+"
+`;
+
+exports[`the expressions > the error of each text that is not in the grammar 1`] = `
+"
+
+  expr_syntax: expected a value, found the end, at 0
+'no end
+  expr_syntax: a string has no end, at 0
+a ; b
+  expr_syntax: ";" is not in the grammar, at 2
+a b
+  expr_syntax: expected end, found "b", at 2
+a =
+  expr_syntax: expected a value, found the end, at 3
+a IS 1
+  expr_syntax: expected NULL, found "1", at 5
+a NOT LIKE b
+  expr_syntax: expected end, found "NOT", at 2
+a IN ()
+  expr_syntax: expected a value, found ")", at 6
+a IN (1
+  expr_syntax: expected ), found the end, at 7
+(a
+  expr_syntax: expected ), found the end, at 2
+CASE ELSE 1 END
+  expr_syntax: CASE needs a WHEN
+CASE WHEN a THEN b
+  expr_syntax: expected END, found the end, at 18
+CASE WHEN a b END
+  expr_syntax: expected THEN, found "b", at 12
+CAST(a AS money)
+  expr_syntax: "money" is not a type of the grammar
+CAST(a, text)
+  expr_syntax: expected AS, found ",", at 6
+pg_sleep(1)
+  expr_function: "pg_sleep" is not a function of the grammar
+toString(a)
+  expr_function: "toString" is not a function of the grammar
+lower()
+  expr_function: lower does not take 0 arguments
+round(a, 1, 2)
+  expr_function: round does not take 3 arguments
+coalesce(a)
+  expr_function: coalesce does not take 1 arguments
+lower(a
+  expr_syntax: expected ), found the end, at 7
+* a
+  expr_syntax: expected a value, found "*", at 0
+AND
+  expr_syntax: expected a value, found "AND", at 0
+((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((
+  expr_syntax: the expression is too deep
+"
+`;
+
+exports[`the expressions > the tree and the columns of each expression 1`] = `
+"
+1.50
+  {"t":"num","v":"1.50"}
+  
+'it''s 5% \\ of a'
+  {"t":"str","v":"it's 5% \\\\ of a"}
+  
+null
+  {"t":"null"}
+  
+true OR False
+  {"t":"bin","op":"OR","l":{"t":"bool","v":true},"r":{"t":"bool","v":false}}
+  
+-a - -b
+  {"t":"bin","op":"-","l":{"t":"un","op":"-","e":{"t":"col","name":"a"}},"r":{"t":"un","op":"-","e":{"t":"col","name":"b"}}}
+  a, b
+NOT NOT a = 1 AND b <> 2 OR a != 3
+  {"t":"bin","op":"OR","l":{"t":"bin","op":"AND","l":{"t":"un","op":"NOT","e":{"t":"un","op":"NOT","e":{"t":"bin","op":"=","l":{"t":"col","name":"a"},"r":{"t":"num","v":"1"}}}},"r":{"t":"bin","op":"<>","l":{"t":"col","name":"b"},"r":{"t":"num","v":"2"}}},"r":{"t":"bin","op":"<>","l":{"t":"col","name":"a"},"r":{"t":"num","v":"3"}}}
+  a, b
+a < 1 AND a <= 1 AND a > 1 AND a >= 1
+  {"t":"bin","op":"AND","l":{"t":"bin","op":"AND","l":{"t":"bin","op":"AND","l":{"t":"bin","op":"<","l":{"t":"col","name":"a"},"r":{"t":"num","v":"1"}},"r":{"t":"bin","op":"<=","l":{"t":"col","name":"a"},"r":{"t":"num","v":"1"}}},"r":{"t":"bin","op":">","l":{"t":"col","name":"a"},"r":{"t":"num","v":"1"}}},"r":{"t":"bin","op":">=","l":{"t":"col","name":"a"},"r":{"t":"num","v":"1"}}}
+  a
+a LIKE 'x%' AND b % 2 = 0
+  {"t":"bin","op":"AND","l":{"t":"bin","op":"LIKE","l":{"t":"col","name":"a"},"r":{"t":"str","v":"x%"}},"r":{"t":"bin","op":"=","l":{"t":"bin","op":"%","l":{"t":"col","name":"b"},"r":{"t":"num","v":"2"}},"r":{"t":"num","v":"0"}}}
+  a, b
+a IS NULL AND (b IS NOT NULL)
+  {"t":"bin","op":"AND","l":{"t":"isnull","e":{"t":"col","name":"a"},"not":false},"r":{"t":"isnull","e":{"t":"col","name":"b"},"not":true}}
+  a, b
+a IN (1, b, 'c') AND a NOT IN (2)
+  {"t":"bin","op":"AND","l":{"t":"in","e":{"t":"col","name":"a"},"list":[{"t":"num","v":"1"},{"t":"col","name":"b"},{"t":"str","v":"c"}],"not":false},"r":{"t":"in","e":{"t":"col","name":"a"},"list":[{"t":"num","v":"2"}],"not":true}}
+  a, b
+a || b || 'c'
+  {"t":"bin","op":"||","l":{"t":"bin","op":"||","l":{"t":"col","name":"a"},"r":{"t":"col","name":"b"}},"r":{"t":"str","v":"c"}}
+  a, b
+a + b * 2 / 3 - 4
+  {"t":"bin","op":"-","l":{"t":"bin","op":"+","l":{"t":"col","name":"a"},"r":{"t":"bin","op":"/","l":{"t":"bin","op":"*","l":{"t":"col","name":"b"},"r":{"t":"num","v":"2"}},"r":{"t":"num","v":"3"}}},"r":{"t":"num","v":"4"}}
+  a, b
+CASE WHEN a = 1 THEN 'x' WHEN b = 2 THEN 'y' ELSE a END
+  {"t":"case","whens":[{"when":{"t":"bin","op":"=","l":{"t":"col","name":"a"},"r":{"t":"num","v":"1"}},"then":{"t":"str","v":"x"}},{"when":{"t":"bin","op":"=","l":{"t":"col","name":"b"},"r":{"t":"num","v":"2"}},"then":{"t":"str","v":"y"}}],"else":{"t":"col","name":"a"}}
+  a, b
+CASE WHEN a = 1 THEN b END
+  {"t":"case","whens":[{"when":{"t":"bin","op":"=","l":{"t":"col","name":"a"},"r":{"t":"num","v":"1"}},"then":{"t":"col","name":"b"}}],"else":null}
+  a, b
+lower(upper(trim(ltrim(rtrim(a)))))
+  {"t":"call","fn":"lower","args":[{"t":"call","fn":"upper","args":[{"t":"call","fn":"trim","args":[{"t":"call","fn":"ltrim","args":[{"t":"call","fn":"rtrim","args":[{"t":"col","name":"a"}]}]}]}]}]}
+  a
+length(a) + round(b) + round(b, 2) + abs(a) + floor(a) + ceil(b)
+  {"t":"bin","op":"+","l":{"t":"bin","op":"+","l":{"t":"bin","op":"+","l":{"t":"bin","op":"+","l":{"t":"bin","op":"+","l":{"t":"call","fn":"length","args":[{"t":"col","name":"a"}]},"r":{"t":"call","fn":"round","args":[{"t":"col","name":"b"}]}},"r":{"t":"call","fn":"round","args":[{"t":"col","name":"b"},{"t":"num","v":"2"}]}},"r":{"t":"call","fn":"abs","args":[{"t":"col","name":"a"}]}},"r":{"t":"call","fn":"floor","args":[{"t":"col","name":"a"}]}},"r":{"t":"call","fn":"ceil","args":[{"t":"col","name":"b"}]}}
+  a, b
+coalesce(a, b, nullif(a, '')) || replace(a, 'b', 'c')
+  {"t":"bin","op":"||","l":{"t":"call","fn":"coalesce","args":[{"t":"col","name":"a"},{"t":"col","name":"b"},{"t":"call","fn":"nullif","args":[{"t":"col","name":"a"},{"t":"str","v":""}]}]},"r":{"t":"call","fn":"replace","args":[{"t":"col","name":"a"},{"t":"str","v":"b"},{"t":"str","v":"c"}]}}
+  a, b
+substr(a, 1) || substr(a, 1, 2)
+  {"t":"bin","op":"||","l":{"t":"call","fn":"substr","args":[{"t":"col","name":"a"},{"t":"num","v":"1"}]},"r":{"t":"call","fn":"substr","args":[{"t":"col","name":"a"},{"t":"num","v":"1"},{"t":"num","v":"2"}]}}
+  a
+greatest(a, b, 1) - least(a, b)
+  {"t":"bin","op":"-","l":{"t":"call","fn":"greatest","args":[{"t":"col","name":"a"},{"t":"col","name":"b"},{"t":"num","v":"1"}]},"r":{"t":"call","fn":"least","args":[{"t":"col","name":"a"},{"t":"col","name":"b"}]}}
+  a, b
+left(a, 2)
+  {"t":"call","fn":"left","args":[{"t":"col","name":"a"},{"t":"num","v":"2"}]}
+  a
+right(a, 2)
+  {"t":"call","fn":"right","args":[{"t":"col","name":"a"},{"t":"num","v":"2"}]}
+  a
+split_part(a, ' ', 1)
+  {"t":"call","fn":"split_part","args":[{"t":"col","name":"a"},{"t":"str","v":" "},{"t":"num","v":"1"}]}
+  a
+cast(a AS text)
+  {"t":"cast","e":{"t":"col","name":"a"},"type":"text"}
+  a
+cast(a AS integer)
+  {"t":"cast","e":{"t":"col","name":"a"},"type":"integer"}
+  a
+cast(a AS bigint)
+  {"t":"cast","e":{"t":"col","name":"a"},"type":"bigint"}
+  a
+cast(a AS decimal)
+  {"t":"cast","e":{"t":"col","name":"a"},"type":"decimal"}
+  a
+cast(a AS float)
+  {"t":"cast","e":{"t":"col","name":"a"},"type":"float"}
+  a
+cast(a AS boolean)
+  {"t":"cast","e":{"t":"col","name":"a"},"type":"boolean"}
+  a
+cast(a AS date)
+  {"t":"cast","e":{"t":"col","name":"a"},"type":"date"}
+  a
+cast(a AS datetime)
+  {"t":"cast","e":{"t":"col","name":"a"},"type":"datetime"}
+  a
+cast(a AS json)
+  {"t":"cast","e":{"t":"col","name":"a"},"type":"json"}
+  a
+other = 1
+  {"t":"bin","op":"=","l":{"t":"col","name":"other"},"r":{"t":"num","v":"1"}}
+  other
+"
+`;
+
+exports[`the strings of a migration that the lint rules read > django: SQL: str = "drop table a" 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > django: migrations.RunSQL("""drop table a""")
+text = "delete from b" 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > django: migrations.RunSQL("drop table a", reverse_sql="delete from b") 1`] = `
+{
+  "data": [
+    "delete from",
+  ],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > django: migrations.RunSQL('''drop table a 1`] = `
+{
+  "data": [],
+  "destructive": [],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > django: migrations.RunSQL(["drop table a", ("delete from b", None)])
+"update c set d" 1`] = `
+{
+  "data": [
+    "delete from",
+  ],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > django: x = a %(drop table b) 1`] = `
+{
+  "data": [],
+  "destructive": [],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: SQL_TEXT = { a: "drop table a" }
+"delete from b" 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: exec_query("drop table a", "b") || puts("delete from c") 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute "drop table \\"a\\"\\nupdate b set c = 1"  # update d set e 1`] = `
+{
+  "data": [
+    "update b set",
+  ],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute "drop table a 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute %[delete from a[1]] 1`] = `
+{
+  "data": [
+    "delete from",
+  ],
+  "destructive": [],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute %|drop table a| 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute %Q{drop table a \\} update b set c = 1} 1`] = `
+{
+  "data": [
+    "update b set",
+  ],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute <<~SQL
+  drop table a
+SQL
+execute "drop column b" 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+    "drop column",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute <<~SQL
+  drop table a 1`] = `
+{
+  "data": [],
+  "destructive": [],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute(%q(drop table a; update b (x) set (y))) 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute(<<~'SQL', <<-"TEXT")
+  drop table a
+  SQL
+  delete from b
+  TEXT 1`] = `
+{
+  "data": [
+    "delete from",
+  ],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: execute_batch [
+  "drop table a",
+  "delete from b",
+] 1`] = `
+{
+  "data": [
+    "delete from",
+  ],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: sql = "drop table a"
+text = "drop table b" 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: sql = "drop table a" +
+  "delete from b"
+puts "update c set d" 1`] = `
+{
+  "data": [
+    "delete from",
+  ],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: sql == "drop table a" 1`] = `
+{
+  "data": [],
+  "destructive": [],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: sql ||= ["drop table a",
+  "delete from b"]; puts "drop column d" 1`] = `
+{
+  "data": [
+    "delete from",
+  ],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: text = %q(drop table a) 1`] = `
+{
+  "data": [],
+  "destructive": [],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: text = <<~TEXT
+  drop table a
+TEXT 1`] = `
+{
+  "data": [],
+  "destructive": [],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: text = <<SQL
+  drop table a
+SQL 1`] = `
+{
+  "data": [],
+  "destructive": [
+    "drop table",
+  ],
+  "schema": [],
+}
+`;
+
+exports[`the strings of a migration that the lint rules read > rails: x = a %(drop table b) 1`] = `
+{
+  "data": [],
+  "destructive": [],
+  "schema": [],
+}
+`;

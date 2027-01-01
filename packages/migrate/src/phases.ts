@@ -1,10 +1,13 @@
 import { PHASES, STATUSES } from './types.js'
 import type {
+  Action,
   Facts,
   ForwardPhase,
   Gate,
   MigrationState,
   Phase,
+  Status,
+  TransitionCode,
   TransitionRequest,
   TransitionResult,
   VerifyPolicy,
@@ -12,16 +15,6 @@ import type {
 
 const ALL_PHASES: readonly string[] = [...PHASES, 'rolled_back']
 const TERMINAL: readonly string[] = ['closed', 'rolled_back']
-const ACTIONS: readonly string[] = [
-  'advance',
-  'retreat',
-  'rollback',
-  'pause',
-  'resume',
-  'fail',
-  'retry',
-]
-
 /** The gates of each forward edge, by the phase that the edge enters. */
 export const GATES: Readonly<Record<Exclude<ForwardPhase, 'planned'>, readonly Gate[]>> = {
   expanded: ['expand_applied'],
@@ -72,60 +65,130 @@ export const ROLLBACK_FROM: readonly Phase[] = [
   'verifying',
 ]
 
+type GateCheck = (facts: Facts, policy: VerifyPolicy) => boolean
+
+/** True when `done` counts each of the items, and there is one item or more. */
+const allDone = (total: number, done: number): boolean => total >= 1 && done === total
+
+const shadowMatches: GateCheck = ({ shadow }, policy) => {
+  if (!policy.shadowReads) return true
+  if (shadow == null || shadow.compared < policy.minSamples) return false
+  return shadow.compared === 0 || shadow.mismatches / shadow.compared <= policy.shadowRate
+}
+
+/** What opens each gate. A fact that is not there closes it. */
+const GATE_CHECKS: Readonly<Record<Gate, GateCheck>> = {
+  expand_applied: facts => facts.expandApplied === true,
+  writers_ready: ({ writers }) => writers != null && allDone(writers.registered, writers.ready),
+  old_builds_drained: facts => facts.oldBuildsDrained === true,
+  jobs_succeeded: ({ jobs }) => jobs != null && allDone(jobs.total, jobs.succeeded),
+  backfill_finalized: facts => facts.rowsRemaining === 0,
+  invariants_passed: facts => facts.invariantsPassed === true,
+  offline_mismatches: ({ offlineMismatches }, policy) =>
+    offlineMismatches != null && offlineMismatches <= policy.offlineBudget,
+  full_diff_passed: (facts, policy) => !policy.fullDiff || facts.fullDiffPassed === true,
+  shadow_mismatches: shadowMatches,
+  reads_at_100: facts => facts.readPercent === 100,
+  reverse_verify_running: facts => facts.reverseVerifyRunning === true,
+  soak_elapsed: ({ soakHoursElapsed }, policy) =>
+    soakHoursElapsed != null && soakHoursElapsed >= policy.soakHours,
+  reverse_mismatches: facts => facts.reverseMismatches === 0,
+  reference_scan_clean: facts => facts.referenceCount === 0,
+  cleanup_deployed: facts => facts.cleanupDeployed === true,
+  drop_applied: facts => facts.dropApplied === true,
+  flag_archived: facts => facts.flagArchived === true,
+  scaffolding_removed: facts => facts.scaffoldingRemoved === true,
+}
+
 /** True when the facts open the gate. A fact that is not there closes it. */
 export function gateOpen(gate: Gate, facts: Facts, policy: VerifyPolicy): boolean {
-  switch (gate) {
-    case 'expand_applied':
-      return facts.expandApplied === true
-    case 'writers_ready': {
-      const w = facts.writers
-      return w != null && w.registered >= 1 && w.ready === w.registered
-    }
-    case 'old_builds_drained':
-      return facts.oldBuildsDrained === true
-    case 'jobs_succeeded': {
-      const j = facts.jobs
-      return j != null && j.total >= 1 && j.succeeded === j.total
-    }
-    case 'backfill_finalized':
-      return facts.rowsRemaining === 0
-    case 'invariants_passed':
-      return facts.invariantsPassed === true
-    case 'offline_mismatches':
-      return facts.offlineMismatches != null && facts.offlineMismatches <= policy.offlineBudget
-    case 'full_diff_passed':
-      return !policy.fullDiff || facts.fullDiffPassed === true
-    case 'shadow_mismatches': {
-      if (!policy.shadowReads) return true
-      const s = facts.shadow
-      if (s == null || s.compared < policy.minSamples) return false
-      return s.compared === 0 || s.mismatches / s.compared <= policy.shadowRate
-    }
-    case 'reads_at_100':
-      return facts.readPercent === 100
-    case 'reverse_verify_running':
-      return facts.reverseVerifyRunning === true
-    case 'soak_elapsed':
-      return facts.soakHoursElapsed != null && facts.soakHoursElapsed >= policy.soakHours
-    case 'reverse_mismatches':
-      return facts.reverseMismatches === 0
-    case 'reference_scan_clean':
-      return facts.referenceCount === 0
-    case 'cleanup_deployed':
-      return facts.cleanupDeployed === true
-    case 'drop_applied':
-      return facts.dropApplied === true
-    case 'flag_archived':
-      return facts.flagArchived === true
-    case 'scaffolding_removed':
-      return facts.scaffoldingRemoved === true
-  }
+  return GATE_CHECKS[gate](facts, policy)
 }
 
 /** The phase after `phase`, or null at the end. */
 export function nextPhase(phase: Phase): Phase | null {
   const index = (PHASES as readonly string[]).indexOf(phase)
   return index < 0 ? null : (PHASES[index + 1] ?? null)
+}
+
+type Move = (
+  state: MigrationState,
+  request: TransitionRequest,
+  policy: VerifyPolicy,
+) => TransitionResult
+
+const refuse = (code: TransitionCode): TransitionResult => ({ ok: false, code })
+
+const isPhase = (phase: Phase | undefined): phase is Phase =>
+  phase !== undefined && ALL_PHASES.includes(phase)
+
+const isPerson = ({ actor }: TransitionRequest): boolean => actor.kind === 'person'
+
+/** Why the edge to `to` is closed for this request, before the gates. Null when it is open. */
+function closedEdge(
+  { phase, status }: MigrationState,
+  request: TransitionRequest,
+  to: Phase,
+): TransitionCode | null {
+  if (nextPhase(phase) !== to) return 'not_next'
+  if (status !== 'active') return 'not_active'
+  return isPerson(request) || AUTOMATION_OK.includes(to) ? null : 'person_required'
+}
+
+/** Why the approval of an edge is not correct. Null when it is correct, or not necessary. */
+function missingApproval(
+  { approval, actor }: TransitionRequest,
+  to: Phase,
+): 'approval_required' | 'self_approval' | null {
+  if (!APPROVAL.includes(to)) return null
+  if (!approval) return 'approval_required'
+  return approval.by === actor.id ? 'self_approval' : null
+}
+
+const advance: Move = (state, request, policy) => {
+  const { to } = request
+  if (!isPhase(to)) return refuse('unknown_phase')
+  const closed = closedEdge(state, request, to)
+  if (closed) return refuse(closed)
+  const facts = request.facts ?? {}
+  const gates = GATES[to as Exclude<ForwardPhase, 'planned'>]
+  const missing = gates.filter(gate => !gateOpen(gate, facts, policy))
+  if (missing.length > 0) return { ok: false, code: 'gate_failed', missing }
+  const approval = missingApproval(request, to)
+  return approval ? refuse(approval) : { ok: true, phase: to, status: 'active' }
+}
+
+const retreat: Move = ({ phase, status }, { to }) => {
+  if (!isPhase(to)) return refuse('unknown_phase')
+  if (!(RETREATS[phase] ?? []).includes(to)) return refuse('no_edge')
+  return { ok: true, phase: to, status }
+}
+
+const rollback: Move = ({ phase }, request) => {
+  if (!ROLLBACK_FROM.includes(phase)) return refuse('no_edge')
+  if (!isPerson(request)) return refuse('person_required')
+  return { ok: true, phase: 'rolled_back', status: 'active' }
+}
+
+/** A person makes a migration active again that has the status `from`. */
+const activate =
+  (from: Status): Move =>
+  ({ phase, status }, request) => {
+    if (status !== from) return refuse('bad_status')
+    if (!isPerson(request)) return refuse('person_required')
+    return { ok: true, phase, status: 'active' }
+  }
+
+const MOVES: Readonly<Record<Action, Move>> = {
+  advance,
+  retreat,
+  rollback,
+  pause: ({ phase, status }) =>
+    status === 'active' ? { ok: true, phase, status: 'paused' } : refuse('bad_status'),
+  resume: activate('paused'),
+  fail: ({ phase, status }) =>
+    status === 'failed' ? refuse('bad_status') : { ok: true, phase, status: 'failed' },
+  retry: activate('failed'),
 }
 
 /**
@@ -140,51 +203,10 @@ export function transition(
   policy: VerifyPolicy,
 ): TransitionResult {
   const { phase, status } = state
-  const { action, actor, to } = request
   if (!ALL_PHASES.includes(phase) || !(STATUSES as readonly string[]).includes(status)) {
-    return { ok: false, code: 'unknown_phase' }
+    return refuse('unknown_phase')
   }
-  if (!ACTIONS.includes(action)) return { ok: false, code: 'unknown_action' }
-  if (TERMINAL.includes(phase)) return { ok: false, code: 'terminal' }
-  const person = actor.kind === 'person'
-
-  switch (action) {
-    case 'advance': {
-      if (to === undefined || !ALL_PHASES.includes(to)) return { ok: false, code: 'unknown_phase' }
-      if (nextPhase(phase) !== to) return { ok: false, code: 'not_next' }
-      if (status !== 'active') return { ok: false, code: 'not_active' }
-      if (!person && !AUTOMATION_OK.includes(to)) return { ok: false, code: 'person_required' }
-      const facts = request.facts ?? {}
-      const gates = GATES[to as Exclude<ForwardPhase, 'planned'>]
-      const missing = gates.filter(gate => !gateOpen(gate, facts, policy))
-      if (missing.length > 0) return { ok: false, code: 'gate_failed', missing }
-      if (APPROVAL.includes(to)) {
-        if (!request.approval) return { ok: false, code: 'approval_required' }
-        if (request.approval.by === actor.id) return { ok: false, code: 'self_approval' }
-      }
-      return { ok: true, phase: to, status: 'active' }
-    }
-    case 'retreat': {
-      if (to === undefined || !ALL_PHASES.includes(to)) return { ok: false, code: 'unknown_phase' }
-      if (!(RETREATS[phase] ?? []).includes(to)) return { ok: false, code: 'no_edge' }
-      return { ok: true, phase: to, status }
-    }
-    case 'rollback':
-      if (!ROLLBACK_FROM.includes(phase)) return { ok: false, code: 'no_edge' }
-      if (!person) return { ok: false, code: 'person_required' }
-      return { ok: true, phase: 'rolled_back', status: 'active' }
-    case 'pause':
-      if (status !== 'active') return { ok: false, code: 'bad_status' }
-      return { ok: true, phase, status: 'paused' }
-    case 'fail':
-      if (status === 'failed') return { ok: false, code: 'bad_status' }
-      return { ok: true, phase, status: 'failed' }
-    case 'resume':
-    case 'retry':
-      if (status !== (action === 'resume' ? 'paused' : 'failed')) {
-        return { ok: false, code: 'bad_status' }
-      }
-      if (!person) return { ok: false, code: 'person_required' }
-      return { ok: true, phase, status: 'active' }
-  }
+  if (!Object.hasOwn(MOVES, request.action)) return refuse('unknown_action')
+  if (TERMINAL.includes(phase)) return refuse('terminal')
+  return MOVES[request.action](state, request, policy)
 }

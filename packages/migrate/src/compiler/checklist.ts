@@ -1,44 +1,73 @@
 import type { Manifest } from './manifest.js'
 
+/** What the checklist says for one migrator. */
+interface Terms {
+  /** The command of the runtime. */
+  cli: string
+  /** The call that reads the two sides. */
+  read: string
+  /** Step 5: how the code stops using the old side, before the migration removes it. */
+  ignore: (manifest: Manifest, old: string) => string
+  /** The scaffolding that goes last. */
+  last: string
+  /**
+   * True when the contract migration sets the phase. A native migration of Rails or Django does.
+   * A SQL migration cannot write an event.
+   */
+  setsPhase: boolean
+}
+
+const modelOf = (manifest: Manifest): string => manifest.host.model ?? manifest.source.table
+
+const SQL_TERMS: Terms = {
+  cli: 'npx benchdog-migrate',
+  read: '`runtime.read`',
+  ignore: (_manifest, old) =>
+    `Remove ${old} from the schema or the models of the app. Step 6 writes the migration that removes them.`,
+  last: 'remove the hook function',
+  setsPhase: false,
+}
+
+const TERMS: Partial<Record<Manifest['migrator'], Terms>> = {
+  rails: {
+    cli: 'bundle exec benchdog-migrate',
+    read: '`Benchdog::Migrate.read`',
+    ignore: manifest =>
+      manifest.shape === 'table_rewrite'
+        ? `Remove the model \`${modelOf(manifest)}\` from the app.`
+        : `Add \`self.ignored_columns += %w[${manifest.source.columns.join(' ')}]\` to \`${modelOf(manifest)}\`.`,
+    last: 'remove the ignore line and the hook class',
+    setsPhase: true,
+  },
+  django: {
+    cli: 'python manage.py benchdog_migrate',
+    read: '`benchdog_migrate.django.read`',
+    ignore: (manifest, old) =>
+      `Remove the fields of ${old} from the model \`${modelOf(manifest)}\`. Step 6 writes the migration that removes them.`,
+    last: 'remove the hook function',
+    setsPhase: true,
+  },
+  alembic: {
+    ...SQL_TERMS,
+    cli: 'benchdog-migrate',
+    read: '`benchdog_migrate.sqlalchemy.read`',
+  },
+}
+
+/** What the contract migration removes. */
+function oldSide({ shape, source }: Manifest): string {
+  // A table rewrite removes the old table. The other shapes remove the old columns.
+  if (shape === 'table_rewrite') return `the table \`${source.table}\``
+  return source.columns.map(column => `\`${source.table}.${column}\``).join(', ')
+}
+
 /** The cleanup checklist of a migration, as Markdown. A person follows it after the soak. */
 export function cleanupChecklist(manifest: Manifest): string {
-  // A table rewrite removes the old table. The other shapes remove the old columns.
-  const old =
-    manifest.shape === 'table_rewrite'
-      ? `the table \`${manifest.source.table}\``
-      : manifest.source.columns.map(column => `\`${manifest.source.table}.${column}\``).join(', ')
-  const model = manifest.host.model ?? manifest.source.table
-  const rails = manifest.migrator === 'rails'
-  const django = manifest.migrator === 'django'
-  const alembic = manifest.migrator === 'alembic'
-  const cli = rails
-    ? 'bundle exec benchdog-migrate'
-    : django
-      ? 'python manage.py benchdog_migrate'
-      : alembic
-        ? 'benchdog-migrate'
-        : 'npx benchdog-migrate'
-  const read = rails
-    ? '`Benchdog::Migrate.read`'
-    : django
-      ? '`benchdog_migrate.django.read`'
-      : alembic
-        ? '`benchdog_migrate.sqlalchemy.read`'
-        : '`runtime.read`'
-  const ignore =
-    rails && manifest.shape === 'table_rewrite'
-      ? `Remove the model \`${model}\` from the app.`
-      : rails
-        ? `Add \`self.ignored_columns += %w[${manifest.source.columns.join(' ')}]\` to \`${model}\`.`
-        : django
-          ? `Remove the fields of ${old} from the model \`${model}\`. Step 6 writes the migration that removes them.`
-          : `Remove ${old} from the schema or the models of the app. Step 6 writes the migration that removes them.`
-  const last = rails ? 'remove the ignore line and the hook class' : 'remove the hook function'
-  // A native migration of Rails or Django sets the phase. A SQL migration cannot write an event.
-  const contracted =
-    rails || django
-      ? `The contract migration checks the ledger, removes ${old} and sets the phase to \`contracted\`.`
-      : `The contract migration checks the ledger and removes ${old}. Then run \`${cli} tick\`: it sets the phase to \`contracted\`.`
+  const { cli, read, ignore, last, setsPhase } = TERMS[manifest.migrator] ?? SQL_TERMS
+  const old = oldSide(manifest)
+  const contracted = setsPhase
+    ? `The contract migration checks the ledger, removes ${old} and sets the phase to \`contracted\`.`
+    : `The contract migration checks the ledger and removes ${old}. Then run \`${cli} tick\`: it sets the phase to \`contracted\`.`
   return `# Cleanup of ${manifest.id}
 
 Do these steps in order. Step 9 is the point of no return.
@@ -52,7 +81,7 @@ Do these steps in order. Step 9 is the point of no return.
 ## The cleanup PR
 
 4. [ ] Remove each ${read} call for \`${manifest.id}\`. Keep the code of the new side.
-5. [ ] ${ignore}
+5. [ ] ${ignore(manifest, old)}
 6. [ ] Run \`benchdog migrate compile --contract\` for the plan. Add the contract migration to the PR. It is a post-deploy migration.
 7. [ ] A second person approves. Merge and deploy the PR. Do not run the post-deploy migrations yet.
 8. [ ] Advance to \`cleanup_merged\`: \`${cli} advance ${manifest.id} --references 0 --approved-by <name>\`.
