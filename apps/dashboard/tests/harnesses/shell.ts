@@ -83,6 +83,11 @@ export class DashboardShellHarness extends ComponentHarness {
     return this.nav.menuButtonLabels
   }
 
+  /** Clicks the brand of the sidebar. */
+  async openBrand(): Promise<void> {
+    await this.elementBy(role('link', { name: 'Benchdog' })).click()
+  }
+
   /** Each group: its label, then the links that show in it (none while it is closed). */
   async groups(): Promise<string[]> {
     return this.nav.elements('group').map(group => {

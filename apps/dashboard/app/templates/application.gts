@@ -21,10 +21,13 @@ export default class Application extends Component {
   constructor(owner: Owner, args: object) {
     super(owner, args)
     // After each transition (a new page, a new environment, a decision): the badge counts again.
-    const load = () => void this.navCounts.load()
+    const load = () => {
+      // In an engine there is no name when the person goes to a page of the host.
+      if (this.router.currentRouteName) void this.navCounts.load()
+    }
     this.router.on('routeDidChange', load)
     registerDestructor(this, () => this.router.off('routeDidChange', load))
-    load()
+    void this.navCounts.load()
   }
 
   /** The groups of the sidebar (FR-20), with the current page and the badge counts. */

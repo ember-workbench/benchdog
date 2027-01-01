@@ -1,4 +1,3 @@
-import type Owner from '@ember/owner'
 import Service, { service } from '@ember/service'
 import { waitForPromise } from '@ember/test-waiters'
 import type {
@@ -250,19 +249,21 @@ export interface ReplayData {
 export default class ApiService extends Service {
   @service('benchdog-host') declare host: BenchdogHost
 
-  base: string
-  fetch: Fetch
+  #base: string | undefined
 
-  constructor(owner: Owner) {
-    super(owner)
-    this.base = this.host.api
-    this.fetch = this.host.fetch ?? ((url, init) => globalThis.fetch(url, init))
+  /** The host can change its path, for example for a different tenant: each request reads it. */
+  get base(): string {
+    return this.#base ?? this.host.api
   }
+
+  // A call on the host, so that its `fetch` can be a method.
+  fetch: Fetch = (url, init) =>
+    this.host.fetch ? this.host.fetch(url, init) : globalThis.fetch(url, init)
 
   /** For tests: send requests to another handler. */
   use(fetch: Fetch, base = 'http://benchdog.test/api') {
     this.fetch = fetch
-    this.base = base
+    this.#base = base
   }
 
   /** Each request is a test waiter, so tests wait for it to finish. */

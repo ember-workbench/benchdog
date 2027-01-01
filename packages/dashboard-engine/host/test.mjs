@@ -20,7 +20,9 @@ const HEIGHT = 900
 const HEADER = 48
 const RAIL = 60
 
-/** Each page, with no id in its path. */
+const ISSUE = 'issues/a3f1c2e4b5d6a7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70'
+
+/** Each page. The ids are of the live demo. */
 const PAGES = [
   '',
   'new',
@@ -50,10 +52,17 @@ const PAGES = [
   'access/roles',
   'access/grants',
   'access/explain',
+  'flags/new-checkout',
+  'migrations/users-email-citext',
+  'experiments/new-checkout-revenue',
+  ISSUE,
+  'traces/4bf92f3577b34da6a3ce929d0e0e4736',
+  'replays/replay-product',
 ]
 
-/** The dashboard asks for these parts of the API, and the demo server does not have them. */
-const OPTIONAL = /\/api\/benchdog\/(authz\/me|migrate\/migrations|references)$/
+/** Parts of the API that the demo server does not have, and the two errors that the test causes. */
+const EXPECTED =
+  /\/api\/benchdog\/(authz\/me|migrate\/migrations|references|me|environments\/staging\/flags\/nope)$/
 
 process.env.BENCHDOG_SERVER = `http://127.0.0.1:${SERVER}`
 const server = spawn(process.execPath, ['demo/server.mjs'], {
@@ -61,8 +70,12 @@ const server = spawn(process.execPath, ['demo/server.mjs'], {
   env: { ...process.env, PORT: String(SERVER) },
   stdio: 'inherit',
 })
-// An old server on the port answers in its place: the exit of this one is the sign.
-server.on('exit', code => code && fail(new Error(`The server stopped. Is port ${SERVER} in use?`)))
+// An old server on the port answers in its place: the exit of this one is the sign. The `kill` at
+// the end gives no code.
+server.on(
+  'exit',
+  code => code !== null && fail(new Error(`The server stopped. Is port ${SERVER} in use?`)),
+)
 process.on('exit', () => server.kill())
 
 function fail(error) {
@@ -92,7 +105,7 @@ async function open(options = {}) {
   const page = await context.newPage()
   page.on('pageerror', error => problems.push(`${page.url()}: ${error.message}`))
   page.on('response', answer => {
-    if (answer.status() >= 400 && !OPTIONAL.test(answer.url()))
+    if (answer.status() >= 400 && !EXPECTED.test(answer.url()))
       problems.push(`HTTP ${answer.status()} ${answer.url()}`)
   })
   return page
@@ -179,8 +192,14 @@ try {
     await root.locator('[data-sidebar="menu-button"][aria-current="page"]').innerText(),
     'Segments',
   )
+  const late = []
+  const note = request => request.url().includes('/api/benchdog/') && late.push(request.url())
+  page.on('request', note)
   await page.click('#home')
   await root.waitFor({ state: 'detached' })
+  await page.waitForTimeout(300)
+  page.off('request', note)
+  assert.deepEqual(late, [], 'the dashboard sends no request after the person leaves')
   assert.deepEqual(await looks(page), before, 'the host has its look again')
   await page.click('#open')
   await flag('new-checkout').waitFor()
@@ -194,8 +213,23 @@ try {
   await root.locator('[data-test-fw-field="reason"] input').fill('The ramp goes on')
   await root.locator('[data-test-fw-submit]').click()
   const stored = `${process.env.BENCHDOG_SERVER}/benchdog/api/environments/staging/flags`
-  await until('the write', async () => (await (await fetch(stored)).text()).includes('75'))
+  await until('the write', async () => {
+    const { flags } = await (await fetch(stored)).json()
+    return flags['new-checkout'].gates.percentageOfActors === 75
+  })
   console.log('ok a deep link opens a flag, and a change goes to the server')
+
+  // The session ends: the host opens its own page.
+  const guest = await open()
+  await guest.route('**/api/benchdog/me', route => route.fulfill({ status: 401, json: {} }))
+  await guest.goto(`${BASE}/benchdog`)
+  await guest.locator('#sign-in').waitFor()
+  assert.equal(new URL(guest.url()).pathname, '/sign-in')
+  // A flag that does not exist: the host shows its error page.
+  await page.goto(`${BASE}/benchdog/flags/nope`)
+  await page.locator('#host-error').waitFor()
+  assert.equal(path(), '/benchdog/flags/nope')
+  console.log('ok the host shows its sign-in page after a 401, and its page for an error')
 
   // The change of the environment loads the routes of the engine again.
   await page.goto(`${BASE}/benchdog`)
@@ -230,13 +264,21 @@ try {
     await demo.goto(`${BASE}/benchdog/${name}?demo`)
     await demo.locator('[data-benchdog-root] main h1').first().waitFor()
   }
+  // The player of a replay comes in a file of its own.
+  await demo.locator('[data-benchdog-root] .replayer-wrapper iframe').waitFor()
   await demo.goto(`${BASE}/benchdog/issues?demo`)
   await demo.locator('[data-test-nav-view]', { hasText: 'Regressed' }).waitFor()
+  // The host has a color for each link. The links of the dashboard have their own.
+  await demo.goto(`${BASE}/benchdog/${ISSUE}?demo`)
+  const commit = demo.locator('[data-test-code-fact] a')
+  assert.equal(await commit.evaluate(e => getComputedStyle(e).color), 'rgb(21, 128, 61)')
   await demo.goto(`${BASE}/benchdog/replays?demo`)
   await demo.locator('[data-row-id]').first().click()
   await demo.getByRole('button', { name: 'Copy link' }).click()
-  const link = await until('the link', () => demo.evaluate(() => navigator.clipboard.readText()))
-  assert.match(link, new RegExp(`^${BASE}/benchdog/replays/replay-[a-z]+$`))
+  await until('the link', async () => {
+    const link = await demo.evaluate(() => navigator.clipboard.readText())
+    return new RegExp(`^${BASE}/benchdog/replays/replay-[a-z]+$`).test(link)
+  })
   console.log(`ok each of the ${PAGES.length} pages opens, with its saved views and its links`)
 
   assert.deepEqual(problems, [])

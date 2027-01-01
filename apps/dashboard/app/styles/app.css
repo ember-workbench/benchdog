@@ -159,8 +159,11 @@ div[data-benchdog-root] {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Joinery's rules are in a cascade layer, so this rule must skip links that are buttons. */
-:where([data-benchdog-root] a:not(.jn-button)) {
+/*
+ * Joinery's rules are in a cascade layer, so this rule must skip links that are buttons. It has the
+ * weight of one element, so it wins against a rule of the host for each link.
+ */
+:where([data-benchdog-root]) a:where(:not(.jn-button)) {
   color: var(--bd-green);
 }
 

@@ -7,7 +7,9 @@ the first visit. For each other app, use the built files of
 
 ## Mount it
 
-You need `ember-source` `>=7.4.0 <7.7.0`, Vite and `@embroider/compat`.
+You need `ember-source` `>=7.4.0 <7.7.0`, Vite, `@embroider/compat`, `@embroider/router` 4 and
+`ember-resolver` 13.3 or later. The engine runs on
+[`@veneer-ts/engines`](https://www.npmjs.com/package/@veneer-ts/engines), which is an early version.
 
 1. Install the engine and the packages that it shares with your app:
 
@@ -79,6 +81,12 @@ The dashboard is dark when `<html>` has the class `dark`, as the Joinery compone
 
 ## Limits
 
+- The dashboard has query parameters, for example `q`, `sel`, `tab`, `chip`, `days`, `from` and `to`.
+  The `application` controller of your app must not use the same names.
+- A page of the dashboard that does not exist gives an error to your app. Show it with an `error`
+  template.
+- The replay player brings the styles of rrweb. Their animations have the names `click` and
+  `touch-click`, for the full page.
 - Use one copy of Joinery, Formwright and Lattice in the app.
 - While the dashboard is open, it uses the keys ⌘K (Ctrl+K), ⌘B (Ctrl+B), F6 and E on the full page.
 - On a phone, a form and the menu cover the bars of the host.

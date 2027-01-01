@@ -102,6 +102,7 @@ app.use(
 )
 app.use('/benchdog', express.static(dashboardDir))
 const port = Number(process.env.PORT ?? 4600)
-app.listen(port, '127.0.0.1', () =>
-  console.log(`Benchdog demo: http://127.0.0.1:${port}/benchdog/`),
-)
+app.listen(port, '127.0.0.1', error => {
+  if (error) throw error
+  console.log(`Benchdog demo: http://127.0.0.1:${port}/benchdog/`)
+})

@@ -130,12 +130,15 @@ interface BrandArgs {
   follow: DashboardShell['follow']
 }
 
-/** The brand opens the first page. */
+/** The query parameters of the Flags page, with no filter and no selected flag. */
+const ALL_FLAGS = { q: '', chip: '', sel: '', tab: 'overview' }
+
+/** The brand opens all the flags. The router keeps the last filters of a page, so this clears them. */
 const BrandLink: TOC<{ Args: BrandArgs & { size: string } }> = <template>
   <a
     class="bd-brand"
     href={{@hrefFor "index"}}
-    {{on "click" (fn @follow "index" undefined @sidebar.setOpenMobile)}}
+    {{on "click" (fn @follow "index" ALL_FLAGS @sidebar.setOpenMobile)}}
   ><img src={{logo}} alt="" width={{@size}} height={{@size}} /><span class="bd-brand-name">Benchdog</span></a>
 </template>
 

@@ -14,6 +14,11 @@ body {
   font-family: Georgia, serif;
 }
 
+/* A usual rule of an app. The links of the dashboard must not get it. */
+a {
+  color: #268bd2;
+}
+
 .host-header {
   box-sizing: border-box;
   height: 48px;

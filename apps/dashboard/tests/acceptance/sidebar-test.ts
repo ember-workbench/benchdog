@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
-import { visit } from '@ember/test-helpers'
+import { currentURL, visit } from '@ember/test-helpers'
 
 import { auditA11y, setupBackend } from '../helpers.ts'
 import type { Backend } from '../helpers.ts'
@@ -65,6 +65,17 @@ const ALL_GROUPS = [
 module('Acceptance | sidebar', function (hooks) {
   setupApplicationTest(hooks)
   const backend = setupBackend(hooks)
+
+  test('the brand opens all the flags, also from a filter and from a different page', async function (assert) {
+    await backend().seed('development', { key: 'new-checkout' })
+    await visit('/?q=check&chip=stale&sel=new-checkout&tab=history')
+    await shell().openBrand()
+    assert.strictEqual(currentURL(), '/')
+    await visit('/?chip=stale')
+    await visit('/segments')
+    await shell().openBrand()
+    assert.strictEqual(currentURL(), '/')
+  })
 
   test('the sidebar has four groups by job, the environment at its top and the user at its foot', async function (assert) {
     await visit('/')
