@@ -7,6 +7,7 @@ framework views use ``AuthzPermission``. Both use the fixture of
 
 from benchdog_authz import Context, Principal, Resource
 from benchdog_authz.host_contract import authz_host_fixture
+from benchdog_django.authz import authz_required, drf, principal_of, principal_required, scope
 from django.http import HttpRequest, JsonResponse
 from django.http.response import HttpResponseBase
 from django.urls import path
@@ -14,9 +15,6 @@ from django.views.decorators.http import require_GET, require_POST
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
-
-from benchdog_django.authz import authz_required, principal_of, principal_required, scope
-from benchdog_django.authz import drf
 
 FIXTURE = authz_host_fixture()
 AUTHZ = FIXTURE.authz

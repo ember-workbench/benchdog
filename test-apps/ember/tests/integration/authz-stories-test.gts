@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render, settled } from '@ember/test-helpers'
+import { render } from '@ember/test-helpers'
 import type { StoryContext, StoryModule } from '@jig-ts/core'
 
 import * as canVisitStory from 'test-app/stories/authz-can-visit.story'
@@ -21,7 +21,6 @@ module('Integration | Authz Jig stories', function (hooks) {
       const setups = [mod.story.setup ?? []].flat()
       for (const setup of setups) await setup(context)
       await render(mod.template as never)
-      await settled()
       await (mod.story.play as (c: StoryContext) => Promise<void>)(context)
       assert.ok(true, 'the play function passed')
     })

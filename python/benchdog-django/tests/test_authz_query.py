@@ -34,8 +34,8 @@ def save(resources: list[Resource]) -> None:
     )
 
 
-def test_the_cases_are_the_16_plan_vectors_and_the_14_null_cases() -> None:
-    assert (len(plan_cases()), len(null_filter_cases())) == (16, 14)
+def test_the_cases_are_the_17_plan_vectors_and_the_14_null_cases() -> None:
+    assert (len(plan_cases()), len(null_filter_cases())) == (17, 14)
 
 
 @pytest.mark.django_db

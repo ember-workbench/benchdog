@@ -11,4 +11,7 @@ for package in benchdog benchdog-authz benchdog-migrate benchdog-django benchdog
   uv run mypy
   uv run pytest
 done
+# The Python files that are not in a package (ruff.toml): the vector tools and the Django test app.
+cd "$root"
+uv run --project python/benchdog ruff check
 pnpm --dir "$root/test-apps/django" test

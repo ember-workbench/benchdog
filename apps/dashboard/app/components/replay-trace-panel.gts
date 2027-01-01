@@ -104,6 +104,7 @@ export default class ReplayTracePanel extends Component<{
     if (!traceId) return null
     if (this.loaded?.traceId === traceId) return this.loaded.spans
     if (this.loading !== traceId) {
+      /* eslint-disable ember/no-side-effects -- the getter starts one load for each trace; the answer sets the fields later */
       this.loading = traceId
       void waitForPromise(
         this.api
@@ -116,6 +117,7 @@ export default class ReplayTracePanel extends Component<{
             }
           }),
       )
+      /* eslint-enable ember/no-side-effects */
     }
     return null
   }

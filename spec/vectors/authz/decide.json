@@ -370,6 +370,36 @@
       }
     },
     {
+      "name": "approver at the amount limit approves (gt is not gte)",
+      "principal": {
+        "id": "u1",
+        "kind": "user",
+        "roles": [
+          "approver"
+        ],
+        "attributes": {
+          "amr": [
+            "pwd",
+            "mfa"
+          ]
+        }
+      },
+      "action": "approve",
+      "resource": {
+        "kind": "invoice",
+        "attributes": {
+          "amount": 10000
+        },
+        "id": "i1"
+      },
+      "context": {},
+      "expect": {
+        "allow": true,
+        "reason": "ALLOW",
+        "policy": "role:approver"
+      }
+    },
+    {
       "name": "two deny rules: the first name in sorted order",
       "principal": {
         "id": "u1",
@@ -739,6 +769,29 @@
       }
     },
     {
+      "name": "export at the start of office hours",
+      "principal": {
+        "id": "u1",
+        "kind": "user",
+        "roles": [],
+        "attributes": {}
+      },
+      "action": "export",
+      "resource": {
+        "kind": "report",
+        "attributes": {},
+        "id": "r1"
+      },
+      "context": {
+        "hour": 9
+      },
+      "expect": {
+        "allow": true,
+        "reason": "ALLOW",
+        "policy": "rule:office-hours"
+      }
+    },
+    {
       "name": "export at the end of office hours",
       "principal": {
         "id": "u1",
@@ -1096,6 +1149,77 @@
       }
     },
     {
+      "name": "lists that are equal in part are not equal",
+      "principal": {
+        "id": "u1",
+        "kind": "user",
+        "roles": [],
+        "attributes": {}
+      },
+      "action": "tag",
+      "resource": {
+        "kind": "doc",
+        "attributes": {
+          "labels": [
+            "a",
+            "x"
+          ]
+        },
+        "id": "d1"
+      },
+      "context": {},
+      "expect": {
+        "allow": false,
+        "reason": "NO_MATCH"
+      }
+    },
+    {
+      "name": "lists with a different length are not equal",
+      "principal": {
+        "id": "u1",
+        "kind": "user",
+        "roles": [],
+        "attributes": {}
+      },
+      "action": "tag",
+      "resource": {
+        "kind": "doc",
+        "attributes": {
+          "labels": [
+            "a"
+          ]
+        },
+        "id": "d1"
+      },
+      "context": {},
+      "expect": {
+        "allow": false,
+        "reason": "NO_MATCH"
+      }
+    },
+    {
+      "name": "a string is not equal to a list",
+      "principal": {
+        "id": "u1",
+        "kind": "user",
+        "roles": [],
+        "attributes": {}
+      },
+      "action": "tag",
+      "resource": {
+        "kind": "doc",
+        "attributes": {
+          "labels": "ab"
+        },
+        "id": "d1"
+      },
+      "context": {},
+      "expect": {
+        "allow": false,
+        "reason": "NO_MATCH"
+      }
+    },
+    {
       "name": "a missing value equals null",
       "principal": {
         "id": "u1",
@@ -1129,6 +1253,28 @@
         "kind": "doc",
         "attributes": {
           "label": "x"
+        },
+        "id": "d1"
+      },
+      "context": {},
+      "expect": {
+        "allow": false,
+        "reason": "NO_MATCH"
+      }
+    },
+    {
+      "name": "an empty object does not equal null",
+      "principal": {
+        "id": "u1",
+        "kind": "user",
+        "roles": [],
+        "attributes": {}
+      },
+      "action": "label",
+      "resource": {
+        "kind": "doc",
+        "attributes": {
+          "label": {}
         },
         "id": "d1"
       },

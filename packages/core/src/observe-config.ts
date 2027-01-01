@@ -408,13 +408,15 @@ const PLAIN_ERRORS = new Map([
 
 /** The problem of the escape `\\<next>`, or `undefined` when the subset allows it. */
 function escapeError(next: string, inClass: boolean): string | undefined {
-  if (next !== '' && SYNTAX.includes(next)) return undefined
-  if (inClass && next !== '' && 'nrt-'.includes(next)) return undefined
-  if (next !== '' && 'dwsbDWSB'.includes(next)) {
+  const notAllowed = `Do not use the escape \\${next}.`
+  // The pattern ends with a backslash. Each text includes the empty text.
+  if (next === '') return notAllowed
+  if (SYNTAX.includes(next)) return undefined
+  if (inClass && 'nrt-'.includes(next)) return undefined
+  if ('dwsbDWSB'.includes(next)) {
     return `Do not use \\${next}. Use an explicit class such as [0-9].`
   }
-  if (next === '-') return 'Use \\- only in a class.'
-  return `Do not use the escape \\${next}.`
+  return next === '-' ? 'Use \\- only in a class.' : notAllowed
 }
 
 /** The problem of a character outside a class, or `undefined`. */

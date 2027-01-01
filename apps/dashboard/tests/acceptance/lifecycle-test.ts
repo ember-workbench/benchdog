@@ -1,6 +1,6 @@
 import { module, test } from 'qunit'
 import { setupApplicationTest } from 'ember-qunit'
-import { click, currentURL, fillIn, findAll, select, visit } from '@ember/test-helpers'
+import { click, currentURL, fillIn, select, visit } from '@ember/test-helpers'
 
 import type SessionService from 'benchdog-dashboard/services/session'
 

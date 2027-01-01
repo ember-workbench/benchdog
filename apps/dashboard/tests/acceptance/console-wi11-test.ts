@@ -13,8 +13,6 @@ const page = () => new DashboardPageHarness(ember())
 const inspector = () => new ListInspectorHarness()
 
 const A = 'a'.repeat(64)
-/** The fingerprint of the hero error of the replay fixture. */
-const HERO = 'f'.repeat(64)
 const NEWER = Math.floor((Date.now() - 60_000) / 1000) * 1000
 const OLDER = NEWER - 3_600_000
 const text = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')

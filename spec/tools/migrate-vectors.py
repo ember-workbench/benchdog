@@ -731,7 +731,7 @@ def compare_cases() -> list[dict[str, Any]]:
         ("spaces at the ends", " a\t", "a", {}, False),
         ("spaces at the ends, trim", " a\t\n", "a", {"trim": True}, True),
         ("spaces in the middle, trim", "a  b", "a b", {"trim": True}, False),
-        ("a no-break space, trim", " a", "a", {"trim": True}, False),
+        ("a no-break space, trim", "\u00a0a", "a", {"trim": True}, False),
         ("case", "Ana", "ana", {}, False),
         ("case, caseInsensitive", "Ana", "ana", {"caseInsensitive": True}, True),
         ("a letter that is not ASCII, caseInsensitive", "É", "é", {"caseInsensitive": True}, False),

@@ -102,13 +102,15 @@ export function staleFlags(
   const days = options.days ?? 30
   const limit = now - days * 86_400_000
   const byFlag = new Map(usage.map(u => [u.flag, u]))
+  const reasonOf = (key: string, u: UsageEntry | undefined): string | undefined => {
+    const changed = lastChanged[key] ? Date.parse(lastChanged[key]) : now
+    const lastUse = u ? Date.parse(u.lastEvaluatedAt) : changed
+    return staleReason(uniform(set, key) && changed < limit, lastUse < limit, days)
+  }
   const result: Record<string, FlagUsage> = {}
   for (const key of Object.keys(set.flags)) {
     const u = byFlag.get(key)
-    const changed = lastChanged[key] ? Date.parse(lastChanged[key]) : now
-    const lastUse = u ? Date.parse(u.lastEvaluatedAt) : changed
-    const reason = staleReason(uniform(set, key) && changed < limit, lastUse < limit, days)
-    result[key] = usageOf(u, reason)
+    result[key] = usageOf(u, reasonOf(key, u))
   }
   return result
 }

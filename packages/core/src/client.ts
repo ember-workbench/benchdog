@@ -123,6 +123,33 @@ function createUsageRecorder(options: BenchdogOptions<FlagDeclarations>): UsageR
   return { record, flush, timer }
 }
 
+/** The flag set that the client reads, and the queue of its loads. */
+function createSnapshotSource({ store, environment }: BenchdogOptions<FlagDeclarations>) {
+  let snapshot: FlagSet = { environment, flags: {}, segments: {} }
+  let pending: Promise<void> = Promise.resolve()
+  const listeners = new Set<() => void>()
+
+  const load = async (): Promise<void> => {
+    snapshot = await store.load(environment)
+    for (const listener of listeners) listener()
+  }
+  return {
+    get snapshot() {
+      return snapshot
+    },
+    refresh(): Promise<void> {
+      const next = pending.then(load, load)
+      pending = next.catch(() => undefined)
+      return next
+    },
+    settled: () => pending,
+    onChange(listener: () => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
 /**
  * Creates a client for one environment:
  *
@@ -135,20 +162,9 @@ function createUsageRecorder(options: BenchdogOptions<FlagDeclarations>): UsageR
 export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
   options: BenchdogOptions<D>,
 ): Benchdog<D> {
-  const { store, environment, flags, groups, clock, random } = options
-  let snapshot: FlagSet = { environment, flags: {}, segments: {} }
-  let pending: Promise<void> = Promise.resolve()
-  const listeners = new Set<() => void>()
-
-  const load = async (): Promise<void> => {
-    snapshot = await store.load(environment)
-    for (const listener of listeners) listener()
-  }
-  const refresh = (): Promise<void> => {
-    const next = pending.then(load, load)
-    pending = next.catch(() => undefined)
-    return next
-  }
+  const { environment, flags, groups, clock, random } = options
+  const source = createSnapshotSource(options)
+  const { refresh } = source
   const first = refresh()
 
   const unsubscribe = options.feed?.subscribe(environment, () => void refresh())
@@ -169,7 +185,7 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
     context: Omit<Context, 'actor'> = {},
   ) => {
     const result = evaluate(
-      snapshot,
+      source.snapshot,
       key,
       { ...context, ...(actor ? { actor } : {}) },
       defaultValue,
@@ -186,7 +202,7 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
   return {
     ready: () => first,
     refresh,
-    settled: () => pending,
+    settled: source.settled,
     enabled: (key, actor, context) => details(key, actor, false as never, context).value === true,
     value: (key, actor, defaultValue, context) =>
       details(key, actor, defaultValue, context).value as typeof defaultValue,
@@ -195,14 +211,11 @@ export function createBenchdog<D extends FlagDeclarations = FlagDeclarations>(
       Object.entries(groups ?? {})
         .filter(([, predicate]) => predicate(actor) === true)
         .map(([name]) => name),
-    payload: actor => clientPayload(snapshot, actor ? { actor } : {}, evaluateOptions),
+    payload: actor => clientPayload(source.snapshot, actor ? { actor } : {}, evaluateOptions),
     get snapshot() {
-      return snapshot
+      return source.snapshot
     },
-    onChange(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    onChange: source.onChange,
     flushUsage: usage.flush,
     close() {
       unsubscribe?.()

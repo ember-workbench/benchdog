@@ -128,7 +128,7 @@ export default class VariationsCard extends Component<Signature> {
             <Input
               class="bd-mono"
               aria-label="JSON value of variation {{i}}"
-              placeholder={{"\"value\""}}
+              placeholder='"value"'
               spellcheck="false"
               data-test-variation-value
               @value={{row.value}}

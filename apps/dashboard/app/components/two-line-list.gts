@@ -119,6 +119,7 @@ export default class TwoLineList<T extends object> extends Component<Signature<T
     <ul class="bd-two-line-list" aria-label={{@label}} data-test-two-line-list ...attributes>
       {{#each @rows as |row index|}}
         {{! The link in the row is the control for the keyboard. A click on the row does the same. }}
+        {{! eslint-disable-next-line ember/template-no-invalid-interactive -- the link in the row is the control for the keyboard }}
         <li class="bd-two-line-row" data-row-id={{this.idOf row index}} data-tone={{this.toneOf row index}} data-active={{if @onRowActivate "true"}} {{on "click" (fn this.activate row index)}}>
           {{#each LINES as |line|}}
             <span class="bd-two-line-line" data-line={{line}}>

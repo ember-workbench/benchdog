@@ -1,4 +1,4 @@
-import { click, fillIn, settled, triggerKeyEvent } from '@ember/test-helpers'
+import { click, fillIn, triggerKeyEvent } from '@ember/test-helpers'
 import { InspectorHarness } from '@ember-joinery/test-support'
 import { ComponentHarness, Harness, role, testId } from '@harnessed-ts/core'
 import type { EnvConfig } from '@harnessed-ts/core'
@@ -136,7 +136,6 @@ export class ListInspectorHarness extends ComponentHarness {
         : (this.joinery.content.querySelector<HTMLElement>('[role="grid"]') ?? this.joinery.content)
     if (!target) throw new Error(`No target for ${key}`)
     await triggerKeyEvent(target, 'keydown', key)
-    await settled()
   }
 }
 
@@ -195,7 +194,6 @@ export class CommandMenuHarness extends ComponentHarness {
     const input = document.querySelector<HTMLInputElement>('.jn-command-dialog input')
     if (!input) throw new Error('The command menu is not open')
     await triggerKeyEvent(input, 'keydown', 'Enter')
-    await settled()
   }
 }
 

@@ -77,6 +77,7 @@ export default class NewFlagPage extends Component<{ Args: { model: FlagsModel }
           {{#if this.error}}
             <Alert @variant="destructive" data-test-error as |a|><a.Description>{{this.error}}</a.Description></Alert>
           {{/if}}
+          {{! eslint-disable-next-line ember/template-no-invalid-interactive -- the focus is in a field; its keydown comes up to this element }}
           <div class="bd-new-flag-form" {{on "keydown" this.submitOnMetaEnter}}>
             <Form @model={{this.model}} @name="new-flag" @validator={{validate}} @onSubmit={{this.create}} as |f|>
               <f.Field @for="key" @label="Key" @placeholder="new-checkout" @hint="The name in your code. It cannot change later." />

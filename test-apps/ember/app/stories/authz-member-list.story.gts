@@ -10,7 +10,8 @@ import { MemoryStore } from '@benchdog-ts/core'
 import { MemberList } from '@benchdog-ts/ember/authz/member-list'
 import { MemberListHarness } from '@benchdog-ts/ember/authz/harnesses'
 
-let client: ElementsClient | undefined
+/** `setup` makes the client before the first render. */
+const state: { client?: ElementsClient } = {}
 
 async function makeClient(): Promise<ElementsClient> {
   const store = new MemoryGrantStore()
@@ -50,7 +51,7 @@ const fail = (message: string) => {
 export const story: StoryDefinition = {
   name: 'Authz/MemberList',
   async setup() {
-    client = await makeClient()
+    state.client = await makeClient()
   },
   async play() {
     const list = new MemberListHarness(ember())
@@ -62,5 +63,5 @@ export const story: StoryDefinition = {
 }
 
 export const template = <template>
-  {{#if client}}<MemberList @client={{client}} @tenant="acme" @reason="Story" />{{/if}}
+  {{#if state.client}}<MemberList @client={{state.client}} @tenant="acme" @reason="Story" />{{/if}}
 </template>

@@ -7,6 +7,9 @@ for gem in benchdog benchdog-rails benchdog-flipper benchdog-otel benchdog-authz
   echo "== ruby/$gem"
   (cd "$root/ruby/$gem" && bundle exec rubocop && bundle exec steep check && bundle exec rspec)
 done
+# The Rails test app. It uses the RuboCop of ruby/benchdog-rails.
+echo "== test-apps/rails"
+(cd "$root/test-apps/rails" && BUNDLE_GEMFILE="$root/ruby/benchdog-rails/Gemfile" bundle exec rubocop)
 # The admin API contract (packages/api-tests) against the Ruby hosts.
 cd "$root"
 BENCHDOG_RUBY_CONTRACT=1 pnpm exec vitest run packages/api-tests/tests/ruby-
