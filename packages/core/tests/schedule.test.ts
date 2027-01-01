@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   MemoryStore,
@@ -88,9 +88,10 @@ describe('startScheduler', () => {
       clock: () => at('2026-01-15T00:00:00Z'),
       onError: error => errors.push(error),
     })
-    await new Promise(resolve => setTimeout(resolve, 10))
+    await vi.waitFor(async () =>
+      expect((await store.auditLog('production')).at(-1)!.action).toBe('schedule.apply'),
+    )
     stop()
     expect(errors).toEqual([new Error('store down')])
-    expect((await store.auditLog('production')).at(-1)!.action).toBe('schedule.apply')
   })
 })

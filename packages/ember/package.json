@@ -124,7 +124,7 @@
     "@benchdog-ts/authz": "workspace:^",
     "@benchdog-ts/authz-elements": "workspace:^",
     "@benchdog-ts/core": "workspace:^",
-    "@ember-joinery/ember": "^1.1.0",
+    "@ember-joinery/ember": "^2.6.0",
     "@ember/library-tsconfig": "^3.0.0",
     "@harnessed-ts/core": "0.10.0",
     "@ember/test-helpers": "^5.8.1",
@@ -135,7 +135,7 @@
     "@glint/template": "^1.11.1",
     "@rollup/plugin-babel": "^7.1.0",
     "babel-plugin-ember-template-compilation": "^4.0.1",
-    "ember-source": "~7.3.1",
+    "ember-source": "~7.4.2",
     "rollup": "^4.68.7",
     "typescript": "~6.0.3"
   },
