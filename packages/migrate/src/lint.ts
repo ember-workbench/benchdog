@@ -41,6 +41,13 @@ const DJANGO_DATA = /\bmigrations\.(RunPython)\s*\(/g
 const DJANGO_DESTRUCTIVE =
   /\bmigrations\.(DeleteModel|RenameModel|AlterModelTable|RemoveField|RenameField)\b/g
 
+type Patterns = Record<'schema' | 'data' | 'destructive', RegExp>
+
+const CALLS: Record<LintMigrator, Patterns> = {
+  rails: { schema: RAILS_SCHEMA, data: RAILS_DATA, destructive: RAILS_DESTRUCTIVE },
+  django: { schema: DJANGO_SCHEMA, data: DJANGO_DATA, destructive: DJANGO_DESTRUCTIVE },
+}
+
 const SQL_DATA = /\b(UPDATE\s+[\w."`]+\s+SET|INSERT\s+INTO|DELETE\s+FROM)\b/g
 const SQL_SCHEMA = /\b(ALTER\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|CREATE\s+TABLE)\b/g
 const SQL_DESTRUCTIVE = /\b(DROP\s+TABLE|DROP\s+COLUMN|RENAME\s+(?:COLUMN|TO))\b/g
@@ -95,45 +102,49 @@ const MESSAGES: Record<LintCode, (report: MigrationReport) => string> = {
     `The migration removes or renames (${report.destructive.join(', ')}), and it is not a post-deploy migration. Old code that is live can break. Add the comment "benchdog:phase post".`,
 }
 
+/** What a migration file does, with no findings. */
+function readMigration(comments: string, code: string, migrator: LintMigrator): MigrationReport {
+  const sql = sqlStrings(code, migrator === 'rails' ? 'ruby' : 'python')
+    .map(text => text.replace(SQL_TEXT, "''"))
+    .join('\n')
+  const { schema, data, destructive } = CALLS[migrator]
+  return {
+    phase: POST_MARK.test(comments) ? 'post' : 'pre',
+    generated: GENERATED_MARK.test(comments),
+    schema: [...names(code, schema), ...sqlNames(code, sql, SQL_SCHEMA)],
+    data: [...names(code, data), ...sqlNames(code, sql, SQL_DATA)],
+    destructive: [...names(code, destructive), ...sqlNames(code, sql, SQL_DESTRUCTIVE)],
+    findings: [],
+  }
+}
+
+/** The rules that the migration breaks. */
+function brokenRules(report: MigrationReport): LintCode[] {
+  const { generated, phase, schema, data, destructive } = report
+  const codes: LintCode[] = []
+  if (!generated && data.length > 0) {
+    codes.push(schema.length + destructive.length > 0 ? 'mixed_ddl_data' : 'data_in_chain')
+  }
+  if (destructive.length > 0 && phase === 'pre') codes.push('destructive_pre_deploy')
+  return codes
+}
+
 /**
  * Checks one migration file. A comment `benchdog:allow <code>` in the file permits a finding.
  * A file that Benchdog wrote passes the data rules: its guard is not a data change.
  */
 export function lintMigration(text: string, migrator: LintMigrator): MigrationReport {
   const { comments, code } = split(text)
-  const rails = migrator === 'rails'
-  const sql = sqlStrings(code, rails ? 'ruby' : 'python')
-    .map(text => text.replace(SQL_TEXT, "''"))
-    .join('\n')
-  const report: MigrationReport = {
-    phase: POST_MARK.test(comments) ? 'post' : 'pre',
-    generated: GENERATED_MARK.test(comments),
-    schema: [
-      ...names(code, rails ? RAILS_SCHEMA : DJANGO_SCHEMA),
-      ...sqlNames(code, sql, SQL_SCHEMA),
-    ],
-    data: [...names(code, rails ? RAILS_DATA : DJANGO_DATA), ...sqlNames(code, sql, SQL_DATA)],
-    destructive: [
-      ...names(code, rails ? RAILS_DESTRUCTIVE : DJANGO_DESTRUCTIVE),
-      ...sqlNames(code, sql, SQL_DESTRUCTIVE),
-    ],
-    findings: [],
-  }
+  const report = readMigration(comments, code, migrator)
   const allowed = new Set(
     [...comments.matchAll(ALLOW_MARK)].flatMap(match => (match[1] ?? '').split(/[\s,]+/)),
   )
-  const add = (found: LintCode): void => {
-    report.findings.push({
-      code: found,
-      message: MESSAGES[found](report),
-      allowed: allowed.has(found),
-    })
-  }
-  if (!report.generated && report.data.length > 0) {
-    add(report.schema.length + report.destructive.length > 0 ? 'mixed_ddl_data' : 'data_in_chain')
-  }
-  if (report.destructive.length > 0 && report.phase === 'pre') add('destructive_pre_deploy')
-  return report
+  const findings = brokenRules(report).map(code => ({
+    code,
+    message: MESSAGES[code](report),
+    allowed: allowed.has(code),
+  }))
+  return { ...report, findings }
 }
 
 export interface WrappedLinter {
