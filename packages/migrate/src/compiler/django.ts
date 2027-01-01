@@ -2,7 +2,7 @@ import { quoteName } from '../expr.js'
 import type { Plan, TargetColumn } from '../types.js'
 import { LEDGER_TABLES } from './ledger.js'
 import type { LedgerColumn, LedgerTable } from './ledger.js'
-import type { MigrationRef } from './manifest.js'
+import type { MigrationRef, MigrationSource, WrittenMigration } from './manifest.js'
 import type { TriggerSql } from './triggers.js'
 
 export interface DjangoOptions {
@@ -84,14 +84,19 @@ const pythonList = (items: readonly string[], indent: string): string =>
 const dependencies = (app: string, latest: string | null): string =>
   latest === null ? '[]' : `[("${app}", "${latest}")]`
 
+const addSyncTriggers = (triggers: TriggerSql): string => `
+        # The sync triggers: they keep the two sides equal for each write.
+        migrations.RunSQL(
+            sql=${pythonList(triggers.create, '            ')},
+            reverse_sql=${pythonList(triggers.drop, '            ')},
+        ),`
+
 /** The pre-deploy migration: it adds the target columns of a same-table plan. */
 export function djangoExpandMigration(
-  plan: Plan,
-  hash: string,
+  { plan, hash, triggers }: MigrationSource,
   options: DjangoOptions,
   previous: MigrationRef | null,
-  triggers: TriggerSql | null = null,
-): { ref: MigrationRef; content: string } {
+): WrittenMigration {
   const migration = previous ?? ref(options, nextNumber(options), `benchdog_${plan.id}_expand`)
   const fields = plan.target.columns.map(
     column => `        migrations.AddField(
@@ -113,86 +118,83 @@ class Migration(migrations.Migration):
     dependencies = ${dependencies(options.app, options.latest)}
 
     operations = [
-${fields.join('\n')}${
-    triggers
-      ? `
-        # The sync triggers: they keep the two sides equal for each write.
-        migrations.RunSQL(
-            sql=${pythonList(triggers.create, '            ')},
-            reverse_sql=${pythonList(triggers.drop, '            ')},
-        ),`
-      : ''
-  }
+${fields.join('\n')}${triggers ? addSyncTriggers(triggers) : ''}
     ]
 `
   return { ref: migration, content }
 }
+
+/** A RunSQL with no way back, for the database operations of `validatedNotNull`. */
+const runSql = (sql: string): string => `                migrations.RunSQL(
+                    "${sql}",
+                    migrations.RunSQL.noop,
+                ),`
+
+/**
+ * Sets NOT NULL on PostgreSQL. A validated CHECK lets PostgreSQL set NOT NULL without a scan
+ * under a strong lock. `alter` is the change of the model.
+ */
+function validatedNotNull(plan: Plan, column: TargetColumn, alter: string): string {
+  const q = (name: string): string => quoteName(name, 'postgres').replaceAll('"', '\\"')
+  const table = q(plan.target.table)
+  const constraint = q(`bdm_${plan.id}_${column.name}_not_null`.slice(0, 63))
+  const name = q(column.name)
+  const statements = [
+    `ALTER TABLE ${table} ADD CONSTRAINT ${constraint} CHECK (${name} IS NOT NULL) NOT VALID`,
+    `ALTER TABLE ${table} VALIDATE CONSTRAINT ${constraint}`,
+    `ALTER TABLE ${table} ALTER COLUMN ${name} SET NOT NULL`,
+    `ALTER TABLE ${table} DROP CONSTRAINT ${constraint}`,
+  ]
+  return `        migrations.SeparateDatabaseAndState(
+            database_operations=[
+${statements.map(runSql).join('\n')}
+            ],
+            state_operations=[
+                ${alter}
+            ],
+        ),`
+}
+
+/** The operation that sets NOT NULL on one column of the new side. */
+function setNotNull(plan: Plan, column: TargetColumn, model: string): string {
+  const alter = `migrations.AlterField(
+                    model_name="${model}",
+                    name="${column.name}",
+                    field=${djangoField(column, false)},
+                ),`
+  return plan.adapter.store === 'postgres'
+    ? validatedNotNull(plan, column, alter)
+    : `        ${alter.replaceAll('\n        ', '\n')}`
+}
+
+const dropSyncTriggers = (triggers: TriggerSql): string =>
+  `        # The sync triggers go before the old columns go.
+        migrations.RunSQL(sql=${pythonList(triggers.drop, '        ')}),`
 
 /**
  * The post-deploy migration: it removes the source columns. It starts with the ledger guard,
  * so it fails when the migration is not in the `cleanup_merged` phase.
  */
 export function djangoContractMigration(
-  plan: Plan,
-  hash: string,
+  { plan, hash, triggers }: MigrationSource,
   options: DjangoOptions,
   previous: MigrationRef | null,
   expand: MigrationRef,
-  triggers: TriggerSql | null = null,
-): { ref: MigrationRef; content: string } {
+): WrittenMigration {
   // The contract comes after the expand, and after each migration that the app has now.
   const latest =
     options.latest !== null && options.latest > expand.name ? options.latest : expand.name
   const number = nextNumber({ ...options, latest })
   const migration = previous ?? ref(options, number, `benchdog_${plan.id}_contract`)
   const model = options.model.toLowerCase()
-  const postgres = plan.adapter.store === 'postgres'
-  const q = (name: string): string => quoteName(name, 'postgres').replaceAll('"', '\\"')
-  const table = q(plan.target.table)
   const required = plan.target.columns.filter(column => column.nullable === false)
-  const notNull = required.map(column => {
-    const alter = `migrations.AlterField(
-                    model_name="${model}",
-                    name="${column.name}",
-                    field=${djangoField(column, false)},
-                ),`
-    if (!postgres) return `        ${alter.replaceAll('\n        ', '\n')}`
-    const constraint = q(`bdm_${plan.id}_${column.name}_not_null`.slice(0, 63))
-    const name = q(column.name)
-    // A validated CHECK lets PostgreSQL set NOT NULL without a scan under a strong lock.
-    return `        migrations.SeparateDatabaseAndState(
-            database_operations=[
-                migrations.RunSQL(
-                    "ALTER TABLE ${table} ADD CONSTRAINT ${constraint} CHECK (${name} IS NOT NULL) NOT VALID",
-                    migrations.RunSQL.noop,
-                ),
-                migrations.RunSQL(
-                    "ALTER TABLE ${table} VALIDATE CONSTRAINT ${constraint}",
-                    migrations.RunSQL.noop,
-                ),
-                migrations.RunSQL(
-                    "ALTER TABLE ${table} ALTER COLUMN ${name} SET NOT NULL",
-                    migrations.RunSQL.noop,
-                ),
-                migrations.RunSQL(
-                    "ALTER TABLE ${table} DROP CONSTRAINT ${constraint}",
-                    migrations.RunSQL.noop,
-                ),
-            ],
-            state_operations=[
-                ${alter}
-            ],
-        ),`
-  })
-  const drops = triggers
-    ? [
-        `        # The sync triggers go before the old columns go.
-        migrations.RunSQL(sql=${pythonList(triggers.drop, '        ')}),`,
-      ]
-    : []
-  const removes = plan.source.columns.map(
-    column => `        migrations.RemoveField(model_name="${model}", name="${column}"),`,
-  )
+  const steps = [
+    ...(triggers ? [dropSyncTriggers(triggers)] : []),
+    ...required.map(column => setNotNull(plan, column, model)),
+    ...plan.source.columns.map(
+      column => `        migrations.RemoveField(model_name="${model}", name="${column}"),`,
+    ),
+  ]
   const content = `${header([
     `Benchdog Migrate: ${plan.id}, contract (post-deploy). Benchdog wrote this file from the plan.`,
     `Plan hash: ${hash}`,
@@ -219,7 +221,7 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.RunPython(check_ledger),
-${[...drops, ...notNull, ...removes].join('\n')}
+${steps.join('\n')}
         migrations.RunPython(mark_contracted),
     ]
 `
@@ -292,36 +294,34 @@ const LEDGER_HEADER = [
   '(packages/migrate). Do not edit it.',
 ]
 
-/**
- * The Django app of the ledger: its models and its first migration. The `benchdog-migrate`
- * Python package has these two files. A test of the package compares them with this output.
- */
-export function djangoLedgerFiles(): { path: string; content: string }[] {
-  const models = LEDGER_TABLES.map(table => {
-    const { indexes, constraints } = ledgerIndexes(table)
-    const meta = [
-      `        db_table = "${table.name}"`,
-      ...(indexes.length > 0 ? [`        indexes = [${indexes.join(', ')}]`] : []),
-      ...(constraints.length > 0 ? [`        constraints = [${constraints.join(', ')}]`] : []),
-    ]
-    return `class ${LEDGER_MODELS[table.name]}(models.Model):
+/** The model class of one table of the ledger. */
+function ledgerModel(table: LedgerTable): string {
+  const { indexes, constraints } = ledgerIndexes(table)
+  const meta = [
+    `        db_table = "${table.name}"`,
+    ...(indexes.length > 0 ? [`        indexes = [${indexes.join(', ')}]`] : []),
+    ...(constraints.length > 0 ? [`        constraints = [${constraints.join(', ')}]`] : []),
+  ]
+  return `class ${LEDGER_MODELS[table.name]}(models.Model):
     id = ${ledgerKey(table, false)}
 ${table.columns.map(column => `    ${column.name} = ${ledgerField(column)}`).join('\n')}
 
     class Meta:
 ${meta.join('\n')}
 `
-  })
-  const creates = LEDGER_TABLES.map(table => {
-    const { indexes, constraints } = ledgerIndexes(table)
-    const options = [
-      `                "db_table": "${table.name}",`,
-      ...(indexes.length > 0 ? [`                "indexes": [${indexes.join(', ')}],`] : []),
-      ...(constraints.length > 0
-        ? [`                "constraints": [${constraints.join(', ')}],`]
-        : []),
-    ]
-    return `        migrations.CreateModel(
+}
+
+/** The operation that makes one table of the ledger. */
+function createLedgerModel(table: LedgerTable): string {
+  const { indexes, constraints } = ledgerIndexes(table)
+  const options = [
+    `                "db_table": "${table.name}",`,
+    ...(indexes.length > 0 ? [`                "indexes": [${indexes.join(', ')}],`] : []),
+    ...(constraints.length > 0
+      ? [`                "constraints": [${constraints.join(', ')}],`]
+      : []),
+  ]
+  return `        migrations.CreateModel(
             name="${LEDGER_MODELS[table.name]}",
             fields=[
                 ("id", ${ledgerKey(table, true)}),
@@ -331,7 +331,13 @@ ${table.columns.map(column => `                ("${column.name}", ${ledgerField(
 ${options.join('\n')}
             },
         ),`
-  })
+}
+
+/**
+ * The Django app of the ledger: its models and its first migration. The `benchdog-migrate`
+ * Python package has these two files. A test of the package compares them with this output.
+ */
+export function djangoLedgerFiles(): { path: string; content: string }[] {
   return [
     {
       path: 'benchdog_migrate/django/models.py',
@@ -339,7 +345,7 @@ ${options.join('\n')}
 from django.db import models
 
 
-${models.join('\n\n')}`,
+${LEDGER_TABLES.map(ledgerModel).join('\n\n')}`,
     },
     {
       path: 'benchdog_migrate/django/migrations/0001_initial.py',
@@ -353,7 +359,7 @@ class Migration(migrations.Migration):
     dependencies = []
 
     operations = [
-${creates.join('\n')}
+${LEDGER_TABLES.map(createLedgerModel).join('\n')}
     ]
 `,
     },

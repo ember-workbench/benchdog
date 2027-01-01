@@ -17,17 +17,17 @@ import {
 } from './sql.js'
 import type { SqlMigrator, SqlOptions } from './sql.js'
 import { syncTriggers } from './triggers.js'
-import type { TriggerSql } from './triggers.js'
 import { checkPlan, parsePlanText, planHash } from './load.js'
 import type { PlanProblem } from './load.js'
 import { UnsupportedError, buildManifest, dialectOf } from './manifest.js'
-import type { Manifest, MigrationRef } from './manifest.js'
+import type { Manifest, MigrationRef, MigrationSource, WrittenMigration } from './manifest.js'
 import {
   railsContractMigration,
   railsExpandMigration,
   railsLedgerMigration,
   railsModelName,
 } from './rails.js'
+import type { RailsOptions } from './rails.js'
 
 export { LEDGER_TABLES } from './ledger.js'
 export type { LedgerColumn, LedgerTable } from './ledger.js'
@@ -126,7 +126,51 @@ export type CompileResult =
 /** The path of the manifest of a plan, from the root of the app. */
 export const manifestPath = (id: string): string => `benchdog/migrate/${id}.lock.json`
 
-const sameRef = (ref: MigrationRef | null | undefined): MigrationRef | null => ref ?? null
+/** What the writer of each migrator needs for one compile. */
+interface Build extends MigrationSource {
+  options: CompileOptions
+  /** The manifest of the last compile of this plan, or null. */
+  previous: Manifest | null
+}
+
+interface NativeFiles {
+  files: OutputFile[]
+  host: Record<string, string>
+  migrations: Manifest['migrations']
+}
+
+/** The writer of each migrator that the compiler has. */
+const WRITERS: Partial<Record<Plan['adapter']['migrator'], (build: Build) => NativeFiles>> = {
+  rails: railsFiles,
+  django: djangoFiles,
+  ...Object.fromEntries(
+    SQL_MIGRATORS.map(migrator => [migrator, (build: Build) => sqlFiles(build, migrator)]),
+  ),
+}
+
+const unsupported = (message: string): CompileResult => ({
+  ok: false,
+  problems: [{ code: 'unsupported', message }],
+})
+
+const planWarnings = (previous: Manifest | null, hash: string): string[] =>
+  previous && previous.planHash !== hash
+    ? [
+        'The plan changed after the last compile. A migration that is past the planned phase must not change.',
+      ]
+    : []
+
+/** The result of `compile`, or the problem of a plan that it refuses. */
+function refusals(compile: () => CompileResult): CompileResult {
+  try {
+    return compile()
+  } catch (error) {
+    if (error instanceof ExprError || error instanceof UnsupportedError) {
+      return { ok: false, problems: [{ code: error.code, message: error.message }] }
+    }
+    throw error
+  }
+}
 
 /**
  * Compiles a plan: checks it, then writes the manifest, the native migrations and the cleanup
@@ -136,209 +180,189 @@ export function compilePlan(input: string | object, options: CompileOptions = {}
   const checked = checkPlan(typeof input === 'string' ? parsePlanText(input) : input)
   if (!checked.ok) return checked
   const { plan, expressions } = checked
-  const migrator = plan.adapter.migrator
-  const sqlMigrator = SQL_MIGRATORS.find(name => name === migrator)
-  if (migrator !== 'rails' && migrator !== 'django' && !sqlMigrator) {
-    return {
-      ok: false,
-      problems: [
-        { code: 'unsupported', message: `The compiler does not write ${migrator} migrations yet.` },
-      ],
-    }
-  }
+  const { migrator } = plan.adapter
+  const write = WRITERS[migrator]
+  if (!write) return unsupported(`The compiler does not write ${migrator} migrations yet.`)
   const hash = planHash(plan)
   const previous = options.previous?.id === plan.id ? options.previous : null
-  const warnings: string[] = []
-  if (previous && previous.planHash !== hash) {
-    warnings.push(
-      'The plan changed after the last compile. A migration that is past the planned phase must not change.',
-    )
-  }
-  try {
+  return refusals(() => {
     const triggers =
       plan.shape === 'cross_store' ? null : syncTriggers(plan, expressions, dialectOf(plan))
-    const native = sqlMigrator
-      ? sqlFiles(plan, hash, sqlMigrator, options, previous, triggers)
-      : migrator === 'rails'
-        ? railsFiles(plan, hash, options, previous, triggers)
-        : djangoFiles(plan, hash, options, previous, triggers)
+    const native = write({ plan, hash, triggers, options, previous })
     const manifest = buildManifest(plan, expressions, native.host, native.migrations)
     const files: OutputFile[] = [
       ...native.files,
       { path: manifestPath(plan.id), content: `${JSON.stringify(manifest, null, 2)}\n` },
       { path: `benchdog/migrate/${plan.id}.cleanup.md`, content: cleanupChecklist(manifest) },
     ]
-    return { ok: true, plan, manifest, files, warnings }
-  } catch (error) {
-    if (error instanceof ExprError || error instanceof UnsupportedError) {
-      return { ok: false, problems: [{ code: error.code, message: error.message }] }
-    }
-    throw error
-  }
+    return { ok: true, plan, manifest, files, warnings: planWarnings(previous, hash) }
+  })
 }
 
 /** The host settings of a manifest are strings. An empty string is no migration. */
 const orNull = (name: string | undefined): string | null => (name ? name : null)
 
-interface NativeFiles {
+const fileOf = ({ ref, content }: WrittenMigration): OutputFile => ({ path: ref.file, content })
+
+/** The contract step of a compile. `after` is the migration before it, for the host settings. */
+interface Contract {
   files: OutputFile[]
-  host: Record<string, string>
-  migrations: Manifest['migrations']
+  ref: MigrationRef | null
+  after: string | undefined
 }
 
-function railsFiles(
-  plan: Plan,
-  hash: string,
-  options: CompileOptions,
-  previous: Manifest | null,
-  triggers: TriggerSql | null,
-): NativeFiles {
-  const rails = {
-    railsVersion: options.railsVersion ?? '7.1',
-    now: options.now ?? new Date(),
-    taken: options.taken ?? [],
-  }
-  const expand = railsExpandMigration(
-    plan,
-    hash,
-    rails,
-    sameRef(previous?.migrations.expand),
-    triggers,
-  )
-  const files: OutputFile[] = [{ path: expand.ref.file, content: expand.content }]
-  let contractRef = sameRef(previous?.migrations.contract)
-  if (options.contract) {
-    const contract = railsContractMigration(
-      plan,
-      hash,
-      { ...rails, taken: [...rails.taken, expand.ref.version] },
-      contractRef,
-      triggers,
-    )
-    contractRef = contract.ref
-    files.push({ path: contract.ref.file, content: contract.content })
-  }
-  const host: Record<string, string> = {
-    model: options.model ?? previous?.host.model ?? railsModelName(plan.source.table),
-    // A plan with two tables also has the model of the target table.
-    ...(plan.shape === 'same_table'
-      ? {}
-      : {
-          targetModel:
-            options.targetModel ?? previous?.host.targetModel ?? railsModelName(plan.target.table),
-        }),
-  }
-  return { files, host, migrations: { expand: expand.ref, contract: contractRef } }
+/** The contract step of the last compile. A compile with no contract option keeps it. */
+const keptContract = (previous: Manifest | null): Contract => ({
+  files: [],
+  ref: previous?.migrations.contract ?? null,
+  after: previous?.host.contractAfter,
+})
+
+const keptExpand = (previous: Manifest | null): MigrationRef | null =>
+  previous?.migrations.expand ?? null
+
+const railsOptions = (
+  options: Pick<CompileOptions, 'railsVersion' | 'now' | 'taken'>,
+): Required<RailsOptions> => ({
+  railsVersion: options.railsVersion ?? '7.1',
+  now: options.now ?? new Date(),
+  taken: options.taken ?? [],
+})
+
+function railsHost({ plan, options, previous }: Build): Record<string, string> {
+  const model = options.model ?? previous?.host.model ?? railsModelName(plan.source.table)
+  if (plan.shape === 'same_table') return { model }
+  // A plan with two tables also has the model of the target table.
+  const targetModel =
+    options.targetModel ?? previous?.host.targetModel ?? railsModelName(plan.target.table)
+  return { model, targetModel }
 }
 
-function djangoFiles(
-  plan: Plan,
-  hash: string,
-  options: CompileOptions,
-  previous: Manifest | null,
-  triggers: TriggerSql | null,
-): NativeFiles {
+function railsContract(build: Build, rails: RailsOptions): Contract {
+  const kept = keptContract(build.previous)
+  if (!build.options.contract) return kept
+  const contract = railsContractMigration(build, rails, kept.ref)
+  return { ...kept, files: [fileOf(contract)], ref: contract.ref }
+}
+
+function railsFiles(build: Build): NativeFiles {
+  const rails = railsOptions(build.options)
+  const expand = railsExpandMigration(build, rails, keptExpand(build.previous))
+  const contract = railsContract(build, {
+    ...rails,
+    taken: [...rails.taken, expand.ref.version],
+  })
+  return {
+    files: [fileOf(expand), ...contract.files],
+    host: railsHost(build),
+    migrations: { expand: expand.ref, contract: contract.ref },
+  }
+}
+
+/** The name of the model. The manifest has the model as `app.Model`. */
+function djangoModel(name: string): string {
+  return name.split('.').pop() ?? ''
+}
+
+function djangoOptions({ plan, options, previous }: Build): DjangoOptions {
+  const host: Manifest['host'] = previous?.host ?? {}
   const derived = djangoModelOf(plan.source.table)
-  const app = options.app ?? previous?.host.app ?? derived.app
-  // The manifest has the model as `app.Model`.
-  const model = (options.model ?? previous?.host.model ?? derived.model).split('.').pop() ?? ''
-  const django: DjangoOptions = {
+  const app = options.app ?? host.app ?? derived.app
+  return {
     app,
-    appDir: options.appDir ?? previous?.host.appDir ?? app,
-    model,
+    appDir: options.appDir ?? host.appDir ?? app,
+    model: djangoModel(options.model ?? host.model ?? derived.model),
     latest: options.latest === undefined ? '0001_initial' : options.latest,
     taken: options.taken ?? [],
   }
-  // The dependency of a migration that is there stays as it is.
-  const kept = sameRef(previous?.migrations.expand)
-  const expand = djangoExpandMigration(
-    plan,
-    hash,
-    kept ? { ...django, latest: orNull(previous?.host.expandAfter) } : django,
-    kept,
-    triggers,
-  )
-  const files: OutputFile[] = [{ path: expand.ref.file, content: expand.content }]
-  let contractRef = sameRef(previous?.migrations.contract)
-  let contractAfter = previous?.host.contractAfter
-  if (options.contract) {
-    const after = contractRef ? orNull(contractAfter) : django.latest
-    const contract = djangoContractMigration(
-      plan,
-      hash,
-      { ...django, latest: after },
-      contractRef,
-      expand.ref,
-      triggers,
-    )
-    contractRef = contract.ref
-    contractAfter = after ?? ''
-    files.push({ path: contract.ref.file, content: contract.content })
-  }
-  const host: Record<string, string> = {
-    app,
-    appDir: django.appDir,
-    model: `${app}.${model}`,
-    expandAfter: kept ? (previous?.host.expandAfter ?? '') : (django.latest ?? ''),
-    ...(contractAfter === undefined ? {} : { contractAfter }),
-  }
-  return { files, host, migrations: { expand: expand.ref, contract: contractRef } }
 }
 
-function sqlFiles(
-  plan: Plan,
-  hash: string,
+function djangoContract(build: Build, django: DjangoOptions, expand: MigrationRef): Contract {
+  const kept = keptContract(build.previous)
+  if (!build.options.contract) return kept
+  const after = kept.ref ? orNull(kept.after) : django.latest
+  const contract = djangoContractMigration(build, { ...django, latest: after }, kept.ref, expand)
+  return { files: [fileOf(contract)], ref: contract.ref, after: after ?? '' }
+}
+
+function djangoFiles(build: Build): NativeFiles {
+  const django = djangoOptions(build)
+  // The dependency of a migration that is there stays as it is.
+  const kept = keptExpand(build.previous)
+  const latest = kept ? orNull(build.previous?.host.expandAfter) : django.latest
+  const expand = djangoExpandMigration(build, { ...django, latest }, kept)
+  const contract = djangoContract(build, django, expand.ref)
+  return {
+    files: [fileOf(expand), ...contract.files],
+    host: {
+      app: django.app,
+      appDir: django.appDir,
+      model: `${django.app}.${django.model}`,
+      expandAfter: latest ?? '',
+      ...(contract.after === undefined ? {} : { contractAfter: contract.after }),
+    },
+    migrations: { expand: expand.ref, contract: contract.ref },
+  }
+}
+
+const sqlOptions = (
   migrator: SqlMigrator,
-  options: CompileOptions,
-  previous: Manifest | null,
-  triggers: TriggerSql | null,
-): NativeFiles {
-  const dialect = dialectOf(plan)
-  const sql: SqlOptions = {
-    migrator,
-    dir: options.dir ?? previous?.host.dir ?? SQL_DIRS[migrator],
-    now: options.now ?? new Date(),
-    taken: options.taken ?? [],
-    latest: options.latest ?? null,
+  options: Pick<CompileOptions, 'dir' | 'now' | 'taken' | 'latest'>,
+  previous: Manifest | null = null,
+): SqlOptions => ({
+  migrator,
+  dir: options.dir ?? previous?.host.dir ?? SQL_DIRS[migrator],
+  now: options.now ?? new Date(),
+  taken: options.taken ?? [],
+  latest: options.latest ?? null,
+})
+
+/** The contract step of a SQL migrator. `expandAfter` is the migration before the expand. */
+function sqlContract(
+  build: Build,
+  sql: SqlOptions,
+  expand: MigrationRef,
+  expandAfter: string | null,
+): Contract {
+  const kept = keptContract(build.previous)
+  if (!build.options.contract) return kept
+  // When the head did not move after the expand migration, or no head is given, the
+  // contract comes after the expand migration.
+  const moved = sql.latest !== null && sql.latest !== expandAfter
+  const head = moved ? sql.latest : expand.version
+  const after = kept.ref ? orNull(kept.after) : head
+  const options = { ...sql, latest: after, taken: [...sql.taken, expand.version] }
+  const contract = sqlContractMigration(build, dialectOf(build.plan), options, kept.ref)
+  return { files: [fileOf(contract)], ref: contract.ref, after: after ?? '' }
+}
+
+/** The host settings of a SQL migrator. Only Alembic has the parent of each migration. */
+function sqlHost(
+  { dir, migrator }: SqlOptions,
+  expandAfter: string | null,
+  contractAfter: string | undefined,
+): Record<string, string> {
+  if (migrator !== 'alembic') return { dir }
+  return {
+    dir,
+    expandAfter: expandAfter ?? '',
+    ...(contractAfter === undefined ? {} : { contractAfter }),
   }
+}
+
+function sqlFiles(build: Build, migrator: SqlMigrator): NativeFiles {
+  const { plan, options, previous } = build
+  const sql = sqlOptions(migrator, options, previous)
   // The parent revision of a migration that is there stays as it is. Only Alembic uses it.
-  const kept = sameRef(previous?.migrations.expand)
-  const expandAfter = kept ? orNull(previous?.host.expandAfter) : sql.latest
-  const expand = sqlExpandMigration(
-    plan,
-    hash,
-    dialect,
-    { ...sql, latest: expandAfter },
-    kept,
-    triggers,
-  )
-  const files: OutputFile[] = [{ path: expand.ref.file, content: expand.content }]
-  let contractRef = sameRef(previous?.migrations.contract)
-  let contractAfter = previous?.host.contractAfter
-  if (options.contract) {
-    // When the head did not move after the expand migration, or no head is given, the
-    // contract comes after the expand migration.
-    const moved = sql.latest !== null && sql.latest !== expandAfter
-    const head = moved ? sql.latest : expand.ref.version
-    const after = contractRef ? orNull(contractAfter) : head
-    const contract = sqlContractMigration(
-      plan,
-      hash,
-      dialect,
-      { ...sql, latest: after, taken: [...sql.taken, expand.ref.version] },
-      contractRef,
-      triggers,
-    )
-    contractRef = contract.ref
-    contractAfter = after ?? ''
-    files.push({ path: contract.ref.file, content: contract.content })
+  const kept = keptExpand(previous)
+  const latest = kept ? orNull(previous?.host.expandAfter) : sql.latest
+  const expand = sqlExpandMigration(build, dialectOf(plan), { ...sql, latest }, kept)
+  const contract = sqlContract(build, sql, expand.ref, latest)
+  return {
+    files: [fileOf(expand), ...contract.files],
+    host: sqlHost(sql, latest, contract.after),
+    migrations: { expand: expand.ref, contract: contract.ref },
   }
-  const host: Record<string, string> = {
-    dir: sql.dir,
-    ...(migrator === 'alembic' ? { expandAfter: expandAfter ?? '' } : {}),
-    ...(migrator === 'alembic' && contractAfter !== undefined ? { contractAfter } : {}),
-  }
-  return { files, host, migrations: { expand: expand.ref, contract: contractRef } }
 }
 
 export interface InitOptions {
@@ -360,21 +384,11 @@ export interface InitOptions {
  * does not copy these files, it adds `benchdog_migrate.django` to `INSTALLED_APPS`.
  */
 export function initFiles(options: InitOptions): OutputFile[] {
-  if (options.migrator === 'django') return djangoLedgerFiles()
-  if (options.migrator !== 'rails') {
-    const made = sqlLedgerMigration(options.store ?? 'postgres', {
-      migrator: options.migrator,
-      dir: options.dir ?? SQL_DIRS[options.migrator],
-      now: options.now ?? new Date(),
-      taken: options.taken ?? [],
-      latest: options.latest ?? null,
-    })
-    return [{ path: made.ref.file, content: made.content }]
-  }
-  const ledger = railsLedgerMigration({
-    railsVersion: options.railsVersion ?? '7.1',
-    now: options.now ?? new Date(),
-    taken: options.taken ?? [],
-  })
-  return [{ path: ledger.ref.file, content: ledger.content }]
+  const { migrator } = options
+  if (migrator === 'django') return djangoLedgerFiles()
+  const ledger =
+    migrator === 'rails'
+      ? railsLedgerMigration(railsOptions(options))
+      : sqlLedgerMigration(options.store ?? 'postgres', sqlOptions(migrator, options))
+  return [fileOf(ledger)]
 }

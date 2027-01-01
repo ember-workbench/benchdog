@@ -3,7 +3,7 @@ import type { Dialect } from '../expr.js'
 import type { Plan, TargetColumn } from '../types.js'
 import { LEDGER_TABLES } from './ledger.js'
 import type { LedgerColumn, LedgerTable } from './ledger.js'
-import type { MigrationRef } from './manifest.js'
+import type { MigrationRef, MigrationSource, WrittenMigration } from './manifest.js'
 import { railsVersion } from './rails.js'
 import { outboxSql } from './statements-cross.js'
 import { linkOf } from './statements-two.js'
@@ -165,6 +165,34 @@ export function sqlType(column: TargetColumn, dialect: Dialect): string {
   return base
 }
 
+/** The statements of a step, and the statements of the way back. */
+interface UpDown {
+  up: string[]
+  down: string[]
+}
+
+/** The new table of the target side. `key` is its first column. */
+function targetTable(plan: Plan, dialect: Dialect, key: string): UpDown {
+  const q = (name: string): string => quoteName(name, dialect)
+  const table = q(plan.target.table)
+  const columns = [
+    key,
+    ...plan.target.columns.map(column => `${q(column.name)} ${sqlType(column, dialect)} NULL`),
+  ]
+  return {
+    up: [`CREATE TABLE ${table} (\n  ${columns.join(',\n  ')}\n)`],
+    down: [`DROP TABLE ${table}`],
+  }
+}
+
+function expandCrossStore(plan: Plan, dialect: Dialect): UpDown {
+  // The key of a Redis hash is text. The outbox holds the writes after the cut over.
+  const key = quoteName(plan.target.key ?? plan.source.key ?? 'id', dialect)
+  const { up, down } = targetTable(plan, dialect, `${key} varchar(255) NOT NULL PRIMARY KEY`)
+  const outbox = outboxSql(plan.id, dialect)
+  return { up: [...up, ...outbox.create], down: [...outbox.drop, ...down] }
+}
+
 /** The statements of the expand step: the new columns, then the sync triggers. */
 export function expandSql(
   plan: Plan,
@@ -172,37 +200,17 @@ export function expandSql(
   triggers: TriggerSql | null,
 ): { up: string[]; down: string[] } {
   const q = (name: string): string => quoteName(name, dialect)
-  const table = q(plan.target.table)
-  if (plan.shape === 'cross_store') {
-    // The key of a Redis hash is text. The outbox holds the writes after the cut over.
-    const columns = [
-      `${q(plan.target.key ?? plan.source.key ?? 'id')} varchar(255) NOT NULL PRIMARY KEY`,
-      ...plan.target.columns.map(column => `${q(column.name)} ${sqlType(column, dialect)} NULL`),
-    ]
-    const outbox = outboxSql(plan.id, dialect)
-    return {
-      up: [`CREATE TABLE ${table} (\n  ${columns.join(',\n  ')}\n)`, ...outbox.create],
-      down: [...outbox.drop, `DROP TABLE ${table}`],
-    }
-  }
+  if (plan.shape === 'cross_store') return expandCrossStore(plan, dialect)
   if (plan.shape === 'table_rewrite') {
     // The new table has the key of the old table. Each column is nullable until the contract.
-    const columns = [
-      `${q(linkOf(plan))} bigint NOT NULL PRIMARY KEY`,
-      ...plan.target.columns.map(column => `${q(column.name)} ${sqlType(column, dialect)} NULL`),
-    ]
-    return {
-      up: [`CREATE TABLE ${table} (\n  ${columns.join(',\n  ')}\n)`],
-      down: [`DROP TABLE ${table}`],
-    }
+    return targetTable(plan, dialect, `${q(linkOf(plan))} bigint NOT NULL PRIMARY KEY`)
   }
+  const alter = `ALTER TABLE ${q(plan.target.table)}`
   // The expand step adds each column as nullable. The contract step sets NOT NULL.
   const adds = plan.target.columns.map(
-    column => `ALTER TABLE ${table} ADD COLUMN ${q(column.name)} ${sqlType(column, dialect)} NULL`,
+    column => `${alter} ADD COLUMN ${q(column.name)} ${sqlType(column, dialect)} NULL`,
   )
-  const drops = plan.target.columns.map(
-    column => `ALTER TABLE ${table} DROP COLUMN ${q(column.name)}`,
-  )
+  const drops = plan.target.columns.map(column => `${alter} DROP COLUMN ${q(column.name)}`)
   return {
     up: [...adds, ...(triggers?.create ?? [])],
     down: [...(triggers?.drop ?? []), ...drops],
@@ -237,6 +245,34 @@ export function guardSql(id: string, hash: string, dialect: Dialect): string[] {
   ]
 }
 
+/** The statements that set NOT NULL on one column of the new side. */
+function setNotNull(plan: Plan, column: TargetColumn, dialect: Dialect): string[] {
+  const q = (name: string): string => quoteName(name, dialect)
+  const alter = `ALTER TABLE ${q(plan.target.table)}`
+  const name = q(column.name)
+  if (dialect === 'mysql') return [`${alter} MODIFY ${name} ${sqlType(column, dialect)} NOT NULL`]
+  // SQLite cannot change a column to NOT NULL without a new table. The column stays nullable.
+  if (dialect === 'sqlite') return []
+  // A CHECK that is valid lets PostgreSQL set NOT NULL with no scan under a long lock.
+  const constraint = q(`bdm_${plan.id}_${column.name}_not_null`.slice(0, 63))
+  return [
+    `${alter} ADD CONSTRAINT ${constraint} CHECK (${name} IS NOT NULL) NOT VALID`,
+    `${alter} VALIDATE CONSTRAINT ${constraint}`,
+    `${alter} ALTER COLUMN ${name} SET NOT NULL`,
+    `${alter} DROP CONSTRAINT ${constraint}`,
+  ]
+}
+
+/** The statements that remove the old side. */
+function removeSource({ shape, source }: Plan, dialect: Dialect): string[] {
+  const table = quoteName(source.table, dialect)
+  // A table rewrite removes the old table. The other shapes remove the old columns.
+  if (shape === 'table_rewrite') return [`DROP TABLE ${table}`]
+  return source.columns.map(
+    column => `ALTER TABLE ${table} DROP COLUMN ${quoteName(column, dialect)}`,
+  )
+}
+
 /**
  * The statements of the contract step: the ledger guard, then the triggers go, then NOT NULL,
  * then the old columns go. There is no way back from it without a restore.
@@ -247,40 +283,15 @@ export function contractSql(
   dialect: Dialect,
   triggers: TriggerSql | null,
 ): string[] {
-  const q = (name: string): string => quoteName(name, dialect)
-  const table = q(plan.target.table)
+  const guard = guardSql(plan.id, hash, dialect)
   const notNull = plan.target.columns
     .filter(column => column.nullable === false)
-    .flatMap(column => {
-      const name = q(column.name)
-      if (dialect === 'postgres') {
-        // A CHECK that is valid lets PostgreSQL set NOT NULL with no scan under a long lock.
-        const constraint = q(`bdm_${plan.id}_${column.name}_not_null`.slice(0, 63))
-        return [
-          `ALTER TABLE ${table} ADD CONSTRAINT ${constraint} CHECK (${name} IS NOT NULL) NOT VALID`,
-          `ALTER TABLE ${table} VALIDATE CONSTRAINT ${constraint}`,
-          `ALTER TABLE ${table} ALTER COLUMN ${name} SET NOT NULL`,
-          `ALTER TABLE ${table} DROP CONSTRAINT ${constraint}`,
-        ]
-      }
-      if (dialect === 'mysql') {
-        return [`ALTER TABLE ${table} MODIFY ${name} ${sqlType(column, dialect)} NOT NULL`]
-      }
-      // SQLite cannot change a column to NOT NULL without a new table. The column stays nullable.
-      return []
-    })
+    .flatMap(column => setNotNull(plan, column, dialect))
   // A cross-store plan removes the outbox. The runtime removes the keys of the old store.
   if (plan.shape === 'cross_store') {
-    return [...guardSql(plan.id, hash, dialect), ...notNull, ...outboxSql(plan.id, dialect).drop]
+    return [...guard, ...notNull, ...outboxSql(plan.id, dialect).drop]
   }
-  // A table rewrite removes the old table. The other shapes remove the old columns.
-  const removes =
-    plan.shape === 'table_rewrite'
-      ? [`DROP TABLE ${q(plan.source.table)}`]
-      : plan.source.columns.map(
-          column => `ALTER TABLE ${q(plan.source.table)} DROP COLUMN ${q(column)}`,
-        )
-  return [...guardSql(plan.id, hash, dialect), ...(triggers?.drop ?? []), ...notNull, ...removes]
+  return [...guard, ...(triggers?.drop ?? []), ...notNull, ...removeSource(plan, dialect)]
 }
 
 /** The first version at or after the time that the app does not have. */
@@ -307,16 +318,23 @@ const ref = (options: SqlOptions, version: string, name: string): MigrationRef =
 /** The mark between two statements of a SQL file. Drizzle and the Benchdog runner split on it. */
 export const STATEMENT_BREAK = '--> statement-breakpoint'
 
-function sqlFile(migrator: SqlMigrator, header: string[], statements: string[]): string {
+/** What a migration file has in it. A `down` that is a text is the error of the down step. */
+interface Script {
+  header: string[]
+  up: string[]
+  down: string[] | string
+}
+
+function sqlFile(migrator: SqlMigrator, { header, up }: Script): string {
   const comments = header.map(line => `-- ${line}`).join('\n')
   // Prisma runs the file as it is. The other runners split it at the mark.
   const between = migrator === 'prisma' ? ';\n\n' : `;\n${STATEMENT_BREAK}\n`
-  return `${comments}\n\n${statements.join(between)};\n`
+  return `${comments}\n\n${up.join(between)};\n`
 }
 
 const tsString = (sql: string): string => JSON.stringify(sql)
 
-function kyselyFile(header: string[], up: string[], down: string[] | string): string {
+function kyselyFile({ header, up, down }: Script): string {
   const run = (statements: string[]): string =>
     statements.map(sql => `  await sql.raw(${tsString(sql)}).execute(db)`).join('\n')
   const downBody = typeof down === 'string' ? `  throw new Error(${tsString(down)})` : run(down)
@@ -337,11 +355,9 @@ ${downBody}
 }
 
 function alembicFile(
-  header: string[],
+  { header, up, down }: Script,
   revision: string,
   downRevision: string | null,
-  up: string[],
-  down: string[] | string,
 ): string {
   // The driver runs each statement as it is: SQLAlchemy does not read `:name` in it.
   const run = (statements: string[]): string =>
@@ -371,78 +387,67 @@ ${downBody}
 `
 }
 
+/** The text of a migration file of a SQL migrator. */
 function file(
   options: SqlOptions,
   dialect: Dialect,
-  header: string[],
   migration: MigrationRef,
-  downRevision: string | null,
-  up: string[],
-  down: string[] | string,
+  script: Script,
 ): string {
-  if (options.migrator === 'kysely') return kyselyFile(header, up, down)
-  if (options.migrator === 'alembic') {
-    // The drivers of PostgreSQL and MySQL read `%` as the start of a parameter. SQLite does not.
-    const escape = (sql: string): string => (dialect === 'sqlite' ? sql : sql.replaceAll('%', '%%'))
-    const downSql = typeof down === 'string' ? down : down.map(escape)
-    return alembicFile(header, migration.version, downRevision, up.map(escape), downSql)
+  if (options.migrator === 'kysely') return kyselyFile(script)
+  if (options.migrator !== 'alembic') return sqlFile(options.migrator, script)
+  const { header, up, down } = script
+  // The drivers of PostgreSQL and MySQL read `%` as the start of a parameter. SQLite does not.
+  const escape = (sql: string): string => (dialect === 'sqlite' ? sql : sql.replaceAll('%', '%%'))
+  const escaped = {
+    header,
+    up: up.map(escape),
+    down: typeof down === 'string' ? down : down.map(escape),
   }
-  return sqlFile(options.migrator, header, up)
+  return alembicFile(escaped, migration.version, options.latest)
 }
 
 /** The pre-deploy migration of a SQL migrator. */
 export function sqlExpandMigration(
-  plan: Plan,
-  hash: string,
+  { plan, hash, triggers }: MigrationSource,
   dialect: Dialect,
   options: SqlOptions,
   previous: MigrationRef | null,
-  triggers: TriggerSql | null,
-): { ref: MigrationRef; content: string } {
+): WrittenMigration {
   const migration = previous ?? ref(options, freeVersion(options), `benchdog_${plan.id}_expand`)
-  const { up, down } = expandSql(plan, dialect, triggers)
   const header = [
     `Benchdog Migrate: ${plan.id}, expand (pre-deploy). Benchdog wrote this file from the plan.`,
     `Plan hash: ${hash}`,
     'Do not edit it. Change the plan, then run `benchdog migrate compile` again.',
   ]
-  return {
-    ref: migration,
-    content: file(options, dialect, header, migration, options.latest, up, down),
-  }
+  const script = { header, ...expandSql(plan, dialect, triggers) }
+  return { ref: migration, content: file(options, dialect, migration, script) }
 }
 
 /** The post-deploy migration of a SQL migrator. It starts with the ledger guard. */
 export function sqlContractMigration(
-  plan: Plan,
-  hash: string,
+  { plan, hash, triggers }: MigrationSource,
   dialect: Dialect,
   options: SqlOptions,
   previous: MigrationRef | null,
-  triggers: TriggerSql | null,
-): { ref: MigrationRef; content: string } {
+): WrittenMigration {
   const migration =
     previous ?? ref(options, freeVersion(options, 1), `benchdog_${plan.id}_contract`)
+  const side = plan.shape === 'table_rewrite' ? 'table' : 'columns'
   const header = [
     `Benchdog Migrate: ${plan.id}, contract (post-deploy). Benchdog wrote this file from the plan.`,
     'benchdog:phase post',
     `Plan hash: ${hash}`,
     'It starts with the ledger guard: it fails when the phase is not cleanup_merged.',
-    `It removes the old ${plan.shape === 'table_rewrite' ? 'table' : 'columns'}. There is no way back from it without a restore.`,
+    `It removes the old ${side}. There is no way back from it without a restore.`,
   ]
   const up = contractSql(plan, hash, dialect, triggers)
-  const down = `Benchdog Migrate: ${plan.id} removed the old ${plan.shape === 'table_rewrite' ? 'table' : 'columns'}.`
-  return {
-    ref: migration,
-    content: file(options, dialect, header, migration, options.latest, up, down),
-  }
+  const down = `Benchdog Migrate: ${plan.id} removed the old ${side}.`
+  return { ref: migration, content: file(options, dialect, migration, { header, up, down }) }
 }
 
 /** The migration that makes the ledger tables, for `benchdog migrate init`. */
-export function sqlLedgerMigration(
-  dialect: Dialect,
-  options: SqlOptions,
-): { ref: MigrationRef; content: string } {
+export function sqlLedgerMigration(dialect: Dialect, options: SqlOptions): WrittenMigration {
   const migration = ref(options, freeVersion(options), 'create_benchdog_migrate_ledger')
   const header = [
     'Benchdog Migrate: the ledger. These tables hold the phase, the jobs, the checks, the',
@@ -452,8 +457,5 @@ export function sqlLedgerMigration(
   const down = [...LEDGER_TABLES]
     .reverse()
     .map(table => `DROP TABLE ${quoteName(table.name, dialect)}`)
-  return {
-    ref: migration,
-    content: file(options, dialect, header, migration, options.latest, up, down),
-  }
+  return { ref: migration, content: file(options, dialect, migration, { header, up, down }) }
 }
