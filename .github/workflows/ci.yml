@@ -118,7 +118,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python }}
       # The HTTP contract suite (Vitest) runs against the Python hosts.
@@ -187,7 +187,7 @@ jobs:
       - run: bundle exec rspec spec/runtime
         working-directory: ruby/benchdog-migrate
       # The Django and SQLAlchemy runtimes of Benchdog Migrate, against PostgreSQL. It uses a schema of its own.
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run pytest tests/test_django_runtime.py tests/test_sqlalchemy_runtime.py tests/test_sqlalchemy_admin_api.py
         working-directory: python/benchdog-migrate
 
@@ -282,7 +282,7 @@ jobs:
       - run: bin/services
         working-directory: ruby/benchdog-authz
       # The Python engines against the same servers.
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run pytest tests/services
         working-directory: python/benchdog-authz
       # The authz vectors against the independent Rego oracle (SPEC 11.9).
@@ -296,7 +296,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
