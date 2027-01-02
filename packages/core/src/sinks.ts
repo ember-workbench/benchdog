@@ -156,8 +156,13 @@ const CSV_COLUMNS = [
   'hash',
 ] as const
 
-const cell = (value: unknown): string => {
-  const text = value === undefined || value === null ? '' : String(value)
+/**
+ * One CSV cell (RFC 4180). A text that a spreadsheet reads as a formula gets a `'` before it, so
+ * the spreadsheet shows the text and does not run it. A number stays as it is.
+ */
+export function csvCell(value: unknown): string {
+  const raw = value === undefined || value === null ? '' : String(value)
+  const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
@@ -165,7 +170,7 @@ const cell = (value: unknown): string => {
 export function auditCsv(entries: readonly AuditEntry[]): string {
   const rows = entries.map(e =>
     CSV_COLUMNS.map(column =>
-      cell(column === 'actor' ? (e.actor.name ?? e.actor.id) : e[column]),
+      csvCell(column === 'actor' ? (e.actor.name ?? e.actor.id) : e[column]),
     ).join(','),
   )
   return [CSV_COLUMNS.join(','), ...rows].join('\r\n')

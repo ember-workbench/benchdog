@@ -19,6 +19,10 @@ npx benchdog audit-verify --api https://app.example.com/benchdog/api --env produ
 `GET /environments/:env/audit/export?format=csv` gives CSV, and `format=json` gives JSON.
 `auditCsv(entries)` makes the same CSV in your code.
 
+In the CSV, a text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return has a `'` before
+it. Thus a spreadsheet shows the text and does not run it as a formula. The JSON keeps the text as
+it is.
+
 ## Sinks
 
 `withAuditSinks` sends each new entry to each sink after the write. A sink that fails does not

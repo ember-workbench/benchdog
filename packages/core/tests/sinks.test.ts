@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   MemoryStore,
   auditCsv,
+  csvCell,
   httpSink,
   slackSink,
   teamsSink,
@@ -143,6 +144,44 @@ describe('auditCsv', () => {
     expect(lines[2]).toBe(
       '3,2026-12-01T12:00:00Z,production,new-checkout,,flag.update,Zoë,dashboard,"Say ""hi"", then\nleave",abc',
     )
+  })
+
+  it('puts a quote mark before a text that a spreadsheet reads as a formula', () => {
+    const csv = auditCsv([
+      {
+        ...sample(),
+        actor: { id: '@SUM(A1)' },
+        reason: '=HYPERLINK("https://evil.example","Open")',
+      },
+    ])
+    expect(csv.split('\r\n')[1]).toBe(
+      `2,2026-12-01T12:00:00Z,production,new-checkout,,flag.update,'@SUM(A1),dashboard,"'=HYPERLINK(""https://evil.example"",""Open"")",abc`,
+    )
+  })
+})
+
+describe('csvCell', () => {
+  it.each([
+    ['=1+1', "'=1+1"],
+    ['+1', "'+1"],
+    ['-1', "'-1"],
+    ['@SUM(A1)', "'@SUM(A1)"],
+    ['\t=1', "'\t=1"],
+    ['\r=1', `"'\r=1"`],
+  ])('escapes the formula text %j', (text, expected) => {
+    expect(csvCell(text)).toBe(expected)
+  })
+
+  it('keeps a number, an empty value and a sign inside a text', () => {
+    expect([-1, 2, undefined, null, '', 'a=b', 'new-checkout'].map(csvCell)).toEqual([
+      '-1',
+      '2',
+      '',
+      '',
+      '',
+      'a=b',
+      'new-checkout',
+    ])
   })
 })
 

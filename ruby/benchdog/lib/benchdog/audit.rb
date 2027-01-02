@@ -63,6 +63,8 @@ module Benchdog
 
     def csv_cell(value)
       text = value.to_s
+      # A spreadsheet reads such a text as a formula. The "'" makes it plain text.
+      text = "'#{text}" if value.is_a?(String) && text.start_with?("=", "+", "-", "@", "\t", "\r")
       text.match?(/[",\r\n]/) ? "\"#{text.gsub('"', '""')}\"" : text
     end
 

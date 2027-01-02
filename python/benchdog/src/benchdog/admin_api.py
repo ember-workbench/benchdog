@@ -324,6 +324,9 @@ CSV_COLUMNS += ["reason", "hash"]
 
 def _cell(value: Any) -> str:
     text = "" if value is None else str(value)
+    # A spreadsheet reads such a text as a formula. The "'" makes it plain text.
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        text = f"'{text}"
     return '"' + text.replace('"', '""') + '"' if re.search(r'[",\r\n]', text) else text
 
 

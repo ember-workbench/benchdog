@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from benchdog import MemoryStore
-from benchdog.admin_api import Request, create_admin_api
+from benchdog.admin_api import Request, audit_csv, create_admin_api
 
 handler = create_admin_api(
     store=MemoryStore(),
@@ -348,6 +348,28 @@ def test_audit_export_and_verify() -> None:
     )
     assert get(api, f"{base}/export", {"format": "xml"}).status == 422
     assert body_of(get(api, f"{base}/verify")) == {"valid": True}
+
+
+@pytest.mark.parametrize(
+    ("reason", "cell"),
+    [
+        (
+            '=HYPERLINK("https://evil.example","Open")',
+            '"\'=HYPERLINK(""https://evil.example"",""Open"")"',
+        ),
+        ("+1", "'+1"),
+        ("-1", "'-1"),
+        ("@A1", "'@A1"),
+        ("\t=1", "'\t=1"),
+        ("\r=1", '"\'\r=1"'),
+        ("50% - a=b", "50% - a=b"),
+    ],
+)
+def test_audit_csv_escapes_a_text_that_a_spreadsheet_reads_as_a_formula(
+    reason: str, cell: str
+) -> None:
+    entry = {"seq": 1, "actor": {"id": "u"}, "reason": reason, "hash": "h"}
+    assert audit_csv([entry]).split("\r\n")[1] == f"1,,,,,,u,,{cell},h"
 
 
 def test_verify_finds_an_entry_that_changed_after_the_write(
