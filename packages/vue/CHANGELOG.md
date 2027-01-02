@@ -1,5 +1,12 @@
 # @benchdog-ts/vue
 
+## 0.10.1
+
+### Patch Changes
+
+- @benchdog-ts/authz@0.10.1
+  - @benchdog-ts/client@0.10.1
+
 ## 0.10.0
 
 ### Patch Changes
