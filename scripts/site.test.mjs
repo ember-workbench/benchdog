@@ -70,8 +70,10 @@ test('the stories build from the Ember test app, as in the siblings', () => {
     readFileSync(new URL('../test-apps/ember/package.json', import.meta.url), 'utf8'),
   )
   assert.equal(app.scripts['build:jig'], 'JIG_BUILD=1 vite build')
-  const pages = readFileSync(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8')
-  assert.match(pages, /- run: pnpm stories:build\n\s+- run: pnpm site:build/)
+  const pages = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).scripts[
+    'build:pages'
+  ]
+  assert.match(pages, /pnpm stories:build && pnpm site:build/)
 })
 
 test('the landing page has an Authz section that links the Authz guide', () => {
@@ -431,7 +433,9 @@ test('the landing page copy avoids the slogan patterns', () => {
 })
 
 test('pages.yml writes the skillsaw knowledge base as one bundle to docs/ of the site', async () => {
-  const pages = readFileSync(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8')
+  const pages = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).scripts[
+    'build:pages'
+  ]
   const bundle = pages.indexOf(
     'npx -y @skillsaw/cli@0.6 publish tree --assets files --out _site/docs',
   )
@@ -439,7 +443,7 @@ test('pages.yml writes the skillsaw knowledge base as one bundle to docs/ of the
     bundle > pages.indexOf('pnpm site:build'),
     'site:build empties _site/, so the bundle comes after it',
   )
-  assert.ok(bundle < pages.indexOf('upload-pages-artifact'), 'the upload has the bundle')
+  assert.match(read('../../.github/workflows/pages.yml'), /build: pnpm build:pages/)
   assert.ok(existsSync(new URL('../docs/tree.json', import.meta.url)), 'docs/tree.json is missing')
   const build = await import('./build-site.mjs')
   assert.equal(

@@ -8,6 +8,7 @@
   },
   "license": "MIT",
   "scripts": {
+    "build:pages": "pnpm build && pnpm guide:build && pnpm stories:build && pnpm site:build && npx -y @skillsaw/cli@0.6 publish tree --assets files --out _site/docs",
     "build": "tsc --build --force && pnpm -r --filter './packages/*' --filter '!@benchdog-ts/store-tests' --filter '!@benchdog-ts/api-tests' --filter '!@benchdog-ts/authz-tests' run build",
     "typecheck": "tsc --build && tsc -p tsconfig.tools.json && pnpm --filter @benchdog-ts/ember --filter test-app --filter benchdog-dashboard --filter docs-app run typecheck",
     "lint": "eslint .",
