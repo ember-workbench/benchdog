@@ -1,5 +1,11 @@
 # @benchdog-ts/migrate
 
+## 0.10.1
+
+### Patch Changes
+
+- bb3bb4d: The source of the compiler and of the explainer has smaller functions. The SQL, the migration files and the records of the explainer are the same.
+
 ## 0.10.0
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @benchdog-ts/identity-firebase
 
+## 0.10.1
+
+### Patch Changes
+
+- @benchdog-ts/authz@0.10.1
+  - @benchdog-ts/identity-oidc@0.10.1
+
 ## 0.10.0
 
 ### Patch Changes

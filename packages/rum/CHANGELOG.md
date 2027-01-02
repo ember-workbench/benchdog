@@ -1,5 +1,13 @@
 # @benchdog-ts/rum
 
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies [488bdfa]
+  - @benchdog-ts/core@0.10.1
+  - @benchdog-ts/client@0.10.1
+
 ## 0.10.0
 
 ### Patch Changes

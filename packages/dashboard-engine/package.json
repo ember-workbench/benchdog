@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/dashboard-engine",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "The Benchdog dashboard as an Ember engine: mounted in a route of a host app.",
   "keywords": [
     "ember-addon",

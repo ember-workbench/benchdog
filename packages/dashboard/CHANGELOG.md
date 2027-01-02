@@ -1,5 +1,11 @@
 # @benchdog-ts/dashboard
 
+## 0.10.1
+
+### Patch Changes
+
+- 488bdfa: The tenant field of a grant and the minimum duration of the replays have one label each, not two.
+
 ## 0.10.0
 
 ### Minor Changes

@@ -1,5 +1,15 @@
 # @benchdog-ts/cli
 
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies [488bdfa]
+- Updated dependencies [bb3bb4d]
+  - @benchdog-ts/core@0.10.1
+  - @benchdog-ts/migrate@0.10.1
+  - @benchdog-ts/observe@0.10.1
+
 ## 0.10.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # @benchdog-ts/migrate-mcp
 
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies [bb3bb4d]
+  - @benchdog-ts/migrate@0.10.1
+  - @benchdog-ts/cli@0.10.1
+
 ## 0.10.0
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@benchdog-ts/kysely",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "A Benchdog flag store on Kysely and PostgreSQL, for Neon, Supabase or any Postgres.",
   "keywords": [
     "feature-flags",
