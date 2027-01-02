@@ -744,6 +744,21 @@ export function adminApiContract(name: string, makeHost: () => Promise<Host>): v
           expect(json.json.map((e: { seq: number }) => e.seq)).toEqual([1, 2])
         }),
       )
+
+      it(
+        'escapes a reason that a spreadsheet reads as a formula in the CSV, not in the JSON',
+        withHost(async host => {
+          const reason = '=HYPERLINK("https://evil.example","Open")'
+          const path = '/environments/development'
+          await call(host, 'alice', 'PUT', `${path}/flags/a`, { flag: { key: 'a' }, reason })
+          const csv = await fetch(`${host.baseUrl}${path}/audit/export?format=csv`, {
+            headers: { authorization: 'Bearer val' },
+          })
+          expect(await csv.text()).toContain(`,"'=HYPERLINK(""https://evil.example"",""Open"")",`)
+          const json = await call(host, 'val', 'GET', `${path}/audit/export?format=json`)
+          expect(json.json[0].reason).toBe(reason)
+        }),
+      )
     })
 
     describe('audience', () => {

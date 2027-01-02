@@ -213,6 +213,7 @@ export { MemoryUsageStore, mergeUsage, staleFlags } from './usage.js'
 export type { FlagUsage, UsageEntry, UsageStore } from './usage.js'
 export {
   auditCsv,
+  csvCell,
   describeEntry,
   httpSink,
   slackSink,

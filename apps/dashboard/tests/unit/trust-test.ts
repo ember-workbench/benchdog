@@ -56,6 +56,23 @@ module('Unit | trust', function () {
     )
   })
 
+  test('auditCsv puts a quote mark before a text that a spreadsheet reads as a formula', function (assert) {
+    const head = 'seq,at,actor,action,object,reason,source\n'
+    const row = (reason: string) => auditCsv([entry({ flag: 'a', reason })]).slice(head.length)
+    const line = (cell: string) =>
+      `1,2026-12-07T14:02:11.000Z,ana.ruiz,flag.update,a,${cell},dashboard\n`
+    assert.strictEqual(
+      row('=HYPERLINK("https://evil.example","Open")'),
+      line(`"'=HYPERLINK(""https://evil.example"",""Open"")"`),
+    )
+    for (const text of ['=1', '+1', '-1', '@A1', '\t=1']) {
+      assert.strictEqual(row(text), line(`'${text}`))
+    }
+    assert.strictEqual(row('\r=1'), line(`"'\r=1"`))
+    assert.strictEqual(row('a\r=1'), line(`"a\r=1"`), 'a carriage return does not start a new row')
+    assert.strictEqual(row('50% - done'), line('50% - done'))
+  })
+
   test('consentRows says what each choice of the banner lets through, from the core', function (assert) {
     assert.deepEqual(consentRows(), [
       { choice: 'Accept all', events: 'Yes', replay: 'Yes', errors: 'Yes', traces: 'Yes' },

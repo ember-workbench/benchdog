@@ -1,4 +1,4 @@
-import { consentDecision } from '@benchdog-ts/core'
+import { consentDecision, csvCell } from '@benchdog-ts/core'
 import type { AuditEntry, ConsentState } from '@benchdog-ts/core'
 
 import { LIST_KEYS } from './components/key-hints.gts'
@@ -34,11 +34,6 @@ function keyDiff(key: string, a: object, b: object): DiffLine[] {
   ]
 }
 
-const cell = (value: unknown) => {
-  const text = value === undefined || value === null ? '' : String(value)
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
 /** The audit entries as CSV: only the rows in view (the console workspace PRD, Security). */
 export function auditCsv(entries: readonly AuditEntry[]): string {
   const head = 'seq,at,actor,action,object,reason,source\n'
@@ -47,7 +42,7 @@ export function auditCsv(entries: readonly AuditEntry[]): string {
     entries
       .map(e =>
         [e.seq, e.at, e.actor.name ?? e.actor.id, e.action, e.flag ?? e.segment, e.reason, e.source]
-          .map(cell)
+          .map(csvCell)
           .join(','),
       )
       .map(line => `${line}\n`)
