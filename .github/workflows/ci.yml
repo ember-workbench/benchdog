@@ -2,11 +2,12 @@ name: ci
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -14,6 +15,7 @@ permissions:
 
 jobs:
   static:
+    if: github.event.pull_request.draft != true
     name: lint, format, build, typecheck
     runs-on: ubuntu-latest
     steps:
@@ -32,6 +34,7 @@ jobs:
       - run: pnpm typecheck
 
   test:
+    if: github.event.pull_request.draft != true
     name: unit (node ${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
@@ -53,6 +56,7 @@ jobs:
       - run: pnpm test
 
   ember:
+    if: github.event.pull_request.draft != true
     name: ember (test-app)
     runs-on: ubuntu-latest
     steps:
@@ -70,6 +74,7 @@ jobs:
       - run: pnpm test:ember
 
   ruby:
+    if: github.event.pull_request.draft != true
     name: ruby ${{ matrix.ruby }}
     runs-on: ubuntu-latest
     strategy:
@@ -102,6 +107,7 @@ jobs:
       - run: sh scripts/ruby-check.sh
 
   python:
+    if: github.event.pull_request.draft != true
     name: python ${{ matrix.python }}
     runs-on: ubuntu-latest
     strategy:
@@ -128,6 +134,7 @@ jobs:
 
   # The store and cache tests that need real databases.
   services:
+    if: github.event.pull_request.draft != true
     name: databases (postgres, mysql, redis)
     runs-on: ubuntu-latest
     services:
@@ -186,6 +193,7 @@ jobs:
 
   # ClickHouse and the OTel Collector of collector/docker-compose.yml (Benchdog Observe).
   observe:
+    if: github.event.pull_request.draft != true
     name: observe (clickhouse, collector)
     runs-on: ubuntu-latest
     env:
@@ -212,6 +220,7 @@ jobs:
   # The live IdP tests (ADR 0106). With no secrets, the test files are not included, and the
   # job passes.
   authz-live:
+    if: github.event.pull_request.draft != true
     name: authz live IdPs (auth0, clerk, workos)
     runs-on: ubuntu-latest
     env:
@@ -237,6 +246,7 @@ jobs:
 
   # The policy engines and the OIDC stand-in for the Authz tests (ADR 0106).
   authz-services:
+    if: github.event.pull_request.draft != true
     name: authz services (opa, cerbos, openfga, oidc)
     runs-on: ubuntu-latest
     env:
@@ -277,3 +287,18 @@ jobs:
         working-directory: python/benchdog-authz
       # The authz vectors against the independent Rego oracle (SPEC 11.9).
       - run: sh spec/tools/authz-oracle.sh
+
+  health:
+    if: github.event.pull_request.draft != true
+    name: health
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pipx install lizard==1.26.2
+      - run: npx -y @skillsaw/cli@0.26.0 quality gate

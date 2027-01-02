@@ -20,7 +20,6 @@
     "test:authz-services": "pnpm -r --no-sort --if-present run test:authz-services",
     "test:authz-live": "pnpm -r --no-sort --if-present run test:authz-live",
     "clean": "rm -rf packages/*/dist packages/*/declarations packages/*/*.tsbuildinfo test-apps/*/dist test-apps/*/tmp",
-    "release": "pnpm build && node scripts/release-kit/publish.mjs",
     "ruby:check": "sh scripts/ruby-check.sh",
     "python:check": "sh scripts/python-check.sh",
     "prepack:native": "sh scripts/bundle-dashboard.sh",
