@@ -143,34 +143,33 @@ Each `<pre>` names its language in `data-lang`. After you change a code block, r
 
 ## Releasing
 
-A tag starts a release. A merge does not publish anything.
+The [release kit](https://github.com/ember-workbench/release-kit) manages releases through `.github/workflows/release.yml`.
+Each push to `main` starts Changesets and CI in parallel.
+Changesets opens a draft version PR when changesets are pending. Updates preserve its draft or ready state.
 
-1. A PR that changes a published npm package has a changeset (`pnpm changeset`). While
-   changesets are on `main`, CI keeps a "chore: version packages" PR open.
-2. Merge that PR.
-3. Run the release command from the `oss-release` skill. It tags, waits for `release.yml`, and
-   publishes what CI cannot.
+1. Add a changeset with `pnpm changeset` for each change to a published package.
+2. Review the proposed versions and changelogs in the version PR.
+3. Select **Ready for review** to run product tests. All draft PRs skip these tests.
+4. Merge the version PR after the checks pass.
 
-`release.yml` publishes with OIDC trusted publishing and provenance, through
-`scripts/release-kit/publish.mjs`. An optional `NPM_TOKEN` secret publishes a package that has no trust setting yet. The script skips each version that
-is on npm, so a second run after a failure publishes only what is left.
+After CI passes on the merge commit, the release App verifies the version changes and creates the tag.
+The tag starts automatic publication. You can ignore the generic Changesets suggestion to publish manually.
+The npm job uses trusted publishing with provenance and skips published versions.
+The optional `NPM_TOKEN` supports packages without trusted publishing.
 
-`release.yml` and `scripts/release-kit/` come from the Ember Workbench release kit. Do not edit
-them. Change `release-kit.json`, then run `node scripts/release-kit/release-kit.mjs`. The test
-`scripts/release-kit.test.mjs` fails when they are not current. `scripts/release-kit/README.md`
-has the details.
+For the local tools, install dependencies in an adjacent `release-kit` checkout with `npm ci`.
 
 **A new npm package** cannot publish through OIDC until its name is on npm. Before the version
 PR that adds the package merges, claim the name from your laptop with
-`node scripts/release-kit/claim.mjs <name> --yes`. The script publishes a deprecated 0.0.0 stub
+`node ../release-kit/tools/claim.mjs <name> --yes`. The script publishes a deprecated 0.0.0 stub
 with 2FA, then sets `ember-workbench/benchdog` / `release.yml` as the trusted publisher. The tag
 release then publishes the first real version through OIDC.
 
 **The gems and the Python packages** have their own versions: the `v*` tag does not set them.
 `release.yml` runs `pnpm prepack:native` to copy the dashboard, then builds each gem and each
-Python package in `release-kit.json`: all of them except the gem `benchdog-migrate`. It publishes
+Python package in `.github/workflows/release.yml`: all of them except the gem `benchdog-migrate`. It publishes
 only a version that RubyGems.org or PyPI does not have. With no new
 version, the publish jobs do not run. They publish through OIDC, in the GitHub environment
 `release`. Each gem and each PyPI project must name `ember-workbench/benchdog`, `release.yml` and the
-environment `release` as its trusted publisher. `node scripts/release-kit/trust.mjs` prints the
+environment `release` as its trusted publisher. `node ../release-kit/tools/trust.mjs` prints the
 values for each site.
